@@ -80,6 +80,7 @@ export default function App() {
     pagedRows,
     topHighlights,
     baselines,
+    pitcherBaselines,
     handleSort,
     selectedPlayer,
     profileType,
@@ -147,7 +148,7 @@ export default function App() {
 
       <Suspense fallback={<ViewFallback />}>
         {activeView === 'records' ? (
-          <RecordsView batters={batters} baselines={baselines} onOpenPlayer={openPlayerProfile} />
+          <RecordsView batters={batters} pitchers={pitchers} baselines={baselines} pitcherBaselines={pitcherBaselines} eraBasis={eraBasis} onOpenPlayer={openPlayerProfile} />
         ) : (
           <main className="flex-1 max-w-[1120px] w-full mx-auto px-4 py-6 space-y-5">
             {activeView === 'leaderboard' && (

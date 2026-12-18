@@ -3,6 +3,7 @@ import TIER_RULES from '../../../config/tier-rules.json';
 import {
   MOCK_BATTERS,
   buildBatterBaselines,
+  buildPitcherBaselines,
   compareWithTieBreakers,
   computeBatterStats,
   TIER_LIST,
@@ -64,6 +65,7 @@ export function useWonjuPage() {
   const allPlayers = useMemo(() => [...batters, ...pitchers], [batters, pitchers]);
   // 연도 × 리그 계열별 기준선 (wRC+ 추정용). 타자 데이터가 바뀔 때만 1회 계산
   const baselines = useMemo(() => buildBatterBaselines(batters), [batters]);
+  const pitcherBaselines = useMemo(() => buildPitcherBaselines(pitchers), [pitchers]);
 
   const seasonOptions = useMemo(
     () =>
@@ -335,7 +337,7 @@ export function useWonjuPage() {
         const stats =
           positionTab === 'BATTER'
             ? computeBatterStats(targetRecords, baselines)
-            : computePitcherStats(targetRecords, eraBasis);
+            : computePitcherStats(targetRecords, eraBasis, pitcherBaselines);
 
         const isQualifiedCareer = isCareer && leagueFilter === '전체 리그';
         const composite =
@@ -363,7 +365,7 @@ export function useWonjuPage() {
       })
       .filter(Boolean)
       .filter((row: any) => (!qualifiedOnly ? true : row.tier !== 'UNRANKED'));
-  }, [batters, pitchers, baselines, positionTab, period, leagueFilter, tableQuery, qualifiedOnly, eraBasis]);
+  }, [batters, pitchers, baselines, pitcherBaselines, positionTab, period, leagueFilter, deferredTableQuery, qualifiedOnly, eraBasis]);
 
   // 티어 분포 통계
   const tierDistribution = useMemo(() => {
@@ -418,7 +420,7 @@ export function useWonjuPage() {
       .map((p) => {
         const recs = isCareer ? p.seasons : p.seasons.filter((s: any) => s.year === period);
         if (recs.length === 0) return null;
-        const stats = computePitcherStats(recs, eraBasis);
+        const stats = computePitcherStats(recs, eraBasis, pitcherBaselines);
         return {
           player: p,
           stats,
@@ -436,7 +438,7 @@ export function useWonjuPage() {
       topBatters: topBatters.slice(0, 5),
       topPitchers: topPitchers.slice(0, 5)
     };
-  }, [batters, pitchers, baselines, period, eraBasis]);
+  }, [batters, pitchers, baselines, pitcherBaselines, period, eraBasis]);
 
   const handleSort = (key: string) => {
     setSortConfig((prev) => {
@@ -448,7 +450,7 @@ export function useWonjuPage() {
         key === 'whip' ||
         key === 'bb9' ||
         key === 'name' ||
-        (positionTab === 'PITCHER' && (key === 'l' || key === 'er' || key === 'r' || key === 'h' || key === 'bb'));
+        (positionTab === 'PITCHER' && ['l', 'er', 'r', 'h', 'bb', 'wp', 'fip', 'eraMinus', 'pPerIp', 'pPerBf', 'baa', 'pBabip'].includes(key));
       return { key, dir: lowerIsBetter ? 'asc' : 'desc' };
     });
   };
@@ -485,12 +487,12 @@ export function useWonjuPage() {
     const careerStats =
       selectedPlayer.type === 'BATTER'
         ? computeBatterStats(selectedPlayer.seasons, baselines)
-        : computePitcherStats(selectedPlayer.seasons, eraBasis);
+        : computePitcherStats(selectedPlayer.seasons, eraBasis, pitcherBaselines);
 
     const activeStats =
       selectedPlayer.type === 'BATTER'
         ? computeBatterStats(targetRecords, baselines)
-        : computePitcherStats(targetRecords, eraBasis);
+        : computePitcherStats(targetRecords, eraBasis, pitcherBaselines);
 
     const composite =
       selectedPlayer.type === 'BATTER'
@@ -513,7 +515,7 @@ export function useWonjuPage() {
       computed:
         selectedPlayer.type === 'BATTER'
           ? computeBatterStats([s], baselines)
-          : computePitcherStats([s], eraBasis)
+          : computePitcherStats([s], eraBasis, pitcherBaselines)
     }));
 
     const trendRows = uniqueYears.slice(0, 6).map((year) => {
@@ -523,12 +525,12 @@ export function useWonjuPage() {
         computed:
           selectedPlayer.type === 'BATTER'
             ? computeBatterStats(records, baselines)
-            : computePitcherStats(records, eraBasis)
+            : computePitcherStats(records, eraBasis, pitcherBaselines)
       };
     });
 
     return { careerStats, activeStats, tier, tierScore: composite.score, scout2080: composite.scout2080, reliability: composite.reliability, statBars, totalPower, uniqueTeams, uniqueYears, seasonRows, trendRows };
-  }, [selectedPlayer, profilePeriod, eraBasis, baselines]);
+  }, [selectedPlayer, profilePeriod, eraBasis, baselines, pitcherBaselines]);
 
   // ==========================================================================
   // 1:1 매치업 데이터
@@ -545,7 +547,7 @@ export function useWonjuPage() {
       const stats =
         compareType === 'BATTER'
           ? computeBatterStats(recs, baselines)
-          : computePitcherStats(recs, eraBasis);
+          : computePitcherStats(recs, eraBasis, pitcherBaselines);
       const tier =
         compareType === 'BATTER'
           ? computeBatterTier(stats, isCareer)
@@ -556,7 +558,7 @@ export function useWonjuPage() {
     };
 
     return { pool, a: pA ? getBundle(pA) : null, b: pB ? getBundle(pB) : null };
-  }, [batters, pitchers, baselines, compareType, comparePeriod, comparePlayerA, comparePlayerB, eraBasis]);
+  }, [batters, pitchers, baselines, pitcherBaselines, compareType, comparePeriod, comparePlayerA, comparePlayerB, eraBasis]);
 
   const quickSeasons = useMemo(() => seasonOptions.slice(0, 4), [seasonOptions]);
 
@@ -565,6 +567,7 @@ export function useWonjuPage() {
     batters,
     pitchers,
     baselines,
+    pitcherBaselines,
     dataStatus,
     lastUpdated,
     allPlayers,

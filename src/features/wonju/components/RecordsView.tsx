@@ -1,17 +1,27 @@
 import { useMemo, useState, type ReactNode } from 'react';
 import { ChevronDown, Info } from 'lucide-react';
-import { formatRate, type BatterBaselines } from '../domain';
+import { formatInnings, formatRate, type BatterBaselines, type PitcherBaselines } from '../domain';
 import {
+  CAREER_PITCHER_MIN_OUTS,
   CAREER_RATE_MIN_PA,
+  PITCHER_RECORD_CATEGORIES,
   RECORD_CATEGORIES,
   RECORD_FAMILIES,
   buildCareerEntries,
+  buildPitcherCareerEntries,
+  buildPitcherSeasonEntries,
   buildSeasonEntries,
+  getPitcherRecordYears,
+  getPitcherYearBoards,
+  getPitcherYearLeaders,
   getRecordYears,
   getYearBoards,
   getYearLeaders,
   rankEntries,
+  rankPitcherEntries,
+  type PitcherRecordCategory,
   type RankedEntry,
+  type RankedPitcherEntry,
   type RecordCategory,
   type RecordFamily
 } from '../records';
@@ -165,14 +175,151 @@ function buildColumns(
   return [...lead, ...middle, ...period, ...stats, ...extra];
 }
 
+
+function buildPitcherColumns(mode: Mode, category: PitcherRecordCategory, showYear: boolean): {
+  key: string;
+  label: string;
+  align?: 'left' | 'right';
+  className?: string;
+  render: (row: RankedPitcherEntry) => ReactNode;
+}[] {
+  const num = (v: number) => v.toLocaleString();
+  const hl = (key: string) => (category.key === key ? 'text-amber-300 font-bold' : 'text-ink-2');
+
+  const lead: {
+    key: string;
+    label: string;
+    align?: 'left' | 'right';
+    className?: string;
+    render: (row: RankedPitcherEntry) => ReactNode;
+  }[] = showYear
+    ? [
+        {
+          key: 'year',
+          label: '연도',
+          align: 'left',
+          className: 'w-20',
+          render: (r) => (
+            <div className="leading-tight">
+              <span className="text-sm font-semibold text-white tabular-nums">{r.year}</span>
+              <span className="block text-[10px] text-ink-3 truncate max-w-[84px]">{r.competition}</span>
+            </div>
+          )
+        }
+      ]
+    : [
+        {
+          key: 'rank',
+          label: '순위',
+          align: 'left',
+          className: 'w-9',
+          render: (r) => <RankNumber rank={r.rank} />
+        }
+      ];
+
+  const middle = [
+    {
+      key: 'player',
+      label: '선수',
+      align: 'left' as const,
+      className: '',
+      render: (r: RankedPitcherEntry) => (
+        <div className="min-w-0">
+          <div className="flex items-center gap-1.5">
+            <span className="text-sm font-semibold text-white truncate max-w-[84px] sm:max-w-[96px]" title={r.player.name}>{r.player.name}</span>
+            {r.ties > 0 && <span className="text-[10px] text-ink-3 whitespace-nowrap">외 {r.ties}명</span>}
+          </div>
+          <span className="sm:hidden block text-[11px] text-ink-3 truncate max-w-[104px]" title={r.team}>{r.team}</span>
+        </div>
+      )
+    },
+    {
+      key: 'team',
+      label: '소속',
+      align: 'left' as const,
+      className: 'hidden sm:table-cell',
+      render: (r: RankedPitcherEntry) => (
+        <span className="block max-w-[104px] truncate text-xs text-ink-2" title={r.team}>
+          {r.team}
+        </span>
+      )
+    }
+  ];
+
+  const period =
+    mode === 'career'
+      ? [
+          {
+            key: 'period',
+            label: '기간',
+            align: 'left' as const,
+            className: 'w-24',
+            render: (r: RankedPitcherEntry) => <span className="text-xs text-ink-2 tabular-nums whitespace-nowrap">{r.period}</span>
+          }
+        ]
+      : [];
+
+  const stats = [
+    {
+      key: 'outs',
+      label: '이닝',
+      align: 'right' as const,
+      render: (r: RankedPitcherEntry) => <span className={`${hl('outs')} tabular-nums`}>{formatInnings(r.stats.outs)}</span>
+    },
+    {
+      key: 'w',
+      label: '승',
+      align: 'right' as const,
+      render: (r: RankedPitcherEntry) => <span className={`${hl('w')} tabular-nums`}>{num(r.stats.w)}</span>
+    },
+    {
+      key: 'so',
+      label: '탈삼진',
+      align: 'right' as const,
+      render: (r: RankedPitcherEntry) => <span className={`${hl('so')} tabular-nums`}>{num(r.stats.so)}</span>
+    },
+    {
+      key: 'eraSafe',
+      label: '평균자책',
+      align: 'right' as const,
+      render: (r: RankedPitcherEntry) => (
+        <span className={`${hl('eraSafe')} tabular-nums`}>
+          {r.stats.eraSafe == null ? '—' : r.stats.eraSafe.toFixed(2)}
+        </span>
+      )
+    }
+  ];
+
+  const baseKeys = new Set(['outs', 'w', 'so', 'eraSafe']);
+  const extra = baseKeys.has(category.key)
+    ? []
+    : [
+        {
+          key: category.key,
+          label: category.label,
+          align: 'right' as const,
+          render: (r: RankedPitcherEntry) => {
+            const val = (r.stats as any)[category.key] as number | null;
+            return (
+              <span className="text-amber-300 font-bold tabular-nums">
+                {val == null ? '—' : category.format(val)}
+              </span>
+            );
+          }
+        }
+      ];
+
+  return [...lead, ...middle, ...period, ...stats, ...extra];
+}
+
 function RecordTable({
   columns,
   rows,
   onOpen,
   emptyText
 }: {
-  columns: Column[];
-  rows: RankedEntry[];
+  columns: { key: string; label: string; align?: 'left' | 'right'; className?: string; render: (row: any) => ReactNode }[];
+  rows: any[];
   onOpen: (playerId: string) => void;
   emptyText: string;
 }) {
@@ -229,32 +376,58 @@ function ShowMore({ shown, total, step, onMore }: { shown: number; total: number
 
 export default function RecordsView({
   batters,
+  pitchers,
   baselines,
+  pitcherBaselines,
+  eraBasis = 7,
   onOpenPlayer
 }: {
   batters: any[];
+  pitchers: any[];
   baselines: BatterBaselines;
-  onOpenPlayer: (playerId: string) => void;
+  pitcherBaselines: PitcherBaselines;
+  eraBasis?: number;
+  onOpenPlayer: (playerId: string, type?: 'BATTER' | 'PITCHER') => void;
 }) {
+  const [position, setPosition] = useState<'BATTER' | 'PITCHER'>('BATTER');
   const [mode, setMode] = useState<Mode>('year');
   const [categoryKey, setCategoryKey] = useState<RecordCategory['key']>('avg');
+  const [pitcherCatKey, setPitcherCatKey] = useState<PitcherRecordCategory['key']>('eraSafe');
   const [yearChoice, setYearChoice] = useState('');
   const [family, setFamily] = useState<RecordFamily>('북원');
   const [limit, setLimit] = useState(20);
 
   const category = RECORD_CATEGORIES.find((c) => c.key === categoryKey) || RECORD_CATEGORIES[0];
+  const pitcherCategory = PITCHER_RECORD_CATEGORIES.find((c) => c.key === pitcherCatKey) || PITCHER_RECORD_CATEGORIES[0];
 
   // 무거운 집계는 필요한 탭에서만 계산
   const seasonEntries = useMemo(
-    () => (mode === 'career' ? [] : buildSeasonEntries(batters, baselines)),
-    [mode, batters, baselines]
+    () => (position === 'BATTER' && mode !== 'career' ? buildSeasonEntries(batters, baselines) : []),
+    [position, mode, batters, baselines]
   );
   const careerEntries = useMemo(
-    () => (mode === 'career' ? buildCareerEntries(batters, baselines) : []),
-    [mode, batters, baselines]
+    () => (position === 'BATTER' && mode === 'career' ? buildCareerEntries(batters, baselines) : []),
+    [position, mode, batters, baselines]
+  );
+  const pitcherSeasonEntries = useMemo(
+    () =>
+      position === 'PITCHER' && mode !== 'career'
+        ? buildPitcherSeasonEntries(pitchers, eraBasis, pitcherBaselines)
+        : [],
+    [position, mode, pitchers, eraBasis, pitcherBaselines]
+  );
+  const pitcherCareerEntries = useMemo(
+    () =>
+      position === 'PITCHER' && mode === 'career'
+        ? buildPitcherCareerEntries(pitchers, eraBasis, pitcherBaselines)
+        : [],
+    [position, mode, pitchers, eraBasis, pitcherBaselines]
   );
 
-  const years = useMemo(() => getRecordYears(seasonEntries), [seasonEntries]);
+  const years = useMemo(
+    () => (position === 'BATTER' ? getRecordYears(seasonEntries) : getPitcherRecordYears(pitcherSeasonEntries)),
+    [position, seasonEntries, pitcherSeasonEntries]
+  );
   const year = yearChoice && years.includes(yearChoice) ? yearChoice : years[0] || '';
 
   const changeMode = (next: Mode) => {
@@ -262,10 +435,24 @@ export default function RecordsView({
     setLimit(next === 'career' ? 50 : 20);
   };
 
-  const careerRows = useMemo(() => rankEntries(careerEntries, category), [careerEntries, category]);
+  const careerRows = useMemo(
+    () => (position === 'BATTER' ? rankEntries(careerEntries, category) : []),
+    [position, careerEntries, category]
+  );
   const leaderRows = useMemo(
-    () => (mode === 'leaders' ? getYearLeaders(seasonEntries, family, category) : []),
-    [mode, seasonEntries, family, category]
+    () => (position === 'BATTER' && mode === 'leaders' ? getYearLeaders(seasonEntries, family, category) : []),
+    [position, mode, seasonEntries, family, category]
+  );
+  const pitcherCareerRows = useMemo(
+    () => (position === 'PITCHER' ? rankPitcherEntries(pitcherCareerEntries, pitcherCategory) : []),
+    [position, pitcherCareerEntries, pitcherCategory]
+  );
+  const pitcherLeaderRows = useMemo(
+    () =>
+      position === 'PITCHER' && mode === 'leaders'
+        ? getPitcherYearLeaders(pitcherSeasonEntries, family, pitcherCategory)
+        : [],
+    [position, mode, pitcherSeasonEntries, family, pitcherCategory]
   );
 
   return (
@@ -281,8 +468,30 @@ export default function RecordsView({
       <main className="flex-1 max-w-[1120px] w-full mx-auto px-4 py-6 space-y-4">
         {/* 컨트롤 */}
         <section className="bg-card rounded-xl p-4 space-y-3">
-          <div className="flex flex-col md:flex-row md:items-center gap-3">
-            <div className="grid grid-cols-3 h-10 rounded-lg bg-canvas/60 p-1 md:w-[360px]" role="tablist">
+          <div className="flex flex-col md:flex-row md:items-center gap-3 flex-wrap">
+            {pitchers.length > 0 && (
+              <div className="inline-flex h-10 rounded-lg bg-canvas/60 p-1 shrink-0">
+                {(['BATTER', 'PITCHER'] as const).map((pos) => (
+                  <button
+                    key={pos}
+                    onClick={() => {
+                      setPosition(pos);
+                      setLimit(mode === 'career' ? 50 : 20);
+                    }}
+                    className={`px-3 rounded-md text-sm font-bold transition-colors ${
+                      position === pos
+                        ? pos === 'BATTER'
+                          ? 'bg-amber-400 text-canvas'
+                          : 'bg-emerald-400 text-canvas'
+                        : 'text-ink-2 hover:text-white'
+                    }`}
+                  >
+                    {pos === 'BATTER' ? '타자' : '투수'}
+                  </button>
+                ))}
+              </div>
+            )}
+            <div className="grid grid-cols-3 h-10 rounded-lg bg-canvas/60 p-1 md:w-[340px]" role="tablist">
               {MODES.map((m) => (
                 <button
                   key={m.id}
@@ -334,117 +543,235 @@ export default function RecordsView({
           </div>
 
           <div className="flex flex-wrap gap-2">
-            {RECORD_CATEGORIES.map((c) => (
-              <button
-                key={c.key}
-                onClick={() => {
-                  setCategoryKey(c.key);
-                  setLimit(mode === 'career' ? 50 : 20);
-                }}
-                className={`h-8 px-3 rounded-lg text-sm transition-colors ${
-                  c.key === category.key
-                    ? 'bg-brand/25 text-blue-300 font-semibold'
-                    : 'bg-card-2 text-ink-2 hover:text-white'
-                }`}
-              >
-                {c.label}
-              </button>
-            ))}
+            {position === 'BATTER'
+              ? RECORD_CATEGORIES.map((c) => (
+                  <button
+                    key={c.key}
+                    onClick={() => {
+                      setCategoryKey(c.key);
+                      setLimit(mode === 'career' ? 50 : 20);
+                    }}
+                    className={`h-8 px-3 rounded-lg text-sm transition-colors ${
+                      c.key === category.key
+                        ? 'bg-brand/25 text-blue-300 font-semibold'
+                        : 'bg-card-2 text-ink-2 hover:text-white'
+                    }`}
+                  >
+                    {c.label}
+                  </button>
+                ))
+              : PITCHER_RECORD_CATEGORIES.map((c) => (
+                  <button
+                    key={c.key}
+                    onClick={() => {
+                      setPitcherCatKey(c.key);
+                      setLimit(mode === 'career' ? 50 : 20);
+                    }}
+                    className={`h-8 px-3 rounded-lg text-sm transition-colors ${
+                      c.key === pitcherCategory.key
+                        ? 'bg-brand/25 text-blue-300 font-semibold'
+                        : 'bg-card-2 text-ink-2 hover:text-white'
+                    }`}
+                  >
+                    {c.label}
+                  </button>
+                ))}
           </div>
         </section>
 
-        {/* 연도별 순위: 북원 / 영서 분리 */}
-        {mode === 'year' && (
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 items-start">
-            {RECORD_FAMILIES.map((f) => {
-              const boards = getYearBoards(seasonEntries, year, f, category, limit);
-              const meta = FAMILY_META[f];
-              const totalForMore = Math.max(0, ...boards.map((b) => b.rows.length));
-              return (
-                <section key={f} className="bg-card rounded-xl p-4 min-w-0">
-                  <div className="flex items-center justify-between gap-2 mb-3">
-                    <h2 className="text-lg font-semibold text-white tracking-tight">
-                      {year}년 {meta.league}
-                    </h2>
-                    <div className="flex items-center gap-1.5">
-                      <Pill tone={meta.tone}>{meta.division}</Pill>
-                      <Pill>{category.label} 순위</Pill>
-                    </div>
-                  </div>
-                  {boards.length === 0 ? (
-                    <p className="py-10 text-center text-sm text-ink-3">
-                      {year}년에는 {meta.league} 기록이 없습니다.
-                    </p>
-                  ) : (
-                    boards.map((board) => (
-                      <div key={board.competition} className="mb-2 last:mb-0">
-                        {boards.length > 1 && (
-                          <p className="mb-1.5 text-xs font-semibold text-brand-soft">{board.competition}</p>
-                        )}
-                        <RecordTable
-                          columns={buildColumns('year', category, false)}
-                          rows={board.rows}
-                          onOpen={onOpenPlayer}
-                          emptyText="조건을 충족한 선수가 없습니다."
-                        />
+        {position === 'BATTER' ? (
+          <>
+            {mode === 'year' && (
+              <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 items-start">
+                {RECORD_FAMILIES.map((f) => {
+                  const boards = getYearBoards(seasonEntries, year, f, category, limit);
+                  const meta = FAMILY_META[f];
+                  const totalForMore = Math.max(0, ...boards.map((b) => b.rows.length));
+                  return (
+                    <section key={f} className="bg-card rounded-xl p-4 min-w-0">
+                      <div className="flex items-center justify-between gap-2 mb-3">
+                        <h2 className="text-lg font-semibold text-white tracking-tight">
+                          {year}년 {meta.league}
+                        </h2>
+                        <div className="flex items-center gap-1.5">
+                          <Pill tone={meta.tone}>{meta.division}</Pill>
+                          <Pill>{category.label} 순위</Pill>
+                        </div>
                       </div>
-                    ))
-                  )}
-                  {boards.length > 0 && totalForMore >= limit && (
-                    <ShowMore shown={limit} total={limit + 1} step={30} onMore={() => setLimit((l) => l + 30)} />
-                  )}
-                </section>
-              );
-            })}
-          </div>
-        )}
-
-        {/* 역대 1위 */}
-        {mode === 'leaders' && (
-          <section className="bg-card rounded-xl p-4">
-            <div className="flex items-center justify-between gap-2 mb-3">
-              <h2 className="text-lg font-semibold text-white tracking-tight">
-                {FAMILY_META[family].league} 역대 {category.label} 1위
-              </h2>
-              <Pill tone={FAMILY_META[family].tone}>{FAMILY_META[family].division}</Pill>
-            </div>
-            <RecordTable
-              columns={buildColumns('leaders', category, true)}
-              rows={leaderRows}
-              onOpen={onOpenPlayer}
-              emptyText="집계할 기록이 없습니다."
-            />
-          </section>
-        )}
-
-        {/* 통산 순위 */}
-        {mode === 'career' && (
-          <section className="bg-card rounded-xl p-4">
-            <div className="flex items-center justify-between gap-2 mb-3">
-              <h2 className="text-lg font-semibold text-white tracking-tight">통산 {category.label} 순위</h2>
-              <div className="flex items-center gap-1.5">
-                <Pill>{careerRows.length.toLocaleString()}명</Pill>
-                {category.isRate && <Pill tone="amber">통산 {CAREER_RATE_MIN_PA}타석 이상</Pill>}
+                      {boards.length === 0 ? (
+                        <p className="py-10 text-center text-sm text-ink-3">
+                          {year}년에는 {meta.league} 기록이 없습니다.
+                        </p>
+                      ) : (
+                        boards.map((board) => (
+                          <div key={board.competition} className="mb-2 last:mb-0">
+                            {boards.length > 1 && (
+                              <p className="mb-1.5 text-xs font-semibold text-brand-soft">{board.competition}</p>
+                            )}
+                            <RecordTable
+                              columns={buildColumns('year', category, false)}
+                              rows={board.rows}
+                              onOpen={(id) => onOpenPlayer(id, 'BATTER')}
+                              emptyText="조건을 충족한 선수가 없습니다."
+                            />
+                          </div>
+                        ))
+                      )}
+                      {boards.length > 0 && totalForMore >= limit && (
+                        <ShowMore
+                          shown={limit}
+                          total={limit + 1}
+                          step={20}
+                          onMore={() => setLimit((n) => n + 20)}
+                        />
+                      )}
+                    </section>
+                  );
+                })}
               </div>
-            </div>
-            <RecordTable
-              columns={buildColumns('career', category, false)}
-              rows={careerRows.slice(0, limit)}
-              onOpen={onOpenPlayer}
-              emptyText="집계할 기록이 없습니다."
-            />
-            <ShowMore shown={limit} total={careerRows.length} step={50} onMore={() => setLimit((l) => l + 50)} />
-          </section>
-        )}
+            )}
 
-        <p className="flex items-start gap-1.5 text-xs text-ink-3 leading-relaxed px-1">
-          <Info className="w-3.5 h-3.5 mt-0.5 shrink-0" />
-          <span>
-            타율·출루율·OPS는 리그 규정타석(정식경기 × 2) 충족자만 순위에 오릅니다. 동률은 리그 순위 기준으로
-            정렬하며 공동 기록은 &lsquo;동률&rsquo;으로 표시합니다. 2011 토요리그는 북원·영서 어느 부에도 속하지 않아
-            연도별 보드에서 제외하고 통산에만 합산합니다. 북원·영서는 부(리그 수준)가 달라 서로 순위를 섞지 않습니다.
-          </span>
-        </p>
+            {mode === 'leaders' && (
+              <section className="bg-card rounded-xl p-4">
+                <div className="flex items-center justify-between gap-2 mb-3">
+                  <h2 className="text-lg font-semibold text-white tracking-tight">
+                    {FAMILY_META[family].league} 역대 연도별 {category.label} 1위
+                  </h2>
+                  <Pill tone={FAMILY_META[family].tone}>{FAMILY_META[family].division}</Pill>
+                </div>
+                <RecordTable
+                  columns={buildColumns('leaders', category, true)}
+                  rows={leaderRows}
+                  onOpen={(id) => onOpenPlayer(id, 'BATTER')}
+                  emptyText="해당 리그 기록이 없습니다."
+                />
+              </section>
+            )}
+
+            {mode === 'career' && (
+              <section className="bg-card rounded-xl p-4">
+                <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
+                  <h2 className="text-lg font-semibold text-white tracking-tight">
+                    통산 {category.label} 순위
+                  </h2>
+                  <div className="flex items-center gap-1.5">
+                    {category.isRate && <Pill>통산 {CAREER_RATE_MIN_PA}타석 이상</Pill>}
+                    <Pill tone="brand">{careerRows.length.toLocaleString()}명</Pill>
+                  </div>
+                </div>
+                <RecordTable
+                  columns={buildColumns('career', category, false)}
+                  rows={careerRows.slice(0, limit)}
+                  onOpen={(id) => onOpenPlayer(id, 'BATTER')}
+                  emptyText="조건을 충족한 선수가 없습니다."
+                />
+                <ShowMore
+                  shown={Math.min(limit, careerRows.length)}
+                  total={careerRows.length}
+                  step={50}
+                  onMore={() => setLimit((n) => n + 50)}
+                />
+              </section>
+            )}
+          </>
+        ) : (
+          <>
+            {mode === 'year' && (
+              <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 items-start">
+                {RECORD_FAMILIES.map((f) => {
+                  const boards = getPitcherYearBoards(pitcherSeasonEntries, year, f, pitcherCategory, limit);
+                  const meta = FAMILY_META[f];
+                  const totalForMore = Math.max(0, ...boards.map((b) => b.rows.length));
+                  return (
+                    <section key={f} className="bg-card rounded-xl p-4 min-w-0">
+                      <div className="flex items-center justify-between gap-2 mb-3">
+                        <h2 className="text-lg font-semibold text-white tracking-tight">
+                          {year}년 {meta.league}
+                        </h2>
+                        <div className="flex items-center gap-1.5">
+                          <Pill tone={meta.tone}>{meta.division}</Pill>
+                          <Pill>{pitcherCategory.label} 순위</Pill>
+                        </div>
+                      </div>
+                      {boards.length === 0 ? (
+                        <p className="py-10 text-center text-sm text-ink-3">
+                          {year}년에는 {meta.league} 투수 기록이 없습니다.
+                        </p>
+                      ) : (
+                        boards.map((board) => (
+                          <div key={board.competition} className="mb-2 last:mb-0">
+                            {boards.length > 1 && (
+                              <p className="mb-1.5 text-xs font-semibold text-brand-soft">{board.competition}</p>
+                            )}
+                            <RecordTable
+                              columns={buildPitcherColumns('year', pitcherCategory, false)}
+                              rows={board.rows}
+                              onOpen={(id) => onOpenPlayer(id, 'PITCHER')}
+                              emptyText="조건을 충족한 투수가 없습니다."
+                            />
+                          </div>
+                        ))
+                      )}
+                      {boards.length > 0 && totalForMore >= limit && (
+                        <ShowMore
+                          shown={limit}
+                          total={limit + 1}
+                          step={20}
+                          onMore={() => setLimit((n) => n + 20)}
+                        />
+                      )}
+                    </section>
+                  );
+                })}
+              </div>
+            )}
+
+            {mode === 'leaders' && (
+              <section className="bg-card rounded-xl p-4">
+                <div className="flex items-center justify-between gap-2 mb-3">
+                  <h2 className="text-lg font-semibold text-white tracking-tight">
+                    {FAMILY_META[family].league} 역대 연도별 {pitcherCategory.label} 1위
+                  </h2>
+                  <Pill tone={FAMILY_META[family].tone}>{FAMILY_META[family].division}</Pill>
+                </div>
+                <RecordTable
+                  columns={buildPitcherColumns('leaders', pitcherCategory, true)}
+                  rows={pitcherLeaderRows}
+                  onOpen={(id) => onOpenPlayer(id, 'PITCHER')}
+                  emptyText="해당 리그 기록이 없습니다."
+                />
+              </section>
+            )}
+
+            {mode === 'career' && (
+              <section className="bg-card rounded-xl p-4">
+                <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
+                  <h2 className="text-lg font-semibold text-white tracking-tight">
+                    통산 {pitcherCategory.label} 순위
+                  </h2>
+                  <div className="flex items-center gap-1.5">
+                    {pitcherCategory.isRate && (
+                      <Pill>통산 {formatInnings(CAREER_PITCHER_MIN_OUTS)}이닝 이상</Pill>
+                    )}
+                    <Pill tone="brand">{pitcherCareerRows.length.toLocaleString()}명</Pill>
+                  </div>
+                </div>
+                <RecordTable
+                  columns={buildPitcherColumns('career', pitcherCategory, false)}
+                  rows={pitcherCareerRows.slice(0, limit)}
+                  onOpen={(id) => onOpenPlayer(id, 'PITCHER')}
+                  emptyText="조건을 충족한 투수가 없습니다."
+                />
+                <ShowMore
+                  shown={Math.min(limit, pitcherCareerRows.length)}
+                  total={pitcherCareerRows.length}
+                  step={50}
+                  onMore={() => setLimit((n) => n + 50)}
+                />
+              </section>
+            )}
+          </>
+        )}
       </main>
     </>
   );

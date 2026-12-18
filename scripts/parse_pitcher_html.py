@@ -26,7 +26,7 @@ DEFAULT_PUBLIC_DIR = ROOT / "public" / "data"
 STAT_FIELDS = (
     "g", "w", "l", "sv", "hld", "bsv", "cg", "sho",
     "bf", "ab", "h", "hr", "r", "er",
-    "bb", "ibb", "hbp", "so", "wp", "bk", "np",
+    "sh", "sf", "bb", "ibb", "hbp", "so", "wp", "bk", "np",
 )
 RATE_FIELDS = ("era", "whip", "win_pct")
 HEADER_ALIASES = {
@@ -50,6 +50,8 @@ HEADER_ALIASES = {
     "hr": {"피홈런", "홈런", "hr"},
     "r": {"실점", "r"},
     "er": {"자책", "자책점", "er"},
+    "sh": {"희타", "희생타", "희생번트", "sh"},
+    "sf": {"희비", "희생플라이", "sf"},
     "bb": {"볼넷", "bb"},
     "ibb": {"고4", "고의4구", "고의사구", "ibb"},
     "hbp": {"사구", "몸에맞는볼", "몸에맞는공", "hbp"},

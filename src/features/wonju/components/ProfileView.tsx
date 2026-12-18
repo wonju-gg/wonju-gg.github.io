@@ -488,7 +488,12 @@ export default function ProfileView({
                           <th className="py-2.5 px-2.5 text-right">탈삼진</th>
                           <th className="py-2.5 px-3 text-right">평균자책({eraBasis}회)</th>
                           <th className="py-2.5 px-3 text-right">이닝당 주자</th>
-                          <th className="py-2.5 px-4 text-right">9이닝 삼진</th>
+                          <th className="py-2.5 px-3 text-right">9이닝 삼진</th>
+                          <th className="py-2.5 px-2.5 text-right">투구수</th>
+                          <th className="py-2.5 px-2.5 text-right">FIP<span className="text-[9px] text-ink-3">(참고)</span></th>
+                          <th className="py-2.5 px-2.5 text-right">ERA−</th>
+                          <th className="py-2.5 px-2.5 text-right">K%−BB%</th>
+                          <th className="py-2.5 px-4 text-right">이닝당 투구</th>
                         </>
                       )}
                     </tr>
@@ -536,9 +541,14 @@ export default function ProfileView({
                             <td className="py-3 px-2.5 text-right text-slate-300">{s.bb}</td>
                             <td className="py-3 px-2.5 text-right text-ink-2">{s.hbp}</td>
                             <td className="py-3 px-2.5 text-right text-amber-200 font-bold">{s.so}</td>
-                            <td className="py-3 px-3 text-right text-brand-soft font-bold">{s.computed.era.toFixed(2)}</td>
-                            <td className="py-3 px-3 text-right text-slate-300">{s.computed.whip.toFixed(2)}</td>
-                            <td className="py-3 px-4 text-right text-slate-300">{s.computed.k9.toFixed(1)}</td>
+                            <td className="py-3 px-3 text-right text-brand-soft font-bold">{s.computed.eraSafe == null ? '—' : s.computed.eraSafe.toFixed(2)}</td>
+                            <td className="py-3 px-3 text-right text-slate-300">{s.computed.whipSafe == null ? '—' : s.computed.whipSafe.toFixed(2)}</td>
+                            <td className="py-3 px-3 text-right text-slate-300">{s.computed.k9Safe == null ? '—' : s.computed.k9Safe.toFixed(1)}</td>
+                            <td className="py-3 px-2.5 text-right text-ink-2">{s.computed.npTotal == null ? '—' : s.computed.npTotal}</td>
+                            <td className="py-3 px-2.5 text-right text-amber-300">{s.computed.fip == null ? '—' : s.computed.fip.toFixed(2)}</td>
+                            <td className="py-3 px-2.5 text-right text-cyan-300">{s.computed.eraMinus == null ? '—' : Math.round(s.computed.eraMinus)}</td>
+                            <td className="py-3 px-2.5 text-right text-emerald-300">{s.computed.kPctMinusBbPct == null ? '—' : `${s.computed.kPctMinusBbPct >= 0 ? '+' : ''}${s.computed.kPctMinusBbPct.toFixed(1)}%`}</td>
+                            <td className="py-3 px-4 text-right text-slate-300">{s.computed.pPerIp == null ? '—' : s.computed.pPerIp.toFixed(1)}</td>
                           </>
                         )}
                       </tr>
@@ -587,9 +597,14 @@ export default function ProfileView({
                           <td className="py-3.5 px-2.5 text-right text-white">{profileData.careerStats.bb}</td>
                           <td className="py-3.5 px-2.5 text-right text-slate-200">{profileData.careerStats.hbp}</td>
                           <td className="py-3.5 px-2.5 text-right text-amber-300">{profileData.careerStats.so}</td>
-                          <td className="py-3.5 px-3 text-right text-brand-soft font-black">{profileData.careerStats.era.toFixed(2)}</td>
-                          <td className="py-3.5 px-3 text-right text-white">{profileData.careerStats.whip.toFixed(2)}</td>
-                          <td className="py-3.5 px-4 text-right text-white">{profileData.careerStats.k9.toFixed(1)}</td>
+                          <td className="py-3.5 px-3 text-right text-brand-soft font-black">{profileData.careerStats.eraSafe == null ? '—' : profileData.careerStats.eraSafe.toFixed(2)}</td>
+                          <td className="py-3.5 px-3 text-right text-white">{profileData.careerStats.whipSafe == null ? '—' : profileData.careerStats.whipSafe.toFixed(2)}</td>
+                          <td className="py-3.5 px-3 text-right text-white">{profileData.careerStats.k9Safe == null ? '—' : profileData.careerStats.k9Safe.toFixed(1)}</td>
+                          <td className="py-3.5 px-2.5 text-right text-slate-200">{profileData.careerStats.npTotal == null ? '—' : profileData.careerStats.npTotal}</td>
+                          <td className="py-3.5 px-2.5 text-right text-amber-300">{profileData.careerStats.fip == null ? '—' : profileData.careerStats.fip.toFixed(2)}</td>
+                          <td className="py-3.5 px-2.5 text-right text-cyan-300">{profileData.careerStats.eraMinus == null ? '—' : Math.round(profileData.careerStats.eraMinus)}</td>
+                          <td className="py-3.5 px-2.5 text-right text-emerald-300">{profileData.careerStats.kPctMinusBbPct == null ? '—' : `${profileData.careerStats.kPctMinusBbPct >= 0 ? '+' : ''}${profileData.careerStats.kPctMinusBbPct.toFixed(1)}%`}</td>
+                          <td className="py-3.5 px-4 text-right text-white">{profileData.careerStats.pPerIp == null ? '—' : profileData.careerStats.pPerIp.toFixed(1)}</td>
                         </>
                       )}
                     </tr>

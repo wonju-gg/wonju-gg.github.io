@@ -195,3 +195,206 @@ export function getYearLeaders(
     (a, b) => Number(b.year) - Number(a.year) || a.competition.localeCompare(b.competition, 'ko')
   );
 }
+
+// ============================================================================
+// 투수 역대 기록실 (누적: 다승·이닝·탈삼진·세이브·홀드·투구수 / 비율: 평균자책·WHIP·승률)
+// ============================================================================
+import { computePitcherStats, formatInnings, type PitcherBaselines } from './domain';
+
+export const CAREER_PITCHER_MIN_OUTS = 180; // 통산 60.0이닝 이상
+const SEASON_FALLBACK_MIN_OUTS = TIER_RULES.pitcher.qualification.minOutsSeason;
+
+export type PitcherRecordCategoryKey =
+  | 'eraSafe'
+  | 'w'
+  | 'outs'
+  | 'so'
+  | 'sv'
+  | 'hld'
+  | 'npTotal'
+  | 'whipSafe'
+  | 'winPctSafe';
+
+export type PitcherRecordCategory = {
+  key: PitcherRecordCategoryKey;
+  label: string;
+  isRate: boolean;
+  dir: 'asc' | 'desc';
+  format: (value: number) => string;
+};
+
+export const PITCHER_RECORD_CATEGORIES: PitcherRecordCategory[] = [
+  { key: 'eraSafe', label: '평균자책', isRate: true, dir: 'asc', format: (v) => v.toFixed(2) },
+  { key: 'w', label: '다승', isRate: false, dir: 'desc', format: (v) => String(v) },
+  { key: 'outs', label: '이닝', isRate: false, dir: 'desc', format: formatInnings },
+  { key: 'so', label: '탈삼진', isRate: false, dir: 'desc', format: (v) => String(v) },
+  { key: 'sv', label: '세이브', isRate: false, dir: 'desc', format: (v) => String(v) },
+  { key: 'hld', label: '홀드', isRate: false, dir: 'desc', format: (v) => String(v) },
+  { key: 'npTotal', label: '투구수', isRate: false, dir: 'desc', format: (v) => v.toLocaleString() },
+  { key: 'whipSafe', label: 'WHIP', isRate: true, dir: 'asc', format: (v) => v.toFixed(2) },
+  { key: 'winPctSafe', label: '승률', isRate: true, dir: 'desc', format: formatRate }
+];
+
+export type PitcherRecordEntry = {
+  player: any;
+  year: string;
+  competition: string;
+  family: string;
+  team: string;
+  period: string;
+  stats: ReturnType<typeof computePitcherStats>;
+  qualified: boolean;
+};
+
+export type RankedPitcherEntry = PitcherRecordEntry & { rank: number; ties: number };
+
+function pickPitcherTeams(records: any[]) {
+  const byTeam = new Map<string, number>();
+  for (const rec of records) byTeam.set(rec.team, (byTeam.get(rec.team) || 0) + (rec.outs || 0));
+  return [...byTeam.entries()].sort((a, b) => b[1] - a[1]).map(([team]) => team);
+}
+
+export function buildPitcherSeasonEntries(
+  pitchers: any[],
+  eraBasis: number,
+  baselines: PitcherBaselines
+): PitcherRecordEntry[] {
+  const entries: PitcherRecordEntry[] = [];
+  for (const player of pitchers) {
+    const groups = new Map<string, any[]>();
+    for (const rec of player.seasons) {
+      const key = `${rec.year}|${rec.league}`;
+      const list = groups.get(key);
+      if (list) list.push(rec);
+      else groups.set(key, [rec]);
+    }
+    for (const [key, records] of groups) {
+      const [year, competition] = key.split('|');
+      const stats = computePitcherStats(records, eraBasis, baselines);
+      const reqOuts = records.every((r) => r.requiredOuts != null)
+        ? records.reduce((a, r) => a + r.requiredOuts, 0)
+        : null;
+      const officialQualified = reqOuts != null ? stats.outs >= reqOuts : null;
+      entries.push({
+        player,
+        year,
+        competition,
+        family: leagueFamily(competition),
+        team: pickPitcherTeams(records).join(' / '),
+        period: year,
+        stats,
+        qualified: officialQualified ?? stats.outs >= SEASON_FALLBACK_MIN_OUTS
+      });
+    }
+  }
+  return entries;
+}
+
+export function buildPitcherCareerEntries(
+  pitchers: any[],
+  eraBasis: number,
+  baselines: PitcherBaselines
+): PitcherRecordEntry[] {
+  return pitchers
+    .filter((player) => player.seasons.length > 0)
+    .map((player) => {
+      const stats = computePitcherStats(player.seasons, eraBasis, baselines);
+      const years = player.seasons.map((s: any) => Number(s.year));
+      const first = Math.min(...years);
+      const last = Math.max(...years);
+      const latest = player.seasons[0];
+      return {
+        player,
+        year: '통산',
+        competition: '전체',
+        family: '통산',
+        team: latest.team,
+        period: first === last ? `${first}` : `${first}–${last}`,
+        stats,
+        qualified: stats.outs >= CAREER_PITCHER_MIN_OUTS
+      };
+    });
+}
+
+function isPitcherEligible(entry: PitcherRecordEntry, category: PitcherRecordCategory) {
+  const value = (entry.stats as any)[category.key] as number | null;
+  if (value == null) return false;
+  if (category.isRate) return entry.stats.outs > 0 && entry.qualified;
+  return value > 0;
+}
+
+export function rankPitcherEntries(
+  entries: PitcherRecordEntry[],
+  category: PitcherRecordCategory,
+  limit?: number
+): RankedPitcherEntry[] {
+  const eligible = entries
+    .filter((entry) => isPitcherEligible(entry, category))
+    .sort((a, b) => compareWithTieBreakers(a, b, category.key, category.dir));
+
+  const ranked: RankedPitcherEntry[] = [];
+  let i = 0;
+  while (i < eligible.length) {
+    const val = (eligible[i].stats as any)[category.key] as number;
+    let j = i + 1;
+    while (j < eligible.length && Math.abs(((eligible[j].stats as any)[category.key] as number) - val) <= 1e-9) {
+      j += 1;
+    }
+    const rank = i + 1;
+    const ties = j - i - 1;
+    for (let k = i; k < j; k += 1) {
+      ranked.push({ ...eligible[k], rank, ties });
+    }
+    i = j;
+  }
+
+  return limit != null ? ranked.slice(0, limit) : ranked;
+}
+
+export function getPitcherRecordYears(entries: PitcherRecordEntry[]) {
+  return [...new Set(entries.filter((e) => isBoardFamily(e.family)).map((e) => e.year))].sort(
+    (a, b) => Number(b) - Number(a)
+  );
+}
+
+export function getPitcherYearBoards(
+  entries: PitcherRecordEntry[],
+  year: string,
+  family: RecordFamily,
+  category: PitcherRecordCategory,
+  limit: number
+) {
+  const subset = entries.filter((e) => e.year === year && e.family === family);
+  const competitions = [...new Set(subset.map((e) => e.competition))];
+  return competitions.map((competition) => ({
+    competition,
+    rows: rankPitcherEntries(
+      subset.filter((e) => e.competition === competition),
+      category,
+      limit
+    )
+  }));
+}
+
+export function getPitcherYearLeaders(
+  entries: PitcherRecordEntry[],
+  family: RecordFamily,
+  category: PitcherRecordCategory
+): RankedPitcherEntry[] {
+  const subset = entries.filter((e) => e.family === family);
+  const keys = [...new Set(subset.map((e) => `${e.year}|${e.competition}`))];
+  const leaders: RankedPitcherEntry[] = [];
+  for (const k of keys) {
+    const [year, competition] = k.split('|');
+    const ranked = rankPitcherEntries(
+      subset.filter((e) => e.year === year && e.competition === competition),
+      category
+    );
+    if (ranked.length === 0) continue;
+    leaders.push({ ...ranked[0], ties: ranked.filter((r) => r.rank === 1).length - 1 });
+  }
+  return leaders.sort((a, b) => {
+    const yDiff = Number(b.year) - Number(a.year);
+    return yDiff !== 0 ? yDiff : a.competition.localeCompare(b.competition, 'ko');
+  });
+}

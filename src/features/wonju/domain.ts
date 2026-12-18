@@ -52,6 +52,11 @@ export function groupBatterSeasons(records: any[]) {
 export function groupPitcherSeasons(records: any[]) {
   const playersById = new Map<string, any>();
   const statFields = ['g', 'w', 'l', 'sv', 'hld', 'outs', 'h', 'hr', 'r', 'er', 'bb', 'hbp', 'so'];
+  const toOptNum = (v: unknown): number | null => {
+    if (v == null || v === '') return null;
+    const n = Number(v);
+    return Number.isFinite(n) ? n : null;
+  };
 
   for (const record of records) {
     if (!record.player_id || record.season == null) continue;
@@ -71,6 +76,25 @@ export function groupPitcherSeasons(records: any[]) {
       playersById.set(record.player_id, player);
     }
 
+    const baseStats = Object.fromEntries(statFields.map((field) => [field, Number(record[field]) || 0]));
+    const bf = toOptNum(record.bf);
+    let ab = toOptNum(record.ab);
+    let np = toOptNum(record.np);
+    const wp = toOptNum(record.wp);
+    const ibb = toOptNum(record.ibb);
+    const sh = toOptNum(record.sh);
+    const sf = toOptNum(record.sf);
+
+    if (baseStats.outs > 0 && np === 0) np = null;
+    if (
+      ab == null ||
+      (ab === 0 &&
+        (baseStats.h > 0 ||
+          (bf != null && bf > baseStats.bb + baseStats.hbp + (sh ?? 0) + (sf ?? 0))))
+    ) {
+      ab = null;
+    }
+
     player.seasons.push({
       year: String(record.season),
       name: record.name || player.name,
@@ -82,7 +106,14 @@ export function groupPitcherSeasons(records: any[]) {
       requiredOuts: record.qualification?.required_outs ?? null,
       officialQualified: record.qualification?.qualified ?? null,
       era_eligible: record.era_eligible === true,
-      ...Object.fromEntries(statFields.map((field) => [field, Number(record[field]) || 0]))
+      ...baseStats,
+      bf,
+      ab,
+      np,
+      wp,
+      ibb,
+      sh,
+      sf
     });
   }
 
@@ -314,7 +345,56 @@ export function computeBatterStats(records: any[], baselines?: BatterBaselines) 
   return { ...sum, tb, avg, obp, slg, ops, bbk, isop, babip, woba, wrcPlus, requiredPa, officialQualified };
 }
 
-export function computePitcherStats(records: any[], eraBasis = 7) {
+export type PitcherBaseline = { avgEra7: number; cFip7: number };
+export type PitcherBaselines = Map<string, PitcherBaseline>;
+
+function pitcherBaselineKey(year: string | number, groupCode: string | number, league: string) {
+  const code = String(groupCode || '').trim();
+  return `${year}|${code || leagueFamily(league)}`;
+}
+
+export function buildPitcherBaselines(pitchers: any[]): PitcherBaselines {
+  const buckets = new Map<string, any[]>();
+  for (const p of pitchers) {
+    for (const s of p.seasons) {
+      if ((s.outs || 0) <= 0) continue;
+      const key = pitcherBaselineKey(s.year, s.leagueGroupCode, s.league || '');
+      const list = buckets.get(key);
+      if (list) list.push(s);
+      else buckets.set(key, [s]);
+    }
+  }
+  const map: PitcherBaselines = new Map();
+  for (const [key, list] of buckets) {
+    const qualified = list.filter((s) => s.officialQualified === true);
+    const pool = qualified.length > 0 ? qualified : list;
+    let outs = 0;
+    let er = 0;
+    let hr = 0;
+    let bb = 0;
+    let ibb = 0;
+    let hbp = 0;
+    let so = 0;
+    for (const s of pool) {
+      outs += s.outs || 0;
+      er += s.er || 0;
+      hr += s.hr || 0;
+      bb += s.bb || 0;
+      ibb += s.ibb ?? 0;
+      hbp += s.hbp || 0;
+      so += s.so || 0;
+    }
+    if (outs <= 0) continue;
+    const avgEra7 = (er * 21) / outs;
+    const ip = outs / 3;
+    const core7 = ((13 * hr + 3 * (bb - ibb + hbp) - 2 * so) / ip) * (7 / 9);
+    const cFip7 = avgEra7 - core7;
+    map.set(key, { avgEra7, cFip7 });
+  }
+  return map;
+}
+
+export function computePitcherStats(records: any[], eraBasis = 7, baselines?: PitcherBaselines) {
   const sum = records.reduce(
     (acc, r) => ({
       g: acc.g + (r.g || 0),
@@ -328,10 +408,11 @@ export function computePitcherStats(records: any[], eraBasis = 7) {
       r: acc.r + (r.r || 0),
       er: acc.er + (r.er || 0),
       bb: acc.bb + (r.bb || 0),
+      ibb: acc.ibb + (r.ibb ?? 0),
       hbp: acc.hbp + (r.hbp || 0),
       so: acc.so + (r.so || 0)
     }),
-    { g: 0, w: 0, l: 0, sv: 0, hld: 0, outs: 0, h: 0, hr: 0, r: 0, er: 0, bb: 0, hbp: 0, so: 0 }
+    { g: 0, w: 0, l: 0, sv: 0, hld: 0, outs: 0, h: 0, hr: 0, r: 0, er: 0, bb: 0, ibb: 0, hbp: 0, so: 0 }
   );
 
   const era = sum.outs > 0 ? (sum.er * eraBasis * 3) / sum.outs : 0;
@@ -341,6 +422,154 @@ export function computePitcherStats(records: any[], eraBasis = 7) {
   const kbb = sum.bb > 0 ? sum.so / sum.bb : sum.so;
   const winPct = sum.w + sum.l > 0 ? sum.w / (sum.w + sum.l) : 0;
 
+  // Null-safe fields for table sorting & display ('—' when denominator/sample invalid)
+  const eraSafe = sum.outs > 0 ? era : null;
+  const whipSafe = sum.outs > 0 ? whip : null;
+  const k7 = sum.outs > 0 ? (sum.so * 21) / sum.outs : null;
+  const k9Safe = sum.outs > 0 ? k9 : null;
+  const bb9Safe = sum.outs > 0 ? bb9 : null;
+  const kbbSafe = sum.bb > 0 ? sum.so / sum.bb : null;
+  const winPctSafe = sum.w + sum.l > 0 ? sum.w / (sum.w + sum.l) : null;
+
+  let npTotal = 0;
+  let hasNp = false;
+  let npOuts = 0;
+  let npForIp = 0;
+  let npBf = 0;
+  let npForBf = 0;
+
+  let bfTotal = 0;
+  let hasBf = false;
+  let kBf = 0;
+  let kSo = 0;
+  let kBb = 0;
+
+  let abTotal = 0;
+  let hasAb = false;
+  let baaH = 0;
+  let baaAb = 0;
+
+  let obaH = 0;
+  let obaBb = 0;
+  let obaHbp = 0;
+  let obaAb = 0;
+  let obaSf = 0;
+
+  let babipH = 0;
+  let babipHr = 0;
+  let babipAb = 0;
+  let babipSo = 0;
+  let babipSf = 0;
+
+  let wpTotal = 0;
+  let hasWp = false;
+  let wpSum = 0;
+  let wpOuts = 0;
+
+  let hasSfData = false;
+
+  for (const r of records) {
+    if (r.sf != null) hasSfData = true;
+    if (r.np != null) {
+      hasNp = true;
+      npTotal += r.np;
+      if ((r.outs || 0) > 0) {
+        npForIp += r.np;
+        npOuts += r.outs;
+      }
+      if (r.bf != null && r.bf > 0) {
+        npForBf += r.np;
+        npBf += r.bf;
+      }
+    }
+    if (r.bf != null) {
+      hasBf = true;
+      bfTotal += r.bf;
+      if (r.bf > 0) {
+        kBf += r.bf;
+        kSo += r.so || 0;
+        kBb += r.bb || 0;
+      }
+    }
+    if (r.ab != null) {
+      hasAb = true;
+      abTotal += r.ab;
+      if (r.ab > 0) {
+        baaAb += r.ab;
+        baaH += r.h || 0;
+      }
+      obaH += r.h || 0;
+      obaBb += r.bb || 0;
+      obaHbp += r.hbp || 0;
+      obaAb += r.ab;
+      obaSf += r.sf ?? 0;
+
+      if ((r.h || 0) >= (r.hr || 0)) {
+        babipH += r.h || 0;
+        babipHr += r.hr || 0;
+        babipAb += r.ab;
+        babipSo += r.so || 0;
+        babipSf += r.sf ?? 0;
+      }
+    }
+    if (r.wp != null) {
+      hasWp = true;
+      wpTotal += r.wp;
+      if ((r.outs || 0) > 0) {
+        wpSum += r.wp;
+        wpOuts += r.outs;
+      }
+    }
+  }
+
+  const pPerIp = npOuts > 0 ? (npForIp * 3) / npOuts : null;
+  const pPerBf = npBf > 0 ? npForBf / npBf : null;
+  const kPctMinusBbPct = kBf > 0 ? ((kSo - kBb) / kBf) * 100 : null;
+  const baa = baaAb > 0 ? baaH / baaAb : null;
+  const obaDen = obaAb + obaBb + obaHbp + obaSf;
+  const oba = hasAb && obaDen > 0 ? (obaH + obaBb + obaHbp) / obaDen : null;
+  const babipNum = babipH - babipHr;
+  const babipDen = babipAb - babipSo - babipHr + babipSf;
+  const babipAgainst = hasAb && babipNum >= 0 && babipDen > 0 ? babipNum / babipDen : null;
+  const unearnedRatio = sum.r > 0 && sum.er <= sum.r ? (sum.r - sum.er) / sum.r : null;
+  const wpPerBasis = wpOuts > 0 ? (wpSum * eraBasis * 3) / wpOuts : null;
+
+  let eraMinus: number | null = null;
+  let fip: number | null = null;
+  if (baselines && sum.outs > 0) {
+    let expectedEr7 = 0;
+    let actualEr = 0;
+    let baseOuts = 0;
+    let weightedCfip7 = 0;
+    let fHr = 0;
+    let fBb = 0;
+    let fIbb = 0;
+    let fHbp = 0;
+    let fSo = 0;
+    for (const r of records) {
+      if ((r.outs || 0) <= 0) continue;
+      const base = baselines.get(pitcherBaselineKey(r.year, r.leagueGroupCode, r.league || ''));
+      if (!base) continue;
+      expectedEr7 += (base.avgEra7 * r.outs) / 21;
+      actualEr += r.er || 0;
+      baseOuts += r.outs;
+      weightedCfip7 += base.cFip7 * r.outs;
+      fHr += r.hr || 0;
+      fBb += r.bb || 0;
+      fIbb += r.ibb ?? 0;
+      fHbp += r.hbp || 0;
+      fSo += r.so || 0;
+    }
+    if (expectedEr7 > 0) {
+      eraMinus = (actualEr / expectedEr7) * 100;
+    }
+    if (baseOuts > 0) {
+      const cfipScaled = (weightedCfip7 / baseOuts) * (eraBasis / 7);
+      const core = 13 * fHr + 3 * (fBb - fIbb + fHbp) - 2 * fSo;
+      fip = (core / (baseOuts / 3)) * (eraBasis / 9) + cfipScaled;
+    }
+  }
+
   return {
     ...sum,
     ipDisplay: formatInnings(sum.outs),
@@ -349,7 +578,29 @@ export function computePitcherStats(records: any[], eraBasis = 7) {
     k9,
     bb9,
     kbb,
-    winPct
+    winPct,
+    eraSafe,
+    whipSafe,
+    k7,
+    k9Safe,
+    bb9Safe,
+    kbbSafe,
+    winPctSafe,
+    kPctMinusBbPct,
+    pPerIp,
+    pPerBf,
+    baa,
+    oba,
+    babipAgainst,
+    unearnedRatio,
+    wpPerBasis,
+    fip,
+    eraMinus,
+    npTotal: hasNp ? npTotal : null,
+    bfTotal: hasBf ? bfTotal : null,
+    abTotal: hasAb ? abTotal : null,
+    wpTotal: hasWp ? wpTotal : null,
+    hasSfData
   };
 }
 
@@ -627,7 +878,8 @@ export function compareWithTieBreakers(a: any, b: any, key: string, dir: string)
   const primaryDiff = ((rawA ?? 0) - (rawB ?? 0)) * mult;
   if (Math.abs(primaryDiff) > 1e-9) return primaryDiff;
 
-  const tieList = (LEAGUE_RULES.tieBreakers as Record<string, string[]>)[key];
+  const tieKey = key === 'eraSafe' ? 'era' : key;
+  const tieList = (LEAGUE_RULES.tieBreakers as Record<string, string[]>)[tieKey];
   if (tieList) {
     for (const rule of tieList) {
       const [field, order] = rule.split('_');

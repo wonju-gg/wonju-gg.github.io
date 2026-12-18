@@ -288,9 +288,9 @@ export default function LeaderboardView({
                       {([
                         ['basic', '기본'],
                         ['full', '상세'],
-                        ...(positionTab === 'BATTER' ? [['saber', '세이버']] : [])
+                        ['saber', '세이버']
                       ] as [string, string][]).map(([mode, label]) => {
-                        const active = (positionTab === 'PITCHER' && tableDetailMode === 'saber' ? 'full' : tableDetailMode) === mode;
+                        const active = tableDetailMode === mode;
                         return (
                           <button
                             key={mode}
@@ -549,9 +549,26 @@ export default function LeaderboardView({
                             <StatTh label="승-패-세" sub="W-L-SV" tip="승리 - 패배 - 세이브" sortKey="w" sortConfig={sortConfig} onSort={handleSort} align="center" />
                             <StatTh label="이닝" sub="IP" tip="던진 이닝 수 (.1=1/3, .2=2/3)" sortKey="outs" sortConfig={sortConfig} onSort={handleSort} />
                             <StatTh label="탈삼진" sub="SO" tip="삼진으로 잡은 아웃 수" sortKey="so" sortConfig={sortConfig} onSort={handleSort} />
-                            <StatTh label={`평균자책(${eraBasis}회)`} sub="ERA" tip={`${eraBasis}이닝 기준 평균 내주는 자책점 (낮을수록 우수)`} sortKey="era" sortConfig={sortConfig} onSort={handleSort} className="min-w-[135px] px-4" />
-                            <StatTh label="이닝당 주자" sub="WHIP" tip="1이닝당 안타+볼넷 허용 수 (낮을수록 안정적)" sortKey="whip" sortConfig={sortConfig} onSort={handleSort} />
-                            <StatTh label="9이닝 삼진" sub="K/9" tip="9이닝 환산 탈삼진 수 (구위 지표)" sortKey="k9" sortConfig={sortConfig} onSort={handleSort} />
+                            <StatTh label={`평균자책(${eraBasis}회)`} sub="ERA" tip={`${eraBasis}이닝 기준 평균 내주는 자책점 (낮을수록 우수)`} sortKey="eraSafe" sortConfig={sortConfig} onSort={handleSort} className="min-w-[135px] px-4" />
+                            <StatTh label="이닝당 주자" sub="WHIP" tip="1이닝당 안타+볼넷 허용 수 (낮을수록 안정적)" sortKey="whipSafe" sortConfig={sortConfig} onSort={handleSort} />
+                            <StatTh label="7이닝 삼진" sub="K/7" tip="원주 7이닝 환산 탈삼진 수" sortKey="k7" sortConfig={sortConfig} onSort={handleSort} />
+                            <StatTh label="9이닝 삼진" sub="K/9" tip="9이닝 환산 탈삼진 수" sortKey="k9Safe" sortConfig={sortConfig} onSort={handleSort} />
+                          </>
+                        ) : tableDetailMode === 'saber' ? (
+                          <>
+                            <StatTh label="이닝" sub="IP" tip="던진 이닝 수" sortKey="outs" sortConfig={sortConfig} onSort={handleSort} />
+                            <StatTh label={`평균자책(${eraBasis}회)`} sub="ERA" tip={`${eraBasis}이닝 기준 자책점`} sortKey="eraSafe" sortConfig={sortConfig} onSort={handleSort} />
+                            <StatTh label="FIP(참고)" sub="FIP" tip="홈런·볼넷·사구·탈삼진 기반 참고 지표 (MLB 상수·리그 평균 ERA 보정, 안타·장타 허용 미반영)" sortKey="fip" sortConfig={sortConfig} onSort={handleSort} />
+                            <StatTh label="ERA−(참고)" sub="ERA−" tip="연도·리그 평균(100) 대비 실점 비율. 낮을수록 우수 (통산은 이닝 가중 기대자책 기준)" sortKey="eraMinus" sortConfig={sortConfig} onSort={handleSort} />
+                            <StatTh label="삼진−볼넷%" sub="K%−BB%" tip="상대 타자 대비 탈삼진율에서 볼넷율을 뺀 지표" sortKey="kPctMinusBbPct" sortConfig={sortConfig} onSort={handleSort} />
+                            <StatTh label="삼진/볼넷" sub="K/BB" tip="볼넷 1개당 탈삼진 수 (볼넷 0이면 —)" sortKey="kbbSafe" sortConfig={sortConfig} onSort={handleSort} />
+                            <StatTh label="이닝당 투구수" sub="P/IP" tip="1이닝당 평균 투구 수 (투구수 미기록 시 —)" sortKey="pPerIp" sortConfig={sortConfig} onSort={handleSort} />
+                            <StatTh label="타자당 투구수" sub="P/BF" tip="상대 타자 1명당 평균 투구 수" sortKey="pPerBf" sortConfig={sortConfig} onSort={handleSort} />
+                            <StatTh label="피출루율" sub="OBA" tip="피안타·볼넷·사구 허용 비율 (원천 희비 미포함 시 희비 미반영 근사)" sortKey="oba" sortConfig={sortConfig} onSort={handleSort} />
+                            <StatTh label="피안타율" sub="BAA" tip="피타수 대비 피안타 비율" sortKey="baa" sortConfig={sortConfig} onSort={handleSort} />
+                            <StatTh label="인플레이 피안타율" sub="피BABIP" tip="홈런·삼진 제외 인플레이 타구가 안타로 연결된 비율 (희비 미포함 시 희비 미반영)" sortKey="babipAgainst" sortConfig={sortConfig} onSort={handleSort} />
+                            <StatTh label="비자책 비율" sub="비자책%" tip="총 실점 중 자책점을 제외한 비율 (실점 0이면 —)" sortKey="unearnedRatio" sortConfig={sortConfig} onSort={handleSort} />
+                            <StatTh label={`${eraBasis}이닝당 폭투`} sub={`WP/${eraBasis}`} tip={`${eraBasis}이닝 환산 폭투 수`} sortKey="wpPerBasis" sortConfig={sortConfig} onSort={handleSort} />
                           </>
                         ) : (
                           <>
@@ -560,6 +577,8 @@ export default function LeaderboardView({
                             <StatTh label="세이브" sub="SV" tip="경기 마무리 성공" sortKey="sv" sortConfig={sortConfig} onSort={handleSort} />
                             <StatTh label="홀드" sub="HLD" tip="리드를 지키고 마운드 인계" sortKey="hld" sortConfig={sortConfig} onSort={handleSort} />
                             <StatTh label="이닝" sub="IP" tip="던진 이닝 수" sortKey="outs" sortConfig={sortConfig} onSort={handleSort} />
+                            <StatTh label="상대타자" sub="BF" tip="상대한 총 타자 수" sortKey="bfTotal" sortConfig={sortConfig} onSort={handleSort} />
+                            <StatTh label="투구수" sub="NP" tip="던진 총 투구 수" sortKey="npTotal" sortConfig={sortConfig} onSort={handleSort} />
                             <StatTh label="피안타" sub="H" tip="허용한 안타 수" sortKey="h" sortConfig={sortConfig} onSort={handleSort} />
                             <StatTh label="피홈런" sub="HR" tip="허용한 홈런 수" sortKey="hr" sortConfig={sortConfig} onSort={handleSort} />
                             <StatTh label="실점" sub="R" tip="실책 포함 총 실점" sortKey="r" sortConfig={sortConfig} onSort={handleSort} />
@@ -567,10 +586,13 @@ export default function LeaderboardView({
                             <StatTh label="볼넷" sub="BB" tip="허용한 볼넷 수" sortKey="bb" sortConfig={sortConfig} onSort={handleSort} />
                             <StatTh label="사구" sub="HBP" tip="몸에 맞는 공 허용 수" sortKey="hbp" sortConfig={sortConfig} onSort={handleSort} />
                             <StatTh label="탈삼진" sub="SO" tip="삼진 아웃 수" sortKey="so" sortConfig={sortConfig} onSort={handleSort} />
-                            <StatTh label={`평균자책(${eraBasis}회)`} sub="ERA" tip={`${eraBasis}이닝 기준 평균자책점`} sortKey="era" sortConfig={sortConfig} onSort={handleSort} className="min-w-[130px] px-4" />
-                            <StatTh label="이닝당 주자" sub="WHIP" tip="1이닝당 안타+볼넷 허용 수" sortKey="whip" sortConfig={sortConfig} onSort={handleSort} />
-                            <StatTh label="9이닝 삼진" sub="K/9" tip="9이닝 환산 삼진" sortKey="k9" sortConfig={sortConfig} onSort={handleSort} />
-                            <StatTh label="9이닝 볼넷" sub="BB/9" tip="9이닝 환산 볼넷 (낮을수록 제구 우수)" sortKey="bb9" sortConfig={sortConfig} onSort={handleSort} />
+                            <StatTh label="폭투" sub="WP" tip="포수가 잡지 못한 공" sortKey="wpTotal" sortConfig={sortConfig} onSort={handleSort} />
+                            <StatTh label="피안타율" sub="BAA" tip="피타수 대비 피안타 비율" sortKey="baa" sortConfig={sortConfig} onSort={handleSort} />
+                            <StatTh label={`평균자책(${eraBasis}회)`} sub="ERA" tip={`${eraBasis}이닝 기준 평균자책점`} sortKey="eraSafe" sortConfig={sortConfig} onSort={handleSort} className="min-w-[120px] px-3" />
+                            <StatTh label="이닝당 주자" sub="WHIP" tip="1이닝당 안타+볼넷 허용 수" sortKey="whipSafe" sortConfig={sortConfig} onSort={handleSort} />
+                            <StatTh label="7이닝 삼진" sub="K/7" tip="7이닝 환산 탈삼진" sortKey="k7" sortConfig={sortConfig} onSort={handleSort} />
+                            <StatTh label="9이닝 삼진" sub="K/9" tip="9이닝 환산 탈삼진" sortKey="k9Safe" sortConfig={sortConfig} onSort={handleSort} />
+                            <StatTh label="9이닝 볼넷" sub="BB/9" tip="9이닝 환산 볼넷 (낮을수록 제구 우수)" sortKey="bb9Safe" sortConfig={sortConfig} onSort={handleSort} />
                           </>
                         )}
                       </tr>
@@ -698,17 +720,36 @@ export default function LeaderboardView({
                                   <td className="py-3 px-2.5 text-right font-mono font-bold text-slate-200 tabular-nums">{stats.so}</td>
                                   <td className="py-3 px-4 text-right">
                                     <div className="flex flex-col items-end gap-1">
-                                      <span className="font-mono font-black text-brand-soft tabular-nums">{stats.era.toFixed(2)}</span>
-                                      <div className="w-20 h-1.5 bg-canvas rounded-full overflow-hidden">
-                                        <div
-                                          className="h-full bg-gradient-to-r from-emerald-400 to-brand rounded-full"
-                                          style={{ width: `${Math.max(12, Math.min(100, (1 - stats.era / (7 * (eraBasis / 7))) * 100))}%` }}
-                                        />
-                                      </div>
+                                      <span className="font-mono font-black text-brand-soft tabular-nums">{stats.eraSafe == null ? '—' : stats.eraSafe.toFixed(2)}</span>
+                                      {stats.eraSafe != null && (
+                                        <div className="w-20 h-1.5 bg-canvas rounded-full overflow-hidden">
+                                          <div
+                                            className="h-full bg-gradient-to-r from-emerald-400 to-brand rounded-full"
+                                            style={{ width: `${Math.max(12, Math.min(100, (1 - stats.eraSafe / (7 * (eraBasis / 7))) * 100))}%` }}
+                                          />
+                                        </div>
+                                      )}
                                     </div>
                                   </td>
-                                  <td className="py-3 px-2.5 text-right font-mono text-slate-300 tabular-nums">{stats.whip.toFixed(2)}</td>
-                                  <td className="py-3 px-2.5 text-right font-mono text-slate-300 tabular-nums">{stats.k9.toFixed(1)}</td>
+                                  <td className="py-3 px-2.5 text-right font-mono text-slate-300 tabular-nums">{stats.whipSafe == null ? '—' : stats.whipSafe.toFixed(2)}</td>
+                                  <td className="py-3 px-2.5 text-right font-mono text-slate-300 tabular-nums">{stats.k7 == null ? '—' : stats.k7.toFixed(1)}</td>
+                                  <td className="py-3 px-2.5 text-right font-mono text-ink-2 tabular-nums">{stats.k9Safe == null ? '—' : stats.k9Safe.toFixed(1)}</td>
+                                </>
+                              ) : tableDetailMode === 'saber' ? (
+                                <>
+                                  <td className="py-3 px-2.5 text-right font-mono font-semibold text-white tabular-nums">{stats.ipDisplay}</td>
+                                  <td className="py-3 px-2.5 text-right font-mono font-bold text-brand-soft tabular-nums">{stats.eraSafe == null ? '—' : stats.eraSafe.toFixed(2)}</td>
+                                  <td className="py-3 px-2.5 text-right font-mono font-bold text-amber-300 tabular-nums">{stats.fip == null ? '—' : stats.fip.toFixed(2)}</td>
+                                  <td className="py-3 px-2.5 text-right font-mono font-black text-cyan-300 tabular-nums">{stats.eraMinus == null ? '—' : Math.round(stats.eraMinus)}</td>
+                                  <td className="py-3 px-2.5 text-right font-mono text-emerald-300 tabular-nums">{stats.kPctMinusBbPct == null ? '—' : `${stats.kPctMinusBbPct >= 0 ? '+' : ''}${stats.kPctMinusBbPct.toFixed(1)}%`}</td>
+                                  <td className="py-3 px-2.5 text-right font-mono text-slate-200 tabular-nums">{stats.kbbSafe == null ? '—' : stats.kbbSafe.toFixed(2)}</td>
+                                  <td className="py-3 px-2.5 text-right font-mono text-slate-200 tabular-nums">{stats.pPerIp == null ? '—' : stats.pPerIp.toFixed(1)}</td>
+                                  <td className="py-3 px-2.5 text-right font-mono text-ink-2 tabular-nums">{stats.pPerBf == null ? '—' : stats.pPerBf.toFixed(2)}</td>
+                                  <td className="py-3 px-2.5 text-right font-mono text-slate-200 tabular-nums">{stats.oba == null ? '—' : formatRate(stats.oba)}</td>
+                                  <td className="py-3 px-2.5 text-right font-mono text-slate-200 tabular-nums">{stats.baa == null ? '—' : formatRate(stats.baa)}</td>
+                                  <td className="py-3 px-2.5 text-right font-mono text-slate-300 tabular-nums">{stats.babipAgainst == null ? '—' : formatRate(stats.babipAgainst)}</td>
+                                  <td className="py-3 px-2.5 text-right font-mono text-ink-2 tabular-nums">{stats.unearnedRatio == null ? '—' : `${(stats.unearnedRatio * 100).toFixed(1)}%`}</td>
+                                  <td className="py-3 px-2.5 text-right font-mono text-ink-2 tabular-nums">{stats.wpPerBasis == null ? '—' : stats.wpPerBasis.toFixed(2)}</td>
                                 </>
                               ) : (
                                 <>
@@ -717,6 +758,8 @@ export default function LeaderboardView({
                                   <td className="py-3 px-2.5 text-right font-mono text-sky-400 tabular-nums">{stats.sv}</td>
                                   <td className="py-3 px-2.5 text-right font-mono text-slate-300 tabular-nums">{stats.hld}</td>
                                   <td className="py-3 px-2.5 text-right font-mono font-semibold text-white tabular-nums">{stats.ipDisplay}</td>
+                                  <td className="py-3 px-2.5 text-right font-mono text-ink-2 tabular-nums">{stats.bfTotal == null ? '—' : stats.bfTotal}</td>
+                                  <td className="py-3 px-2.5 text-right font-mono text-ink-2 tabular-nums">{stats.npTotal == null ? '—' : stats.npTotal}</td>
                                   <td className="py-3 px-2.5 text-right font-mono text-slate-300 tabular-nums">{stats.h}</td>
                                   <td className="py-3 px-2.5 text-right font-mono text-ink-2 tabular-nums">{stats.hr}</td>
                                   <td className="py-3 px-2.5 text-right font-mono text-slate-300 tabular-nums">{stats.r}</td>
@@ -724,10 +767,13 @@ export default function LeaderboardView({
                                   <td className="py-3 px-2.5 text-right font-mono text-slate-300 tabular-nums">{stats.bb}</td>
                                   <td className="py-3 px-2.5 text-right font-mono text-ink-2 tabular-nums">{stats.hbp}</td>
                                   <td className="py-3 px-2.5 text-right font-mono font-bold text-amber-200 tabular-nums">{stats.so}</td>
-                                  <td className="py-3 px-4 text-right font-mono font-black text-brand-soft tabular-nums">{stats.era.toFixed(2)}</td>
-                                  <td className="py-3 px-2.5 text-right font-mono text-slate-300 tabular-nums">{stats.whip.toFixed(2)}</td>
-                                  <td className="py-3 px-2.5 text-right font-mono text-slate-300 tabular-nums">{stats.k9.toFixed(1)}</td>
-                                  <td className="py-3 px-2.5 text-right font-mono text-ink-2 tabular-nums">{stats.bb9.toFixed(1)}</td>
+                                  <td className="py-3 px-2.5 text-right font-mono text-ink-2 tabular-nums">{stats.wpTotal == null ? '—' : stats.wpTotal}</td>
+                                  <td className="py-3 px-2.5 text-right font-mono text-slate-200 tabular-nums">{stats.baa == null ? '—' : formatRate(stats.baa)}</td>
+                                  <td className="py-3 px-2.5 text-right font-mono font-black text-brand-soft tabular-nums">{stats.eraSafe == null ? '—' : stats.eraSafe.toFixed(2)}</td>
+                                  <td className="py-3 px-2.5 text-right font-mono text-slate-300 tabular-nums">{stats.whipSafe == null ? '—' : stats.whipSafe.toFixed(2)}</td>
+                                  <td className="py-3 px-2.5 text-right font-mono text-slate-300 tabular-nums">{stats.k7 == null ? '—' : stats.k7.toFixed(1)}</td>
+                                  <td className="py-3 px-2.5 text-right font-mono text-slate-300 tabular-nums">{stats.k9Safe == null ? '—' : stats.k9Safe.toFixed(1)}</td>
+                                  <td className="py-3 px-2.5 text-right font-mono text-ink-2 tabular-nums">{stats.bb9Safe == null ? '—' : stats.bb9Safe.toFixed(1)}</td>
                                 </>
                               )}
                             </tr>

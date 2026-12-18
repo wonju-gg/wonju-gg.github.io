@@ -151,3 +151,116 @@ export function buildTeamSummary(params: {
     topPitcher
   };
 }
+
+
+export type TeamLeaderboardRow = {
+  team: string;
+  league: string;
+  leagueGroupCode: string;
+  batterCount: number;
+  pitcherCount: number;
+  teamOps: number;
+  teamAvg: number;
+  wrcPlus: number | null;
+  teamEra: number | null;
+  teamWhip: number | null;
+  highTierCount: number;
+};
+
+export function buildTeamLeaderboard(params: {
+  batters: any[];
+  pitchers: any[];
+  batterBaselines: BatterBaselines;
+  pitcherBaselines: PitcherBaselines;
+  year: string;
+  eraBasis: number;
+}): TeamLeaderboardRow[] {
+  const { batters, pitchers, batterBaselines, pitcherBaselines, year, eraBasis } = params;
+  const isCareer = year === 'ALL';
+
+  const byTeam = new Map<
+    string,
+    {
+      league: string;
+      leagueGroupCode: string;
+      bRecs: any[];
+      pRecs: any[];
+      bIds: Set<string>;
+      pIds: Set<string>;
+      highTierIds: Set<string>;
+    }
+  >();
+
+  const ensure = (team: string, s: any) => {
+    let cur = byTeam.get(team);
+    if (!cur) {
+      cur = {
+        league: s.league || '',
+        leagueGroupCode: s.leagueGroupCode || '',
+        bRecs: [],
+        pRecs: [],
+        bIds: new Set(),
+        pIds: new Set(),
+        highTierIds: new Set()
+      };
+      byTeam.set(team, cur);
+    }
+    return cur;
+  };
+
+  for (const player of batters) {
+    const grouped = new Map<string, any[]>();
+    for (const s of player.seasons) {
+      if (!isCareer && String(s.year) !== year) continue;
+      if (!s.team) continue;
+      const arr = grouped.get(s.team);
+      if (arr) arr.push(s);
+      else grouped.set(s.team, [s]);
+    }
+    for (const [team, recs] of grouped) {
+      const entry = ensure(team, recs[0]);
+      entry.bRecs.push(...recs);
+      entry.bIds.add(player.id);
+      const st = computeBatterStats(recs, batterBaselines);
+      const t = computeBatterTier(st, isCareer);
+      if (t === 'S+' || t === 'S') entry.highTierIds.add(`B:${player.id}`);
+    }
+  }
+
+  for (const player of pitchers) {
+    const grouped = new Map<string, any[]>();
+    for (const s of player.seasons) {
+      if (!isCareer && String(s.year) !== year) continue;
+      if (!s.team) continue;
+      const arr = grouped.get(s.team);
+      if (arr) arr.push(s);
+      else grouped.set(s.team, [s]);
+    }
+    for (const [team, recs] of grouped) {
+      const entry = ensure(team, recs[0]);
+      entry.pRecs.push(...recs);
+      entry.pIds.add(player.id);
+      const st = computePitcherStats(recs, eraBasis, pitcherBaselines);
+      const t = computePitcherTier(st, isCareer, eraBasis);
+      if (t === 'S+' || t === 'S') entry.highTierIds.add(`P:${player.id}`);
+    }
+  }
+
+  return [...byTeam.entries()].map(([team, info]) => {
+    const bStats = computeBatterStats(info.bRecs, batterBaselines);
+    const pStats = computePitcherStats(info.pRecs, eraBasis, pitcherBaselines);
+    return {
+      team,
+      league: info.league,
+      leagueGroupCode: info.leagueGroupCode,
+      batterCount: info.bIds.size,
+      pitcherCount: info.pIds.size,
+      teamOps: bStats.ops,
+      teamAvg: bStats.avg,
+      wrcPlus: bStats.wrcPlus,
+      teamEra: pStats.eraSafe,
+      teamWhip: pStats.whipSafe,
+      highTierCount: info.highTierIds.size
+    };
+  });
+}

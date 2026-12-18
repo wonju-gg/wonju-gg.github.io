@@ -398,3 +398,71 @@ export function getPitcherYearLeaders(
     return yDiff !== 0 ? yDiff : a.competition.localeCompare(b.competition, 'ko');
   });
 }
+
+export type PlayerTitleAward = {
+  year: string;
+  competition: string;
+  label: string;
+};
+
+const TITLE_BATTER_KEYS: RecordCategory[] = RECORD_CATEGORIES;
+const TITLE_PITCHER_KEYS: PitcherRecordCategory[] = PITCHER_RECORD_CATEGORIES.filter(
+  (c) => c.key !== 'npTotal'
+);
+
+export function getPlayerTitleAwards(params: {
+  playerId: string;
+  type: 'BATTER' | 'PITCHER';
+  batters: any[];
+  pitchers: any[];
+  batterBaselines: BatterBaselines;
+  pitcherBaselines: PitcherBaselines;
+  eraBasis?: number;
+}): PlayerTitleAward[] {
+  const { playerId, type, batters, pitchers, batterBaselines, pitcherBaselines, eraBasis = 7 } = params;
+  const awards: PlayerTitleAward[] = [];
+
+  if (type === 'BATTER') {
+    const entries = buildSeasonEntries(batters, batterBaselines);
+    const byComp = new Map<string, RecordEntry[]>();
+    for (const e of entries) {
+      if (!isBoardFamily(e.family)) continue;
+      const k = `${e.year}|${e.competition}`;
+      const arr = byComp.get(k);
+      if (arr) arr.push(e);
+      else byComp.set(k, [e]);
+    }
+    for (const [k, list] of byComp) {
+      if (!list.some((e) => e.player.id === playerId)) continue;
+      const [year, competition] = k.split('|');
+      for (const cat of TITLE_BATTER_KEYS) {
+        const ranked = rankEntries(list, cat);
+        if (ranked.some((r) => r.rank === 1 && r.player.id === playerId)) {
+          awards.push({ year, competition, label: cat.label });
+        }
+      }
+    }
+  } else {
+    const entries = buildPitcherSeasonEntries(pitchers, eraBasis, pitcherBaselines);
+    const byComp = new Map<string, PitcherRecordEntry[]>();
+    for (const e of entries) {
+      if (!isBoardFamily(e.family)) continue;
+      const k = `${e.year}|${e.competition}`;
+      const arr = byComp.get(k);
+      if (arr) arr.push(e);
+      else byComp.set(k, [e]);
+    }
+    for (const [k, list] of byComp) {
+      if (!list.some((e) => e.player.id === playerId)) continue;
+      const [year, competition] = k.split('|');
+      for (const cat of TITLE_PITCHER_KEYS) {
+        const ranked = rankPitcherEntries(list, cat);
+        if (ranked.some((r) => r.rank === 1 && r.player.id === playerId)) {
+          awards.push({ year, competition, label: cat.label });
+        }
+      }
+    }
+  }
+
+  return awards.sort((a, b) => Number(b.year) - Number(a.year));
+}

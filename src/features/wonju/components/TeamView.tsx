@@ -7,7 +7,7 @@ import {
   type BatterBaselines,
   type PitcherBaselines
 } from '../domain';
-import { buildTeamSummary, getTeamDirectory, getTeamYears } from '../team';
+import { buildTeamLeaderboard, buildTeamSummary, getTeamDirectory, getTeamYears } from '../team';
 import { PageHero, Pill } from './Chrome';
 import { DivisionChip, TierBadge } from './Shared';
 
@@ -37,6 +37,7 @@ export default function TeamView({
   onOpenPlayer: (id: string, type?: 'BATTER' | 'PITCHER') => void;
 }) {
   const [teamQuery, setTeamQuery] = useState('');
+  const [teamSort, setTeamSort] = useState<'ops' | 'era' | 'highTier'>('ops');
   const years = useMemo(() => getTeamYears(batters, pitchers), [batters, pitchers]);
   const activeYear = selectedYear || years[0] || '2026';
 
@@ -55,6 +56,28 @@ export default function TeamView({
     selectedTeam && directory.some((d) => d.team === selectedTeam)
       ? selectedTeam
       : directory[0]?.team || '';
+
+  const teamBoard = useMemo(() => {
+    const rows = buildTeamLeaderboard({
+      batters,
+      pitchers,
+      batterBaselines,
+      pitcherBaselines,
+      year: activeYear,
+      eraBasis
+    });
+    rows.sort((a, b) => {
+      if (teamSort === 'era') {
+        if ((a.teamEra == null) !== (b.teamEra == null)) return a.teamEra == null ? 1 : -1;
+        return (a.teamEra ?? 999) - (b.teamEra ?? 999);
+      }
+      if (teamSort === 'highTier') {
+        return b.highTierCount - a.highTierCount || b.teamOps - a.teamOps;
+      }
+      return b.teamOps - a.teamOps;
+    });
+    return rows;
+  }, [batters, pitchers, batterBaselines, pitcherBaselines, activeYear, eraBasis, teamSort]);
 
   const summary = useMemo(
     () =>
@@ -359,6 +382,78 @@ export default function TeamView({
                     </tbody>
                   </table>
                 </div>
+              </div>
+            </section>
+
+            {/* 전체 팀 순위 비교표 */}
+            <section className="bg-card rounded-xl overflow-hidden">
+              <div className="px-4 py-3 bg-card-2 border-b border-line/70 flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <h3 className="text-sm font-bold text-white">전체 팀 전력 비교표</h3>
+                  <p className="text-[11px] text-ink-3">팀을 클릭하면 위 상세 전력과 로스터가 전환됩니다.</p>
+                </div>
+                <div className="inline-flex bg-canvas p-1 rounded-lg">
+                  {([
+                    ['ops', '팀 OPS 순'],
+                    ['era', '팀 ERA 순'],
+                    ['highTier', 'S+·S 보유 순']
+                  ] as const).map(([key, label]) => (
+                    <button
+                      key={key}
+                      onClick={() => setTeamSort(key)}
+                      className={`px-2.5 py-1 rounded-md text-xs font-bold transition-colors ${
+                        teamSort === key ? 'bg-coral text-white' : 'text-ink-2 hover:text-white'
+                      }`}
+                    >
+                      {label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+              <div className="overflow-x-auto max-h-[420px]">
+                <table className="w-full text-left border-collapse text-xs sm:text-sm">
+                  <thead className="sticky top-0 bg-card-2 border-b border-line text-[11px] text-ink-2">
+                    <tr>
+                      <th className="py-2 px-3 w-10">순위</th>
+                      <th className="py-2 px-3">팀</th>
+                      <th className="py-2 px-2 hidden sm:table-cell">리그</th>
+                      <th className="py-2 px-2 text-right">팀 타율</th>
+                      <th className="py-2 px-2 text-right">팀 OPS</th>
+                      <th className="py-2 px-2 text-right hidden sm:table-cell">wRC+</th>
+                      <th className="py-2 px-2 text-right">ERA({eraBasis}회)</th>
+                      <th className="py-2 px-3 text-right">S+·S</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-canvas">
+                    {teamBoard.map((row, idx) => (
+                      <tr
+                        key={row.team}
+                        onClick={() => {
+                          onSelectTeam(row.team);
+                          window.scrollTo({ top: 0, behavior: 'smooth' });
+                        }}
+                        className={`hover:bg-white/[0.04] cursor-pointer transition-colors ${
+                          row.team === activeTeam ? 'bg-brand/10' : ''
+                        }`}
+                      >
+                        <td className="py-2.5 px-3 font-mono font-bold text-ink-2 tabular-nums">{idx + 1}</td>
+                        <td className="py-2.5 px-3 font-semibold text-white">{row.team}</td>
+                        <td className="py-2.5 px-2 hidden sm:table-cell">
+                          <DivisionChip league={row.league} groupCode={row.leagueGroupCode} />
+                        </td>
+                        <td className="py-2.5 px-2 text-right font-mono text-white tabular-nums">{formatRate(row.teamAvg)}</td>
+                        <td className="py-2.5 px-2 text-right font-mono font-bold text-amber-300 tabular-nums">{row.teamOps.toFixed(3)}</td>
+                        <td className="py-2.5 px-2 text-right font-mono text-brand-soft hidden sm:table-cell tabular-nums">
+                          {row.wrcPlus == null ? '—' : Math.round(row.wrcPlus)}
+                        </td>
+                        <td className="py-2.5 px-2 text-right font-mono text-brand-soft tabular-nums">
+                          {row.teamEra == null ? '—' : row.teamEra.toFixed(2)}
+                        </td>
+                        <td className="py-2.5 px-3 text-right font-mono font-bold text-rose-300 tabular-nums">{row.highTierCount}명</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
               </div>
             </section>
           </>

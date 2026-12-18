@@ -1,7 +1,8 @@
-import { useState } from 'react';
-import { ArrowLeft, Check, Hash, Link2, Search, Sparkles, Swords, TrendingUp } from 'lucide-react';
+import { useMemo, useState } from 'react';
+import { ArrowLeft, Check, Hash, Link2, Search, Sparkles, Swords, TrendingUp, Trophy } from 'lucide-react';
 import { copyShareUrl } from '../shareCard';
-import { TIER_META, type TierGrade, computePkmnStatBars, formatRate, getDexBarColor, getDexValueColor } from '../domain';
+import { TIER_META, type TierGrade, computePkmnStatBars, formatRate, getDexBarColor, getDexValueColor, type BatterBaselines, type PitcherBaselines } from '../domain';
+import { getPlayerTitleAwards } from '../records';
 import { TopListCard } from './Chrome';
 import { ArchetypeChip, DivisionChip, PlayerSearchSelect, TeamBadge, TierBadge } from './Shared';
 
@@ -24,6 +25,10 @@ export type ProfileViewProps = {
   openTeamView: (team: string, year?: string) => void;
   topHighlights: { topBatters: any[]; topPitchers: any[] };
   mlInsights: any;
+  batters: any[];
+  pitchers: any[];
+  batterBaselines: BatterBaselines;
+  pitcherBaselines: PitcherBaselines;
 };
 
 export default function ProfileView({
@@ -44,9 +49,26 @@ export default function ProfileView({
   openPlayerProfile,
   openTeamView,
   topHighlights,
-  mlInsights
+  mlInsights,
+  batters,
+  pitchers,
+  batterBaselines,
+  pitcherBaselines
 }: ProfileViewProps) {
   const [copied, setCopied] = useState(false);
+
+  const titleAwards = useMemo(() => {
+    if (!selectedPlayer) return [];
+    return getPlayerTitleAwards({
+      playerId: selectedPlayer.id,
+      type: selectedPlayer.type,
+      batters,
+      pitchers,
+      batterBaselines,
+      pitcherBaselines,
+      eraBasis
+    });
+  }, [selectedPlayer, batters, pitchers, batterBaselines, pitcherBaselines, eraBasis]);
 
   const handleCopy = async () => {
     const ok = await copyShareUrl();
@@ -245,6 +267,25 @@ export default function ProfileView({
                         </button>
                       ))}
                     </div>
+
+                    {titleAwards.length > 0 && (
+                      <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
+                        <span className="text-[11px] text-amber-300 font-bold inline-flex items-center gap-1 mr-0.5">
+                          <Trophy className="w-3.5 h-3.5" /> 타이틀:
+                        </span>
+                        {titleAwards.slice(0, 8).map((aw, idx) => (
+                          <span
+                            key={`${aw.year}-${aw.competition}-${aw.label}-${idx}`}
+                            className="inline-flex items-center px-2 py-0.5 rounded-full bg-amber-400/15 border border-amber-400/35 text-[11px] font-bold text-amber-200"
+                          >
+                            {aw.year} {aw.competition} {aw.label} 1위
+                          </span>
+                        ))}
+                        {titleAwards.length > 8 && (
+                          <span className="text-[11px] text-ink-3 font-semibold">외 {titleAwards.length - 8}회</span>
+                        )}
+                      </div>
+                    )}
                   </div>
                 </div>
 

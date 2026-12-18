@@ -236,6 +236,10 @@ export default function App() {
                 openTeamView={openTeamView}
                 topHighlights={topHighlights}
                 mlInsights={mlInsights}
+                batters={batters}
+                pitchers={pitchers}
+                batterBaselines={baselines}
+                pitcherBaselines={pitcherBaselines}
               />
             )}
 

@@ -1,4 +1,6 @@
-import { Award, BarChart3, Swords } from 'lucide-react';
+import { useState } from 'react';
+import { Award, BarChart3, Check, Link2, Swords } from 'lucide-react';
+import { copyShareUrl } from '../shareCard';
 import { formatInnings, formatRate } from '../domain';
 import { ArchetypeChip, PlayerSearchSelect, TeamBadge, TierBadge } from './Shared';
 
@@ -29,6 +31,15 @@ export default function CompareView({
   eraBasis,
   openPlayerProfile
 }: CompareViewProps) {
+  const [copied, setCopied] = useState(false);
+
+  const handleCopy = async () => {
+    const ok = await copyShareUrl();
+    if (ok) {
+      setCopied(true);
+      setTimeout(() => setCopied(false), 1800);
+    }
+  };
   return compareData.pool.length === 0 ? (
             <section className="bg-card rounded-xl py-16 text-center">
               <h1 className="text-lg font-black text-white">해당 포지션의 기록이 없습니다</h1>
@@ -73,6 +84,14 @@ export default function CompareView({
                       </option>
                     ))}
                   </select>
+
+                  <button
+                    onClick={handleCopy}
+                    className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-canvas hover:bg-white/[0.06] text-xs font-bold text-slate-200 transition-colors"
+                  >
+                    {copied ? <Check className="w-3.5 h-3.5 text-emerald-400" /> : <Link2 className="w-3.5 h-3.5 text-brand-soft" />}
+                    {copied ? '복사됨!' : '링크 복사'}
+                  </button>
                 </div>
               </section>
 

@@ -488,9 +488,9 @@ export default function LeaderboardView({
                   </span>
                   <span className="hidden sm:inline text-ink-3">행 클릭 → 선수 도감 상세</span>
                 </div>
-                <div className="overflow-x-auto">
+                <div className="overflow-auto max-h-[75vh]">
                   <table className="w-full text-left border-collapse">
-                    <thead>
+                    <thead className="sticky top-0 z-20">
                       <tr className="bg-card-2 border-b border-line">
                         <th className="sticky-col left-0 py-2.5 px-1 text-center text-[11px] font-bold text-ink-2 w-[52px] min-w-[52px]">순위</th>
                         <StatTh label="선수 · 팀 · 리그" sortKey="name" sortConfig={sortConfig} onSort={handleSort} align="left" className="sticky-col left-[52px] min-w-[220px]" />

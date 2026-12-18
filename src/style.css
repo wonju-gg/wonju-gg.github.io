@@ -80,7 +80,7 @@ body {
 
   thead .sticky-col {
     background-color: var(--color-card-2);
-    z-index: 2;
+    z-index: 30;
   }
 
   tbody tr:hover > .sticky-col {

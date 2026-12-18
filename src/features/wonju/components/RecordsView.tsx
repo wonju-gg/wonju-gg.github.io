@@ -89,9 +89,12 @@ function buildColumns(
       align: 'left',
       className: '',
       render: (r) => (
-        <div className="flex items-center gap-1.5">
-          <span className="text-sm font-semibold text-white truncate max-w-[78px] sm:max-w-[96px]" title={r.player.name}>{r.player.name}</span>
-          {r.ties > 0 && <span className="text-[10px] text-ink-3 whitespace-nowrap">외 {r.ties}명 동률</span>}
+        <div className="min-w-0">
+          <div className="flex items-center gap-1.5">
+            <span className="text-sm font-semibold text-white truncate max-w-[84px] sm:max-w-[96px]" title={r.player.name}>{r.player.name}</span>
+            {r.ties > 0 && <span className="text-[10px] text-ink-3 whitespace-nowrap">외 {r.ties}명</span>}
+          </div>
+          <span className="sm:hidden block text-[11px] text-ink-3 truncate max-w-[104px]" title={r.team}>{r.team}</span>
         </div>
       )
     },
@@ -99,9 +102,9 @@ function buildColumns(
       key: 'team',
       label: '소속',
       align: 'left',
-      className: '',
+      className: 'hidden sm:table-cell',
       render: (r) => (
-        <span className="block max-w-[78px] sm:max-w-[104px] truncate text-xs text-ink-2" title={r.team}>
+        <span className="block max-w-[104px] truncate text-xs text-ink-2" title={r.team}>
           {r.team}
         </span>
       )
@@ -199,7 +202,7 @@ function RecordTable({
               className="h-12 cursor-pointer hover:bg-white/[0.04] transition-colors"
             >
               {columns.map((col) => (
-                <td key={col.key} className={`px-2 ${col.align === 'right' ? 'text-right' : 'text-left'} text-sm`}>
+                <td key={col.key} className={`px-2 ${col.align === 'right' ? 'text-right' : 'text-left'} text-sm ${col.className || ''}`}>
                   {col.render(row)}
                 </td>
               ))}

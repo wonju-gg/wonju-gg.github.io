@@ -1,4 +1,6 @@
-import { ArrowLeft, Hash, Search, Sparkles, Swords, TrendingUp } from 'lucide-react';
+import { useState } from 'react';
+import { ArrowLeft, Check, Hash, Link2, Search, Sparkles, Swords, TrendingUp } from 'lucide-react';
+import { copyShareUrl } from '../shareCard';
 import { TIER_META, type TierGrade, computePkmnStatBars, formatRate, getDexBarColor, getDexValueColor } from '../domain';
 import { TopListCard } from './Chrome';
 import { ArchetypeChip, DivisionChip, PlayerSearchSelect, TeamBadge, TierBadge } from './Shared';
@@ -40,6 +42,15 @@ export default function ProfileView({
   openPlayerProfile,
   topHighlights
 }: ProfileViewProps) {
+  const [copied, setCopied] = useState(false);
+
+  const handleCopy = async () => {
+    const ok = await copyShareUrl();
+    if (ok) {
+      setCopied(true);
+      setTimeout(() => setCopied(false), 1800);
+    }
+  };
   if (!selectedPlayer || !profileData) {
     return (
       <div className="space-y-5">
@@ -144,7 +155,14 @@ export default function ProfileView({
                   className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-brand/15 hover:bg-brand/25 border border-brand/40 text-xs font-bold text-brand-soft transition-colors"
                 >
                   <Swords className="w-3.5 h-3.5" />
-                  다른 선수와 1:1 비교
+                  1:1 비교
+                </button>
+                <button
+                  onClick={handleCopy}
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-card hover:bg-white/[0.04] border border-line text-xs font-bold text-slate-200 transition-colors"
+                >
+                  {copied ? <Check className="w-3.5 h-3.5 text-emerald-400" /> : <Link2 className="w-3.5 h-3.5 text-brand-soft" />}
+                  {copied ? '복사됨!' : '링크 복사'}
                 </button>
               </div>
 
@@ -183,11 +201,13 @@ export default function ProfileView({
                       {profileData.tier !== 'UNRANKED' && (
                         <span
                           className="inline-flex items-center gap-1.5 text-[11px] font-mono font-bold text-amber-200 bg-canvas/85 px-2.5 py-1 rounded-full border border-amber-400/30"
-                          title={TIER_META[profileData.tier as TierGrade]?.desc}
+                          title={`${TIER_META[profileData.tier as TierGrade]?.desc || ""} (표본 반영률 ${profileData.reliability}%)`}
                         >
                           <span>종합 {profileData.tierScore}점</span>
                           <span className="text-ink-3">·</span>
                           <span className="text-brand-soft">스카우팅 {profileData.scout2080}/80</span>
+                          <span className="hidden sm:inline text-ink-3">·</span>
+                          <span className="hidden sm:inline text-ink-2 font-sans">신뢰도 {profileData.reliability}%</span>
                         </span>
                       )}
                       <ArchetypeChip type={selectedPlayer.type} stats={profileData.activeStats} />

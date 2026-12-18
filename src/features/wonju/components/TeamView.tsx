@@ -281,7 +281,7 @@ export default function TeamView({
             <section className="grid grid-cols-1 lg:grid-cols-2 gap-4 items-start">
               <div className="bg-card rounded-xl overflow-hidden min-w-0">
                 <div className="px-4 py-3 bg-card-2 border-b border-line/70 flex items-center justify-between">
-                  <h3 className="text-sm font-bold text-white">소속 타자 로스터</h3>
+                  <h3 className="text-sm font-bold text-white">소속 타자 로스터 <span className="text-[11px] font-normal text-ink-3">· 티어순</span></h3>
                   <span className="text-xs text-ink-3">{summary.batterRoster.length}명</span>
                 </div>
                 <div className="overflow-x-auto max-h-[540px]">
@@ -318,7 +318,7 @@ export default function TeamView({
 
               <div className="bg-card rounded-xl overflow-hidden min-w-0">
                 <div className="px-4 py-3 bg-card-2 border-b border-line/70 flex items-center justify-between">
-                  <h3 className="text-sm font-bold text-white">소속 투수 로스터</h3>
+                  <h3 className="text-sm font-bold text-white">소속 투수 로스터 <span className="text-[11px] font-normal text-ink-3">· 티어순</span></h3>
                   <span className="text-xs text-ink-3">{summary.pitcherRoster.length}명</span>
                 </div>
                 <div className="overflow-x-auto max-h-[540px]">

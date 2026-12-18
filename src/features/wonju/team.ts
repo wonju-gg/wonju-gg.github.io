@@ -70,7 +70,24 @@ export function buildTeamSummary(params: {
       scout2080: comp.scout2080
     });
   }
-  batterRoster.sort((a, b) => b.stats.ops - a.stats.ops || b.stats.pa - a.stats.pa);
+  const tierRank: Record<string, number> = {
+    'S+': 8,
+    S: 7,
+    'A+': 6,
+    A: 5,
+    'B+': 4,
+    B: 3,
+    C: 2,
+    UNRANKED: 1
+  };
+
+  batterRoster.sort(
+    (a, b) =>
+      (tierRank[b.tier] || 0) - (tierRank[a.tier] || 0) ||
+      b.tierScore - a.tierScore ||
+      b.stats.ops - a.stats.ops ||
+      b.stats.pa - a.stats.pa
+  );
 
   const allPitcherRecords: any[] = [];
   const pitcherRoster: any[] = [];
@@ -91,12 +108,13 @@ export function buildTeamSummary(params: {
       scout2080: comp.scout2080
     });
   }
-  pitcherRoster.sort((a, b) => {
-    const aUn = a.tier === 'UNRANKED';
-    const bUn = b.tier === 'UNRANKED';
-    if (aUn !== bUn) return aUn ? 1 : -1;
-    return (a.stats.eraSafe ?? 999) - (b.stats.eraSafe ?? 999) || b.stats.outs - a.stats.outs;
-  });
+  pitcherRoster.sort(
+    (a, b) =>
+      (tierRank[b.tier] || 0) - (tierRank[a.tier] || 0) ||
+      b.tierScore - a.tierScore ||
+      (a.stats.eraSafe ?? 999) - (b.stats.eraSafe ?? 999) ||
+      b.stats.outs - a.stats.outs
+  );
 
   const teamBatting = computeBatterStats(allBatterRecords, batterBaselines);
   const teamPitching = computePitcherStats(allPitcherRecords, eraBasis, pitcherBaselines);

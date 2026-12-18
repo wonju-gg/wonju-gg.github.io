@@ -7,8 +7,10 @@ import {
   computeBatterTier,
   computePitcherStats,
   computePitcherTier,
-  computePkmnStatBars
+  computePkmnStatBars,
+  matchesLeagueFilter
 } from './domain';
+import { LEAGUE_FILTER_OPTIONS } from './constants';
 import { useWonjuData } from './useWonjuData';
 
 export function useWonjuPage() {
@@ -63,10 +65,7 @@ export function useWonjuPage() {
   const [searchOpen, setSearchOpen] = useState(false);
   const searchRef = useRef<HTMLDivElement>(null);
 
-  const leagueOptions = useMemo(() => {
-    const source = positionTab === 'BATTER' ? batters : pitchers;
-    return ['전체 리그', ...new Set(source.flatMap((player) => player.seasons.map((season: any) => season.league)))];
-  }, [batters, pitchers, positionTab]);
+  const leagueOptions = LEAGUE_FILTER_OPTIONS;
 
   useEffect(() => {
     if (dataStatus !== 'live') return;
@@ -166,7 +165,7 @@ export function useWonjuPage() {
           : player.seasons.filter((s: any) => s.year === period);
 
         if (leagueFilter !== '전체 리그') {
-          targetRecords = targetRecords.filter((s: any) => s.league === leagueFilter);
+          targetRecords = targetRecords.filter((s: any) => matchesLeagueFilter(s, leagueFilter));
         }
         if (targetRecords.length === 0) return null;
 

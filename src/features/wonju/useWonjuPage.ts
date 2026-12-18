@@ -100,8 +100,8 @@ export function useWonjuPage() {
   const [showTierInfo, setShowTierInfo] = useState(false);
   const [page, setPage] = useState(1);
 
-  // 프로필 상태
-  const [selectedPlayerId, setSelectedPlayerIdState] = useState(initialUrl.current.player || 'WJ-1001');
+  // 프로필 상태 (직접 선수를 고르기 전에는 비워 두고 도감 검색 허브를 띄운다)
+  const [selectedPlayerId, setSelectedPlayerIdState] = useState(initialUrl.current.player || '');
   const [profileType, setProfileTypeState] = useState<'BATTER' | 'PITCHER'>(initialUrl.current.type || 'BATTER');
   const [profilePeriod, setProfilePeriod] = useState('ALL');
 
@@ -137,7 +137,7 @@ export function useWonjuPage() {
     const playerAObj = allPlayers.find((p) => p.id === resolvedA);
 
     setCompareType(playerAObj?.type || (sortedBatters.length > 0 ? 'BATTER' : 'PITCHER'));
-    setSelectedPlayerIdState(hasPlayer(urlPlayer) ? (urlPlayer as string) : defaultPool[0].id);
+    setSelectedPlayerIdState(hasPlayer(urlPlayer) ? (urlPlayer as string) : '');
     setComparePlayerAState(resolvedA);
     setComparePlayerBState(resolvedB);
   }, [allPlayers, batters, dataStatus, pitchers]);
@@ -164,7 +164,7 @@ export function useWonjuPage() {
     const onPopState = () => {
       const next = readUrlState();
       setActiveViewState(next.view);
-      if (next.player) setSelectedPlayerIdState(next.player);
+      setSelectedPlayerIdState(next.player || '');
       if (next.type) setProfileTypeState(next.type);
       if (next.a) setComparePlayerAState(next.a);
       if (next.b) setComparePlayerBState(next.b);
@@ -175,10 +175,15 @@ export function useWonjuPage() {
 
   const setActiveView = (nextView: AppView) => {
     setActiveViewState(nextView);
+    if (nextView === 'profile') {
+      setSelectedPlayerIdState('');
+      writeUrlState({ view: 'profile', player: null }, 'push');
+      return;
+    }
     writeUrlState(
       {
         view: nextView,
-        player: selectedPlayerId,
+        player: selectedPlayerId || null,
         type: profileType,
         a: comparePlayerA,
         b: comparePlayerB
@@ -190,12 +195,19 @@ export function useWonjuPage() {
   const setProfileType = (nextType: 'BATTER' | 'PITCHER') => {
     setProfileTypeState(nextType);
     setProfilePeriod('ALL');
-    if (activeView === 'profile') {
+    if (activeView === 'profile' && selectedPlayerId) {
       writeUrlState({ view: 'profile', player: selectedPlayerId, type: nextType }, 'replace');
     }
   };
 
   const setSelectedPlayerId = (id: string) => {
+    if (!id) {
+      setSelectedPlayerIdState('');
+      if (activeView === 'profile') {
+        writeUrlState({ view: 'profile', player: null }, 'push');
+      }
+      return;
+    }
     const nextType = batters.some((p) => p.id === id) ? 'BATTER' : 'PITCHER';
     setSelectedPlayerIdState(id);
     setProfileTypeState(nextType);
@@ -441,24 +453,26 @@ export function useWonjuPage() {
   // 선수 상세 프로필 데이터
   // ==========================================================================
   const selectedPlayer = useMemo(() => {
+    if (!selectedPlayerId) return null;
     const batterMatch = batters.find((p) => p.id === selectedPlayerId);
     const pitcherMatch = pitchers.find((p) => p.id === selectedPlayerId);
     if (profileType === 'PITCHER') {
-      return pitcherMatch || batterMatch || allPlayers[0] || MOCK_BATTERS[0];
+      return pitcherMatch || batterMatch || null;
     }
-    return batterMatch || pitcherMatch || allPlayers[0] || MOCK_BATTERS[0];
-  }, [allPlayers, batters, pitchers, profileType, selectedPlayerId]);
+    return batterMatch || pitcherMatch || null;
+  }, [batters, pitchers, profileType, selectedPlayerId]);
 
   const hasBatterProfile = useMemo(
-    () => batters.some((p) => p.id === selectedPlayer.id),
-    [batters, selectedPlayer.id]
+    () => Boolean(selectedPlayer && batters.some((p) => p.id === selectedPlayer.id)),
+    [batters, selectedPlayer]
   );
   const hasPitcherProfile = useMemo(
-    () => pitchers.some((p) => p.id === selectedPlayer.id),
-    [pitchers, selectedPlayer.id]
+    () => Boolean(selectedPlayer && pitchers.some((p) => p.id === selectedPlayer.id)),
+    [pitchers, selectedPlayer]
   );
 
   const profileData = useMemo(() => {
+    if (!selectedPlayer) return null;
     const isCareer = profilePeriod === 'ALL';
     const targetRecords = isCareer
       ? selectedPlayer.seasons

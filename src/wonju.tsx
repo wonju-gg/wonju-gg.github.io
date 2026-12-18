@@ -210,6 +210,8 @@ export default function App() {
                 setEraBasis={setEraBasis}
                 setActiveView={setActiveView}
                 openCompareWithPlayer={openCompareWithPlayer}
+                openPlayerProfile={openPlayerProfile}
+                topHighlights={topHighlights}
               />
             )}
 

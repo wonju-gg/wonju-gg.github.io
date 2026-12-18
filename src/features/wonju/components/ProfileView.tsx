@@ -1,5 +1,6 @@
-import { ArrowLeft, Hash, Sparkles, Swords, TrendingUp } from 'lucide-react';
+import { ArrowLeft, Hash, Search, Sparkles, Swords, TrendingUp } from 'lucide-react';
 import { TIER_META, type TierGrade, computePkmnStatBars, formatRate, getDexBarColor, getDexValueColor } from '../domain';
+import { TopListCard } from './Chrome';
 import { ArchetypeChip, DivisionChip, PlayerSearchSelect, TeamBadge, TierBadge } from './Shared';
 
 export type ProfileViewProps = {
@@ -17,6 +18,8 @@ export type ProfileViewProps = {
   setEraBasis: (b: number) => void;
   setActiveView: (v: 'leaderboard' | 'records' | 'profile' | 'compare') => void;
   openCompareWithPlayer: (p: any) => void;
+  openPlayerProfile: (id: string, type?: 'BATTER' | 'PITCHER') => void;
+  topHighlights: { topBatters: any[]; topPitchers: any[] };
 };
 
 export default function ProfileView({
@@ -33,18 +36,89 @@ export default function ProfileView({
   eraBasis,
   setEraBasis,
   setActiveView,
-  openCompareWithPlayer
+  openCompareWithPlayer,
+  openPlayerProfile,
+  topHighlights
 }: ProfileViewProps) {
+  if (!selectedPlayer || !profileData) {
+    return (
+      <div className="space-y-5">
+        <section className="bg-card rounded-xl p-6 space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h1 className="text-xl font-black text-white tracking-tight">선수 도감 검색</h1>
+              <p className="mt-1 text-xs text-ink-2">
+                원하는 선수 이름, 등번호, 팀명을 입력하거나 아래 TOP 5에서 선수를 선택해 상세 능력치를 확인하세요.
+              </p>
+            </div>
+            <button
+              onClick={() => setActiveView('leaderboard')}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-card-2 hover:bg-white/[0.06] text-xs font-bold text-slate-300 transition-colors"
+            >
+              <ArrowLeft className="w-3.5 h-3.5" />
+              티어 랭킹
+            </button>
+          </div>
+
+          <div className="max-w-xl">
+            <PlayerSearchSelect
+              players={allPlayers}
+              selectedId=""
+              onSelect={(id) => openPlayerProfile(id)}
+              placeholder="선수 이름, 등번호, 팀명으로 도감 검색..."
+            />
+          </div>
+        </section>
+
+        <section className={`grid grid-cols-1 gap-4 ${topHighlights.topPitchers.length > 0 ? 'lg:grid-cols-2' : ''}`}>
+          <TopListCard
+            title="타자 TOP 5"
+            badge="OPS 기준"
+            valueLabel="OPS"
+            onOpen={openPlayerProfile}
+            rows={topHighlights.topBatters.map((r: any) => ({
+              player: r.player,
+              team: r.team,
+              value: r.stats.ops.toFixed(3),
+              note: r.league
+            }))}
+          />
+          {topHighlights.topPitchers.length > 0 && (
+            <TopListCard
+              title="투수 TOP 5"
+              badge={`방어율 (${eraBasis}회)`}
+              valueLabel="방어율"
+              onOpen={openPlayerProfile}
+              rows={topHighlights.topPitchers.map((r: any) => ({
+                player: r.player,
+                team: r.team,
+                value: r.stats.era.toFixed(2),
+                note: r.league
+              }))}
+            />
+          )}
+        </section>
+      </div>
+    );
+  }
+
   return (
           <div className="space-y-5">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-              <div className="flex items-center gap-2">
+              <div className="flex items-center gap-2 flex-wrap">
                 <button
                   onClick={() => setActiveView('leaderboard')}
                   className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-card hover:bg-white/[0.04] border border-line text-xs font-bold text-slate-300 transition-colors"
                 >
                   <ArrowLeft className="w-3.5 h-3.5" />
                   랭킹 목록
+                </button>
+                <button
+                  onClick={() => setSelectedPlayerId('')}
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-card hover:bg-white/[0.04] border border-line text-xs font-bold text-ink-2 hover:text-white transition-colors"
+                >
+                  <Search className="w-3.5 h-3.5" />
+                  도감 검색
                 </button>
                 {hasBatterProfile && hasPitcherProfile && (
                   <div className="inline-flex bg-canvas p-1 rounded-lg">

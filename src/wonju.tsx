@@ -80,6 +80,10 @@ export default function App() {
     baselines,
     handleSort,
     selectedPlayer,
+    profileType,
+    setProfileType,
+    hasBatterProfile,
+    hasPitcherProfile,
     profileData,
     compareData,
     quickSeasons
@@ -191,6 +195,10 @@ export default function App() {
                 allPlayers={allPlayers}
                 selectedPlayer={selectedPlayer}
                 profileData={profileData}
+                profileType={profileType}
+                setProfileType={setProfileType}
+                hasBatterProfile={hasBatterProfile}
+                hasPitcherProfile={hasPitcherProfile}
                 profilePeriod={profilePeriod}
                 setProfilePeriod={setProfilePeriod}
                 setSelectedPlayerId={setSelectedPlayerId}

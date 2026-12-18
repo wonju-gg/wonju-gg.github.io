@@ -17,27 +17,33 @@ import { useWonjuData } from './useWonjuData';
 type AppView = 'leaderboard' | 'records' | 'profile' | 'compare';
 const VALID_VIEWS = new Set<AppView>(['leaderboard', 'records', 'profile', 'compare']);
 
-function readUrlState(): { view: AppView; player: string | null; a: string | null; b: string | null } {
-  if (typeof window === 'undefined') return { view: 'leaderboard', player: null, a: null, b: null };
+function readUrlState(): { view: AppView; player: string | null; type: 'BATTER' | 'PITCHER' | null; a: string | null; b: string | null } {
+  if (typeof window === 'undefined') return { view: 'leaderboard', player: null, type: null, a: null, b: null };
   const params = new URLSearchParams(window.location.search);
   const rawView = params.get('view') as AppView | null;
   const view = rawView && VALID_VIEWS.has(rawView) ? rawView : 'leaderboard';
+  const rawType = params.get('type');
+  const type = rawType === 'PITCHER' || rawType === 'BATTER' ? rawType : null;
   return {
     view,
     player: params.get('player'),
+    type,
     a: params.get('a'),
     b: params.get('b')
   };
 }
 
 function writeUrlState(
-  next: { view: AppView; player?: string | null; a?: string | null; b?: string | null },
+  next: { view: AppView; player?: string | null; type?: 'BATTER' | 'PITCHER' | null; a?: string | null; b?: string | null },
   mode: 'push' | 'replace' = 'push'
 ) {
   if (typeof window === 'undefined') return;
   const params = new URLSearchParams();
   if (next.view !== 'leaderboard') params.set('view', next.view);
-  if (next.view === 'profile' && next.player) params.set('player', next.player);
+  if (next.view === 'profile' && next.player) {
+    params.set('player', next.player);
+    if (next.type === 'PITCHER') params.set('type', 'PITCHER');
+  }
   if (next.view === 'compare') {
     if (next.a) params.set('a', next.a);
     if (next.b) params.set('b', next.b);
@@ -91,6 +97,7 @@ export function useWonjuPage() {
 
   // 프로필 상태
   const [selectedPlayerId, setSelectedPlayerIdState] = useState(initialUrl.current.player || 'WJ-1001');
+  const [profileType, setProfileTypeState] = useState<'BATTER' | 'PITCHER'>(initialUrl.current.type || 'BATTER');
   const [profilePeriod, setProfilePeriod] = useState('ALL');
 
   // 1:1 비교 상태
@@ -153,6 +160,7 @@ export function useWonjuPage() {
       const next = readUrlState();
       setActiveViewState(next.view);
       if (next.player) setSelectedPlayerIdState(next.player);
+      if (next.type) setProfileTypeState(next.type);
       if (next.a) setComparePlayerAState(next.a);
       if (next.b) setComparePlayerBState(next.b);
     };
@@ -166,6 +174,7 @@ export function useWonjuPage() {
       {
         view: nextView,
         player: selectedPlayerId,
+        type: profileType,
         a: comparePlayerA,
         b: comparePlayerB
       },
@@ -173,10 +182,20 @@ export function useWonjuPage() {
     );
   };
 
-  const setSelectedPlayerId = (id: string) => {
-    setSelectedPlayerIdState(id);
+  const setProfileType = (nextType: 'BATTER' | 'PITCHER') => {
+    setProfileTypeState(nextType);
+    setProfilePeriod('ALL');
     if (activeView === 'profile') {
-      writeUrlState({ view: 'profile', player: id }, 'push');
+      writeUrlState({ view: 'profile', player: selectedPlayerId, type: nextType }, 'replace');
+    }
+  };
+
+  const setSelectedPlayerId = (id: string) => {
+    const nextType = batters.some((p) => p.id === id) ? 'BATTER' : 'PITCHER';
+    setSelectedPlayerIdState(id);
+    setProfileTypeState(nextType);
+    if (activeView === 'profile') {
+      writeUrlState({ view: 'profile', player: id, type: nextType }, 'push');
     }
   };
 
@@ -216,11 +235,22 @@ export function useWonjuPage() {
     }
   };
 
-  const openPlayerProfile = (playerId: string) => {
+  const openPlayerProfile = (playerId: string, preferredType?: 'BATTER' | 'PITCHER') => {
+    const hasBatter = batters.some((p) => p.id === playerId);
+    const hasPitcher = pitchers.some((p) => p.id === playerId);
+    const nextType: 'BATTER' | 'PITCHER' =
+      preferredType === 'PITCHER' && hasPitcher
+        ? 'PITCHER'
+        : preferredType === 'BATTER' && hasBatter
+        ? 'BATTER'
+        : hasBatter
+        ? 'BATTER'
+        : 'PITCHER';
     setSelectedPlayerIdState(playerId);
+    setProfileTypeState(nextType);
     setProfilePeriod('ALL');
     setActiveViewState('profile');
-    writeUrlState({ view: 'profile', player: playerId }, 'push');
+    writeUrlState({ view: 'profile', player: playerId, type: nextType }, 'push');
     setSearchOpen(false);
     setSearchQuery('');
     window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -395,9 +425,22 @@ export function useWonjuPage() {
   // ==========================================================================
   // 선수 상세 프로필 데이터
   // ==========================================================================
-  const selectedPlayer = useMemo(
-    () => allPlayers.find((p) => p.id === selectedPlayerId) || allPlayers[0] || MOCK_BATTERS[0],
-    [allPlayers, selectedPlayerId]
+  const selectedPlayer = useMemo(() => {
+    const batterMatch = batters.find((p) => p.id === selectedPlayerId);
+    const pitcherMatch = pitchers.find((p) => p.id === selectedPlayerId);
+    if (profileType === 'PITCHER') {
+      return pitcherMatch || batterMatch || allPlayers[0] || MOCK_BATTERS[0];
+    }
+    return batterMatch || pitcherMatch || allPlayers[0] || MOCK_BATTERS[0];
+  }, [allPlayers, batters, pitchers, profileType, selectedPlayerId]);
+
+  const hasBatterProfile = useMemo(
+    () => batters.some((p) => p.id === selectedPlayer.id),
+    [batters, selectedPlayer.id]
+  );
+  const hasPitcherProfile = useMemo(
+    () => pitchers.some((p) => p.id === selectedPlayer.id),
+    [pitchers, selectedPlayer.id]
   );
 
   const profileData = useMemo(() => {
@@ -543,6 +586,10 @@ export function useWonjuPage() {
     topHighlights,
     handleSort,
     selectedPlayer,
+    profileType,
+    setProfileType,
+    hasBatterProfile,
+    hasPitcherProfile,
     profileData,
     compareData,
     quickSeasons,

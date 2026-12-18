@@ -13,7 +13,7 @@ export type CompareViewProps = {
   setComparePlayerA: (id: string) => void;
   setComparePlayerB: (id: string) => void;
   eraBasis: number;
-  openPlayerProfile: (id: string) => void;
+  openPlayerProfile: (id: string, type?: 'BATTER' | 'PITCHER') => void;
 };
 
 export default function CompareView({
@@ -97,7 +97,7 @@ export default function CompareView({
                       <ArchetypeChip type={compareType} stats={compareData.a.stats} />
                     </div>
                     <button
-                      onClick={() => openPlayerProfile(compareData.a.player.id)}
+                      onClick={() => openPlayerProfile(compareData.a.player.id, compareType)}
                       className="text-xs font-semibold text-brand-soft hover:underline"
                     >
                       도감 상세 보기 →
@@ -125,7 +125,7 @@ export default function CompareView({
                       <ArchetypeChip type={compareType} stats={compareData.b.stats} />
                     </div>
                     <button
-                      onClick={() => openPlayerProfile(compareData.b.player.id)}
+                      onClick={() => openPlayerProfile(compareData.b.player.id, compareType)}
                       className="text-xs font-semibold text-rose-400 hover:underline"
                     >
                       도감 상세 보기 →

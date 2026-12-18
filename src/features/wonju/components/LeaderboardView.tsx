@@ -69,7 +69,7 @@ export type LeaderboardViewProps = {
   safePage: number;
   totalPages: number;
   setPage: (v: any) => void;
-  openPlayerProfile: (id: string) => void;
+  openPlayerProfile: (id: string, type?: 'BATTER' | 'PITCHER') => void;
 };
 
 export default function LeaderboardView({
@@ -564,7 +564,7 @@ export default function LeaderboardView({
                           return (
                             <tr
                               key={player.id}
-                              onClick={() => openPlayerProfile(player.id)}
+                              onClick={() => openPlayerProfile(player.id, positionTab)}
                               className="hover:bg-white/[0.04] transition-colors cursor-pointer group"
                             >
                               <td className="sticky-col left-0 py-3 px-1 text-center w-[52px] min-w-[52px]">
@@ -724,7 +724,7 @@ export default function LeaderboardView({
                     return (
                       <div
                         key={player.id}
-                        onClick={() => openPlayerProfile(player.id)}
+                        onClick={() => openPlayerProfile(player.id, positionTab)}
                         className={`group dex-card-${tier} border rounded-xl p-4 cursor-pointer transition-all hover:-translate-y-1 flex flex-col justify-between`}
                       >
                         <div>

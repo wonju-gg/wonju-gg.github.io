@@ -34,7 +34,7 @@ type AppHeaderProps = {
   onSearchOpenChange: (open: boolean) => void;
   searchRef: RefObject<HTMLDivElement | null>;
   searchResults: any[];
-  onOpenPlayer: (id: string) => void;
+  onOpenPlayer: (id: string, type?: 'BATTER' | 'PITCHER') => void;
 };
 
 export function AppHeader({
@@ -126,7 +126,7 @@ export function AppHeader({
                     {searchResults.map((p) => (
                       <button
                         key={p.id}
-                        onClick={() => onOpenPlayer(p.id)}
+                        onClick={() => onOpenPlayer(p.id, p.type)}
                         className="w-full px-4 py-2.5 flex items-center justify-between hover:bg-white/5 transition-colors text-left"
                       >
                         <div>
@@ -265,7 +265,7 @@ export function TopListCard({
   badge: string;
   valueLabel: string;
   rows: TopListRow[];
-  onOpen: (playerId: string) => void;
+  onOpen: (playerId: string, type?: 'BATTER' | 'PITCHER') => void;
 }) {
   return (
     <section className="bg-card rounded-xl p-4">
@@ -285,7 +285,7 @@ export function TopListCard({
           {rows.map((row, idx) => (
             <li key={row.player.id} className="gg-row">
               <button
-                onClick={() => onOpen(row.player.id)}
+                onClick={() => onOpen(row.player.id, row.player.type)}
                 className="w-full flex items-center gap-2 px-3 py-2.5 rounded-md hover:bg-white/[0.04] transition-colors text-left"
               >
                 <RankNumber rank={idx + 1} />

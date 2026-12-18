@@ -6,6 +6,10 @@ export type ProfileViewProps = {
   allPlayers: any[];
   selectedPlayer: any;
   profileData: any;
+  profileType: 'BATTER' | 'PITCHER';
+  setProfileType: (t: 'BATTER' | 'PITCHER') => void;
+  hasBatterProfile: boolean;
+  hasPitcherProfile: boolean;
   profilePeriod: string;
   setProfilePeriod: (p: string) => void;
   setSelectedPlayerId: (id: string) => void;
@@ -19,6 +23,10 @@ export default function ProfileView({
   allPlayers,
   selectedPlayer,
   profileData,
+  profileType,
+  setProfileType,
+  hasBatterProfile,
+  hasPitcherProfile,
   profilePeriod,
   setProfilePeriod,
   setSelectedPlayerId,
@@ -38,6 +46,25 @@ export default function ProfileView({
                   <ArrowLeft className="w-3.5 h-3.5" />
                   랭킹 목록
                 </button>
+                {hasBatterProfile && hasPitcherProfile && (
+                  <div className="inline-flex bg-canvas p-1 rounded-lg">
+                    {(['BATTER', 'PITCHER'] as const).map((role) => (
+                      <button
+                        key={role}
+                        onClick={() => setProfileType(role)}
+                        className={`px-3 py-1.5 rounded-md text-xs font-bold transition-colors ${
+                          (selectedPlayer.type || profileType) === role
+                            ? role === 'BATTER'
+                              ? 'bg-amber-400 text-canvas'
+                              : 'bg-emerald-400 text-canvas'
+                            : 'text-ink-2 hover:text-white'
+                        }`}
+                      >
+                        {role === 'BATTER' ? '타자 기록' : '투수 기록'}
+                      </button>
+                    ))}
+                  </div>
+                )}
                 <button
                   onClick={() => openCompareWithPlayer(selectedPlayer)}
                   className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-brand/15 hover:bg-brand/25 border border-brand/40 text-xs font-bold text-brand-soft transition-colors"

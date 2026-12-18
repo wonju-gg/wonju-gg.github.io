@@ -1,6 +1,5 @@
 {
-  "association": "원주시야구소프트볼협회",
-  "tournament": "원주시야구소프트볼협회장배 생활체육 사회인 야구대회",
+  "leagueName": "원주시 사회인야구",
   "targetLeagueId": 146,
   "seasonRange": {
     "start": 2008,

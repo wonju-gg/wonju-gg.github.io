@@ -10,13 +10,13 @@ import {
 // ============================================================================
 // 역대 기록실 (KBO 기록실 방식): 연도별 순위 / 역대 1위 / 통산 순위
 // - 북원·영서는 서로 다른 부(2부/3부)이므로 항상 보드를 분리한다.
-// - 타율·출루율·OPS 는 협회 규정타석(정식경기 × 2) 충족자만 순위에 올린다.
+// - 타율·출루율·OPS는 리그 규정타석(정식경기 × 2) 충족자만 순위에 올린다.
 // ============================================================================
 
 export type RecordFamily = '북원' | '영서';
 export const RECORD_FAMILIES: RecordFamily[] = ['북원', '영서'];
 
-// 통산 비율 지표는 소표본 착시를 막기 위해 통산 최소 타석을 둔다. (협회 규정이 아닌 화면 기준)
+// 통산 비율 지표는 소표본 착시를 막기 위해 통산 최소 타석을 둔다. (리그 규정이 아닌 화면 기준)
 export const CAREER_RATE_MIN_PA = 300;
 const SEASON_FALLBACK_MIN_PA = TIER_RULES.batter.qualification.minPaSeason;
 
@@ -59,7 +59,7 @@ function pickTeams(records: any[]) {
   return [...byTeam.entries()].sort((a, b) => b[1] - a[1]).map(([team]) => team);
 }
 
-// 선수 × 시즌 × 대회(리그명 원문) 단위 기록. 같은 해 다른 대회는 합치지 않는다.
+// 선수 × 시즌 × 리그 단위 기록. 같은 해 다른 리그는 합치지 않는다.
 export function buildSeasonEntries(batters: any[], baselines: BatterBaselines): RecordEntry[] {
   const entries: RecordEntry[] = [];
   for (const player of batters) {
@@ -117,7 +117,7 @@ function isEligible(entry: RecordEntry, category: RecordCategory) {
   return value > 0;
 }
 
-// 부문별 순위. 동률(값 동일)은 같은 순위로 두되 정렬은 협회 타이브레이커를 따른다.
+// 부문별 순위. 동률(값 동일)은 같은 순위로 두되 정렬은 리그 기준을 따른다.
 export function rankEntries(entries: RecordEntry[], category: RecordCategory, limit?: number): RankedEntry[] {
   const eligible = entries
     .filter((entry) => isEligible(entry, category))
@@ -151,7 +151,7 @@ export function isBoardFamily(family: string): family is RecordFamily {
 
 export type YearBoard = { competition: string; rows: RankedEntry[] };
 
-// 한 해·한 계열 안에 대회가 둘 이상(2014 영서 클래식/챌린저)이면 보드를 따로 만든다.
+// 한 해·한 계열 안에 리그가 둘 이상(2014 영서 클래식/챌린저)이면 보드를 따로 만든다.
 export function getYearBoards(
   entries: RecordEntry[],
   year: string,
@@ -173,7 +173,7 @@ export function getYearBoards(
 
 export type YearLeader = RankedEntry;
 
-// 역대 1위: 연도(내림차순) × 대회별 해당 부문 1위
+// 역대 1위: 연도(내림차순) × 리그별 해당 부문 1위
 export function getYearLeaders(
   entries: RecordEntry[],
   family: RecordFamily,

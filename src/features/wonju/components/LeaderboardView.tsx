@@ -412,7 +412,7 @@ export default function LeaderboardView({
               {showTierInfo && (
                 <div className="bg-canvas rounded-lg p-4 text-xs text-slate-300 grid grid-cols-1 md:grid-cols-3 gap-3">
                   <div className="bg-card p-3 rounded-xl border border-line/80">
-                    <p className="font-bold text-white mb-1">원주 협회 리그 구분</p>
+                    <p className="font-bold text-white mb-1">원주시 리그 구분</p>
                     <p className="text-[11px] text-ink-2">
                       {LEAGUE_RULE_SUMMARY.bukwon.name}: <strong className="text-indigo-300">{LEAGUE_RULE_SUMMARY.bukwon.division}</strong> (선출 최대 {LEAGUE_RULE_SUMMARY.bukwon.maxProPlayers}명)
                     </p>
@@ -457,7 +457,7 @@ export default function LeaderboardView({
                     {tableDetailMode === 'basic'
                       ? '기본 핵심 지표만 표시 중입니다. 2루타·3루타·득점·볼넷·도루 등은 [상세]에서 볼 수 있습니다.'
                       : tableDetailMode === 'saber' && positionTab === 'BATTER'
-                      ? '세이버 지표 보기입니다. 가중출루율·조정득점창출력은 협회 기록 기반 추정치이며 연도·리그 평균으로 보정했습니다.'
+                      ? '세이버 지표 보기입니다. 가중출루율·조정득점창출력은 리그 기록 기반 추정치이며 연도·리그 평균으로 보정했습니다.'
                       : '전체 세부 한글 기록을 표시 중입니다. 좌우로 스크롤해 확인하세요.'}
                   </span>
                   <span className="hidden sm:inline text-ink-3">행 클릭 → 선수 도감 상세</span>
@@ -492,8 +492,8 @@ export default function LeaderboardView({
                               <StatTh label="출루+장타" sub="OPS" tip="출루율 + 장타율" sortKey="ops" sortConfig={sortConfig} onSort={handleSort} />
                               <StatTh label="순장타율" sub="IsoP" tip="장타율 − 타율. 안타가 얼마나 멀리 갔는지(순수 장타력)" sortKey="isop" sortConfig={sortConfig} onSort={handleSort} />
                               <StatTh label="인플레이 타율" sub="BABIP" tip="홈런·삼진 제외, 인플레이된 타구가 안타가 된 비율. 높으면 운이 좋았을 수 있음" sortKey="babip" sortConfig={sortConfig} onSort={handleSort} />
-                              <StatTh label="가중출루율(추정)" sub="wOBA" tip="안타 종류·볼넷에 가중치를 둔 출루 지표. 협회 기록 기반 추정치" sortKey="woba" sortConfig={sortConfig} onSort={handleSort} />
-                              <StatTh label="조정득점창출력(추정)" sub="wRC+" tip="연도·리그 평균 대비 득점 생산력. 100 = 평균. 협회 기록 기반 추정치" sortKey="wrcPlus" sortConfig={sortConfig} onSort={handleSort} className="min-w-[110px]" />
+                              <StatTh label="가중출루율(추정)" sub="wOBA" tip="안타 종류·볼넷에 가중치를 둔 출루 지표. 리그 기록 기반 추정치" sortKey="woba" sortConfig={sortConfig} onSort={handleSort} />
+                              <StatTh label="조정득점창출력(추정)" sub="wRC+" tip="연도·리그 평균 대비 득점 생산력. 100 = 평균. 리그 기록 기반 추정치" sortKey="wrcPlus" sortConfig={sortConfig} onSort={handleSort} className="min-w-[110px]" />
                               <StatTh label="볼삼비" sub="BB/K" tip="삼진 1개당 볼넷 수" sortKey="bbk" sortConfig={sortConfig} onSort={handleSort} />
                             </>
                           ) : (
@@ -583,7 +583,7 @@ export default function LeaderboardView({
                                   {era_eligible === true && <EraAwardBadge />}
                                   {stats.officialQualified && (
                                     <span
-                                      title="협회 규정(정식경기 × 2) 타석 충족"
+                                      title="리그 규정(정식경기 × 2) 타석 충족"
                                       className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-300"
                                     >
                                       규정충족

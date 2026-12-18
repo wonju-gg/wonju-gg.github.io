@@ -367,8 +367,8 @@ export default function ProfileView({
                           <th className="py-2.5 px-3 text-right">출루+장타</th>
                           <th className="py-2.5 px-2.5 text-right" title="장타율 − 타율">순장타율</th>
                           <th className="py-2.5 px-2.5 text-right" title="인플레이 타구의 안타 비율">인플레이 타율</th>
-                          <th className="py-2.5 px-2.5 text-right" title="협회 기록 기반 추정치">가중출루율<span className="text-[9px] text-ink-3">(추정)</span></th>
-                          <th className="py-2.5 px-4 text-right" title="100 = 연도·리그 평균 · 협회 기록 기반 추정치">조정득점창출력<span className="text-[9px] text-ink-3">(추정)</span></th>
+                          <th className="py-2.5 px-2.5 text-right" title="리그 기록 기반 추정치">가중출루율<span className="text-[9px] text-ink-3">(추정)</span></th>
+                          <th className="py-2.5 px-4 text-right" title="100 = 연도·리그 평균 · 리그 기록 기반 추정치">조정득점창출력<span className="text-[9px] text-ink-3">(추정)</span></th>
                         </>
                       ) : (
                         <>

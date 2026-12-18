@@ -62,7 +62,7 @@ export function AppHeader({
               WONJU<span className="text-coral">.GG</span>
             </span>
             <span className="hidden sm:inline text-line">|</span>
-            <span className="hidden sm:inline text-ink-2 truncate">원주시야구소프트볼협회장배 기록실</span>
+            <span className="hidden sm:inline text-ink-2 truncate">원주시 사회인야구 기록실</span>
             <span className="hidden md:inline-flex items-center px-1.5 py-0.5 rounded bg-brand/90 text-[10px] font-bold text-white shrink-0">
               북원 2부 · 영서 3부
             </span>

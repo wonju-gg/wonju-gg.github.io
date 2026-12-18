@@ -17,7 +17,7 @@ export function groupBatterSeasons(records: any[]) {
         backNumber: record.back_number ?? null,
         type: 'BATTER',
         position: '타자',
-        batsThrows: '원주 협회 등록',
+        batsThrows: '원주시 사회인야구 기록',
         seasons: []
       };
       playersById.set(record.player_id, player);
@@ -64,7 +64,7 @@ export function groupPitcherSeasons(records: any[]) {
         backNumber: record.back_number ?? null,
         type: 'PITCHER',
         position: '투수',
-        batsThrows: '원주 협회 등록',
+        batsThrows: '원주시 사회인야구 기록',
         era_eligible: false,
         seasons: []
       };

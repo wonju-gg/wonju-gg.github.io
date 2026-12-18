@@ -271,7 +271,7 @@ export default function RecordsView({
         title="역대 기록실"
         subtitle="연도별 순위, 역대 1위, 통산 기록을 북원리그(2부)와 영서리그(3부)로 나눠 확인하세요. 행을 누르면 선수 도감으로 이동합니다."
       >
-        <Pill tone="brand">원주시야구소프트볼협회장배</Pill>
+        <Pill tone="brand">원주시 사회인야구</Pill>
         <Pill>2008~2026</Pill>
       </PageHero>
 
@@ -437,7 +437,7 @@ export default function RecordsView({
         <p className="flex items-start gap-1.5 text-xs text-ink-3 leading-relaxed px-1">
           <Info className="w-3.5 h-3.5 mt-0.5 shrink-0" />
           <span>
-            타율·출루율·OPS 는 협회 규정타석(정식경기 × 2) 충족자만 순위에 오릅니다. 동률은 협회 타이브레이커 순으로
+            타율·출루율·OPS는 리그 규정타석(정식경기 × 2) 충족자만 순위에 오릅니다. 동률은 리그 순위 기준으로
             정렬하며 공동 기록은 &lsquo;동률&rsquo;으로 표시합니다. 2011 토요리그는 북원·영서 어느 부에도 속하지 않아
             연도별 보드에서 제외하고 통산에만 합산합니다. 북원·영서는 부(리그 수준)가 달라 서로 순위를 섞지 않습니다.
           </span>

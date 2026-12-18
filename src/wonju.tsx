@@ -101,7 +101,7 @@ export default function App() {
           </h1>
           <p className="mt-2 text-xs text-ink-2">
             {dataStatus === 'loading'
-              ? '원주시야구소프트볼협회 역대 기록 데이터베이스를 연결하고 있습니다.'
+              ? '원주시 사회인야구 기록 데이터를 불러오고 있습니다.'
               : '공개 기록 JSON 파일에 아직 데이터가 없습니다.'}
           </p>
         </section>
@@ -133,7 +133,7 @@ export default function App() {
 
       {activeView === 'leaderboard' && (
         <PageHero
-          title="원주 사회인야구 티어 랭킹"
+          title="원주시 사회인야구 티어 랭킹"
           subtitle="어려운 영어 기록 대신 쉬운 한글 지표로 한눈에 확인하세요. 항목 이름을 누르면 정렬되고, 마우스를 올리면 설명이 뜹니다."
         >
           <Pill tone="brand">{period === 'ALL' ? `통산 (${seasonSpanLabel})` : `${period} 시즌`}</Pill>
@@ -231,7 +231,7 @@ export default function App() {
       <footer className="border-t border-line/80 bg-canvas/85 mt-10">
         <div className="max-w-[1120px] mx-auto px-4 py-4 flex flex-col sm:flex-row items-center justify-between gap-2 text-[11px] text-ink-3">
           <span>
-            WONJU.GG · 원주시야구소프트볼협회장배(북원 2부 · 영서 3부) 공식 규정 기반 기록실 (정적 데이터로 외부 점검 시에도 정상 열람 가능)
+            WONJU.GG · 원주시 사회인야구 (북원리그 2부 · 영서리그 3부) 기록실
           </span>
           <span className="font-mono text-ink-3">
             {lastUpdated ? `최근 업데이트 ${lastUpdated.slice(0, 10)}` : '정적 기록 엔진'}

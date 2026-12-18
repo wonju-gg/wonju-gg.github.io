@@ -1,0 +1,73 @@
+{
+  "batter": {
+    "tierThresholds": {
+      "S": 1.05,
+      "A": 0.9,
+      "B": 0.78
+    },
+    "weights": {
+      "ops": 1
+    },
+    "qualification": {
+      "minPaSeason": 30,
+      "minPaCareer": 80
+    },
+    "unrankedPolicy": "UNRANKED"
+  },
+  "pitcher": {
+    "tierThresholds": {
+      "basisInnings": 7,
+      "S": 2.4,
+      "A": 3.5,
+      "B": 4.6
+    },
+    "weights": {
+      "era": 1
+    },
+    "qualification": {
+      "minOutsSeason": 45,
+      "minOutsCareer": 120
+    },
+    "unrankedPolicy": "UNRANKED"
+  },
+  "schema": {
+    "player": {
+      "type": "object",
+      "properties": {
+        "player_id": {
+          "type": "string",
+          "sourceField": "group_code"
+        },
+        "club_id": {
+          "type": "string",
+          "sourceField": "club_idx"
+        },
+        "is_pro_background": {
+          "type": ["boolean", "null"]
+        },
+        "era_eligible": {
+          "type": "boolean"
+        }
+      }
+    },
+    "record": {
+      "type": "object",
+      "properties": {
+        "player_id": {
+          "type": "string",
+          "sourceField": "group_code"
+        },
+        "club_id": {
+          "type": "string",
+          "sourceField": "club_idx"
+        },
+        "is_pro_background": {
+          "type": ["boolean", "null"]
+        },
+        "era_eligible": {
+          "type": "boolean"
+        }
+      }
+    }
+  }
+}

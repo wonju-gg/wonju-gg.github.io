@@ -1,0 +1,46 @@
+{
+  "association": "원주시야구소프트볼협회",
+  "tournament": "원주시야구소프트볼협회장배 생활체육 사회인 야구대회",
+  "targetLeagueId": 146,
+  "seasonRange": {
+    "start": 2008,
+    "end": 2026
+  },
+"leagues": {
+    "37": {
+      "name": "북원리그",
+      "division": "2부",
+      "playoffTop": 7,
+      "maxProPlayers": 2,
+      "excludeProFromAwards": false
+    },
+    "38": {
+      "name": "영서리그",
+      "division": "3부",
+      "playoffTop": 7,
+      "maxProPlayers": 1,
+      "excludeProFromAwards": true
+    }
+  },
+  "gameRules": {
+    "defaultEraInnings": 7,
+    "timeLimitMinutes": 110,
+    "finalTimeLimitMinutes": 135,
+    "mercyRule": {
+      "4": 10,
+      "5": 8,
+      "6": 7
+    },
+    "qualifiedMultiplier": 2,
+    "eraMinAppearanceRatio": 0.5
+  },
+  "tieBreakers": {
+    "avg": ["pa_desc", "ab_desc", "g_desc"],
+    "rbi": ["pa_asc", "ab_asc", "avg_desc"],
+    "h": ["pa_asc", "ab_asc", "avg_desc"],
+    "r": ["pa_asc", "ab_asc", "avg_desc"],
+    "w": ["l_asc", "era_asc", "so_desc"],
+    "era": ["outs_desc", "w_desc", "so_desc"],
+    "so": ["outs_asc", "era_asc", "w_desc"]
+  }
+}

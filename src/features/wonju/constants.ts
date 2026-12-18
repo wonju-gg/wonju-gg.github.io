@@ -1,0 +1,27 @@
+import LEAGUE_RULES from '../../../config/league-rules.json';
+import TIER_RULES from '../../../config/tier-rules.json';
+
+const leagues = LEAGUE_RULES.leagues;
+const timeLimitMinutes = LEAGUE_RULES.gameRules.timeLimitMinutes;
+
+export const LEAGUE_RULE_SUMMARY = {
+  bukwon: leagues['37'],
+  yeongseo: leagues['38']
+};
+
+export const GAME_RULE_SUMMARY = {
+  defaultEraInnings: LEAGUE_RULES.gameRules.defaultEraInnings,
+  timeLimitLabel: `${Math.floor(timeLimitMinutes / 60)}시간 ${timeLimitMinutes % 60}분`,
+  qualifiedMultiplier: LEAGUE_RULES.gameRules.qualifiedMultiplier
+};
+
+export const TIER_RULE_SUMMARY = {
+  batter: {
+    ...TIER_RULES.batter.qualification,
+    thresholds: TIER_RULES.batter.tierThresholds
+  },
+  pitcher: {
+    ...TIER_RULES.pitcher.qualification,
+    ...TIER_RULES.pitcher.tierThresholds
+  }
+};

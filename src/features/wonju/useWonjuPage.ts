@@ -19,11 +19,11 @@ import {
 import { LEAGUE_FILTER_OPTIONS } from './constants';
 import { useWonjuData } from './useWonjuData';
 
-type AppView = 'leaderboard' | 'records' | 'profile' | 'compare';
-const VALID_VIEWS = new Set<AppView>(['leaderboard', 'records', 'profile', 'compare']);
+type AppView = 'leaderboard' | 'records' | 'team' | 'profile' | 'compare';
+const VALID_VIEWS = new Set<AppView>(['leaderboard', 'records', 'team', 'profile', 'compare']);
 
-function readUrlState(): { view: AppView; player: string | null; type: 'BATTER' | 'PITCHER' | null; a: string | null; b: string | null } {
-  if (typeof window === 'undefined') return { view: 'leaderboard', player: null, type: null, a: null, b: null };
+function readUrlState(): { view: AppView; player: string | null; type: 'BATTER' | 'PITCHER' | null; a: string | null; b: string | null; team: string | null; year: string | null } {
+  if (typeof window === 'undefined') return { view: 'leaderboard', player: null, type: null, a: null, b: null, team: null, year: null };
   const params = new URLSearchParams(window.location.search);
   const rawView = params.get('view') as AppView | null;
   const view = rawView && VALID_VIEWS.has(rawView) ? rawView : 'leaderboard';
@@ -34,12 +34,14 @@ function readUrlState(): { view: AppView; player: string | null; type: 'BATTER' 
     player: params.get('player'),
     type,
     a: params.get('a'),
-    b: params.get('b')
+    b: params.get('b'),
+    team: params.get('team'),
+    year: params.get('year')
   };
 }
 
 function writeUrlState(
-  next: { view: AppView; player?: string | null; type?: 'BATTER' | 'PITCHER' | null; a?: string | null; b?: string | null },
+  next: { view: AppView; player?: string | null; type?: 'BATTER' | 'PITCHER' | null; a?: string | null; b?: string | null; team?: string | null; year?: string | null },
   mode: 'push' | 'replace' = 'push'
 ) {
   if (typeof window === 'undefined') return;
@@ -48,6 +50,10 @@ function writeUrlState(
   if (next.view === 'profile' && next.player) {
     params.set('player', next.player);
     if (next.type === 'PITCHER') params.set('type', 'PITCHER');
+  }
+  if (next.view === 'team') {
+    if (next.team) params.set('team', next.team);
+    if (next.year) params.set('year', next.year);
   }
   if (next.view === 'compare') {
     if (next.a) params.set('a', next.a);
@@ -61,7 +67,7 @@ function writeUrlState(
 }
 
 export function useWonjuPage() {
-  const { batters, pitchers, dataStatus, lastUpdated } = useWonjuData();
+  const { batters, pitchers, dataStatus, lastUpdated, mlInsights } = useWonjuData();
   const allPlayers = useMemo(() => [...batters, ...pitchers], [batters, pitchers]);
   // 연도 × 리그 계열별 기준선 (wRC+ 추정용). 타자 데이터가 바뀔 때만 1회 계산
   const baselines = useMemo(() => buildBatterBaselines(batters), [batters]);
@@ -106,6 +112,8 @@ export function useWonjuPage() {
   const [selectedPlayerId, setSelectedPlayerIdState] = useState(initialUrl.current.player || '');
   const [profileType, setProfileTypeState] = useState<'BATTER' | 'PITCHER'>(initialUrl.current.type || 'BATTER');
   const [profilePeriod, setProfilePeriod] = useState('ALL');
+  const [selectedTeam, setSelectedTeamState] = useState(initialUrl.current.team || '');
+  const [teamYear, setTeamYearState] = useState(initialUrl.current.year || '');
 
   // 1:1 비교 상태
   const [compareType, setCompareType] = useState<'BATTER' | 'PITCHER'>('BATTER');
@@ -170,6 +178,8 @@ export function useWonjuPage() {
       if (next.type) setProfileTypeState(next.type);
       setComparePlayerAState(next.a || '');
       setComparePlayerBState(next.b || '');
+      if (next.team) setSelectedTeamState(next.team);
+      if (next.year) setTeamYearState(next.year);
     };
     window.addEventListener('popstate', onPopState);
     return () => window.removeEventListener('popstate', onPopState);
@@ -195,7 +205,9 @@ export function useWonjuPage() {
         player: selectedPlayerId || null,
         type: profileType,
         a: comparePlayerA,
-        b: comparePlayerB
+        b: comparePlayerB,
+        team: selectedTeam || null,
+        year: teamYear || null
       },
       'push'
     );
@@ -241,6 +253,27 @@ export function useWonjuPage() {
 
   const deferredSearchQuery = useDeferredValue(searchQuery);
   const deferredTableQuery = useDeferredValue(tableQuery);
+
+  const setSelectedTeam = (team: string) => {
+    setSelectedTeamState(team);
+    if (activeView === 'team') {
+      writeUrlState({ view: 'team', team, year: teamYear || null }, 'replace');
+    }
+  };
+
+  const setTeamYear = (year: string) => {
+    setTeamYearState(year);
+    if (activeView === 'team') {
+      writeUrlState({ view: 'team', team: selectedTeam || null, year }, 'replace');
+    }
+  };
+
+  const openTeamView = (team: string, year?: string) => {
+    setSelectedTeamState(team);
+    if (year) setTeamYearState(year);
+    setActiveViewState('team');
+    writeUrlState({ view: 'team', team, year: year || teamYear || null }, 'push');
+  };
 
   const handlePositionTabChange = (nextPos: 'BATTER' | 'PITCHER') => {
     setPositionTab(nextPos);
@@ -568,6 +601,12 @@ export function useWonjuPage() {
     pitchers,
     baselines,
     pitcherBaselines,
+    mlInsights,
+    selectedTeam,
+    setSelectedTeam,
+    teamYear,
+    setTeamYear,
+    openTeamView,
     dataStatus,
     lastUpdated,
     allPlayers,

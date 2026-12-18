@@ -1,0 +1,135 @@
+import {
+  TIER_LIST,
+  computeBatterComposite,
+  computeBatterStats,
+  computeBatterTier,
+  computePitcherComposite,
+  computePitcherStats,
+  computePitcherTier,
+  type BatterBaselines,
+  type PitcherBaselines
+} from './domain';
+
+export function getTeamYears(batters: any[], pitchers: any[]): string[] {
+  const years = new Set<string>();
+  for (const p of batters) for (const s of p.seasons) years.add(String(s.year));
+  for (const p of pitchers) for (const s of p.seasons) years.add(String(s.year));
+  return [...years].sort((a, b) => Number(b) - Number(a));
+}
+
+export function getTeamDirectory(batters: any[], pitchers: any[], year: string): { team: string; league: string; players: number }[] {
+  const map = new Map<string, { league: string; ids: Set<string>; pa: number }>();
+  const add = (p: any, weightKey: 'pa' | 'outs') => {
+    for (const s of p.seasons) {
+      if (year !== 'ALL' && String(s.year) !== year) continue;
+      const t = String(s.team || '').trim();
+      if (!t) continue;
+      const cur = map.get(t) || { league: s.league || '', ids: new Set<string>(), pa: 0 };
+      cur.ids.add(p.id);
+      cur.pa += Number(s[weightKey] || 0);
+      if (!cur.league && s.league) cur.league = s.league;
+      map.set(t, cur);
+    }
+  };
+  for (const p of batters) add(p, 'pa');
+  for (const p of pitchers) add(p, 'outs');
+
+  return [...map.entries()]
+    .map(([team, info]) => ({ team, league: info.league, players: info.ids.size }))
+    .sort((a, b) => a.team.localeCompare(b.team, 'ko'));
+}
+
+export function buildTeamSummary(params: {
+  batters: any[];
+  pitchers: any[];
+  batterBaselines: BatterBaselines;
+  pitcherBaselines: PitcherBaselines;
+  team: string;
+  year: string;
+  eraBasis: number;
+}) {
+  const { batters, pitchers, batterBaselines, pitcherBaselines, team, year, eraBasis } = params;
+  const isCareer = year === 'ALL';
+
+  const allBatterRecords: any[] = [];
+  const batterRoster: any[] = [];
+  for (const player of batters) {
+    const recs = player.seasons.filter(
+      (s: any) => s.team === team && (isCareer || String(s.year) === year)
+    );
+    if (recs.length === 0) continue;
+    allBatterRecords.push(...recs);
+    const stats = computeBatterStats(recs, batterBaselines);
+    const tier = computeBatterTier(stats, isCareer);
+    const comp = computeBatterComposite(stats, isCareer);
+    batterRoster.push({
+      player,
+      stats,
+      tier,
+      tierScore: comp.score,
+      scout2080: comp.scout2080
+    });
+  }
+  batterRoster.sort((a, b) => b.stats.ops - a.stats.ops || b.stats.pa - a.stats.pa);
+
+  const allPitcherRecords: any[] = [];
+  const pitcherRoster: any[] = [];
+  for (const player of pitchers) {
+    const recs = player.seasons.filter(
+      (s: any) => s.team === team && (isCareer || String(s.year) === year)
+    );
+    if (recs.length === 0) continue;
+    allPitcherRecords.push(...recs);
+    const stats = computePitcherStats(recs, eraBasis, pitcherBaselines);
+    const tier = computePitcherTier(stats, isCareer, eraBasis);
+    const comp = computePitcherComposite(stats, isCareer, eraBasis);
+    pitcherRoster.push({
+      player,
+      stats,
+      tier,
+      tierScore: comp.score,
+      scout2080: comp.scout2080
+    });
+  }
+  pitcherRoster.sort((a, b) => {
+    const aUn = a.tier === 'UNRANKED';
+    const bUn = b.tier === 'UNRANKED';
+    if (aUn !== bUn) return aUn ? 1 : -1;
+    return (a.stats.eraSafe ?? 999) - (b.stats.eraSafe ?? 999) || b.stats.outs - a.stats.outs;
+  });
+
+  const teamBatting = computeBatterStats(allBatterRecords, batterBaselines);
+  const teamPitching = computePitcherStats(allPitcherRecords, eraBasis, pitcherBaselines);
+
+  const counts: Record<string, number> = Object.fromEntries(TIER_LIST.map((t) => [t, 0]));
+  for (const r of [...batterRoster, ...pitcherRoster]) {
+    if (r.tier in counts) counts[r.tier] += 1;
+  }
+  const tierTotal = Math.max(
+    1,
+    TIER_LIST.reduce((s, t) => s + (counts[t] || 0), 0)
+  );
+
+  const sampleRec = allBatterRecords[0] || allPitcherRecords[0];
+  const topBatter =
+    batterRoster.find((r) => r.tier !== 'UNRANKED') || batterRoster[0] || null;
+  const topPitcher =
+    pitcherRoster.find((r) => r.tier !== 'UNRANKED' && r.stats.outs > 0) ||
+    pitcherRoster.find((r) => r.stats.outs > 0) ||
+    null;
+
+  return {
+    team,
+    year,
+    league: sampleRec?.league || '원주 리그',
+    leagueGroupCode: sampleRec?.leagueGroupCode || '',
+    teamGames: sampleRec?.teamGames ?? null,
+    teamBatting,
+    teamPitching,
+    batterRoster,
+    pitcherRoster,
+    tierDistribution: { counts, total: tierTotal },
+    topBatter,
+    topPitcher
+  };
+}

@@ -15,6 +15,7 @@ export function useWonjuData() {
   });
   const [dataStatus, setDataStatus] = useState<WonjuDataStatus>('loading');
   const [lastUpdated, setLastUpdated] = useState<string | null>(null);
+  const [mlInsights, setMlInsights] = useState<any>(null);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -43,6 +44,7 @@ export function useWonjuData() {
         const pitchers = groupPitcherSeasons(pitcherRecords);
         setPlayerData({ batters, pitchers });
         setDataStatus(batters.length === 0 && pitchers.length === 0 ? 'empty' : 'live');
+        fetchJson('ml_insights.json').then(setMlInsights).catch(() => {});
       })
       .catch((error) => {
         if (error.name !== 'AbortError') {
@@ -54,5 +56,5 @@ export function useWonjuData() {
     return () => controller.abort();
   }, []);
 
-  return { ...playerData, dataStatus, lastUpdated };
+  return { ...playerData, dataStatus, lastUpdated, mlInsights };
 }

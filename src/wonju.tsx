@@ -6,6 +6,7 @@ import { GlossaryModal, TierGuideModal } from './features/wonju/components/Share
 
 const LeaderboardView = lazy(() => import('./features/wonju/components/LeaderboardView'));
 const RecordsView = lazy(() => import('./features/wonju/components/RecordsView'));
+const TeamView = lazy(() => import('./features/wonju/components/TeamView'));
 const ProfileView = lazy(() => import('./features/wonju/components/ProfileView'));
 const CompareView = lazy(() => import('./features/wonju/components/CompareView'));
 
@@ -81,6 +82,12 @@ export default function App() {
     topHighlights,
     baselines,
     pitcherBaselines,
+    mlInsights,
+    selectedTeam,
+    setSelectedTeam,
+    teamYear,
+    setTeamYear,
+    openTeamView,
     handleSort,
     selectedPlayer,
     profileType,
@@ -149,6 +156,20 @@ export default function App() {
       <Suspense fallback={<ViewFallback />}>
         {activeView === 'records' ? (
           <RecordsView batters={batters} pitchers={pitchers} baselines={baselines} pitcherBaselines={pitcherBaselines} eraBasis={eraBasis} onOpenPlayer={openPlayerProfile} />
+        ) : activeView === 'team' ? (
+          <TeamView
+            batters={batters}
+            pitchers={pitchers}
+            batterBaselines={baselines}
+            pitcherBaselines={pitcherBaselines}
+            eraBasis={eraBasis}
+            setEraBasis={setEraBasis}
+            selectedTeam={selectedTeam}
+            selectedYear={teamYear}
+            onSelectTeam={setSelectedTeam}
+            onSelectYear={setTeamYear}
+            onOpenPlayer={openPlayerProfile}
+          />
         ) : (
           <main className="flex-1 max-w-[1120px] w-full mx-auto px-4 py-6 space-y-5">
             {activeView === 'leaderboard' && (
@@ -212,7 +233,9 @@ export default function App() {
                 setActiveView={setActiveView}
                 openCompareWithPlayer={openCompareWithPlayer}
                 openPlayerProfile={openPlayerProfile}
+                openTeamView={openTeamView}
                 topHighlights={topHighlights}
+                mlInsights={mlInsights}
               />
             )}
 
@@ -229,6 +252,7 @@ export default function App() {
                 setComparePlayerB={setComparePlayerB}
                 eraBasis={eraBasis}
                 openPlayerProfile={openPlayerProfile}
+                mlInsights={mlInsights}
               />
             )}
           </main>

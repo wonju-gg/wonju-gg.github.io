@@ -16,6 +16,7 @@ export type CompareViewProps = {
   setComparePlayerB: (id: string) => void;
   eraBasis: number;
   openPlayerProfile: (id: string, type?: 'BATTER' | 'PITCHER') => void;
+  mlInsights?: any;
 };
 
 export default function CompareView({
@@ -29,7 +30,8 @@ export default function CompareView({
   setComparePlayerA,
   setComparePlayerB,
   eraBasis,
-  openPlayerProfile
+  openPlayerProfile,
+  mlInsights
 }: CompareViewProps) {
   const [copied, setCopied] = useState(false);
 
@@ -175,6 +177,22 @@ export default function CompareView({
                   </p>
                 </section>
               ) : (
+              <>
+              {(() => {
+                const lgA = compareData.a.player.seasons[0]?.league || '';
+                const lgB = compareData.b.player.seasons[0]?.league || '';
+                const divA = lgA.includes('북원') ? '북원(2부)' : lgA.includes('영서') ? '영서(3부)' : '';
+                const divB = lgB.includes('북원') ? '북원(2부)' : lgB.includes('영서') ? '영서(3부)' : '';
+                if (!divA || !divB || divA === divB) return null;
+                const conv = compareType === 'BATTER' ? mlInsights?.divisionConversion?.batter : mlInsights?.divisionConversion?.pitcher;
+                return (
+                  <div className="bg-amber-500/10 border border-amber-400/30 rounded-xl px-4 py-2.5 text-xs text-amber-200">
+                    <strong>서로 다른 부리그 비교 안내:</strong> {compareData.a.player.name}({divA}) vs {compareData.b.player.name}({divB}).
+                    {conv && compareType === 'BATTER' && ` 동일 선수 ${conv.pairCount}쌍 실측 기준 북원 OPS는 영서의 약 ${Math.round(conv.opsRatioBukwonOverYeongseo * 100)}% 수준입니다.`}
+                    {conv && compareType === 'PITCHER' && ` 동일 선수 ${conv.pairCount}쌍 실측 기준 북원 ERA는 영서의 약 ${conv.eraRatioBukwonOverYeongseo}배 수준입니다.`}
+                  </div>
+                );
+              })()}
               <section className="bg-card rounded-xl p-5 sm:p-6 space-y-5">
                 <div className="flex items-center justify-between text-xs font-extrabold border-b border-line pb-3">
                   <span className="text-brand-soft">{compareData.a.player.name}</span>
@@ -248,6 +266,7 @@ export default function CompareView({
                   );
                 })}
               </section>
+              </>
               )}
             </div>
   );

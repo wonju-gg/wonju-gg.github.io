@@ -1,5 +1,5 @@
 import type { ReactNode, RefObject } from 'react';
-import { Award, BarChart3, BookOpen, Medal, Search, Swords, Trophy, User, X } from 'lucide-react';
+import { Award, BarChart3, BookOpen, Medal, Search, Swords, Trophy, User, Users, X } from 'lucide-react';
 import { computeBatterStats, computePitcherStats, formatInnings, formatRate } from '../domain';
 import { TeamBadge } from './Shared';
 
@@ -8,11 +8,12 @@ import { TeamBadge } from './Shared';
 // OP.GG 포켓몬 챔피언스의 레이아웃 문법을 참고해 WONJU.GG 용으로 재구성
 // ============================================================================
 
-export type AppView = 'leaderboard' | 'records' | 'profile' | 'compare';
+export type AppView = 'leaderboard' | 'records' | 'team' | 'profile' | 'compare';
 
 const NAV_TABS: { id: AppView; label: string; icon: typeof BarChart3 }[] = [
   { id: 'leaderboard', label: '티어 랭킹', icon: BarChart3 },
   { id: 'records', label: '역대 기록', icon: Medal },
+  { id: 'team', label: '팀 전력', icon: Users },
   { id: 'profile', label: '선수 도감', icon: User },
   { id: 'compare', label: '1:1 비교', icon: Swords }
 ];

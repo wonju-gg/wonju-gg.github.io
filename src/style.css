@@ -89,6 +89,21 @@ body {
 }
 
 /* 티어별 도감 카드 은은한 광채 */
+.dex-card-S\+ {
+  background: linear-gradient(155deg, rgba(232, 64, 87, 0.16) 0%, rgba(251, 191, 36, 0.1) 38%, #282830 72%, #24242b 100%);
+  border-color: rgba(244, 63, 94, 0.45);
+}
+
+.dex-card-A\+ {
+  background: linear-gradient(155deg, rgba(34, 211, 238, 0.1) 0%, #282830 46%, #24242b 100%);
+  border-color: rgba(34, 211, 238, 0.32);
+}
+
+.dex-card-B\+ {
+  background: linear-gradient(155deg, rgba(16, 185, 129, 0.1) 0%, #282830 46%, #24242b 100%);
+  border-color: rgba(16, 185, 129, 0.3);
+}
+
 .dex-card-S {
   background: linear-gradient(155deg, rgba(251, 191, 36, 0.1) 0%, #282830 46%, #24242b 100%);
   border-color: rgba(251, 191, 36, 0.34);

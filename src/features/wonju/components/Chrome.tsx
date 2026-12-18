@@ -1,5 +1,5 @@
 import type { ReactNode, RefObject } from 'react';
-import { BarChart3, BookOpen, Medal, Search, Swords, Trophy, User, X } from 'lucide-react';
+import { Award, BarChart3, BookOpen, Medal, Search, Swords, Trophy, User, X } from 'lucide-react';
 import { TeamBadge } from './Shared';
 
 // ============================================================================
@@ -28,6 +28,7 @@ type AppHeaderProps = {
   onChangeView: (view: AppView) => void;
   lastUpdated: string | null;
   onOpenGlossary: () => void;
+  onOpenTierGuide: () => void;
   searchQuery: string;
   onSearchQueryChange: (value: string) => void;
   searchOpen: boolean;
@@ -42,6 +43,7 @@ export function AppHeader({
   onChangeView,
   lastUpdated,
   onOpenGlossary,
+  onOpenTierGuide,
   searchQuery,
   onSearchQueryChange,
   searchOpen,
@@ -70,11 +72,18 @@ export function AppHeader({
           <div className="flex items-center gap-3 shrink-0 text-ink-3">
             {updated && <span className="hidden sm:inline tabular-nums">데이터 기준 {updated}</span>}
             <button
+              onClick={onOpenTierGuide}
+              className="sm:hidden inline-flex items-center gap-1 text-rose-300 hover:text-white transition-colors"
+            >
+              <Award className="w-3.5 h-3.5" />
+              티어 기준
+            </button>
+            <button
               onClick={onOpenGlossary}
               className="sm:hidden inline-flex items-center gap-1 text-ink-2 hover:text-white transition-colors"
             >
               <BookOpen className="w-3.5 h-3.5" />
-              용어 가이드
+              용어
             </button>
           </div>
         </div>
@@ -152,13 +161,22 @@ export function AppHeader({
             )}
           </div>
 
-          <button
-            onClick={onOpenGlossary}
-            className="hidden sm:inline-flex shrink-0 h-12 items-center gap-2 px-5 rounded-lg bg-brand hover:brightness-110 text-sm font-bold text-white transition"
-          >
-            <BookOpen className="w-4 h-4" />
-            용어 가이드
-          </button>
+          <div className="hidden sm:flex items-center gap-2 shrink-0">
+            <button
+              onClick={onOpenTierGuide}
+              className="inline-flex h-12 items-center gap-1.5 px-4 rounded-lg bg-card-2 border border-line hover:border-coral/60 text-sm font-bold text-white transition"
+            >
+              <Award className="w-4 h-4 text-coral" />
+              티어·점수 기준
+            </button>
+            <button
+              onClick={onOpenGlossary}
+              className="inline-flex h-12 items-center gap-1.5 px-4 rounded-lg bg-brand hover:brightness-110 text-sm font-bold text-white transition"
+            >
+              <BookOpen className="w-4 h-4" />
+              용어 가이드
+            </button>
+          </div>
         </div>
       </div>
 

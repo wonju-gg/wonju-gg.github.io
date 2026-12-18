@@ -2,7 +2,7 @@ import { lazy, Suspense } from 'react';
 import { Trophy } from 'lucide-react';
 import { useWonjuPage } from './features/wonju/useWonjuPage';
 import { AppHeader, PageHero, Pill } from './features/wonju/components/Chrome';
-import { GlossaryModal } from './features/wonju/components/Shared';
+import { GlossaryModal, TierGuideModal } from './features/wonju/components/Shared';
 
 const LeaderboardView = lazy(() => import('./features/wonju/components/LeaderboardView'));
 const RecordsView = lazy(() => import('./features/wonju/components/RecordsView'));
@@ -34,6 +34,8 @@ export default function App() {
     setTableDetailMode,
     showGlossary,
     setShowGlossary,
+    showTierGuide,
+    setShowTierGuide,
     period,
     setPeriod,
     positionTab,
@@ -122,6 +124,7 @@ export default function App() {
         onChangeView={setActiveView}
         lastUpdated={lastUpdated}
         onOpenGlossary={() => setShowGlossary(true)}
+        onOpenTierGuide={() => setShowTierGuide(true)}
         searchQuery={searchQuery}
         onSearchQueryChange={setSearchQuery}
         searchOpen={searchOpen}
@@ -175,6 +178,7 @@ export default function App() {
                 showTierInfo={showTierInfo}
                 setShowTierInfo={setShowTierInfo}
                 setShowGlossary={setShowGlossary}
+                setShowTierGuide={setShowTierGuide}
                 seasonOptions={seasonOptions}
                 seasonSpanLabel={seasonSpanLabel}
                 quickSeasons={quickSeasons}
@@ -240,6 +244,7 @@ export default function App() {
       </footer>
 
       <GlossaryModal open={showGlossary} onClose={() => setShowGlossary(false)} />
+      <TierGuideModal open={showTierGuide} onClose={() => setShowTierGuide(false)} />
     </div>
   );
 }

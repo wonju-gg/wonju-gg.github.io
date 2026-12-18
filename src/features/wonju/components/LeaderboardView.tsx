@@ -13,6 +13,8 @@ import {
   X
 } from 'lucide-react';
 import {
+  TIER_LIST,
+  type TierGrade,
   computePkmnStatBars,
   formatInnings,
   formatRate,
@@ -41,7 +43,7 @@ export type LeaderboardViewProps = {
   leagueFilter: string;
   setLeagueFilter: (l: string) => void;
   leagueOptions: string[];
-  tierFilter: 'ALL' | 'S' | 'A' | 'B' | 'C';
+  tierFilter: 'ALL' | TierGrade;
   setTierFilter: (v: any) => void;
   tableQuery: string;
   setTableQuery: (q: string) => void;
@@ -58,6 +60,7 @@ export type LeaderboardViewProps = {
   showTierInfo: boolean;
   setShowTierInfo: (v: any) => void;
   setShowGlossary: (v: boolean) => void;
+  setShowTierGuide: (v: boolean) => void;
   seasonOptions: string[];
   seasonSpanLabel: string;
   quickSeasons: string[];
@@ -99,6 +102,7 @@ export default function LeaderboardView({
   showTierInfo,
   setShowTierInfo,
   setShowGlossary,
+  setShowTierGuide,
   seasonOptions,
   seasonSpanLabel,
   quickSeasons,
@@ -137,25 +141,33 @@ export default function LeaderboardView({
                 </div>
                 <div className="mt-4 space-y-2">
                   <div className="flex h-2.5 w-full rounded-full overflow-hidden bg-canvas">
-                    <div className="bg-amber-400 transition-all" style={{ width: `${(tierDistribution.counts.S / Math.max(1, tierDistribution.total)) * 100}%` }} />
-                    <div className="bg-brand transition-all" style={{ width: `${(tierDistribution.counts.A / Math.max(1, tierDistribution.total)) * 100}%` }} />
-                    <div className="bg-emerald-400 transition-all" style={{ width: `${(tierDistribution.counts.B / Math.max(1, tierDistribution.total)) * 100}%` }} />
-                    <div className="bg-slate-500 transition-all" style={{ width: `${(tierDistribution.counts.C / Math.max(1, tierDistribution.total)) * 100}%` }} />
+                    <div className="bg-rose-500 transition-all" style={{ width: `${((tierDistribution.counts['S+'] || 0) / Math.max(1, tierDistribution.total)) * 100}%` }} />
+                    <div className="bg-amber-400 transition-all" style={{ width: `${((tierDistribution.counts.S || 0) / Math.max(1, tierDistribution.total)) * 100}%` }} />
+                    <div className="bg-cyan-400 transition-all" style={{ width: `${((tierDistribution.counts['A+'] || 0) / Math.max(1, tierDistribution.total)) * 100}%` }} />
+                    <div className="bg-brand transition-all" style={{ width: `${((tierDistribution.counts.A || 0) / Math.max(1, tierDistribution.total)) * 100}%` }} />
+                    <div className="bg-emerald-400 transition-all" style={{ width: `${((tierDistribution.counts['B+'] || 0) / Math.max(1, tierDistribution.total)) * 100}%` }} />
+                    <div className="bg-teal-400 transition-all" style={{ width: `${((tierDistribution.counts.B || 0) / Math.max(1, tierDistribution.total)) * 100}%` }} />
+                    <div className="bg-slate-500 transition-all" style={{ width: `${((tierDistribution.counts.C || 0) / Math.max(1, tierDistribution.total)) * 100}%` }} />
                   </div>
                   <div className="grid grid-cols-4 gap-1.5">
-                    {(['S', 'A', 'B', 'C'] as const).map((t) => {
+                    {TIER_LIST.map((t) => {
                       const active = tierFilter === t;
                       const color =
-                        t === 'S' ? 'text-amber-300' : t === 'A' ? 'text-brand-soft' : t === 'B' ? 'text-emerald-300' : 'text-ink-2';
+                        t === 'S+' ? 'text-rose-300' :
+                        t === 'S' ? 'text-amber-300' :
+                        t === 'A+' ? 'text-cyan-300' :
+                        t === 'A' ? 'text-brand-soft' :
+                        t === 'B+' ? 'text-emerald-300' :
+                        t === 'B' ? 'text-teal-300' : 'text-ink-2';
                       return (
                         <button
                           key={t}
-                          onClick={() => setTierFilter((prev) => (prev === t ? 'ALL' : t))}
-                          className={`h-9 rounded-lg text-xs font-bold transition-colors tabular-nums ${color} ${
+                          onClick={() => setTierFilter((prev: any) => (prev === t ? 'ALL' : t))}
+                          className={`h-8 rounded-lg text-[11px] font-bold transition-colors tabular-nums ${color} ${
                             active ? 'bg-white/10 ring-1 ring-white/25' : 'bg-card-2 hover:bg-white/[0.06]'
                           }`}
                         >
-                          {t} {tierDistribution.counts[t]}명
+                          {t} {tierDistribution.counts[t] || 0}
                         </button>
                       );
                     })}
@@ -338,19 +350,25 @@ export default function LeaderboardView({
                     </select>
                   </div>
 
-                  <div className="inline-flex items-center gap-1 bg-canvas p-1 rounded-lg">
-                    {(['ALL', 'S', 'A', 'B', 'C'] as const).map((t) => (
+                  <div className="inline-flex flex-wrap items-center gap-1 bg-canvas p-1 rounded-lg">
+                    {(['ALL', ...TIER_LIST] as const).map((t) => (
                       <button
                         key={t}
                         onClick={() => setTierFilter(t)}
-                        className={`px-2.5 py-1 rounded-lg text-[11px] font-extrabold transition-colors ${
+                        className={`px-2 py-1 rounded-md text-[11px] font-extrabold transition-colors ${
                           tierFilter === t
-                            ? t === 'S'
+                            ? t === 'S+'
+                              ? 'bg-rose-500 text-white'
+                              : t === 'S'
                               ? 'bg-amber-400 text-canvas'
+                              : t === 'A+'
+                              ? 'bg-cyan-400 text-canvas'
                               : t === 'A'
                               ? 'bg-brand text-white'
-                              : t === 'B'
+                              : t === 'B+'
                               ? 'bg-emerald-500 text-canvas'
+                              : t === 'B'
+                              ? 'bg-teal-500 text-canvas'
                               : 'bg-slate-700 text-white'
                             : 'text-ink-3 hover:text-slate-200'
                         }`}
@@ -424,25 +442,33 @@ export default function LeaderboardView({
                     </p>
                   </div>
                   <div className="bg-card p-3 rounded-xl border border-line/80">
-                    <p className="font-bold text-white mb-1">타자 티어 (출루+장타 기준)</p>
+                    <div className="flex items-center justify-between mb-1">
+                      <p className="font-bold text-white">타자 7티어 (20–80 종합 점수)</p>
+                      <button onClick={() => setShowTierGuide(true)} className="text-[11px] text-coral hover:underline font-bold">자세히 →</button>
+                    </div>
                     <p className="text-[11px] text-ink-2">
                       시즌 {TIER_RULE_SUMMARY.batter.minPaSeason}타석 / 통산 {TIER_RULE_SUMMARY.batter.minPaCareer}타석 미만은 규정 미달
                     </p>
-                    <p className="text-[11px] mt-1 font-mono">
-                      <span className="text-amber-300 font-bold">S</span> ≥ {TIER_RULE_SUMMARY.batter.thresholds.S.toFixed(3)} ·{' '}
-                      <span className="text-brand-soft font-bold">A</span> ≥ {TIER_RULE_SUMMARY.batter.thresholds.A.toFixed(3)} ·{' '}
-                      <span className="text-emerald-300 font-bold">B</span> ≥ {TIER_RULE_SUMMARY.batter.thresholds.B.toFixed(3)}
+                    <p className="text-[11px] mt-1 font-mono text-ink-2">
+                      <span className="text-rose-300 font-bold">S+</span> {(TIER_RULE_SUMMARY.batter.thresholds as any)['S+']}+ ·{' '}
+                      <span className="text-amber-300 font-bold">S</span> {TIER_RULE_SUMMARY.batter.thresholds.S}+ ·{' '}
+                      <span className="text-cyan-300 font-bold">A+</span> {(TIER_RULE_SUMMARY.batter.thresholds as any)['A+']}+ ·{' '}
+                      <span className="text-brand-soft font-bold">A</span> {TIER_RULE_SUMMARY.batter.thresholds.A}+
                     </p>
                   </div>
                   <div className="bg-card p-3 rounded-xl border border-line/80">
-                    <p className="font-bold text-white mb-1">투수 티어 ({TIER_RULE_SUMMARY.pitcher.basisInnings}이닝 평균자책 기준)</p>
+                    <div className="flex items-center justify-between mb-1">
+                      <p className="font-bold text-white">투수 7티어 (20–80 종합 점수)</p>
+                      <button onClick={() => setShowTierGuide(true)} className="text-[11px] text-coral hover:underline font-bold">배점표 →</button>
+                    </div>
                     <p className="text-[11px] text-ink-2">
                       시즌 {formatInnings(TIER_RULE_SUMMARY.pitcher.minOutsSeason)}이닝 / 통산 {formatInnings(TIER_RULE_SUMMARY.pitcher.minOutsCareer)}이닝 미만은 규정 미달
                     </p>
-                    <p className="text-[11px] mt-1 font-mono">
-                      <span className="text-amber-300 font-bold">S</span> ≤ {TIER_RULE_SUMMARY.pitcher.S.toFixed(2)} ·{' '}
-                      <span className="text-brand-soft font-bold">A</span> ≤ {TIER_RULE_SUMMARY.pitcher.A.toFixed(2)} ·{' '}
-                      <span className="text-emerald-300 font-bold">B</span> ≤ {TIER_RULE_SUMMARY.pitcher.B.toFixed(2)}
+                    <p className="text-[11px] mt-1 font-mono text-ink-2">
+                      <span className="text-rose-300 font-bold">S+</span> {(TIER_RULE_SUMMARY.pitcher as any)['S+']}+ ·{' '}
+                      <span className="text-amber-300 font-bold">S</span> {TIER_RULE_SUMMARY.pitcher.S}+ ·{' '}
+                      <span className="text-cyan-300 font-bold">A+</span> {(TIER_RULE_SUMMARY.pitcher as any)['A+']}+ ·{' '}
+                      <span className="text-brand-soft font-bold">A</span> {TIER_RULE_SUMMARY.pitcher.A}+
                     </p>
                   </div>
                 </div>
@@ -559,7 +585,7 @@ export default function LeaderboardView({
                         </tr>
                       ) : (
                         pagedRows.map((row: any, idx: number) => {
-                          const { player, team, league, leagueGroupCode, era_eligible, stats, tier } = row;
+                          const { player, team, league, leagueGroupCode, era_eligible, stats, tier, tierScore, scout2080 } = row;
                           const rank = (safePage - 1) * pageSize + idx + 1;
                           return (
                             <tr
@@ -597,7 +623,12 @@ export default function LeaderboardView({
                               </td>
 
                               <td className="py-3 px-2 text-center">
-                                <TierBadge tier={tier} size="sm" />
+                                <div className="inline-flex flex-col items-center gap-0.5" title={`종합 ${tierScore}점 · 미국 스카우팅 ${scout2080}/80`}>
+                                  <TierBadge tier={tier} size="sm" />
+                                  {tier !== 'UNRANKED' && (
+                                    <span className="text-[10px] font-mono text-ink-3 tabular-nums">{tierScore}점</span>
+                                  )}
+                                </div>
                               </td>
 
                               <td className="py-3 px-2.5 text-right font-mono text-ink-2 tabular-nums">{stats.g}</td>
@@ -716,7 +747,7 @@ export default function LeaderboardView({
                   </div>
                 ) : (
                   pagedRows.map((row: any, idx: number) => {
-                    const { player, team, league, leagueGroupCode, era_eligible, stats, tier } = row;
+                    const { player, team, league, leagueGroupCode, era_eligible, stats, tier, tierScore, scout2080 } = row;
                     const rank = (safePage - 1) * pageSize + idx + 1;
                     const miniBars = computePkmnStatBars(player, stats, eraBasis).slice(0, 3);
                     const totalPower = computePkmnStatBars(player, stats, eraBasis).reduce((a, b) => a + b.value, 0);

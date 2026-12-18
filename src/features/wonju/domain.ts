@@ -353,30 +353,161 @@ export function computePitcherStats(records: any[], eraBasis = 7) {
   };
 }
 
-export function computeBatterTier(stats: any, isCareer: boolean) {
+export type TierGrade = 'S+' | 'S' | 'A+' | 'A' | 'B+' | 'B' | 'C' | 'UNRANKED';
+export const TIER_LIST = ['S+', 'S', 'A+', 'A', 'B+', 'B', 'C'] as const;
+
+export const TIER_META: Record<
+  TierGrade,
+  { title: string; badge: string; desc: string; scoutRange: string }
+> = {
+  'S+': {
+    title: '챌린저 · 초월 레전드',
+    badge: '상위 3%',
+    desc: '원주 리그를 지배하는 압도적 에이스·거포 등급',
+    scoutRange: '75–80'
+  },
+  S: {
+    title: '마스터 · 리그 간판',
+    badge: '상위 10%',
+    desc: '팀의 승패를 가르는 특급 핵심 전력',
+    scoutRange: '67–74'
+  },
+  'A+': {
+    title: '다이아 · 올스타',
+    badge: '상위 22%',
+    desc: '어느 팀에 가도 중심 타선·선발 에이스급',
+    scoutRange: '61–66'
+  },
+  A: {
+    title: '플래티넘 · 핵심 주전',
+    badge: '상위 40%',
+    desc: '리그 평균을 확실히 웃도는 믿음직한 주전',
+    scoutRange: '55–60'
+  },
+  'B+': {
+    title: '골드 · 탄탄 주전',
+    badge: '상위 60%',
+    desc: '꾸준히 제 몫을 해내는 리그 평균 이상 전력',
+    scoutRange: '50–54'
+  },
+  B: {
+    title: '실버 · 실전 전력',
+    badge: '상위 80%',
+    desc: '기복만 줄이면 상위권 도약이 가능한 전력',
+    scoutRange: '44–49'
+  },
+  C: {
+    title: '브론즈 · 육성 유망',
+    badge: '하위 20%',
+    desc: '출전 경험을 쌓으며 반등을 노리는 단계',
+    scoutRange: '20–43'
+  },
+  UNRANKED: {
+    title: '표본 수집중',
+    badge: '규정 미달',
+    desc: '시즌·통산 최소 표본 충족 후 티어가 부여됩니다',
+    scoutRange: '—'
+  }
+};
+
+function clampScore(v: number, lo = 10, hi = 99) {
+  return Math.max(lo, Math.min(hi, v));
+}
+
+function to2080(score: number, avgAnchor: number, slope: number) {
+  return Math.round(Math.max(20, Math.min(80, 50 + (score - avgAnchor) * slope)));
+}
+
+export function computeBatterComposite(stats: any, isCareer: boolean) {
+  const isop = stats.isop ?? Math.max(0, (stats.slg || 0) - (stats.avg || 0));
+  const sOps = clampScore(((stats.ops - 0.85) / 0.55) * 35 + 55);
+  const sAvg = clampScore(((stats.avg - 0.31) / 0.2) * 35 + 55);
+  const sIso = clampScore(((isop - 0.1) / 0.22) * 35 + 55);
+  const sEye = clampScore(((stats.bbk - 0.8) / 1.2) * 30 + 55);
+  const sRbi = clampScore((((stats.rbi / Math.max(1, stats.g)) - 0.6) / 0.9) * 35 + 55);
+  const sSb = clampScore((((stats.sb / Math.max(1, stats.g)) - 0.25) / 0.75) * 35 + 55);
+
+  const w = TIER_RULES.batter.weights;
+  const raw =
+    w.ops * sOps +
+    w.avg * sAvg +
+    w.isop * sIso +
+    w.eye * sEye +
+    w.rbiPerG * sRbi +
+    w.sbPerG * sSb;
+
+  const k = isCareer ? TIER_RULES.batter.shrinkageK.career : TIER_RULES.batter.shrinkageK.season;
+  const reliability = stats.pa / (stats.pa + k);
+  const score = Math.round((reliability * raw + (1 - reliability) * 50) * 10) / 10;
+  const scout2080 = to2080(score, 57, 0.9);
+  return {
+    score,
+    scout2080,
+    reliability: Math.round(reliability * 100),
+    tools: { sOps, sAvg, sIso, sEye, sRbi, sSb }
+  };
+}
+
+export function computePitcherComposite(stats: any, isCareer: boolean, eraBasis = 7) {
+  const era7 = eraBasis === 7 ? stats.era : (stats.era * 7) / eraBasis;
+  const sEra = clampScore(55 + ((6.8 - era7) / 4.2) * 35);
+  const sWhip = clampScore(55 + ((2.15 - stats.whip) / 0.95) * 35);
+  const sK9 = clampScore(55 + ((stats.k9 - 6.0) / 6.0) * 35);
+  const sBb9 = clampScore(55 + ((5.5 - stats.bb9) / 3.5) * 30);
+  const outsPerG = stats.outs / Math.max(1, stats.g);
+  const sStam = clampScore(55 + ((outsPerG - 7.5) / 6.5) * 30);
+  const sWin = clampScore(50 + (stats.winPct - 0.5) * 35 + Math.min(20, (stats.sv + stats.hld) * 3));
+
+  const w = TIER_RULES.pitcher.weights;
+  const raw =
+    w.era * sEra +
+    w.whip * sWhip +
+    w.k9 * sK9 +
+    w.bb9 * sBb9 +
+    w.stamina * sStam +
+    w.winImpact * sWin;
+
+  const k = isCareer ? TIER_RULES.pitcher.shrinkageK.career : TIER_RULES.pitcher.shrinkageK.season;
+  const reliability = stats.outs / (stats.outs + k);
+  const score = Math.round((reliability * raw + (1 - reliability) * 50) * 10) / 10;
+  const scout2080 = to2080(score, 40, 0.75);
+  return {
+    score,
+    scout2080,
+    reliability: Math.round(reliability * 100),
+    tools: { sEra, sWhip, sK9, sBb9, sStam, sWin }
+  };
+}
+
+export function computeBatterTier(stats: any, isCareer: boolean): TierGrade {
   const minPa = isCareer
     ? TIER_RULES.batter.qualification.minPaCareer
     : TIER_RULES.batter.qualification.minPaSeason;
   if (stats.pa < minPa) return 'UNRANKED';
-  const { S, A, B } = TIER_RULES.batter.tierThresholds;
-  if (stats.ops >= S) return 'S';
-  if (stats.ops >= A) return 'A';
-  if (stats.ops >= B) return 'B';
+  const { score } = computeBatterComposite(stats, isCareer);
+  const t = TIER_RULES.batter.tierThresholds as Record<string, number>;
+  if (score >= t['S+']) return 'S+';
+  if (score >= t.S) return 'S';
+  if (score >= t['A+']) return 'A+';
+  if (score >= t.A) return 'A';
+  if (score >= t['B+']) return 'B+';
+  if (score >= t.B) return 'B';
   return 'C';
 }
 
-export function computePitcherTier(stats: any, isCareer: boolean, eraBasis = 7) {
+export function computePitcherTier(stats: any, isCareer: boolean, eraBasis = 7): TierGrade {
   const minOuts = isCareer
     ? TIER_RULES.pitcher.qualification.minOutsCareer
     : TIER_RULES.pitcher.qualification.minOutsSeason;
   if (stats.outs < minOuts) return 'UNRANKED';
-  const scale = eraBasis / 7;
-  const S = TIER_RULES.pitcher.tierThresholds.S * scale;
-  const A = TIER_RULES.pitcher.tierThresholds.A * scale;
-  const B = TIER_RULES.pitcher.tierThresholds.B * scale;
-  if (stats.era <= S) return 'S';
-  if (stats.era <= A) return 'A';
-  if (stats.era <= B) return 'B';
+  const { score } = computePitcherComposite(stats, isCareer, eraBasis);
+  const t = TIER_RULES.pitcher.tierThresholds as Record<string, number>;
+  if (score >= t['S+']) return 'S+';
+  if (score >= t.S) return 'S';
+  if (score >= t['A+']) return 'A+';
+  if (score >= t.A) return 'A';
+  if (score >= t['B+']) return 'B+';
+  if (score >= t.B) return 'B';
   return 'C';
 }
 
@@ -481,7 +612,7 @@ export function getDexValueColor(val: number) {
 export function compareWithTieBreakers(a: any, b: any, key: string, dir: string) {
   const mult = dir === 'asc' ? 1 : -1;
   if (key === 'tier') {
-    const order: Record<string, number> = { S: 5, A: 4, B: 3, C: 2, UNRANKED: 1 };
+    const order: Record<string, number> = { 'S+': 8, S: 7, 'A+': 6, A: 5, 'B+': 4, B: 3, C: 2, UNRANKED: 1 };
     const diff = (order[a.tier] - order[b.tier]) * mult;
     if (diff !== 0) return diff;
     return (b.stats.ops ?? -b.stats.era) - (a.stats.ops ?? -a.stats.era);

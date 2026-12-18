@@ -5,7 +5,11 @@ import {
   buildBatterBaselines,
   compareWithTieBreakers,
   computeBatterStats,
+  TIER_LIST,
+  type TierGrade,
+  computeBatterComposite,
   computeBatterTier,
+  computePitcherComposite,
   computePitcherStats,
   computePitcherTier,
   computePkmnStatBars,
@@ -82,12 +86,13 @@ export function useWonjuPage() {
   const [viewMode, setViewMode] = useState<'table' | 'cards'>('table');
   const [tableDetailMode, setTableDetailMode] = useState<'basic' | 'full' | 'saber'>('basic');
   const [showGlossary, setShowGlossary] = useState(false);
+  const [showTierGuide, setShowTierGuide] = useState(false);
 
   // 랭킹 필터 상태
   const [period, setPeriod] = useState('ALL');
   const [positionTab, setPositionTab] = useState<'BATTER' | 'PITCHER'>('BATTER');
   const [leagueFilter, setLeagueFilter] = useState('전체 리그');
-  const [tierFilter, setTierFilter] = useState<'ALL' | 'S' | 'A' | 'B' | 'C'>('ALL');
+  const [tierFilter, setTierFilter] = useState<'ALL' | TierGrade>('ALL');
   const [tableQuery, setTableQuery] = useState('');
   const [qualifiedOnly, setQualifiedOnly] = useState(true);
   const [eraBasis, setEraBasis] = useState(7);
@@ -316,10 +321,15 @@ export function useWonjuPage() {
             ? computeBatterStats(targetRecords, baselines)
             : computePitcherStats(targetRecords, eraBasis);
 
+        const isQualifiedCareer = isCareer && leagueFilter === '전체 리그';
+        const composite =
+          positionTab === 'BATTER'
+            ? computeBatterComposite(stats, isQualifiedCareer)
+            : computePitcherComposite(stats, isQualifiedCareer, eraBasis);
         const tier =
           positionTab === 'BATTER'
-            ? computeBatterTier(stats, isCareer && leagueFilter === '전체 리그')
-            : computePitcherTier(stats, isCareer && leagueFilter === '전체 리그', eraBasis);
+            ? computeBatterTier(stats, isQualifiedCareer)
+            : computePitcherTier(stats, isQualifiedCareer, eraBasis);
 
         return {
           player,
@@ -330,7 +340,9 @@ export function useWonjuPage() {
             player.type === 'PITCHER' &&
             targetRecords.some((record: any) => record.era_eligible === true),
           stats,
-          tier
+          tier,
+          tierScore: composite.score,
+          scout2080: composite.scout2080
         };
       })
       .filter(Boolean)
@@ -339,11 +351,14 @@ export function useWonjuPage() {
 
   // 티어 분포 통계
   const tierDistribution = useMemo(() => {
-    const counts = { S: 0, A: 0, B: 0, C: 0 };
+    const counts: Record<string, number> = Object.fromEntries(TIER_LIST.map((t) => [t, 0]));
     for (const row of baseRows as any[]) {
-      if (row.tier in counts) counts[row.tier as keyof typeof counts] += 1;
+      if (row.tier in counts) counts[row.tier] += 1;
     }
-    const total = Math.max(1, counts.S + counts.A + counts.B + counts.C);
+    const total = Math.max(
+      1,
+      TIER_LIST.reduce((sum, t) => sum + (counts[t] || 0), 0)
+    );
     return { counts, total };
   }, [baseRows]);
 
@@ -459,6 +474,10 @@ export function useWonjuPage() {
         ? computeBatterStats(targetRecords, baselines)
         : computePitcherStats(targetRecords, eraBasis);
 
+    const composite =
+      selectedPlayer.type === 'BATTER'
+        ? computeBatterComposite(activeStats, isCareer)
+        : computePitcherComposite(activeStats, isCareer, eraBasis);
     const tier =
       selectedPlayer.type === 'BATTER'
         ? computeBatterTier(activeStats, isCareer)
@@ -490,7 +509,7 @@ export function useWonjuPage() {
       };
     });
 
-    return { careerStats, activeStats, tier, statBars, totalPower, uniqueTeams, uniqueYears, seasonRows, trendRows };
+    return { careerStats, activeStats, tier, tierScore: composite.score, scout2080: composite.scout2080, reliability: composite.reliability, statBars, totalPower, uniqueTeams, uniqueYears, seasonRows, trendRows };
   }, [selectedPlayer, profilePeriod, eraBasis, baselines]);
 
   // ==========================================================================
@@ -541,6 +560,8 @@ export function useWonjuPage() {
     setTableDetailMode,
     showGlossary,
     setShowGlossary,
+    showTierGuide,
+    setShowTierGuide,
     period,
     setPeriod,
     positionTab,

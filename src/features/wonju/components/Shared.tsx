@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import LEAGUE_RULES from '../../../../config/league-rules.json';
-import { computeArchetype } from '../domain';
+import { TIER_RULE_SUMMARY } from '../constants';
+import { TIER_META, computeArchetype, formatInnings, type TierGrade } from '../domain';
 import {
   ArrowUpDown,
   Award,
@@ -8,6 +9,7 @@ import {
   ChevronDown,
   ChevronUp,
   Crown,
+  Flame,
   Search,
   X
 } from 'lucide-react';
@@ -99,53 +101,87 @@ export function TierBadge({ tier, size = 'md' }: { tier: string; size?: 'sm' | '
       ? 'px-2 py-0.5 text-[10px] font-black tracking-wide'
       : 'px-2.5 py-0.5 text-[11px] font-black tracking-wide';
 
+  const meta = TIER_META[(tier as TierGrade) || 'UNRANKED'] || TIER_META.UNRANKED;
+  const tip = `${tier} (${meta.title}) · ${meta.desc}`;
+
+  if (tier === 'S+') {
+    return (
+      <span
+        className={`inline-flex items-center gap-1 rounded-full bg-gradient-to-r from-rose-500 via-amber-400 to-yellow-300 text-canvas shadow-md shadow-rose-500/30 whitespace-nowrap ${sizeClass}`}
+        title={tip}
+      >
+        <Flame className={size === 'lg' ? 'w-3.5 h-3.5' : 'w-3 h-3'} />
+        S+
+      </span>
+    );
+  }
   if (tier === 'S') {
     return (
       <span
         className={`inline-flex items-center gap-1 rounded-full bg-gradient-to-r from-amber-300 via-yellow-400 to-orange-400 text-canvas shadow-md shadow-amber-500/25 whitespace-nowrap ${sizeClass}`}
-        title="S티어: 최상위권"
+        title={tip}
       >
         <Crown className={size === 'lg' ? 'w-3.5 h-3.5' : 'w-3 h-3'} />
-        S 티어
+        S
+      </span>
+    );
+  }
+  if (tier === 'A+') {
+    return (
+      <span
+        className={`inline-flex items-center justify-center rounded-full bg-cyan-400/20 text-cyan-300 border border-cyan-400/50 whitespace-nowrap ${sizeClass}`}
+        title={tip}
+      >
+        A+
       </span>
     );
   }
   if (tier === 'A') {
     return (
       <span
-        className={`inline-flex items-center justify-center rounded-full bg-brand/15 text-brand-soft border border-brand/45 whitespace-nowrap ${sizeClass}`}
-        title="A티어: 상위권"
+        className={`inline-flex items-center justify-center rounded-full bg-brand/20 text-brand-soft border border-brand/50 whitespace-nowrap ${sizeClass}`}
+        title={tip}
       >
-        A 티어
+        A
+      </span>
+    );
+  }
+  if (tier === 'B+') {
+    return (
+      <span
+        className={`inline-flex items-center justify-center rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-400/45 whitespace-nowrap ${sizeClass}`}
+        title={tip}
+      >
+        B+
       </span>
     );
   }
   if (tier === 'B') {
     return (
       <span
-        className={`inline-flex items-center justify-center rounded-full bg-emerald-500/15 text-emerald-300 border border-emerald-400/40 whitespace-nowrap ${sizeClass}`}
-        title="B티어: 중상위권"
+        className={`inline-flex items-center justify-center rounded-full bg-teal-500/15 text-teal-300 border border-teal-400/35 whitespace-nowrap ${sizeClass}`}
+        title={tip}
       >
-        B 티어
+        B
       </span>
     );
   }
   if (tier === 'C') {
     return (
       <span
-        className={`inline-flex items-center justify-center rounded-full bg-slate-700/45 text-slate-300 border border-slate-600/50 whitespace-nowrap ${sizeClass}`}
-        title="C티어: 일반"
+        className={`inline-flex items-center justify-center rounded-full bg-slate-700/55 text-slate-300 border border-slate-600/55 whitespace-nowrap ${sizeClass}`}
+        title={tip}
       >
-        C 티어
+        C
       </span>
     );
   }
   return (
     <span
       className={`inline-flex items-center justify-center rounded-full bg-slate-900/75 text-slate-500 border border-line whitespace-nowrap ${sizeClass}`}
-      title="규정 타석/이닝 미달"
+      title={tip}
     >
-      규정 미달
+      미달
     </span>
   );
 }
@@ -434,6 +470,191 @@ export function PlayerSearchSelect({
           )}
         </div>
       )}
+    </div>
+  );
+}
+
+export function TierGuideModal({ open, onClose }: { open: boolean; onClose: () => void }) {
+  const [role, setRole] = useState<'BATTER' | 'PITCHER'>('BATTER');
+  if (!open) return null;
+
+  const bt = TIER_RULE_SUMMARY.batter.thresholds as Record<string, number>;
+  const pt = TIER_RULE_SUMMARY.pitcher as Record<string, number>;
+
+  const batterWeights = [
+    { name: '출루+장타 (OPS)', weight: '35%', avg: '.850', desc: '살아나가는 능력과 장타력을 합친 타격 핵심' },
+    { name: '타율 (AVG)', weight: '20%', avg: '.310', desc: '안타를 만들어내는 정교한 컨택 능력' },
+    { name: '순장타율 (IsoP)', weight: '15%', avg: '.100', desc: '단타를 뺀 순수 장타력 (장타율 − 타율)' },
+    { name: '볼삼비 (BB/K)', weight: '15%', avg: '0.80', desc: '삼진 1개당 볼넷 비율 (선구안·눈야구)' },
+    { name: '경기당 타점 (RBI/G)', weight: '7.5%', avg: '0.60', desc: '주자를 홈으로 불러들이는 해결사 능력' },
+    { name: '경기당 도루 (SB/G)', weight: '7.5%', avg: '0.25', desc: '베이스를 훔쳐 득점권을 만드는 주루력' }
+  ];
+
+  const pitcherWeights = [
+    { name: '평균자책 (ERA·7회)', weight: '35%', avg: '6.80', desc: '7이닝 기준 내주는 자책점 (낮을수록 우수)' },
+    { name: '이닝당 주자 (WHIP)', weight: '25%', avg: '2.15', desc: '이닝당 안타+볼넷 허용 억제력' },
+    { name: '9이닝 삼진 (K/9)', weight: '20%', avg: '6.0', desc: '타자를 압도해 삼진으로 돌려세우는 구위' },
+    { name: '9이닝 볼넷 (BB/9)', weight: '10%', avg: '5.5', desc: '볼넷을 줄이는 제구 안정감 (낮을수록 우수)' },
+    { name: '경기당 이닝', weight: '5%', avg: '2.1이닝', desc: '선발·긴 이닝을 버텨주는 체력' },
+    { name: '승률 · 세이브/홀드', weight: '5%', avg: '.500', desc: '팀 승리와 마무리에 직접 기여한 비중' }
+  ];
+
+  const tierRows = [
+    { tier: 'S+' as TierGrade, bCut: `${bt['S+']}점+`, pCut: `${pt['S+']}점+`, cls: 'text-rose-300' },
+    { tier: 'S' as TierGrade, bCut: `${bt.S}점+`, pCut: `${pt.S}점+`, cls: 'text-amber-300' },
+    { tier: 'A+' as TierGrade, bCut: `${bt['A+']}점+`, pCut: `${pt['A+']}점+`, cls: 'text-cyan-300' },
+    { tier: 'A' as TierGrade, bCut: `${bt.A}점+`, pCut: `${pt.A}점+`, cls: 'text-brand-soft' },
+    { tier: 'B+' as TierGrade, bCut: `${bt['B+']}점+`, pCut: `${pt['B+']}점+`, cls: 'text-emerald-300' },
+    { tier: 'B' as TierGrade, bCut: `${bt.B}점+`, pCut: `${pt.B}점+`, cls: 'text-teal-300' },
+    { tier: 'C' as TierGrade, bCut: `${bt.B}점 미만`, pCut: `${pt.B}점 미만`, cls: 'text-slate-300' }
+  ];
+
+  return (
+    <div
+      className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4"
+      onClick={onClose}
+    >
+      <div
+        className="w-full max-w-3xl max-h-[88vh] bg-card border border-line/80 rounded-2xl shadow-2xl flex flex-col overflow-hidden"
+        onClick={(e) => e.stopPropagation()}
+      >
+        <div className="px-5 py-4 border-b border-line flex items-center justify-between">
+          <div className="flex items-center gap-2.5">
+            <div className="w-8 h-8 rounded-xl bg-coral/15 border border-coral/35 flex items-center justify-center">
+              <Award className="w-4 h-4 text-coral" />
+            </div>
+            <div>
+              <h2 className="text-base font-black text-white">티어 · 미국 아마추어식 20–80 점수 기준</h2>
+              <p className="text-[11px] text-slate-400">원주시 사회인야구 실제 데이터 분포에 맞춰 보정한 7티어 종합 점수표</p>
+            </div>
+          </div>
+          <button
+            onClick={onClose}
+            className="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-card-2"
+            aria-label="닫기"
+          >
+            <X className="w-5 h-5" />
+          </button>
+        </div>
+
+        <div className="p-5 overflow-y-auto space-y-5 text-xs">
+          {/* 1. 미국 아마추어 20-80 스카우팅 + 표본 보정 */}
+          <div className="bg-canvas rounded-xl p-4 border border-line/70 space-y-2">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h3 className="text-sm font-extrabold text-white">1. 어떻게 점수를 매기나요? (20–80 스카우팅 & 표본 보정)</h3>
+              <span className="text-[11px] font-bold px-2 py-0.5 rounded bg-brand/20 text-brand-soft">50 = 리그 평균</span>
+            </div>
+            <p className="text-ink-2 leading-relaxed">
+              미국 MLB·대학·고교 아마추어 스카우팅(Perfect Game 등)에서 쓰는 <strong className="text-white">20–80 스케일</strong>과{' '}
+              <strong className="text-white">100점 만점 종합 점수</strong>를 원주시 사회인야구(타고투저 환경)에 맞춰 적용했습니다.
+            </p>
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 pt-1">
+              <div className="bg-card rounded-lg p-2.5 text-center">
+                <p className="text-[10px] text-ink-3">75–80</p>
+                <p className="font-black text-rose-300">S+ 초월 엘리트</p>
+              </div>
+              <div className="bg-card rounded-lg p-2.5 text-center">
+                <p className="text-[10px] text-ink-3">61–74</p>
+                <p className="font-black text-amber-300">S ~ A+ 올스타</p>
+              </div>
+              <div className="bg-card rounded-lg p-2.5 text-center">
+                <p className="text-[10px] text-ink-3">50–60</p>
+                <p className="font-black text-emerald-300">B+ ~ A 주전급</p>
+              </div>
+              <div className="bg-card rounded-lg p-2.5 text-center">
+                <p className="text-[10px] text-ink-3">20–49</p>
+                <p className="font-black text-slate-300">B ~ C 육성형</p>
+              </div>
+            </div>
+            <p className="text-[11px] text-ink-3 leading-relaxed pt-1">
+              • <strong className="text-slate-300">반짝 성적 거품 방지(표본 보정)</strong>: 타석·이닝이 적을수록 평균(50점) 쪽으로 당겨 계산합니다.
+              규정 최소 표본만 턱걸이한 선수보다 <strong className="text-slate-200">많은 경기 꾸준히 활약한 선수</strong>가 높은 티어를 받습니다.
+            </p>
+          </div>
+
+          {/* 2. 항목별 배점표 */}
+          <div className="space-y-2.5">
+            <div className="flex items-center justify-between gap-2">
+              <h3 className="text-sm font-extrabold text-white">2. 항목별 배점 합산 (100점 만점)</h3>
+              <div className="inline-flex bg-canvas p-1 rounded-lg">
+                <button
+                  onClick={() => setRole('BATTER')}
+                  className={`px-3 py-1 rounded-md text-xs font-bold ${
+                    role === 'BATTER' ? 'bg-amber-400 text-canvas' : 'text-ink-2 hover:text-white'
+                  }`}
+                >
+                  타자 배점
+                </button>
+                <button
+                  onClick={() => setRole('PITCHER')}
+                  className={`px-3 py-1 rounded-md text-xs font-bold ${
+                    role === 'PITCHER' ? 'bg-emerald-400 text-canvas' : 'text-ink-2 hover:text-white'
+                  }`}
+                >
+                  투수 배점
+                </button>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+              {(role === 'BATTER' ? batterWeights : pitcherWeights).map((item) => (
+                <div key={item.name} className="bg-canvas border border-line/70 rounded-xl p-3 flex items-start justify-between gap-2">
+                  <div>
+                    <div className="font-bold text-white">{item.name}</div>
+                    <p className="text-[11px] text-ink-2 mt-0.5">{item.desc}</p>
+                    <p className="text-[10px] text-ink-3 mt-1">원주 평균 기준: <span className="font-mono text-slate-300">{item.avg}</span></p>
+                  </div>
+                  <span className="shrink-0 px-2 py-0.5 rounded-md bg-brand/20 text-brand-soft font-mono font-black">
+                    {item.weight}
+                  </span>
+                </div>
+              ))}
+            </div>
+          </div>
+
+          {/* 3. 7티어 커트라인 표 */}
+          <div className="space-y-2">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h3 className="text-sm font-extrabold text-white">3. 7단계 티어 커트라인 & 등급 설명</h3>
+              <span className="text-[11px] text-ink-3">
+                규정 미달(타자 시즌 {TIER_RULE_SUMMARY.batter.minPaSeason}타석·통산 {TIER_RULE_SUMMARY.batter.minPaCareer}타석 / 투수 시즌 {formatInnings(TIER_RULE_SUMMARY.pitcher.minOutsSeason)}·통산 {formatInnings(TIER_RULE_SUMMARY.pitcher.minOutsCareer)}이닝 미만) = 미달
+              </span>
+            </div>
+            <div className="overflow-x-auto rounded-xl border border-line/70 bg-canvas">
+              <table className="w-full text-left border-collapse">
+                <thead>
+                  <tr className="bg-black/30 text-[11px] text-ink-2 border-b border-line/70">
+                    <th className="py-2 px-3">티어</th>
+                    <th className="py-2 px-3">등급 · 비율</th>
+                    <th className="py-2 px-3 text-right">타자 점수</th>
+                    <th className="py-2 px-3 text-right">투수 점수</th>
+                    <th className="py-2 px-3 text-right">20–80 스케일</th>
+                    <th className="py-2 px-3">한줄 코멘트</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-line/50">
+                  {tierRows.map((row) => {
+                    const m = TIER_META[row.tier];
+                    return (
+                      <tr key={row.tier} className="hover:bg-white/[0.03]">
+                        <td className="py-2.5 px-3"><TierBadge tier={row.tier} size="sm" /></td>
+                        <td className="py-2.5 px-3">
+                          <span className={`font-bold ${row.cls}`}>{m.title}</span>
+                          <span className="ml-1.5 text-[10px] text-ink-3">{m.badge}</span>
+                        </td>
+                        <td className="py-2.5 px-3 text-right font-mono text-white tabular-nums">{row.bCut}</td>
+                        <td className="py-2.5 px-3 text-right font-mono text-white tabular-nums">{row.pCut}</td>
+                        <td className="py-2.5 px-3 text-right font-mono text-brand-soft tabular-nums">{m.scoutRange}</td>
+                        <td className="py-2.5 px-3 text-ink-2">{m.desc}</td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      </div>
     </div>
   );
 }

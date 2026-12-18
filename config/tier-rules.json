@@ -1,12 +1,26 @@
 {
+  "scale": "20-80 Scouting & 100-Point Composite",
+  "tiers": ["S+", "S", "A+", "A", "B+", "B", "C"],
   "batter": {
     "tierThresholds": {
-      "S": 1.05,
-      "A": 0.9,
-      "B": 0.78
+      "S+": 85,
+      "S": 76,
+      "A+": 69,
+      "A": 63,
+      "B+": 57,
+      "B": 50
     },
     "weights": {
-      "ops": 1
+      "ops": 0.35,
+      "avg": 0.20,
+      "isop": 0.15,
+      "eye": 0.15,
+      "rbiPerG": 0.075,
+      "sbPerG": 0.075
+    },
+    "shrinkageK": {
+      "season": 25,
+      "career": 60
     },
     "qualification": {
       "minPaSeason": 30,
@@ -17,12 +31,24 @@
   "pitcher": {
     "tierThresholds": {
       "basisInnings": 7,
-      "S": 2.4,
-      "A": 3.5,
-      "B": 4.6
+      "S+": 76,
+      "S": 65,
+      "A+": 57,
+      "A": 48,
+      "B+": 40,
+      "B": 32
     },
     "weights": {
-      "era": 1
+      "era": 0.35,
+      "whip": 0.25,
+      "k9": 0.20,
+      "bb9": 0.10,
+      "stamina": 0.05,
+      "winImpact": 0.05
+    },
+    "shrinkageK": {
+      "season": 36,
+      "career": 90
     },
     "qualification": {
       "minOutsSeason": 45,

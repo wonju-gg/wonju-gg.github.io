@@ -1,5 +1,5 @@
 import { ArrowLeft, Hash, Sparkles, Swords, TrendingUp } from 'lucide-react';
-import { computePkmnStatBars, formatRate, getDexBarColor, getDexValueColor } from '../domain';
+import { TIER_META, type TierGrade, computePkmnStatBars, formatRate, getDexBarColor, getDexValueColor } from '../domain';
 import { ArchetypeChip, DivisionChip, PlayerSearchSelect, TeamBadge, TierBadge } from './Shared';
 
 export type ProfileViewProps = {
@@ -106,6 +106,16 @@ export default function ProfileView({
                         {selectedPlayer.name}
                       </h1>
                       <TierBadge tier={profileData.tier} size="lg" />
+                      {profileData.tier !== 'UNRANKED' && (
+                        <span
+                          className="inline-flex items-center gap-1.5 text-[11px] font-mono font-bold text-amber-200 bg-canvas/85 px-2.5 py-1 rounded-full border border-amber-400/30"
+                          title={TIER_META[profileData.tier as TierGrade]?.desc}
+                        >
+                          <span>종합 {profileData.tierScore}점</span>
+                          <span className="text-ink-3">·</span>
+                          <span className="text-brand-soft">스카우팅 {profileData.scout2080}/80</span>
+                        </span>
+                      )}
                       <ArchetypeChip type={selectedPlayer.type} stats={profileData.activeStats} />
                       <span className="inline-flex items-center gap-1 text-[11px] font-mono text-ink-2 bg-canvas/80 px-2 py-0.5 rounded-lg border border-line">
                         <Hash className="w-3 h-3 text-ink-3" />

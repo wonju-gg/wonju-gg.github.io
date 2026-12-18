@@ -38,7 +38,12 @@ export function groupBatterSeasons(records: any[]) {
   }
 
   return [...playersById.values()].map((player) => {
-    const sorted = player.seasons.sort((a: any, b: any) => Number(b.year) - Number(a.year));
+    const sorted = player.seasons.sort(
+      (a: any, b: any) =>
+        Number(b.year) - Number(a.year) ||
+        (b.g || 0) - (a.g || 0) ||
+        (b.pa || 0) - (a.pa || 0)
+    );
     const latestWithNum = sorted.find((s: any) => s.backNumber != null);
     return {
       ...player,
@@ -118,7 +123,12 @@ export function groupPitcherSeasons(records: any[]) {
   }
 
   return [...playersById.values()].map((player) => {
-    const seasons = player.seasons.sort((a: any, b: any) => Number(b.year) - Number(a.year));
+    const seasons = player.seasons.sort(
+      (a: any, b: any) =>
+        Number(b.year) - Number(a.year) ||
+        (b.g || 0) - (a.g || 0) ||
+        (b.outs || 0) - (a.outs || 0)
+    );
     const latestWithNumber = seasons.find((season: any) => season.backNumber != null);
     return {
       ...player,

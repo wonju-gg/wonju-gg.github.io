@@ -83,7 +83,7 @@ def compute_batter_insights(batter_seasons: list[dict]):
     all_ops = []
     all_avg = []
     for pid, recs in by_player.items():
-        recs_sorted = sorted(recs, key=lambda x: x["season"], reverse=True)
+        recs_sorted = sorted(recs, key=lambda x: (-x["season"], -x.get("g", 0), -x.get("pa", x.get("outs", 0))))
         pa = sum(r["pa"] for r in recs)
         ab = sum(r["ab"] for r in recs)
         h = sum(r["h"] for r in recs)
@@ -185,7 +185,7 @@ def compute_pitcher_insights(pitcher_seasons: list[dict]):
     pool = []
     all_era = []
     for pid, recs in by_player.items():
-        recs_sorted = sorted(recs, key=lambda x: x["season"], reverse=True)
+        recs_sorted = sorted(recs, key=lambda x: (-x["season"], -x.get("g", 0), -x.get("pa", x.get("outs", 0))))
         outs = sum(r["outs"] for r in recs)
         if outs <= 0:
             continue

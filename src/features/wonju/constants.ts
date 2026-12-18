@@ -9,6 +9,12 @@ export const LEAGUE_RULE_SUMMARY = {
   yeongseo: leagues['38']
 };
 
+export const LEAGUE_FILTER_OPTIONS = [
+  '전체 리그',
+  LEAGUE_RULE_SUMMARY.bukwon.name,
+  LEAGUE_RULE_SUMMARY.yeongseo.name
+];
+
 export const GAME_RULE_SUMMARY = {
   defaultEraInnings: LEAGUE_RULES.gameRules.defaultEraInnings,
   timeLimitLabel: `${Math.floor(timeLimitMinutes / 60)}시간 ${timeLimitMinutes % 60}분`,

@@ -99,6 +99,24 @@ export function groupPitcherSeasons(records: any[]) {
   });
 }
 
+export function matchesLeagueFilter(
+  season: { league?: string; leagueGroupCode?: string | number },
+  leagueFilter: string
+) {
+  if (leagueFilter === '전체 리그') return true;
+
+  const configuredLeague = Object.entries(LEAGUE_RULES.leagues).find(
+    ([, league]) => league.name === leagueFilter
+  );
+  if (!configuredLeague) return false;
+
+  const [groupCode, league] = configuredLeague;
+  return (
+    String(season.leagueGroupCode) === groupCode ||
+    (season.league || '').includes(league.name)
+  );
+}
+
 // ============================================================================
 // 2. 폴백 데모 데이터 (공개 JSON 로드 실패 시에만 사용)
 // ============================================================================

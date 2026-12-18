@@ -8,30 +8,11 @@ import {
   computeBatterTier,
   computePitcherStats,
   computePitcherTier,
-  computePkmnStatBars
+  computePkmnStatBars,
+  matchesLeagueFilter
 } from './domain';
+import { LEAGUE_FILTER_OPTIONS } from './constants';
 import { useWonjuData } from './useWonjuData';
-
-const EXCLUDED_LEAGUE_FILTERS = new Set([
-  '2011 북원리그',
-  '2011 토요리그',
-  '영서리그 클래식',
-  '영서리그 첼린저',
-  '영서리그 챌린저'
-]);
-
-const LEAGUE_OPTION_ORDER = ['북원리그', '영서리그'];
-
-function matchesLeagueFilter(seasonLeague: string, selectedLeague: string) {
-  if (selectedLeague === '전체 리그') return true;
-  if (selectedLeague === '북원리그') {
-    return seasonLeague === '북원리그' || seasonLeague.includes('북원');
-  }
-  if (selectedLeague === '영서리그') {
-    return seasonLeague === '영서리그' || seasonLeague.includes('영서');
-  }
-  return seasonLeague === selectedLeague;
-}
 
 type AppView = 'leaderboard' | 'records' | 'profile' | 'compare';
 const VALID_VIEWS = new Set<AppView>(['leaderboard', 'records', 'profile', 'compare']);
@@ -123,28 +104,7 @@ export function useWonjuPage() {
   const [searchOpen, setSearchOpen] = useState(false);
   const searchRef = useRef<HTMLDivElement>(null);
 
-  const leagueOptions = useMemo(() => {
-    const source = positionTab === 'BATTER' ? batters : pitchers;
-    const uniqueLeagues = new Set<string>();
-    for (const player of source) {
-      for (const season of player.seasons) {
-        const league = String(season.league || '').trim();
-        if (!league || EXCLUDED_LEAGUE_FILTERS.has(league)) continue;
-        uniqueLeagues.add(league);
-      }
-    }
-    const sortedLeagues = [...uniqueLeagues].sort((a, b) => {
-      const idxA = LEAGUE_OPTION_ORDER.indexOf(a);
-      const idxB = LEAGUE_OPTION_ORDER.indexOf(b);
-      if (idxA !== -1 || idxB !== -1) {
-        if (idxA === -1) return 1;
-        if (idxB === -1) return -1;
-        return idxA - idxB;
-      }
-      return a.localeCompare(b, 'ko');
-    });
-    return ['전체 리그', ...sortedLeagues];
-  }, [batters, pitchers, positionTab]);
+  const leagueOptions = LEAGUE_FILTER_OPTIONS;
 
   useEffect(() => {
     if (dataStatus !== 'live') return;
@@ -308,7 +268,7 @@ export function useWonjuPage() {
           : player.seasons.filter((s: any) => s.year === period);
 
         if (leagueFilter !== '전체 리그') {
-          targetRecords = targetRecords.filter((s: any) => matchesLeagueFilter(String(s.league || ''), leagueFilter));
+          targetRecords = targetRecords.filter((s: any) => matchesLeagueFilter(s, leagueFilter));
         }
         if (targetRecords.length === 0) return null;
 

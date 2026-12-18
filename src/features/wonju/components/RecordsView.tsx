@@ -1,0 +1,448 @@
+import { useMemo, useState, type ReactNode } from 'react';
+import { ChevronDown, Info } from 'lucide-react';
+import { formatRate, type BatterBaselines } from '../domain';
+import {
+  CAREER_RATE_MIN_PA,
+  RECORD_CATEGORIES,
+  RECORD_FAMILIES,
+  buildCareerEntries,
+  buildSeasonEntries,
+  getRecordYears,
+  getYearBoards,
+  getYearLeaders,
+  rankEntries,
+  type RankedEntry,
+  type RecordCategory,
+  type RecordFamily
+} from '../records';
+import { LEAGUES_CONFIG } from './Shared';
+import { PageHero, Pill, RankNumber } from './Chrome';
+
+// ============================================================================
+// 역대 기록실: KBO 기록실처럼 [연도 · 선수 · 소속 · 타수 · 안타 · 타율] 중심으로
+//   1) 연도별 순위  2) 역대 1위(연도별 챔피언)  3) 통산 순위
+// 북원(2부)·영서(3부)는 항상 분리해서 보여준다.
+// ============================================================================
+
+type Mode = 'year' | 'leaders' | 'career';
+
+const MODES: { id: Mode; label: string }[] = [
+  { id: 'year', label: '연도별 순위' },
+  { id: 'leaders', label: '역대 1위' },
+  { id: 'career', label: '통산 순위' }
+];
+
+const FAMILY_META: Record<RecordFamily, { league: string; division: string; tone: 'brand' | 'emerald' }> = {
+  북원: { league: '북원리그', division: LEAGUES_CONFIG['37']?.division || '2부', tone: 'brand' },
+  영서: { league: '영서리그', division: LEAGUES_CONFIG['38']?.division || '3부', tone: 'emerald' }
+};
+
+type Column = {
+  key: string;
+  label: string;
+  align?: 'left' | 'right';
+  className?: string;
+  render: (row: RankedEntry) => ReactNode;
+};
+
+const num = (value: number) => <span className="tabular-nums">{value}</span>;
+
+function buildColumns(
+  mode: Mode,
+  category: RecordCategory,
+  showCompetition: boolean
+): Column[] {
+  const hl = (key: string) => (key === category.key ? 'text-amber-300 font-bold' : 'text-slate-200');
+
+  const lead: Column[] =
+    mode === 'leaders'
+      ? [
+          {
+            key: 'year',
+            label: '연도',
+            align: 'left',
+            className: 'w-24',
+            render: (r) => (
+              <div className="flex flex-col items-start gap-1">
+                <span className="text-sm font-bold text-white tabular-nums">{r.year}</span>
+                {showCompetition && r.competition !== `${r.family}리그` && (
+                  <span className="text-[10px] text-ink-3 leading-none">{r.competition}</span>
+                )}
+              </div>
+            )
+          }
+        ]
+      : [
+          {
+            key: 'rank',
+            label: '순위',
+            align: 'left',
+            className: 'w-9',
+            render: (r) => <RankNumber rank={r.rank} />
+          }
+        ];
+
+  const middle: Column[] = [
+    {
+      key: 'player',
+      label: '선수',
+      align: 'left',
+      className: '',
+      render: (r) => (
+        <div className="flex items-center gap-1.5">
+          <span className="text-sm font-semibold text-white truncate max-w-[78px] sm:max-w-[96px]" title={r.player.name}>{r.player.name}</span>
+          {r.ties > 0 && <span className="text-[10px] text-ink-3 whitespace-nowrap">외 {r.ties}명 동률</span>}
+        </div>
+      )
+    },
+    {
+      key: 'team',
+      label: '소속',
+      align: 'left',
+      className: '',
+      render: (r) => (
+        <span className="block max-w-[78px] sm:max-w-[104px] truncate text-xs text-ink-2" title={r.team}>
+          {r.team}
+        </span>
+      )
+    }
+  ];
+
+  const period: Column[] =
+    mode === 'career'
+      ? [
+          {
+            key: 'period',
+            label: '기간',
+            align: 'left',
+            className: 'w-24',
+            render: (r) => <span className="text-xs text-ink-2 tabular-nums whitespace-nowrap">{r.period}</span>
+          }
+        ]
+      : [];
+
+  const stats: Column[] = [
+    {
+      key: 'ab',
+      label: '타수',
+      align: 'right',
+      render: (r) => <span className={hl('ab')}>{num(r.stats.ab)}</span>
+    },
+    {
+      key: 'h',
+      label: '안타',
+      align: 'right',
+      render: (r) => <span className={hl('h')}>{num(r.stats.h)}</span>
+    },
+    {
+      key: 'avg',
+      label: '타율',
+      align: 'right',
+      render: (r) => <span className={`${hl('avg')} tabular-nums`}>{formatRate(r.stats.avg)}</span>
+    }
+  ];
+
+  // 부문이 타율·안타가 아니면 해당 부문 값을 마지막 열로 추가
+  const extra: Column[] =
+    category.key === 'avg' || category.key === 'h'
+      ? []
+      : [
+          {
+            key: category.key,
+            label: category.label,
+            align: 'right',
+            render: (r) => (
+              <span className="text-amber-300 font-bold tabular-nums">
+                {category.format((r.stats as any)[category.key] as number)}
+              </span>
+            )
+          }
+        ];
+
+  return [...lead, ...middle, ...period, ...stats, ...extra];
+}
+
+function RecordTable({
+  columns,
+  rows,
+  onOpen,
+  emptyText
+}: {
+  columns: Column[];
+  rows: RankedEntry[];
+  onOpen: (playerId: string) => void;
+  emptyText: string;
+}) {
+  if (rows.length === 0) {
+    return <p className="py-10 text-center text-sm text-ink-3">{emptyText}</p>;
+  }
+  return (
+    <div className="overflow-x-auto">
+      <table className="w-full border-collapse">
+        <thead>
+          <tr className="h-[30px] bg-black/25 text-xs text-ink-2">
+            {columns.map((col) => (
+              <th
+                key={col.key}
+                className={`px-2 font-medium whitespace-nowrap ${col.align === 'right' ? 'text-right' : 'text-left'} ${col.className || ''}`}
+              >
+                {col.label}
+              </th>
+            ))}
+          </tr>
+        </thead>
+        <tbody className="divide-y divide-canvas">
+          {rows.map((row) => (
+            <tr
+              key={`${row.player.id}-${row.year}-${row.competition}`}
+              onClick={() => onOpen(row.player.id)}
+              className="h-12 cursor-pointer hover:bg-white/[0.04] transition-colors"
+            >
+              {columns.map((col) => (
+                <td key={col.key} className={`px-2 ${col.align === 'right' ? 'text-right' : 'text-left'} text-sm`}>
+                  {col.render(row)}
+                </td>
+              ))}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+function ShowMore({ shown, total, step, onMore }: { shown: number; total: number; step: number; onMore: () => void }) {
+  if (shown >= total) return null;
+  return (
+    <button
+      onClick={onMore}
+      className="mt-2 w-full h-10 rounded-lg bg-card-2 hover:bg-white/10 text-xs font-bold text-ink-2 hover:text-white inline-flex items-center justify-center gap-1.5 transition-colors"
+    >
+      <ChevronDown className="w-3.5 h-3.5" />
+      더 보기 (+{Math.min(step, total - shown)}명)
+    </button>
+  );
+}
+
+export default function RecordsView({
+  batters,
+  baselines,
+  onOpenPlayer
+}: {
+  batters: any[];
+  baselines: BatterBaselines;
+  onOpenPlayer: (playerId: string) => void;
+}) {
+  const [mode, setMode] = useState<Mode>('year');
+  const [categoryKey, setCategoryKey] = useState<RecordCategory['key']>('avg');
+  const [yearChoice, setYearChoice] = useState('');
+  const [family, setFamily] = useState<RecordFamily>('북원');
+  const [limit, setLimit] = useState(20);
+
+  const category = RECORD_CATEGORIES.find((c) => c.key === categoryKey) || RECORD_CATEGORIES[0];
+
+  // 무거운 집계는 필요한 탭에서만 계산
+  const seasonEntries = useMemo(
+    () => (mode === 'career' ? [] : buildSeasonEntries(batters, baselines)),
+    [mode, batters, baselines]
+  );
+  const careerEntries = useMemo(
+    () => (mode === 'career' ? buildCareerEntries(batters, baselines) : []),
+    [mode, batters, baselines]
+  );
+
+  const years = useMemo(() => getRecordYears(seasonEntries), [seasonEntries]);
+  const year = yearChoice && years.includes(yearChoice) ? yearChoice : years[0] || '';
+
+  const changeMode = (next: Mode) => {
+    setMode(next);
+    setLimit(next === 'career' ? 50 : 20);
+  };
+
+  const careerRows = useMemo(() => rankEntries(careerEntries, category), [careerEntries, category]);
+  const leaderRows = useMemo(
+    () => (mode === 'leaders' ? getYearLeaders(seasonEntries, family, category) : []),
+    [mode, seasonEntries, family, category]
+  );
+
+  return (
+    <>
+      <PageHero
+        title="역대 기록실"
+        subtitle="연도별 순위, 역대 1위, 통산 기록을 북원리그(2부)와 영서리그(3부)로 나눠 확인하세요. 행을 누르면 선수 도감으로 이동합니다."
+      >
+        <Pill tone="brand">원주시야구소프트볼협회장배</Pill>
+        <Pill>2008~2026</Pill>
+      </PageHero>
+
+      <main className="flex-1 max-w-[1120px] w-full mx-auto px-4 py-6 space-y-4">
+        {/* 컨트롤 */}
+        <section className="bg-card rounded-xl p-4 space-y-3">
+          <div className="flex flex-col md:flex-row md:items-center gap-3">
+            <div className="grid grid-cols-3 h-10 rounded-lg bg-canvas/60 p-1 md:w-[360px]" role="tablist">
+              {MODES.map((m) => (
+                <button
+                  key={m.id}
+                  role="tab"
+                  aria-selected={mode === m.id}
+                  onClick={() => changeMode(m.id)}
+                  className={`rounded-md text-sm font-medium transition-colors ${
+                    mode === m.id ? 'bg-coral text-white' : 'text-ink-2 hover:text-white'
+                  }`}
+                >
+                  {m.label}
+                </button>
+              ))}
+            </div>
+
+            {mode === 'year' && (
+              <select
+                value={year}
+                onChange={(e) => {
+                  setYearChoice(e.target.value);
+                  setLimit(20);
+                }}
+                className="h-10 rounded-lg bg-card-2 px-3 text-sm font-medium text-white outline-none focus:ring-1 focus:ring-brand cursor-pointer"
+                aria-label="연도 선택"
+              >
+                {years.map((y) => (
+                  <option key={y} value={y} className="bg-card-2">
+                    {y}년
+                  </option>
+                ))}
+              </select>
+            )}
+
+            {mode === 'leaders' && (
+              <div className="grid grid-cols-2 h-10 rounded-lg bg-canvas/60 p-1 md:w-[300px]">
+                {RECORD_FAMILIES.map((f) => (
+                  <button
+                    key={f}
+                    onClick={() => setFamily(f)}
+                    className={`rounded-md text-sm font-medium transition-colors ${
+                      family === f ? 'bg-brand text-white' : 'text-ink-2 hover:text-white'
+                    }`}
+                  >
+                    {FAMILY_META[f].league} ({FAMILY_META[f].division})
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+
+          <div className="flex flex-wrap gap-2">
+            {RECORD_CATEGORIES.map((c) => (
+              <button
+                key={c.key}
+                onClick={() => {
+                  setCategoryKey(c.key);
+                  setLimit(mode === 'career' ? 50 : 20);
+                }}
+                className={`h-8 px-3 rounded-lg text-sm transition-colors ${
+                  c.key === category.key
+                    ? 'bg-brand/25 text-blue-300 font-semibold'
+                    : 'bg-card-2 text-ink-2 hover:text-white'
+                }`}
+              >
+                {c.label}
+              </button>
+            ))}
+          </div>
+        </section>
+
+        {/* 연도별 순위: 북원 / 영서 분리 */}
+        {mode === 'year' && (
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 items-start">
+            {RECORD_FAMILIES.map((f) => {
+              const boards = getYearBoards(seasonEntries, year, f, category, limit);
+              const meta = FAMILY_META[f];
+              const totalForMore = Math.max(0, ...boards.map((b) => b.rows.length));
+              return (
+                <section key={f} className="bg-card rounded-xl p-4 min-w-0">
+                  <div className="flex items-center justify-between gap-2 mb-3">
+                    <h2 className="text-lg font-semibold text-white tracking-tight">
+                      {year}년 {meta.league}
+                    </h2>
+                    <div className="flex items-center gap-1.5">
+                      <Pill tone={meta.tone}>{meta.division}</Pill>
+                      <Pill>{category.label} 순위</Pill>
+                    </div>
+                  </div>
+                  {boards.length === 0 ? (
+                    <p className="py-10 text-center text-sm text-ink-3">
+                      {year}년에는 {meta.league} 기록이 없습니다.
+                    </p>
+                  ) : (
+                    boards.map((board) => (
+                      <div key={board.competition} className="mb-2 last:mb-0">
+                        {boards.length > 1 && (
+                          <p className="mb-1.5 text-xs font-semibold text-brand-soft">{board.competition}</p>
+                        )}
+                        <RecordTable
+                          columns={buildColumns('year', category, false)}
+                          rows={board.rows}
+                          onOpen={onOpenPlayer}
+                          emptyText="조건을 충족한 선수가 없습니다."
+                        />
+                      </div>
+                    ))
+                  )}
+                  {boards.length > 0 && totalForMore >= limit && (
+                    <ShowMore shown={limit} total={limit + 1} step={30} onMore={() => setLimit((l) => l + 30)} />
+                  )}
+                </section>
+              );
+            })}
+          </div>
+        )}
+
+        {/* 역대 1위 */}
+        {mode === 'leaders' && (
+          <section className="bg-card rounded-xl p-4">
+            <div className="flex items-center justify-between gap-2 mb-3">
+              <h2 className="text-lg font-semibold text-white tracking-tight">
+                {FAMILY_META[family].league} 역대 {category.label} 1위
+              </h2>
+              <Pill tone={FAMILY_META[family].tone}>{FAMILY_META[family].division}</Pill>
+            </div>
+            <RecordTable
+              columns={buildColumns('leaders', category, true)}
+              rows={leaderRows}
+              onOpen={onOpenPlayer}
+              emptyText="집계할 기록이 없습니다."
+            />
+          </section>
+        )}
+
+        {/* 통산 순위 */}
+        {mode === 'career' && (
+          <section className="bg-card rounded-xl p-4">
+            <div className="flex items-center justify-between gap-2 mb-3">
+              <h2 className="text-lg font-semibold text-white tracking-tight">통산 {category.label} 순위</h2>
+              <div className="flex items-center gap-1.5">
+                <Pill>{careerRows.length.toLocaleString()}명</Pill>
+                {category.isRate && <Pill tone="amber">통산 {CAREER_RATE_MIN_PA}타석 이상</Pill>}
+              </div>
+            </div>
+            <RecordTable
+              columns={buildColumns('career', category, false)}
+              rows={careerRows.slice(0, limit)}
+              onOpen={onOpenPlayer}
+              emptyText="집계할 기록이 없습니다."
+            />
+            <ShowMore shown={limit} total={careerRows.length} step={50} onMore={() => setLimit((l) => l + 50)} />
+          </section>
+        )}
+
+        <p className="flex items-start gap-1.5 text-xs text-ink-3 leading-relaxed px-1">
+          <Info className="w-3.5 h-3.5 mt-0.5 shrink-0" />
+          <span>
+            타율·출루율·OPS 는 협회 규정타석(정식경기 × 2) 충족자만 순위에 오릅니다. 동률은 협회 타이브레이커 순으로
+            정렬하며 공동 기록은 &lsquo;동률&rsquo;으로 표시합니다. 2011 토요리그는 북원·영서 어느 부에도 속하지 않아
+            연도별 보드에서 제외하고 통산에만 합산합니다. 북원·영서는 부(리그 수준)가 달라 서로 순위를 섞지 않습니다.
+          </span>
+        </p>
+      </main>
+    </>
+  );
+}

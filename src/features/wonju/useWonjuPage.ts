@@ -1,7 +1,8 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
 import TIER_RULES from '../../../config/tier-rules.json';
 import {
   MOCK_BATTERS,
+  buildBatterBaselines,
   compareWithTieBreakers,
   computeBatterStats,
   computeBatterTier,
@@ -11,9 +12,67 @@ import {
 } from './domain';
 import { useWonjuData } from './useWonjuData';
 
+const EXCLUDED_LEAGUE_FILTERS = new Set([
+  '2011 북원리그',
+  '2011 토요리그',
+  '영서리그 클래식',
+  '영서리그 첼린저',
+  '영서리그 챌린저'
+]);
+
+const LEAGUE_OPTION_ORDER = ['북원리그', '영서리그'];
+
+function matchesLeagueFilter(seasonLeague: string, selectedLeague: string) {
+  if (selectedLeague === '전체 리그') return true;
+  if (selectedLeague === '북원리그') {
+    return seasonLeague === '북원리그' || seasonLeague.includes('북원');
+  }
+  if (selectedLeague === '영서리그') {
+    return seasonLeague === '영서리그' || seasonLeague.includes('영서');
+  }
+  return seasonLeague === selectedLeague;
+}
+
+type AppView = 'leaderboard' | 'records' | 'profile' | 'compare';
+const VALID_VIEWS = new Set<AppView>(['leaderboard', 'records', 'profile', 'compare']);
+
+function readUrlState(): { view: AppView; player: string | null; a: string | null; b: string | null } {
+  if (typeof window === 'undefined') return { view: 'leaderboard', player: null, a: null, b: null };
+  const params = new URLSearchParams(window.location.search);
+  const rawView = params.get('view') as AppView | null;
+  const view = rawView && VALID_VIEWS.has(rawView) ? rawView : 'leaderboard';
+  return {
+    view,
+    player: params.get('player'),
+    a: params.get('a'),
+    b: params.get('b')
+  };
+}
+
+function writeUrlState(
+  next: { view: AppView; player?: string | null; a?: string | null; b?: string | null },
+  mode: 'push' | 'replace' = 'push'
+) {
+  if (typeof window === 'undefined') return;
+  const params = new URLSearchParams();
+  if (next.view !== 'leaderboard') params.set('view', next.view);
+  if (next.view === 'profile' && next.player) params.set('player', next.player);
+  if (next.view === 'compare') {
+    if (next.a) params.set('a', next.a);
+    if (next.b) params.set('b', next.b);
+  }
+  const qs = params.toString();
+  const url = qs ? `${window.location.pathname}?${qs}` : window.location.pathname;
+  const current = `${window.location.pathname}${window.location.search}`;
+  if (url === current) return;
+  window.history[mode === 'push' ? 'pushState' : 'replaceState'](null, '', url);
+}
+
 export function useWonjuPage() {
   const { batters, pitchers, dataStatus, lastUpdated } = useWonjuData();
   const allPlayers = useMemo(() => [...batters, ...pitchers], [batters, pitchers]);
+  // 연도 × 리그 계열별 기준선 (wRC+ 추정용). 타자 데이터가 바뀔 때만 1회 계산
+  const baselines = useMemo(() => buildBatterBaselines(batters), [batters]);
 
   const seasonOptions = useMemo(
     () =>
@@ -31,9 +90,10 @@ export function useWonjuPage() {
   }, [seasonOptions]);
 
   // 네비게이션, 뷰 모드, 모달
-  const [activeView, setActiveView] = useState<'leaderboard' | 'profile' | 'compare'>('leaderboard');
+  const initialUrl = useRef(readUrlState());
+  const [activeView, setActiveViewState] = useState<AppView>(initialUrl.current.view);
   const [viewMode, setViewMode] = useState<'table' | 'cards'>('table');
-  const [tableDetailMode, setTableDetailMode] = useState<'basic' | 'full'>('basic');
+  const [tableDetailMode, setTableDetailMode] = useState<'basic' | 'full' | 'saber'>('basic');
   const [showGlossary, setShowGlossary] = useState(false);
 
   // 랭킹 필터 상태
@@ -49,14 +109,14 @@ export function useWonjuPage() {
   const [page, setPage] = useState(1);
 
   // 프로필 상태
-  const [selectedPlayerId, setSelectedPlayerId] = useState('WJ-1001');
+  const [selectedPlayerId, setSelectedPlayerIdState] = useState(initialUrl.current.player || 'WJ-1001');
   const [profilePeriod, setProfilePeriod] = useState('ALL');
 
   // 1:1 비교 상태
   const [compareType, setCompareType] = useState<'BATTER' | 'PITCHER'>('BATTER');
   const [comparePeriod, setComparePeriod] = useState('ALL');
-  const [comparePlayerA, setComparePlayerA] = useState('WJ-1001');
-  const [comparePlayerB, setComparePlayerB] = useState('WJ-1002');
+  const [comparePlayerA, setComparePlayerAState] = useState(initialUrl.current.a || 'WJ-1001');
+  const [comparePlayerB, setComparePlayerBState] = useState(initialUrl.current.b || 'WJ-1002');
 
   // 글로벌 검색 상태
   const [searchQuery, setSearchQuery] = useState('');
@@ -65,7 +125,25 @@ export function useWonjuPage() {
 
   const leagueOptions = useMemo(() => {
     const source = positionTab === 'BATTER' ? batters : pitchers;
-    return ['전체 리그', ...new Set(source.flatMap((player) => player.seasons.map((season: any) => season.league)))];
+    const uniqueLeagues = new Set<string>();
+    for (const player of source) {
+      for (const season of player.seasons) {
+        const league = String(season.league || '').trim();
+        if (!league || EXCLUDED_LEAGUE_FILTERS.has(league)) continue;
+        uniqueLeagues.add(league);
+      }
+    }
+    const sortedLeagues = [...uniqueLeagues].sort((a, b) => {
+      const idxA = LEAGUE_OPTION_ORDER.indexOf(a);
+      const idxB = LEAGUE_OPTION_ORDER.indexOf(b);
+      if (idxA !== -1 || idxB !== -1) {
+        if (idxA === -1) return 1;
+        if (idxB === -1) return -1;
+        return idxA - idxB;
+      }
+      return a.localeCompare(b, 'ko');
+    });
+    return ['전체 리그', ...sortedLeagues];
   }, [batters, pitchers, positionTab]);
 
   useEffect(() => {
@@ -77,11 +155,20 @@ export function useWonjuPage() {
     const defaultPool = sortedBatters.length > 0 ? sortedBatters : pitchers;
     if (defaultPool.length === 0) return;
 
-    setCompareType(sortedBatters.length > 0 ? 'BATTER' : 'PITCHER');
-    setSelectedPlayerId(defaultPool[0].id);
-    setComparePlayerA(defaultPool[0].id);
-    setComparePlayerB(defaultPool[1]?.id || defaultPool[0].id);
-  }, [batters, dataStatus, pitchers]);
+    const urlPlayer = initialUrl.current.player;
+    const urlA = initialUrl.current.a;
+    const urlB = initialUrl.current.b;
+    const hasPlayer = (id: string | null) => Boolean(id && allPlayers.some((p) => p.id === id));
+
+    const resolvedA = hasPlayer(urlA) ? (urlA as string) : defaultPool[0].id;
+    const resolvedB = hasPlayer(urlB) ? (urlB as string) : (defaultPool[1]?.id || defaultPool[0].id);
+    const playerAObj = allPlayers.find((p) => p.id === resolvedA);
+
+    setCompareType(playerAObj?.type || (sortedBatters.length > 0 ? 'BATTER' : 'PITCHER'));
+    setSelectedPlayerIdState(hasPlayer(urlPlayer) ? (urlPlayer as string) : defaultPool[0].id);
+    setComparePlayerAState(resolvedA);
+    setComparePlayerBState(resolvedB);
+  }, [allPlayers, batters, dataStatus, pitchers]);
 
   useEffect(() => {
     function handleClickOutside(e: MouseEvent) {
@@ -96,6 +183,59 @@ export function useWonjuPage() {
   useEffect(() => {
     setPage(1);
   }, [positionTab, period, leagueFilter, tierFilter, tableQuery, qualifiedOnly, sortConfig, viewMode]);
+
+  useEffect(() => {
+    window.scrollTo({ top: 0, behavior: 'auto' });
+  }, [activeView]);
+
+  useEffect(() => {
+    const onPopState = () => {
+      const next = readUrlState();
+      setActiveViewState(next.view);
+      if (next.player) setSelectedPlayerIdState(next.player);
+      if (next.a) setComparePlayerAState(next.a);
+      if (next.b) setComparePlayerBState(next.b);
+    };
+    window.addEventListener('popstate', onPopState);
+    return () => window.removeEventListener('popstate', onPopState);
+  }, []);
+
+  const setActiveView = (nextView: AppView) => {
+    setActiveViewState(nextView);
+    writeUrlState(
+      {
+        view: nextView,
+        player: selectedPlayerId,
+        a: comparePlayerA,
+        b: comparePlayerB
+      },
+      'push'
+    );
+  };
+
+  const setSelectedPlayerId = (id: string) => {
+    setSelectedPlayerIdState(id);
+    if (activeView === 'profile') {
+      writeUrlState({ view: 'profile', player: id }, 'push');
+    }
+  };
+
+  const setComparePlayerA = (id: string) => {
+    setComparePlayerAState(id);
+    if (activeView === 'compare') {
+      writeUrlState({ view: 'compare', a: id, b: comparePlayerB }, 'replace');
+    }
+  };
+
+  const setComparePlayerB = (id: string) => {
+    setComparePlayerBState(id);
+    if (activeView === 'compare') {
+      writeUrlState({ view: 'compare', a: comparePlayerA, b: id }, 'replace');
+    }
+  };
+
+  const deferredSearchQuery = useDeferredValue(searchQuery);
+  const deferredTableQuery = useDeferredValue(tableQuery);
 
   const handlePositionTabChange = (nextPos: 'BATTER' | 'PITCHER') => {
     setPositionTab(nextPos);
@@ -117,9 +257,10 @@ export function useWonjuPage() {
   };
 
   const openPlayerProfile = (playerId: string) => {
-    setSelectedPlayerId(playerId);
+    setSelectedPlayerIdState(playerId);
     setProfilePeriod('ALL');
-    setActiveView('profile');
+    setActiveViewState('profile');
+    writeUrlState({ view: 'profile', player: playerId }, 'push');
     setSearchOpen(false);
     setSearchQuery('');
     window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -128,17 +269,18 @@ export function useWonjuPage() {
   const openCompareWithPlayer = (player: any) => {
     const pool = player.type === 'BATTER' ? batters : pitchers;
     setCompareType(player.type);
-    setComparePlayerA(player.id);
+    setComparePlayerAState(player.id);
     const opponent = pool.find((p) => p.id !== player.id) || player;
-    setComparePlayerB(opponent.id);
+    setComparePlayerBState(opponent.id);
     setComparePeriod('ALL');
-    setActiveView('compare');
+    setActiveViewState('compare');
+    writeUrlState({ view: 'compare', a: player.id, b: opponent.id }, 'push');
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
   // 글로벌 검색 결과
   const searchResults = useMemo(() => {
-    const q = searchQuery.trim().toLowerCase();
+    const q = deferredSearchQuery.trim().toLowerCase();
     if (!q) return [];
     return allPlayers
       .filter((p) => {
@@ -151,13 +293,13 @@ export function useWonjuPage() {
         );
       })
       .slice(0, 10);
-  }, [allPlayers, searchQuery]);
+  }, [allPlayers, deferredSearchQuery]);
 
   // 티어 필터 적용 전 기본 목록 (티어 분포 계산용)
   const baseRows = useMemo(() => {
     const source = positionTab === 'BATTER' ? batters : pitchers;
     const isCareer = period === 'ALL';
-    const q = tableQuery.trim().toLowerCase();
+    const q = deferredTableQuery.trim().toLowerCase();
 
     return source
       .map((player) => {
@@ -166,7 +308,7 @@ export function useWonjuPage() {
           : player.seasons.filter((s: any) => s.year === period);
 
         if (leagueFilter !== '전체 리그') {
-          targetRecords = targetRecords.filter((s: any) => s.league === leagueFilter);
+          targetRecords = targetRecords.filter((s: any) => matchesLeagueFilter(String(s.league || ''), leagueFilter));
         }
         if (targetRecords.length === 0) return null;
 
@@ -181,7 +323,7 @@ export function useWonjuPage() {
         const latestRecord = targetRecords[0];
         const stats =
           positionTab === 'BATTER'
-            ? computeBatterStats(targetRecords)
+            ? computeBatterStats(targetRecords, baselines)
             : computePitcherStats(targetRecords, eraBasis);
 
         const tier =
@@ -203,7 +345,7 @@ export function useWonjuPage() {
       })
       .filter(Boolean)
       .filter((row: any) => (!qualifiedOnly ? true : row.tier !== 'UNRANKED'));
-  }, [batters, pitchers, positionTab, period, leagueFilter, tableQuery, qualifiedOnly, eraBasis]);
+  }, [batters, pitchers, baselines, positionTab, period, leagueFilter, tableQuery, qualifiedOnly, eraBasis]);
 
   // 티어 분포 통계
   const tierDistribution = useMemo(() => {
@@ -238,8 +380,15 @@ export function useWonjuPage() {
       .map((p) => {
         const recs = isCareer ? p.seasons : p.seasons.filter((s: any) => s.year === period);
         if (recs.length === 0) return null;
-        const stats = computeBatterStats(recs);
-        return { player: p, stats, tier: computeBatterTier(stats, isCareer), team: recs[0].team };
+        const stats = computeBatterStats(recs, baselines);
+        return {
+          player: p,
+          stats,
+          tier: computeBatterTier(stats, isCareer),
+          team: recs[0].team,
+          league: recs[0].league,
+          leagueGroupCode: recs[0].leagueGroupCode
+        };
       })
       .filter((x: any) => x && x.tier !== 'UNRANKED')
       .sort((a: any, b: any) => b.stats.ops - a.stats.ops);
@@ -254,6 +403,8 @@ export function useWonjuPage() {
           stats,
           tier: computePitcherTier(stats, isCareer, eraBasis),
           team: recs[0].team,
+          league: recs[0].league,
+          leagueGroupCode: recs[0].leagueGroupCode,
           era_eligible: recs.some((record: any) => record.era_eligible === true)
         };
       })
@@ -261,10 +412,10 @@ export function useWonjuPage() {
       .sort((a: any, b: any) => a.stats.era - b.stats.era);
 
     return {
-      topBatter: topBatters[0] || null,
-      topPitcher: topPitchers[0] || null
+      topBatters: topBatters.slice(0, 5),
+      topPitchers: topPitchers.slice(0, 5)
     };
-  }, [batters, pitchers, period, eraBasis]);
+  }, [batters, pitchers, baselines, period, eraBasis]);
 
   const handleSort = (key: string) => {
     setSortConfig((prev) => {
@@ -297,12 +448,12 @@ export function useWonjuPage() {
 
     const careerStats =
       selectedPlayer.type === 'BATTER'
-        ? computeBatterStats(selectedPlayer.seasons)
+        ? computeBatterStats(selectedPlayer.seasons, baselines)
         : computePitcherStats(selectedPlayer.seasons, eraBasis);
 
     const activeStats =
       selectedPlayer.type === 'BATTER'
-        ? computeBatterStats(targetRecords)
+        ? computeBatterStats(targetRecords, baselines)
         : computePitcherStats(targetRecords, eraBasis);
 
     const tier =
@@ -321,7 +472,7 @@ export function useWonjuPage() {
       ...s,
       computed:
         selectedPlayer.type === 'BATTER'
-          ? computeBatterStats([s])
+          ? computeBatterStats([s], baselines)
           : computePitcherStats([s], eraBasis)
     }));
 
@@ -331,13 +482,13 @@ export function useWonjuPage() {
         year,
         computed:
           selectedPlayer.type === 'BATTER'
-            ? computeBatterStats(records)
+            ? computeBatterStats(records, baselines)
             : computePitcherStats(records, eraBasis)
       };
     });
 
     return { careerStats, activeStats, tier, statBars, totalPower, uniqueTeams, uniqueYears, seasonRows, trendRows };
-  }, [selectedPlayer, profilePeriod, eraBasis]);
+  }, [selectedPlayer, profilePeriod, eraBasis, baselines]);
 
   // ==========================================================================
   // 1:1 매치업 데이터
@@ -353,7 +504,7 @@ export function useWonjuPage() {
       const recs = isCareer ? p.seasons : p.seasons.filter((s: any) => s.year === comparePeriod);
       const stats =
         compareType === 'BATTER'
-          ? computeBatterStats(recs)
+          ? computeBatterStats(recs, baselines)
           : computePitcherStats(recs, eraBasis);
       const tier =
         compareType === 'BATTER'
@@ -365,7 +516,7 @@ export function useWonjuPage() {
     };
 
     return { pool, a: getBundle(pA), b: getBundle(pB) };
-  }, [batters, pitchers, compareType, comparePeriod, comparePlayerA, comparePlayerB, eraBasis]);
+  }, [batters, pitchers, baselines, compareType, comparePeriod, comparePlayerA, comparePlayerB, eraBasis]);
 
   const quickSeasons = useMemo(() => seasonOptions.slice(0, 4), [seasonOptions]);
 
@@ -373,6 +524,7 @@ export function useWonjuPage() {
   return {
     batters,
     pitchers,
+    baselines,
     dataStatus,
     lastUpdated,
     allPlayers,

@@ -1,0 +1,212 @@
+import { Award, BarChart3, Swords } from 'lucide-react';
+import { formatInnings, formatRate } from '../domain';
+import { ArchetypeChip, PlayerSearchSelect, TeamBadge, TierBadge } from './Shared';
+
+export type CompareViewProps = {
+  compareType: 'BATTER' | 'PITCHER';
+  handleCompareTypeChange: (t: 'BATTER' | 'PITCHER') => void;
+  comparePeriod: string;
+  setComparePeriod: (p: string) => void;
+  seasonOptions: string[];
+  seasonSpanLabel: string;
+  compareData: any;
+  setComparePlayerA: (id: string) => void;
+  setComparePlayerB: (id: string) => void;
+  eraBasis: number;
+  openPlayerProfile: (id: string) => void;
+};
+
+export default function CompareView({
+  compareType,
+  handleCompareTypeChange,
+  comparePeriod,
+  setComparePeriod,
+  seasonOptions,
+  seasonSpanLabel,
+  compareData,
+  setComparePlayerA,
+  setComparePlayerB,
+  eraBasis,
+  openPlayerProfile
+}: CompareViewProps) {
+  return compareData.pool.length === 0 ? (
+            <section className="bg-card rounded-xl py-16 text-center">
+              <h1 className="text-lg font-black text-white">해당 포지션의 기록이 없습니다</h1>
+              <p className="mt-2 text-sm text-ink-2">선수별 시즌 기록 JSON이 준비되면 비교할 수 있습니다.</p>
+            </section>
+          ) : (
+            <div className="space-y-5">
+              <section className="bg-card rounded-xl p-4 flex flex-wrap items-center justify-between gap-3">
+                <div className="flex items-center gap-2.5">
+                  <div className="w-8 h-8 rounded-xl bg-brand/15 border border-brand/35 flex items-center justify-center">
+                    <Swords className="w-4 h-4 text-brand-soft" />
+                  </div>
+                  <div>
+                    <h1 className="text-sm sm:text-base font-black text-white">1:1 능력치 비교</h1>
+                    <p className="text-[11px] text-ink-2">두 선수의 기록과 능력치 종합 점수를 한눈에 겨뤄봅니다</p>
+                  </div>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-2">
+                  <div className="inline-flex bg-canvas p-1 rounded-lg">
+                    {(['BATTER', 'PITCHER'] as const).map((t) => (
+                      <button
+                        key={t}
+                        onClick={() => handleCompareTypeChange(t)}
+                        className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-colors ${
+                          compareType === t ? 'bg-brand text-white' : 'text-ink-2 hover:text-white'
+                        }`}
+                      >
+                        {t === 'BATTER' ? '타자 비교' : '투수 비교'}
+                      </button>
+                    ))}
+                  </div>
+
+                  <select
+                    value={comparePeriod}
+                    onChange={(e) => setComparePeriod(e.target.value)}
+                    className="bg-canvas rounded-lg px-3 py-2 text-xs font-bold text-slate-200 outline-none focus:border-brand"
+                  >
+                    {seasonOptions.map((s) => (
+                      <option key={s} value={s} className="bg-card">
+                        {s === 'ALL' ? '역대 통산' : `${s} 시즌`}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              </section>
+
+              <section className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <div className="bg-card border-2 border-brand/50 rounded-xl p-5 space-y-3">
+                  <div className="flex items-center justify-between">
+                    <span className="text-xs font-black text-brand-soft">선수 A</span>
+                    <div className="flex items-center gap-2">
+                      <span className="text-[11px] font-mono text-slate-300">종합 {compareData.a.totalPower}</span>
+                      <TierBadge tier={compareData.a.tier} size="sm" />
+                    </div>
+                  </div>
+                  <PlayerSearchSelect
+                    players={compareData.pool}
+                    selectedId={compareData.a.player.id}
+                    onSelect={setComparePlayerA}
+                    accent="blue"
+                  />
+                  <div className="flex items-center justify-between pt-1 flex-wrap gap-2">
+                    <div className="flex items-center gap-1.5">
+                      <TeamBadge team={compareData.a.team} />
+                      <ArchetypeChip type={compareType} stats={compareData.a.stats} />
+                    </div>
+                    <button
+                      onClick={() => openPlayerProfile(compareData.a.player.id)}
+                      className="text-xs font-semibold text-brand-soft hover:underline"
+                    >
+                      도감 상세 보기 →
+                    </button>
+                  </div>
+                </div>
+
+                <div className="bg-card border-2 border-rose-500/50 rounded-xl p-5 space-y-3">
+                  <div className="flex items-center justify-between">
+                    <span className="text-xs font-black text-rose-400">선수 B</span>
+                    <div className="flex items-center gap-2">
+                      <span className="text-[11px] font-mono text-slate-300">종합 {compareData.b.totalPower}</span>
+                      <TierBadge tier={compareData.b.tier} size="sm" />
+                    </div>
+                  </div>
+                  <PlayerSearchSelect
+                    players={compareData.pool}
+                    selectedId={compareData.b.player.id}
+                    onSelect={setComparePlayerB}
+                    accent="rose"
+                  />
+                  <div className="flex items-center justify-between pt-1 flex-wrap gap-2">
+                    <div className="flex items-center gap-1.5">
+                      <TeamBadge team={compareData.b.team} />
+                      <ArchetypeChip type={compareType} stats={compareData.b.stats} />
+                    </div>
+                    <button
+                      onClick={() => openPlayerProfile(compareData.b.player.id)}
+                      className="text-xs font-semibold text-rose-400 hover:underline"
+                    >
+                      도감 상세 보기 →
+                    </button>
+                  </div>
+                </div>
+              </section>
+
+              <section className="bg-card rounded-xl p-5 sm:p-6 space-y-5">
+                <div className="flex items-center justify-between text-xs font-extrabold border-b border-line pb-3">
+                  <span className="text-brand-soft">{compareData.a.player.name}</span>
+                  <span className="text-ink-2">
+                    항목별 우위 비교 ({comparePeriod === 'ALL' ? '통산' : `${comparePeriod} 시즌`})
+                  </span>
+                  <span className="text-rose-400">{compareData.b.player.name}</span>
+                </div>
+
+                {(compareType === 'BATTER'
+                  ? [
+                      { label: '타율 (안타 확률)', a: compareData.a.stats.avg, b: compareData.b.stats.avg, fmt: formatRate, lowerBetter: false },
+                      { label: '출루율 (살아나간 비율)', a: compareData.a.stats.obp, b: compareData.b.stats.obp, fmt: formatRate, lowerBetter: false },
+                      { label: '장타율 (장타 능력)', a: compareData.a.stats.slg, b: compareData.b.stats.slg, fmt: formatRate, lowerBetter: false },
+                      { label: '출루+장타 (OPS)', a: compareData.a.stats.ops, b: compareData.b.stats.ops, fmt: (v: number) => v.toFixed(3), lowerBetter: false },
+                      { label: '홈런', a: compareData.a.stats.hr, b: compareData.b.stats.hr, fmt: (v: number) => `${v}개`, lowerBetter: false },
+                      { label: '총루타', a: compareData.a.stats.tb, b: compareData.b.stats.tb, fmt: (v: number) => `${v}루타`, lowerBetter: false },
+                      { label: '타점', a: compareData.a.stats.rbi, b: compareData.b.stats.rbi, fmt: (v: number) => `${v}점`, lowerBetter: false },
+                      { label: '득점', a: compareData.a.stats.r, b: compareData.b.stats.r, fmt: (v: number) => `${v}점`, lowerBetter: false },
+                      { label: '도루', a: compareData.a.stats.sb, b: compareData.b.stats.sb, fmt: (v: number) => `${v}개`, lowerBetter: false }
+                    ]
+                  : [
+                      { label: `평균자책점 (${eraBasis}이닝)`, a: compareData.a.stats.era, b: compareData.b.stats.era, fmt: (v: number) => v.toFixed(2), lowerBetter: true },
+                      { label: '이닝당 주자 (WHIP)', a: compareData.a.stats.whip, b: compareData.b.stats.whip, fmt: (v: number) => v.toFixed(2), lowerBetter: true },
+                      { label: '승리', a: compareData.a.stats.w, b: compareData.b.stats.w, fmt: (v: number) => `${v}승`, lowerBetter: false },
+                      { label: '소화 이닝', a: compareData.a.stats.outs, b: compareData.b.stats.outs, fmt: (v: number) => `${formatInnings(v)}이닝`, lowerBetter: false },
+                      { label: '탈삼진', a: compareData.a.stats.so, b: compareData.b.stats.so, fmt: (v: number) => `${v}개`, lowerBetter: false },
+                      { label: '9이닝당 삼진', a: compareData.a.stats.k9, b: compareData.b.stats.k9, fmt: (v: number) => `${v.toFixed(1)}개`, lowerBetter: false },
+                      { label: '9이닝당 볼넷 (낮을수록 우수)', a: compareData.a.stats.bb9, b: compareData.b.stats.bb9, fmt: (v: number) => `${v.toFixed(1)}개`, lowerBetter: true }
+                    ]
+                ).map((m) => {
+                  const aWins = m.lowerBetter ? m.a < m.b : m.a > m.b;
+                  const bWins = m.lowerBetter ? m.b < m.a : m.b > m.a;
+                  const maxVal = Math.max(m.a, m.b, 0.001);
+                  const pctA = Math.max(8, (m.a / maxVal) * 100);
+                  const pctB = Math.max(8, (m.b / maxVal) * 100);
+
+                  return (
+                    <div key={m.label} className="space-y-1.5">
+                      <div className="grid grid-cols-3 items-center text-xs sm:text-sm">
+                        <div className={`font-mono font-black flex items-center gap-1.5 tabular-nums ${aWins ? 'text-brand-soft' : 'text-ink-3'}`}>
+                          {m.fmt(m.a)}
+                          {aWins && <Award className="w-3.5 h-3.5 text-amber-400" />}
+                        </div>
+                        <div className="text-center text-xs font-bold text-slate-300">{m.label}</div>
+                        <div className={`font-mono font-black flex items-center justify-end gap-1.5 tabular-nums ${bWins ? 'text-rose-400' : 'text-ink-3'}`}>
+                          {bWins && <Award className="w-3.5 h-3.5 text-amber-400" />}
+                          {m.fmt(m.b)}
+                        </div>
+                      </div>
+
+                      <div className="grid grid-cols-2 gap-1.5">
+                        <div className="h-2.5 bg-canvas rounded-l-full overflow-hidden flex justify-end">
+                          <div
+                            className={`h-full rounded-l-full transition-all duration-500 ${
+                              aWins ? 'bg-gradient-to-l from-brand to-cyan-400' : 'bg-brand/30'
+                            }`}
+                            style={{ width: `${pctA}%` }}
+                          />
+                        </div>
+                        <div className="h-2.5 bg-canvas rounded-r-full overflow-hidden flex justify-start">
+                          <div
+                            className={`h-full rounded-r-full transition-all duration-500 ${
+                              bWins ? 'bg-gradient-to-r from-rose-500 to-orange-400' : 'bg-rose-500/30'
+                            }`}
+                            style={{ width: `${pctB}%` }}
+                          />
+                        </div>
+                      </div>
+                    </div>
+                  );
+                })}
+              </section>
+            </div>
+  );
+}

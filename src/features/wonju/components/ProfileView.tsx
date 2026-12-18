@@ -1,0 +1,471 @@
+import { ArrowLeft, Hash, Sparkles, Swords, TrendingUp } from 'lucide-react';
+import { computePkmnStatBars, formatRate, getDexBarColor, getDexValueColor } from '../domain';
+import { ArchetypeChip, DivisionChip, PlayerSearchSelect, TeamBadge, TierBadge } from './Shared';
+
+export type ProfileViewProps = {
+  allPlayers: any[];
+  selectedPlayer: any;
+  profileData: any;
+  profilePeriod: string;
+  setProfilePeriod: (p: string) => void;
+  setSelectedPlayerId: (id: string) => void;
+  eraBasis: number;
+  setEraBasis: (b: number) => void;
+  setActiveView: (v: 'leaderboard' | 'records' | 'profile' | 'compare') => void;
+  openCompareWithPlayer: (p: any) => void;
+};
+
+export default function ProfileView({
+  allPlayers,
+  selectedPlayer,
+  profileData,
+  profilePeriod,
+  setProfilePeriod,
+  setSelectedPlayerId,
+  eraBasis,
+  setEraBasis,
+  setActiveView,
+  openCompareWithPlayer
+}: ProfileViewProps) {
+  return (
+          <div className="space-y-5">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div className="flex items-center gap-2">
+                <button
+                  onClick={() => setActiveView('leaderboard')}
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-card hover:bg-white/[0.04] border border-line text-xs font-bold text-slate-300 transition-colors"
+                >
+                  <ArrowLeft className="w-3.5 h-3.5" />
+                  랭킹 목록
+                </button>
+                <button
+                  onClick={() => openCompareWithPlayer(selectedPlayer)}
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-brand/15 hover:bg-brand/25 border border-brand/40 text-xs font-bold text-brand-soft transition-colors"
+                >
+                  <Swords className="w-3.5 h-3.5" />
+                  다른 선수와 1:1 비교
+                </button>
+              </div>
+
+              <div className="w-full sm:w-72">
+                <PlayerSearchSelect
+                  players={allPlayers}
+                  selectedId={selectedPlayer.id}
+                  onSelect={(id) => {
+                    setSelectedPlayerId(id);
+                    setProfilePeriod('ALL');
+                  }}
+                  placeholder="다른 선수 검색 전환..."
+                />
+              </div>
+            </div>
+
+            {/* 히어로 도감 카드 */}
+            <section className={`dex-card-${profileData.tier} border rounded-xl p-6 `}>
+              <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-6">
+                <div className="flex items-start gap-4">
+                  <div className="w-20 h-20 rounded-xl bg-canvas/90 border border-line/80 flex flex-col items-center justify-center shrink-0 ring-1 ring-white/10">
+                    <span className="text-2xl font-black text-white">
+                      {selectedPlayer.backNumber != null ? selectedPlayer.backNumber : selectedPlayer.name.slice(0, 1)}
+                    </span>
+                    <span className="text-[11px] font-extrabold text-brand-soft mt-0.5">
+                      {selectedPlayer.type === 'BATTER' ? '타자' : '투수'}
+                    </span>
+                  </div>
+
+                  <div>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <h1 className="text-2xl sm:text-3xl font-black text-white tracking-tight">
+                        {selectedPlayer.name}
+                      </h1>
+                      <TierBadge tier={profileData.tier} size="lg" />
+                      <ArchetypeChip type={selectedPlayer.type} stats={profileData.activeStats} />
+                      <span className="inline-flex items-center gap-1 text-[11px] font-mono text-ink-2 bg-canvas/80 px-2 py-0.5 rounded-lg border border-line">
+                        <Hash className="w-3 h-3 text-ink-3" />
+                        {selectedPlayer.id.slice(0, 10)}
+                      </span>
+                    </div>
+
+                    <div className="mt-2.5 flex flex-wrap items-center gap-2 text-xs text-ink-2">
+                      <DivisionChip
+                        league={selectedPlayer.seasons[0]?.league || '원주 리그'}
+                        groupCode={selectedPlayer.seasons[0]?.leagueGroupCode}
+                      />
+                      <span className="text-slate-300 font-semibold">
+                        활동 {profileData.uniqueYears.length}시즌 ({profileData.uniqueYears[profileData.uniqueYears.length - 1]}–{profileData.uniqueYears[0]})
+                      </span>
+                    </div>
+
+                    <div className="mt-3 flex flex-wrap items-center gap-1.5">
+                      <span className="text-[11px] text-ink-3 mr-1">소속 이력:</span>
+                      {profileData.uniqueTeams.map((t, i) => (
+                        <div key={t} className="inline-flex items-center gap-1">
+                          <TeamBadge team={t} />
+                          {i === 0 && <span className="text-[10px] text-emerald-400 font-bold">(최근)</span>}
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                </div>
+
+                {/* 기간 선택 */}
+                <div className="flex flex-col sm:items-end gap-2">
+                  <div className="flex items-center gap-2">
+                    <button
+                      onClick={() => setProfilePeriod('ALL')}
+                      className={`px-3 py-1.5 rounded-xl text-xs font-bold border transition-colors ${
+                        profilePeriod === 'ALL'
+                          ? 'bg-brand text-white border-brand'
+                          : 'bg-canvas text-ink-2 border-line hover:text-white'
+                      }`}
+                    >
+                      통산 전체
+                    </button>
+                    <select
+                      value={profilePeriod}
+                      onChange={(e) => setProfilePeriod(e.target.value)}
+                      className="bg-canvas rounded-lg px-3 py-1.5 text-xs font-bold text-slate-200 outline-none focus:border-brand"
+                    >
+                      <option value="ALL">전체 시즌 합산 ({profileData.uniqueYears.length}시즌)</option>
+                      {profileData.uniqueYears.map((y) => (
+                        <option key={y} value={y}>
+                          {y} 시즌만 보기
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  {selectedPlayer.type === 'PITCHER' && (
+                    <div className="inline-flex items-center gap-1 bg-canvas p-1 rounded-lg">
+                      <span className="text-[11px] text-ink-2 px-2">자책 기준</span>
+                      {[7, 9].map((b) => (
+                        <button
+                          key={b}
+                          onClick={() => setEraBasis(b)}
+                          className={`px-2.5 py-0.5 rounded-lg text-[11px] font-bold ${
+                            eraBasis === b ? 'bg-brand text-white' : 'text-ink-2'
+                          }`}
+                        >
+                          {b}이닝
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              </div>
+
+              {/* 4개 핵심 수치 타일 */}
+              <div className="mt-6 grid grid-cols-2 lg:grid-cols-4 gap-3">
+                {selectedPlayer.type === 'BATTER' ? (
+                  <>
+                    <div className="bg-canvas/80 border border-line/90 rounded-xl p-4">
+                      <p className="text-[11px] font-semibold text-ink-2">
+                        출루+장타 <span className="text-slate-600 font-mono">OPS</span>
+                      </p>
+                      <p className="text-2xl font-black font-mono text-amber-300 mt-1 tabular-nums">
+                        {profileData.activeStats.ops.toFixed(3)}
+                      </p>
+                    </div>
+                    <div className="bg-canvas/80 border border-line/90 rounded-xl p-4">
+                      <p className="text-[11px] font-semibold text-ink-2">타율 (안타 확률)</p>
+                      <p className="text-2xl font-black font-mono text-white mt-1 tabular-nums">
+                        {formatRate(profileData.activeStats.avg)}
+                      </p>
+                    </div>
+                    <div className="bg-canvas/80 border border-line/90 rounded-xl p-4">
+                      <p className="text-[11px] font-semibold text-ink-2">홈런 / 타점 / 총루타</p>
+                      <p className="text-xl sm:text-2xl font-black font-mono text-emerald-300 mt-1 tabular-nums">
+                        {profileData.activeStats.hr}
+                        <span className="text-xs text-ink-3 font-normal mx-1">/</span>
+                        {profileData.activeStats.rbi}
+                        <span className="text-xs text-sky-300 font-semibold ml-2 whitespace-nowrap">({profileData.activeStats.tb}루타)</span>
+                      </p>
+                    </div>
+                    <div className="bg-canvas/80 border border-line/90 rounded-xl p-4">
+                      <p className="text-[11px] font-semibold text-ink-2">출루율 / 볼삼비</p>
+                      <p className="text-2xl font-black font-mono text-brand-soft mt-1 tabular-nums">
+                        {formatRate(profileData.activeStats.obp)}
+                        <span className="text-xs text-ink-2 font-normal ml-2">({profileData.activeStats.bbk.toFixed(2)})</span>
+                      </p>
+                    </div>
+                  </>
+                ) : (
+                  <>
+                    <div className="bg-canvas/80 border border-line/90 rounded-xl p-4">
+                      <p className="text-[11px] font-semibold text-ink-2">평균자책 ({eraBasis}이닝)</p>
+                      <p className="text-2xl font-black font-mono text-brand-soft mt-1 tabular-nums">
+                        {profileData.activeStats.era.toFixed(2)}
+                      </p>
+                    </div>
+                    <div className="bg-canvas/80 border border-line/90 rounded-xl p-4">
+                      <p className="text-[11px] font-semibold text-ink-2">
+                        이닝당 주자 <span className="text-slate-600 font-mono">WHIP</span>
+                      </p>
+                      <p className="text-2xl font-black font-mono text-white mt-1 tabular-nums">
+                        {profileData.activeStats.whip.toFixed(2)}
+                      </p>
+                    </div>
+                    <div className="bg-canvas/80 border border-line/90 rounded-xl p-4">
+                      <p className="text-[11px] font-semibold text-ink-2">승 - 패 - 세이브</p>
+                      <p className="text-2xl font-black font-mono text-emerald-300 mt-1 tabular-nums">
+                        {profileData.activeStats.w}-{profileData.activeStats.l}-{profileData.activeStats.sv}
+                      </p>
+                    </div>
+                    <div className="bg-canvas/80 border border-line/90 rounded-xl p-4">
+                      <p className="text-[11px] font-semibold text-ink-2">소화 이닝 / 탈삼진</p>
+                      <p className="text-2xl font-black font-mono text-amber-300 mt-1 tabular-nums">
+                        {profileData.activeStats.ipDisplay}
+                        <span className="text-xs text-ink-2 font-normal ml-2">({profileData.activeStats.so}삼진)</span>
+                      </p>
+                    </div>
+                  </>
+                )}
+              </div>
+            </section>
+
+            {/* 능력치 종합(6스탯) + 최근 시즌 추이 */}
+            <section className="grid grid-cols-1 lg:grid-cols-12 gap-5">
+              <div className="lg:col-span-7 bg-card rounded-xl p-5">
+                <div className="flex items-center justify-between mb-4">
+                  <h2 className="text-sm font-extrabold text-white flex items-center gap-2">
+                    <Sparkles className="w-4 h-4 text-brand" />
+                    능력치 종합 분석 ({profilePeriod === 'ALL' ? '통산' : `${profilePeriod} 시즌`})
+                  </h2>
+                  <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-canvas border border-line text-xs">
+                    <span className="text-ink-2 font-semibold">종합 점수</span>
+                    <span className="font-mono font-black text-cyan-300 tabular-nums">{profileData.totalPower}</span>
+                  </div>
+                </div>
+
+                <div className="space-y-3">
+                  {profileData.statBars.map((bar) => (
+                    <div key={bar.code} className="grid grid-cols-12 items-center gap-2.5">
+                      <div className="col-span-4 sm:col-span-3 flex items-center gap-1.5" title={bar.label}>
+                        <span className="text-[11px] font-extrabold px-1.5 py-0.5 rounded bg-canvas text-slate-200 border border-line shrink-0">
+                          {bar.code}
+                        </span>
+                        <span className="text-[11px] text-ink-2 truncate hidden sm:inline">
+                          {bar.label.split(' ')[0]}
+                        </span>
+                      </div>
+                      <div className="col-span-5 sm:col-span-6 h-2.5 bg-canvas rounded-full overflow-hidden border border-line/80">
+                        <div
+                          className={`h-full rounded-full bg-gradient-to-r transition-all duration-500 ${getDexBarColor(bar.value)}`}
+                          style={{ width: `${bar.value}%` }}
+                        />
+                      </div>
+                      <div className="col-span-3 flex items-center justify-end gap-2">
+                        <span className="hidden sm:inline text-[11px] font-mono text-ink-2 tabular-nums">{bar.raw}</span>
+                        <span className={`font-mono text-sm font-black w-7 text-right tabular-nums ${getDexValueColor(bar.value)}`}>
+                          {bar.value}
+                        </span>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+
+              <div className="lg:col-span-5 bg-card rounded-xl p-5 flex flex-col justify-between">
+                <div>
+                  <h2 className="text-sm font-extrabold text-white flex items-center gap-2 mb-1">
+                    <TrendingUp className="w-4 h-4 text-emerald-400" />
+                    시즌별 {selectedPlayer.type === 'BATTER' ? '출루+장타(OPS)' : `평균자책 (${eraBasis}이닝)`} 추이
+                  </h2>
+                  <p className="text-[11px] text-ink-3 mb-4">최근 최대 6개 시즌 성적 변화</p>
+                </div>
+
+                <div className="flex items-end justify-around gap-2.5 h-48 pt-4 pb-2 px-3 bg-canvas/75 rounded-xl border border-line/80">
+                  {[...profileData.trendRows].reverse().map((s) => {
+                    const isBatter = selectedPlayer.type === 'BATTER';
+                    const val = isBatter ? s.computed.ops : s.computed.era;
+                    const maxRef = isBatter ? 1.4 : 6.5 * (eraBasis / 7);
+                    const pct = isBatter
+                      ? Math.min(100, Math.max(12, (val / maxRef) * 100))
+                      : Math.min(100, Math.max(12, (1 - val / maxRef) * 100));
+
+                    return (
+                      <div key={s.year} className="flex flex-col items-center gap-1.5 flex-1 h-full justify-end">
+                        <span className="text-[11px] font-mono font-bold text-slate-200 tabular-nums">
+                          {isBatter ? val.toFixed(3) : val.toFixed(2)}
+                        </span>
+                        <div className="w-full max-w-[38px] bg-slate-800/60 rounded-t-lg overflow-hidden h-28 flex items-end">
+                          <div
+                            className={`w-full rounded-t-lg transition-all duration-500 ${
+                              s.year === profileData.uniqueYears[0]
+                                ? 'bg-gradient-to-t from-brand to-cyan-400'
+                                : 'bg-slate-600/80'
+                            }`}
+                            style={{ height: `${pct}%` }}
+                          />
+                        </div>
+                        <span className="text-[11px] font-bold text-ink-2">{s.year.slice(2)}년</span>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            </section>
+
+            {/* 연도별 상세 한글 기록 테이블 */}
+            <section className="bg-card rounded-xl overflow-hidden">
+              <div className="px-5 py-4 border-b border-line flex items-center justify-between flex-wrap gap-2">
+                <h2 className="text-sm font-extrabold text-white">연도별 상세 기록 & 통산 합계</h2>
+                <span className="text-[11px] text-ink-2">총 {profileData.seasonRows.length}개 리그 기록 · 좌우 스크롤 가능</span>
+              </div>
+              <div className="overflow-x-auto">
+                <table className="w-full text-left border-collapse text-xs sm:text-sm whitespace-nowrap">
+                  <thead>
+                    <tr className="bg-card-2 border-b border-line text-[11px] text-slate-300">
+                      <th className="py-2.5 px-4">시즌</th>
+                      <th className="py-2.5 px-4">소속팀</th>
+                      <th className="py-2.5 px-3">리그</th>
+                      <th className="py-2.5 px-2.5 text-right">경기</th>
+                      {selectedPlayer.type === 'BATTER' ? (
+                        <>
+                          <th className="py-2.5 px-2.5 text-right">타석</th>
+                          <th className="py-2.5 px-2.5 text-right">타수</th>
+                          <th className="py-2.5 px-2.5 text-right">안타</th>
+                          <th className="py-2.5 px-2.5 text-right">2루타</th>
+                          <th className="py-2.5 px-2.5 text-right">3루타</th>
+                          <th className="py-2.5 px-2.5 text-right">홈런</th>
+                          <th className="py-2.5 px-2.5 text-right">총루타</th>
+                          <th className="py-2.5 px-2.5 text-right">타점</th>
+                          <th className="py-2.5 px-2.5 text-right">득점</th>
+                          <th className="py-2.5 px-2.5 text-right">볼넷</th>
+                          <th className="py-2.5 px-2.5 text-right">사구</th>
+                          <th className="py-2.5 px-2.5 text-right">삼진</th>
+                          <th className="py-2.5 px-2.5 text-right">도루</th>
+                          <th className="py-2.5 px-2.5 text-right">타율</th>
+                          <th className="py-2.5 px-2.5 text-right">출루율</th>
+                          <th className="py-2.5 px-2.5 text-right">장타율</th>
+                          <th className="py-2.5 px-3 text-right">출루+장타</th>
+                          <th className="py-2.5 px-2.5 text-right" title="장타율 − 타율">순장타율</th>
+                          <th className="py-2.5 px-2.5 text-right" title="인플레이 타구의 안타 비율">인플레이 타율</th>
+                          <th className="py-2.5 px-2.5 text-right" title="협회 기록 기반 추정치">가중출루율<span className="text-[9px] text-ink-3">(추정)</span></th>
+                          <th className="py-2.5 px-4 text-right" title="100 = 연도·리그 평균 · 협회 기록 기반 추정치">조정득점창출력<span className="text-[9px] text-ink-3">(추정)</span></th>
+                        </>
+                      ) : (
+                        <>
+                          <th className="py-2.5 px-2.5 text-center">승-패-세</th>
+                          <th className="py-2.5 px-2.5 text-right">홀드</th>
+                          <th className="py-2.5 px-2.5 text-right">이닝</th>
+                          <th className="py-2.5 px-2.5 text-right">피안타</th>
+                          <th className="py-2.5 px-2.5 text-right">피홈런</th>
+                          <th className="py-2.5 px-2.5 text-right">실점</th>
+                          <th className="py-2.5 px-2.5 text-right">자책</th>
+                          <th className="py-2.5 px-2.5 text-right">볼넷</th>
+                          <th className="py-2.5 px-2.5 text-right">사구</th>
+                          <th className="py-2.5 px-2.5 text-right">탈삼진</th>
+                          <th className="py-2.5 px-3 text-right">평균자책({eraBasis}회)</th>
+                          <th className="py-2.5 px-3 text-right">이닝당 주자</th>
+                          <th className="py-2.5 px-4 text-right">9이닝 삼진</th>
+                        </>
+                      )}
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-line/65 font-mono tabular-nums">
+                    {profileData.seasonRows.map((s: any, idx: number) => (
+                      <tr key={`${s.year}-${s.league}-${s.team}-${idx}`} className="hover:bg-white/[0.04]">
+                        <td className="py-3 px-4 font-bold text-white font-sans">{s.year}년</td>
+                        <td className="py-3 px-4 font-sans"><TeamBadge team={s.team} /></td>
+                        <td className="py-3 px-3 font-sans"><DivisionChip league={s.league} groupCode={s.leagueGroupCode} /></td>
+                        <td className="py-3 px-2.5 text-right text-slate-300">{s.g}</td>
+                        {selectedPlayer.type === 'BATTER' ? (
+                          <>
+                            <td className="py-3 px-2.5 text-right text-slate-300">{s.pa}</td>
+                            <td className="py-3 px-2.5 text-right text-ink-2">{s.ab}</td>
+                            <td className="py-3 px-2.5 text-right text-slate-100 font-semibold">{s.h}</td>
+                            <td className="py-3 px-2.5 text-right text-slate-300">{s.d2}</td>
+                            <td className="py-3 px-2.5 text-right text-slate-300">{s.d3}</td>
+                            <td className="py-3 px-2.5 text-right text-amber-200 font-bold">{s.hr}</td>
+                            <td className="py-3 px-2.5 text-right text-sky-300 font-semibold">{s.computed.tb}</td>
+                            <td className="py-3 px-2.5 text-right text-slate-200">{s.rbi}</td>
+                            <td className="py-3 px-2.5 text-right text-slate-300">{s.r}</td>
+                            <td className="py-3 px-2.5 text-right text-emerald-300">{s.bb}</td>
+                            <td className="py-3 px-2.5 text-right text-ink-2">{s.hbp}</td>
+                            <td className="py-3 px-2.5 text-right text-ink-2">{s.so}</td>
+                            <td className="py-3 px-2.5 text-right text-cyan-300">{s.sb}</td>
+                            <td className="py-3 px-2.5 text-right text-white font-semibold">{formatRate(s.computed.avg)}</td>
+                            <td className="py-3 px-2.5 text-right text-slate-300">{formatRate(s.computed.obp)}</td>
+                            <td className="py-3 px-2.5 text-right text-slate-300">{formatRate(s.computed.slg)}</td>
+                            <td className="py-3 px-3 text-right text-amber-300 font-bold">{s.computed.ops.toFixed(3)}</td>
+                            <td className="py-3 px-2.5 text-right text-slate-300">{s.computed.isop == null ? '—' : formatRate(s.computed.isop)}</td>
+                            <td className="py-3 px-2.5 text-right text-slate-300">{s.computed.babip == null ? '—' : formatRate(s.computed.babip)}</td>
+                            <td className="py-3 px-2.5 text-right text-slate-300">{s.computed.woba == null ? '—' : formatRate(s.computed.woba)}</td>
+                            <td className="py-3 px-4 text-right text-brand-soft font-bold">{s.computed.wrcPlus == null ? '—' : Math.round(s.computed.wrcPlus)}</td>
+                          </>
+                        ) : (
+                          <>
+                            <td className="py-3 px-2.5 text-center text-slate-200">{s.w}-{s.l}-{s.sv}</td>
+                            <td className="py-3 px-2.5 text-right text-slate-300">{s.hld}</td>
+                            <td className="py-3 px-2.5 text-right text-white font-semibold">{s.computed.ipDisplay}</td>
+                            <td className="py-3 px-2.5 text-right text-slate-300">{s.h}</td>
+                            <td className="py-3 px-2.5 text-right text-ink-2">{s.hr}</td>
+                            <td className="py-3 px-2.5 text-right text-slate-300">{s.r}</td>
+                            <td className="py-3 px-2.5 text-right text-slate-200">{s.er}</td>
+                            <td className="py-3 px-2.5 text-right text-slate-300">{s.bb}</td>
+                            <td className="py-3 px-2.5 text-right text-ink-2">{s.hbp}</td>
+                            <td className="py-3 px-2.5 text-right text-amber-200 font-bold">{s.so}</td>
+                            <td className="py-3 px-3 text-right text-brand-soft font-bold">{s.computed.era.toFixed(2)}</td>
+                            <td className="py-3 px-3 text-right text-slate-300">{s.computed.whip.toFixed(2)}</td>
+                            <td className="py-3 px-4 text-right text-slate-300">{s.computed.k9.toFixed(1)}</td>
+                          </>
+                        )}
+                      </tr>
+                    ))}
+
+                    <tr className="bg-brand/12 border-t-2 border-brand/55 font-bold">
+                      <td colSpan={3} className="py-3.5 px-4 font-sans text-white">
+                        통산 합계 ({profileData.uniqueYears.length}시즌)
+                      </td>
+                      <td className="py-3.5 px-2.5 text-right text-white">{profileData.careerStats.g}</td>
+                      {selectedPlayer.type === 'BATTER' ? (
+                        <>
+                          <td className="py-3.5 px-2.5 text-right text-white">{profileData.careerStats.pa}</td>
+                          <td className="py-3.5 px-2.5 text-right text-slate-200">{profileData.careerStats.ab}</td>
+                          <td className="py-3.5 px-2.5 text-right text-white">{profileData.careerStats.h}</td>
+                          <td className="py-3.5 px-2.5 text-right text-white">{profileData.careerStats.d2}</td>
+                          <td className="py-3.5 px-2.5 text-right text-white">{profileData.careerStats.d3}</td>
+                          <td className="py-3.5 px-2.5 text-right text-amber-300">{profileData.careerStats.hr}</td>
+                          <td className="py-3.5 px-2.5 text-right text-sky-300">{profileData.careerStats.tb}</td>
+                          <td className="py-3.5 px-2.5 text-right text-white">{profileData.careerStats.rbi}</td>
+                          <td className="py-3.5 px-2.5 text-right text-white">{profileData.careerStats.r}</td>
+                          <td className="py-3.5 px-2.5 text-right text-emerald-300">{profileData.careerStats.bb}</td>
+                          <td className="py-3.5 px-2.5 text-right text-slate-200">{profileData.careerStats.hbp}</td>
+                          <td className="py-3.5 px-2.5 text-right text-slate-300">{profileData.careerStats.so}</td>
+                          <td className="py-3.5 px-2.5 text-right text-cyan-300">{profileData.careerStats.sb}</td>
+                          <td className="py-3.5 px-2.5 text-right text-white">{formatRate(profileData.careerStats.avg)}</td>
+                          <td className="py-3.5 px-2.5 text-right text-white">{formatRate(profileData.careerStats.obp)}</td>
+                          <td className="py-3.5 px-2.5 text-right text-white">{formatRate(profileData.careerStats.slg)}</td>
+                          <td className="py-3.5 px-3 text-right text-amber-300 font-black">{profileData.careerStats.ops.toFixed(3)}</td>
+                          <td className="py-3.5 px-2.5 text-right text-slate-300">{profileData.careerStats.isop == null ? '—' : formatRate(profileData.careerStats.isop)}</td>
+                          <td className="py-3.5 px-2.5 text-right text-slate-300">{profileData.careerStats.babip == null ? '—' : formatRate(profileData.careerStats.babip)}</td>
+                          <td className="py-3.5 px-2.5 text-right text-slate-300">{profileData.careerStats.woba == null ? '—' : formatRate(profileData.careerStats.woba)}</td>
+                          <td className="py-3.5 px-4 text-right text-brand-soft font-bold">{profileData.careerStats.wrcPlus == null ? '—' : Math.round(profileData.careerStats.wrcPlus)}</td>
+                        </>
+                      ) : (
+                        <>
+                          <td className="py-3.5 px-2.5 text-center text-white">
+                            {profileData.careerStats.w}-{profileData.careerStats.l}-{profileData.careerStats.sv}
+                          </td>
+                          <td className="py-3.5 px-2.5 text-right text-white">{profileData.careerStats.hld}</td>
+                          <td className="py-3.5 px-2.5 text-right text-white">{profileData.careerStats.ipDisplay}</td>
+                          <td className="py-3.5 px-2.5 text-right text-white">{profileData.careerStats.h}</td>
+                          <td className="py-3.5 px-2.5 text-right text-slate-200">{profileData.careerStats.hr}</td>
+                          <td className="py-3.5 px-2.5 text-right text-white">{profileData.careerStats.r}</td>
+                          <td className="py-3.5 px-2.5 text-right text-white">{profileData.careerStats.er}</td>
+                          <td className="py-3.5 px-2.5 text-right text-white">{profileData.careerStats.bb}</td>
+                          <td className="py-3.5 px-2.5 text-right text-slate-200">{profileData.careerStats.hbp}</td>
+                          <td className="py-3.5 px-2.5 text-right text-amber-300">{profileData.careerStats.so}</td>
+                          <td className="py-3.5 px-3 text-right text-brand-soft font-black">{profileData.careerStats.era.toFixed(2)}</td>
+                          <td className="py-3.5 px-3 text-right text-white">{profileData.careerStats.whip.toFixed(2)}</td>
+                          <td className="py-3.5 px-4 text-right text-white">{profileData.careerStats.k9.toFixed(1)}</td>
+                        </>
+                      )}
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+            </section>
+          </div>
+  );
+}

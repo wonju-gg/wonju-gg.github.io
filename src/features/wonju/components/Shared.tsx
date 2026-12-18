@@ -47,7 +47,11 @@ export const BATTER_GLOSSARY = [
   { term: '출루율', abbr: 'OBP', desc: '안타·볼넷·사구로 아웃되지 않고 살아 나간 비율입니다.' },
   { term: '장타율', abbr: 'SLG', desc: '타수당 평균 몇 루를 나가는지 보여주는 장타력 지표입니다.' },
   { term: '출루+장타', abbr: 'OPS', desc: '출루율 + 장타율을 합친 종합 공격력! 높을수록 무서운 타자입니다.' },
-  { term: '볼삼비', abbr: 'BB/K', desc: '삼진 1개당 골라낸 볼넷 수입니다. 1.0 이상이면 뛰어난 눈야구!' }
+  { term: '볼삼비', abbr: 'BB/K', desc: '삼진 1개당 골라낸 볼넷 수입니다. 1.0 이상이면 뛰어난 눈야구!' },
+  { term: '순장타율', abbr: 'IsoP', desc: '장타율에서 타율을 뺀 값. 안타가 얼마나 멀리 나갔는지(순수 장타력)를 보여줍니다.' },
+  { term: '인플레이 타율', abbr: 'BABIP', desc: '홈런·삼진을 뺀, 그라운드 안에 들어간 타구가 안타가 된 비율입니다. 평균(약 .300~.330)보다 크게 높으면 운이 따랐을 수 있습니다.' },
+  { term: '가중출루율 (추정)', abbr: 'wOBA', desc: '안타 종류(단타·2루타·3루타·홈런)와 볼넷·사구에 가중치를 둔 출루 지표입니다. 가중치는 MLB 표준값을 쓴 추정치입니다.' },
+  { term: '조정득점창출력 (추정)', abbr: 'wRC+', desc: '연도·리그(북원/영서) 평균을 100으로 놓고 득점 생산력을 비교합니다. 120이면 평균보다 20% 더 생산적. 협회 기록 기반 추정치이며 수비·주루 상황은 반영하지 않습니다.' }
 ];
 
 export const PITCHER_GLOSSARY = [
@@ -98,7 +102,7 @@ export function TierBadge({ tier, size = 'md' }: { tier: string; size?: 'sm' | '
   if (tier === 'S') {
     return (
       <span
-        className={`inline-flex items-center gap-1 rounded-full bg-gradient-to-r from-amber-300 via-yellow-400 to-orange-400 text-[#080c14] shadow-md shadow-amber-500/25 whitespace-nowrap ${sizeClass}`}
+        className={`inline-flex items-center gap-1 rounded-full bg-gradient-to-r from-amber-300 via-yellow-400 to-orange-400 text-canvas shadow-md shadow-amber-500/25 whitespace-nowrap ${sizeClass}`}
         title="S티어: 최상위권"
       >
         <Crown className={size === 'lg' ? 'w-3.5 h-3.5' : 'w-3 h-3'} />
@@ -109,7 +113,7 @@ export function TierBadge({ tier, size = 'md' }: { tier: string; size?: 'sm' | '
   if (tier === 'A') {
     return (
       <span
-        className={`inline-flex items-center justify-center rounded-full bg-[#5383E8]/15 text-[#8AB0FF] border border-[#5383E8]/45 whitespace-nowrap ${sizeClass}`}
+        className={`inline-flex items-center justify-center rounded-full bg-brand/15 text-brand-soft border border-brand/45 whitespace-nowrap ${sizeClass}`}
         title="A티어: 상위권"
       >
         A 티어
@@ -138,7 +142,7 @@ export function TierBadge({ tier, size = 'md' }: { tier: string; size?: 'sm' | '
   }
   return (
     <span
-      className={`inline-flex items-center justify-center rounded-full bg-slate-900/75 text-slate-500 border border-slate-800 whitespace-nowrap ${sizeClass}`}
+      className={`inline-flex items-center justify-center rounded-full bg-slate-900/75 text-slate-500 border border-line whitespace-nowrap ${sizeClass}`}
       title="규정 타석/이닝 미달"
     >
       규정 미달
@@ -186,7 +190,7 @@ export function DivisionChip({ league, groupCode }: { league: string; groupCode?
     ? 'bg-indigo-500/15 text-indigo-300 border-indigo-400/30'
     : isYeongseo
     ? 'bg-teal-500/15 text-teal-300 border-teal-400/30'
-    : 'bg-slate-800/70 text-slate-400 border-slate-700/60';
+    : 'bg-slate-800/70 text-slate-400 border-line/60';
 
   return (
     <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-semibold border whitespace-nowrap ${style}`}>
@@ -227,7 +231,7 @@ export function StatTh({
       onClick={() => onSort(sortKey)}
       title={tip}
       className={`py-2.5 px-2.5 cursor-pointer hover:text-white transition-colors select-none whitespace-nowrap ${alignCls} ${
-        isActive ? 'text-white bg-[#5383E8]/10' : 'text-slate-300'
+        isActive ? 'text-white bg-brand/10' : 'text-slate-300'
       } ${className}`}
     >
       <div className={`inline-flex items-center gap-1 ${flexAlign}`}>
@@ -236,9 +240,9 @@ export function StatTh({
         </span>
         {isActive ? (
           sortConfig.dir === 'desc' ? (
-            <ChevronDown className="w-3.5 h-3.5 text-[#7BA4F7]" />
+            <ChevronDown className="w-3.5 h-3.5 text-brand-soft" />
           ) : (
-            <ChevronUp className="w-3.5 h-3.5 text-[#7BA4F7]" />
+            <ChevronUp className="w-3.5 h-3.5 text-brand-soft" />
           )
         ) : (
           <ArrowUpDown className="w-2.5 h-2.5 text-slate-600" />
@@ -262,13 +266,13 @@ export function GlossaryModal({ open, onClose }: { open: boolean; onClose: () =>
       onClick={onClose}
     >
       <div
-        className="w-full max-w-2xl max-h-[85vh] bg-[#101726] border border-slate-700/80 rounded-2xl shadow-2xl flex flex-col overflow-hidden"
+        className="w-full max-w-2xl max-h-[85vh] bg-card border border-line/80 rounded-2xl shadow-2xl flex flex-col overflow-hidden"
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="px-5 py-4 border-b border-slate-800 flex items-center justify-between">
+        <div className="px-5 py-4 border-b border-line flex items-center justify-between">
           <div className="flex items-center gap-2.5">
-            <div className="w-8 h-8 rounded-xl bg-[#5383E8]/15 border border-[#5383E8]/35 flex items-center justify-center">
-              <BookOpen className="w-4 h-4 text-[#7BA4F7]" />
+            <div className="w-8 h-8 rounded-xl bg-brand/15 border border-brand/35 flex items-center justify-center">
+              <BookOpen className="w-4 h-4 text-brand-soft" />
             </div>
             <div>
               <h2 className="text-base font-black text-white">초보자 야구 기록 용어 가이드</h2>
@@ -277,18 +281,18 @@ export function GlossaryModal({ open, onClose }: { open: boolean; onClose: () =>
           </div>
           <button
             onClick={onClose}
-            className="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 transition-colors"
+            className="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-card-2 transition-colors"
             aria-label="닫기"
           >
             <X className="w-4 h-4" />
           </button>
         </div>
 
-        <div className="px-5 pt-3 pb-2 border-b border-slate-800/70 flex items-center gap-2">
+        <div className="px-5 pt-3 pb-2 border-b border-line/70 flex items-center gap-2">
           <button
             onClick={() => setTab('BATTER')}
             className={`px-3.5 py-1.5 rounded-lg text-xs font-extrabold transition-colors ${
-              tab === 'BATTER' ? 'bg-amber-400 text-[#080c14]' : 'bg-[#080c14] text-slate-400 hover:text-white'
+              tab === 'BATTER' ? 'bg-amber-400 text-canvas' : 'bg-canvas text-slate-400 hover:text-white'
             }`}
           >
             타자 기록 용어
@@ -296,7 +300,7 @@ export function GlossaryModal({ open, onClose }: { open: boolean; onClose: () =>
           <button
             onClick={() => setTab('PITCHER')}
             className={`px-3.5 py-1.5 rounded-lg text-xs font-extrabold transition-colors ${
-              tab === 'PITCHER' ? 'bg-emerald-400 text-[#080c14]' : 'bg-[#080c14] text-slate-400 hover:text-white'
+              tab === 'PITCHER' ? 'bg-emerald-400 text-canvas' : 'bg-canvas text-slate-400 hover:text-white'
             }`}
           >
             투수 기록 용어
@@ -305,10 +309,10 @@ export function GlossaryModal({ open, onClose }: { open: boolean; onClose: () =>
 
         <div className="p-5 overflow-y-auto grid grid-cols-1 sm:grid-cols-2 gap-2.5">
           {list.map((item) => (
-            <div key={item.term} className="bg-[#080c14]/80 border border-slate-800/90 rounded-xl p-3">
+            <div key={item.term} className="bg-canvas/80 border border-line/90 rounded-xl p-3">
               <div className="flex items-center justify-between gap-2">
                 <span className="text-sm font-extrabold text-white">{item.term}</span>
-                <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-slate-800 text-slate-400">
+                <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-card-2 text-slate-400">
                   {item.abbr}
                 </span>
               </div>
@@ -367,13 +371,13 @@ export function PlayerSearchSelect({
       .slice(0, 20);
   }, [players, query]);
 
-  const borderFocus = accent === 'rose' ? 'focus-within:border-rose-400' : 'focus-within:border-[#5383E8]';
+  const borderFocus = accent === 'rose' ? 'focus-within:border-rose-400' : 'focus-within:border-brand';
 
   return (
     <div ref={wrapperRef} className="relative">
       <div
         onClick={() => setOpen(true)}
-        className={`flex items-center gap-2 bg-[#080c14] border border-slate-800 ${borderFocus} rounded-xl px-3 py-2.5 cursor-text transition-colors`}
+        className={`flex items-center gap-2 bg-canvas border border-line ${borderFocus} rounded-xl px-3 py-2.5 cursor-text transition-colors`}
       >
         <Search className="w-4 h-4 text-slate-500 shrink-0" />
         <input
@@ -394,7 +398,7 @@ export function PlayerSearchSelect({
       </div>
 
       {open && (
-        <div className="absolute left-0 right-0 mt-2 max-h-72 overflow-y-auto bg-[#121a2c] border border-slate-700/80 rounded-xl shadow-2xl z-50 divide-y divide-slate-800/70">
+        <div className="absolute left-0 right-0 mt-2 max-h-72 overflow-y-auto bg-card-2 border border-line/80 rounded-xl shadow-2xl z-50 divide-y divide-line/70">
           {filtered.length === 0 ? (
             <div className="p-4 text-center text-xs text-slate-400">검색 결과가 없습니다.</div>
           ) : (
@@ -415,7 +419,7 @@ export function PlayerSearchSelect({
                     {p.backNumber != null && (
                       <span className="text-[11px] font-mono text-slate-400">등번호 {p.backNumber}</span>
                     )}
-                    <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-slate-900 text-slate-300 border border-slate-700">
+                    <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-canvas text-slate-300 border border-line">
                       {p.type === 'BATTER' ? '타자' : '투수'}
                     </span>
                   </div>

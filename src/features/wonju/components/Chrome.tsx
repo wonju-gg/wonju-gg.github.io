@@ -1,0 +1,308 @@
+import type { ReactNode, RefObject } from 'react';
+import { BarChart3, BookOpen, Medal, Search, Swords, Trophy, User, X } from 'lucide-react';
+import { TeamBadge } from './Shared';
+
+// ============================================================================
+// 공통 크롬: 3단 헤더(상단 스트립 · 검색 행 · 코랄 밑줄 탭) + 히어로 배너 + TOP 리스트 카드
+// OP.GG 포켓몬 챔피언스의 레이아웃 문법을 참고해 WONJU.GG 용으로 재구성
+// ============================================================================
+
+export type AppView = 'leaderboard' | 'records' | 'profile' | 'compare';
+
+const NAV_TABS: { id: AppView; label: string; icon: typeof BarChart3 }[] = [
+  { id: 'leaderboard', label: '티어 랭킹', icon: BarChart3 },
+  { id: 'records', label: '역대 기록', icon: Medal },
+  { id: 'profile', label: '선수 도감', icon: User },
+  { id: 'compare', label: '1:1 비교', icon: Swords }
+];
+
+function formatUpdated(iso: string | null) {
+  if (!iso) return null;
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return null;
+  return date.toLocaleDateString('ko-KR', { timeZone: 'Asia/Seoul', year: 'numeric', month: '2-digit', day: '2-digit' });
+}
+
+type AppHeaderProps = {
+  activeView: AppView;
+  onChangeView: (view: AppView) => void;
+  lastUpdated: string | null;
+  onOpenGlossary: () => void;
+  searchQuery: string;
+  onSearchQueryChange: (value: string) => void;
+  searchOpen: boolean;
+  onSearchOpenChange: (open: boolean) => void;
+  searchRef: RefObject<HTMLDivElement | null>;
+  searchResults: any[];
+  onOpenPlayer: (id: string) => void;
+};
+
+export function AppHeader({
+  activeView,
+  onChangeView,
+  lastUpdated,
+  onOpenGlossary,
+  searchQuery,
+  onSearchQueryChange,
+  searchOpen,
+  onSearchOpenChange,
+  searchRef,
+  searchResults,
+  onOpenPlayer
+}: AppHeaderProps) {
+  const updated = formatUpdated(lastUpdated);
+
+  return (
+    <>
+      {/* 1단: 상단 스트립 */}
+      <div className="bg-black/35 border-b border-line/60">
+        <div className="max-w-[1120px] mx-auto px-4 h-10 flex items-center justify-between gap-3 text-xs">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <span className="text-sm font-black tracking-tight text-white shrink-0">
+              WONJU<span className="text-coral">.GG</span>
+            </span>
+            <span className="hidden sm:inline text-line">|</span>
+            <span className="hidden sm:inline text-ink-2 truncate">원주시야구소프트볼협회장배 기록실</span>
+            <span className="hidden md:inline-flex items-center px-1.5 py-0.5 rounded bg-brand/90 text-[10px] font-bold text-white shrink-0">
+              북원 2부 · 영서 3부
+            </span>
+          </div>
+          <div className="flex items-center gap-3 shrink-0 text-ink-3">
+            {updated && <span className="hidden sm:inline tabular-nums">데이터 기준 {updated}</span>}
+            <button
+              onClick={onOpenGlossary}
+              className="sm:hidden inline-flex items-center gap-1 text-ink-2 hover:text-white transition-colors"
+            >
+              <BookOpen className="w-3.5 h-3.5" />
+              용어 가이드
+            </button>
+          </div>
+        </div>
+      </div>
+
+      {/* 2단: 로고 + 검색 */}
+      <div className="bg-card/70 border-b border-line/50">
+        <div className="max-w-[1120px] mx-auto px-4 py-3 flex items-center gap-3">
+          <button
+            onClick={() => onChangeView('leaderboard')}
+            aria-label="WONJU.GG 홈"
+            className="shrink-0 w-11 h-11 rounded-xl bg-gradient-to-br from-coral via-rose-500 to-brand flex items-center justify-center shadow-lg shadow-coral/20 hover:scale-105 transition-transform"
+          >
+            <Trophy className="w-5 h-5 text-white" />
+          </button>
+
+          <div className="relative flex-1" ref={searchRef}>
+            <Search className="w-4.5 h-4.5 text-ink-3 absolute left-4 top-1/2 -translate-y-1/2 pointer-events-none" />
+            <input
+              type="text"
+              value={searchQuery}
+              onFocus={() => onSearchOpenChange(true)}
+              onChange={(e) => {
+                onSearchQueryChange(e.target.value);
+                onSearchOpenChange(true);
+              }}
+              placeholder="선수 이름, 팀 검색..."
+              className="w-full h-12 bg-card-2 border border-transparent focus:border-brand rounded-lg pl-11 pr-20 text-sm text-white placeholder:text-ink-3 outline-none transition-colors"
+            />
+            <span className="absolute right-4 top-1/2 -translate-y-1/2 text-sm font-black text-coral/90 pointer-events-none">
+              .GG
+            </span>
+            {searchQuery && (
+              <button
+                onClick={() => onSearchQueryChange('')}
+                aria-label="검색어 지우기"
+                className="absolute right-12 top-1/2 -translate-y-1/2 text-ink-3 hover:text-white"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            )}
+
+            {searchOpen && searchQuery.trim().length > 0 && (
+              <div className="absolute left-0 right-0 mt-2 bg-card-2 border border-line rounded-xl shadow-2xl overflow-hidden z-50">
+                {searchResults.length === 0 ? (
+                  <div className="p-4 text-center text-xs text-ink-2">일치하는 선수 또는 팀이 없습니다.</div>
+                ) : (
+                  <div className="divide-y divide-line/70">
+                    {searchResults.map((p) => (
+                      <button
+                        key={p.id}
+                        onClick={() => onOpenPlayer(p.id)}
+                        className="w-full px-4 py-2.5 flex items-center justify-between hover:bg-white/5 transition-colors text-left"
+                      >
+                        <div>
+                          <div className="flex items-center gap-2">
+                            <span className="font-bold text-sm text-white">{p.name}</span>
+                            {p.backNumber != null && (
+                              <span className="text-[11px] font-mono text-ink-2">#{p.backNumber}</span>
+                            )}
+                          </div>
+                          <div className="mt-1 flex items-center gap-1.5">
+                            <TeamBadge team={p.seasons[0]?.team || '팀 미상'} />
+                            <span className="text-[11px] text-ink-3">{p.seasons[0]?.year}</span>
+                          </div>
+                        </div>
+                        <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-canvas text-ink-2 border border-line">
+                          {p.type === 'BATTER' ? '타자' : '투수'}
+                        </span>
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
+
+          <button
+            onClick={onOpenGlossary}
+            className="hidden sm:inline-flex shrink-0 h-12 items-center gap-2 px-5 rounded-lg bg-brand hover:brightness-110 text-sm font-bold text-white transition"
+          >
+            <BookOpen className="w-4 h-4" />
+            용어 가이드
+          </button>
+        </div>
+      </div>
+
+      {/* 3단: 메뉴 탭 (코랄 밑줄) — 스크롤 시 상단 고정 */}
+      <nav className="sticky top-0 z-40 bg-card border-b border-line/70">
+        <div className="max-w-[1120px] mx-auto px-4 flex items-stretch gap-1 sm:gap-5 overflow-x-auto">
+          {NAV_TABS.map((tab) => {
+            const Icon = tab.icon;
+            const active = activeView === tab.id;
+            return (
+              <button
+                key={tab.id}
+                onClick={() => onChangeView(tab.id)}
+                className={`relative h-[52px] shrink-0 inline-flex items-center gap-1.5 px-2 sm:px-1 text-[13px] sm:text-[15px] font-medium transition-colors ${
+                  active ? 'text-white' : 'text-ink-2 hover:text-white'
+                }`}
+              >
+                <Icon className="w-4 h-4" />
+                {tab.label}
+                {active && <span className="absolute left-0 right-0 bottom-0 h-[3px] bg-coral rounded-t" />}
+              </button>
+            );
+          })}
+        </div>
+      </nav>
+    </>
+  );
+}
+
+export function PageHero({
+  title,
+  subtitle,
+  children
+}: {
+  title: string;
+  subtitle: string;
+  children?: ReactNode;
+}) {
+  return (
+    <section className="hero-banner border-b border-line/40">
+      <div className="max-w-[1120px] mx-auto px-4 pt-9 pb-11 sm:pt-12 sm:pb-14">
+        <h1 className="text-2xl sm:text-[28px] font-black text-white tracking-tight">{title}</h1>
+        <p className="mt-2 text-sm text-ink-2 max-w-xl leading-relaxed">{subtitle}</p>
+        {children && <div className="mt-4 flex flex-wrap items-center gap-2">{children}</div>}
+      </div>
+    </section>
+  );
+}
+
+export function Pill({
+  tone = 'neutral',
+  children
+}: {
+  tone?: 'brand' | 'neutral' | 'coral' | 'emerald' | 'amber';
+  children: ReactNode;
+}) {
+  const toneCls = {
+    brand: 'bg-brand/25 text-blue-300',
+    neutral: 'bg-card-2 text-ink-2',
+    coral: 'bg-coral/20 text-rose-300',
+    emerald: 'bg-emerald-500/20 text-emerald-300',
+    amber: 'bg-amber-500/20 text-amber-300'
+  }[tone];
+  return (
+    <span className={`inline-flex items-center h-5 px-2 rounded-md text-xs font-medium leading-none ${toneCls}`}>
+      {children}
+    </span>
+  );
+}
+
+// OP.GG 순위 숫자: 1~3위는 앰버, 이후는 블루
+export function RankNumber({ rank }: { rank: number }) {
+  const cls = rank <= 3 ? 'text-amber-400' : 'text-brand-soft';
+  return <span className={`inline-block w-8 text-center text-sm font-bold tabular-nums ${cls}`}>{rank}</span>;
+}
+
+export function PlayerAvatar({ player, size = 'md' }: { player: any; size?: 'md' | 'lg' }) {
+  const box = size === 'lg' ? 'w-16 h-16 text-xl' : 'w-10 h-10 text-sm';
+  return (
+    <div
+      className={`${box} shrink-0 rounded-md bg-card-2 border border-line/60 flex items-center justify-center font-black text-white`}
+    >
+      {player.backNumber != null ? player.backNumber : player.name.slice(0, 1)}
+    </div>
+  );
+}
+
+export type TopListRow = {
+  player: any;
+  team: string;
+  value: string;
+  note?: string;
+};
+
+// 홈 화면의 "포켓몬 랭킹" 미리보기 카드처럼 5행짜리 TOP 리스트
+export function TopListCard({
+  title,
+  badge,
+  valueLabel,
+  rows,
+  onOpen
+}: {
+  title: string;
+  badge: string;
+  valueLabel: string;
+  rows: TopListRow[];
+  onOpen: (playerId: string) => void;
+}) {
+  return (
+    <section className="bg-card rounded-xl p-4">
+      <div className="flex items-center justify-between gap-2">
+        <h2 className="text-lg font-semibold text-white tracking-tight">{title}</h2>
+        <Pill tone="brand">{badge}</Pill>
+      </div>
+      <div className="mt-3 flex items-center h-[30px] px-3 rounded bg-black/25 text-xs text-ink-2">
+        <span className="w-9">순위</span>
+        <span className="flex-1">선수</span>
+        <span className="w-20 text-right">{valueLabel}</span>
+      </div>
+      {rows.length === 0 ? (
+        <p className="py-8 text-center text-xs text-ink-3">조건에 맞는 기록이 없습니다.</p>
+      ) : (
+        <ul>
+          {rows.map((row, idx) => (
+            <li key={row.player.id} className="gg-row">
+              <button
+                onClick={() => onOpen(row.player.id)}
+                className="w-full flex items-center gap-2 px-3 py-2.5 rounded-md hover:bg-white/[0.04] transition-colors text-left"
+              >
+                <RankNumber rank={idx + 1} />
+                <PlayerAvatar player={row.player} />
+                <div className="flex-1 min-w-0">
+                  <div className="text-sm font-semibold text-white truncate">{row.player.name}</div>
+                  <div className="mt-0.5 flex items-center gap-1.5 min-w-0">
+                    <TeamBadge team={row.team} />
+                    {row.note && <span className="text-[11px] text-ink-3 truncate">{row.note}</span>}
+                  </div>
+                </div>
+                <span className="w-20 text-right text-base font-bold text-white tabular-nums">{row.value}</span>
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
+  );
+}

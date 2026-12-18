@@ -1,4 +1,5 @@
 import LEAGUE_RULES from '../../../config/league-rules.json';
+import SABER_RULES from '../../../config/saber-rules.json';
 import TIER_RULES from '../../../config/tier-rules.json';
 
 export function groupBatterSeasons(records: any[]) {
@@ -172,7 +173,63 @@ export function formatRate(val: number) {
   return fixed.startsWith('0.') ? fixed.slice(1) : fixed;
 }
 
-export function computeBatterStats(records: any[]) {
+// ============================================================================
+// 세이버 지표(IsoP·BABIP·wOBA·wRC+) — WPA·WAR 는 타석별/수비 데이터가 없어 제외
+// ============================================================================
+
+const WOBA_W = SABER_RULES.wobaWeights;
+
+export type LeagueBaseline = { lgWoba: number; lgRunsPerPa: number; pa: number };
+export type BatterBaselines = Map<string, LeagueBaseline>;
+
+// 북원/영서(2011 북원·영서 클래식/챌린저 포함)는 같은 계열로 묶고, 그 외 리그는 자기 이름으로 분리
+export function leagueFamily(league: string) {
+  if (league.includes('북원')) return '북원';
+  if (league.includes('영서')) return '영서';
+  return league || '기타';
+}
+
+const baselineKey = (year: string | number, league: string) => `${year}|${leagueFamily(league)}`;
+
+function wobaParts(r: any) {
+  const singles = Math.max(0, (r.h || 0) - (r.d2 || 0) - (r.d3 || 0) - (r.hr || 0));
+  const ubb = Math.max(0, (r.bb || 0) - (r.ibb || 0));
+  const num =
+    WOBA_W.uBB * ubb +
+    WOBA_W.hbp * (r.hbp || 0) +
+    WOBA_W.single * singles +
+    WOBA_W.double * (r.d2 || 0) +
+    WOBA_W.triple * (r.d3 || 0) +
+    WOBA_W.hr * (r.hr || 0);
+  const den = (r.ab || 0) + ubb + (r.sf || 0) + (r.hbp || 0);
+  return { num, den };
+}
+
+// 연도 × 리그 계열별 리그 평균 wOBA / 타석당 득점 (wRC+ 의 기준선)
+export function buildBatterBaselines(batters: any[]): BatterBaselines {
+  const acc = new Map<string, { num: number; den: number; r: number; pa: number }>();
+  for (const player of batters) {
+    for (const rec of player.seasons) {
+      const key = baselineKey(rec.year, rec.league || '');
+      const { num, den } = wobaParts(rec);
+      const cur = acc.get(key) || { num: 0, den: 0, r: 0, pa: 0 };
+      cur.num += num;
+      cur.den += den;
+      cur.r += rec.r || 0;
+      cur.pa += rec.pa || 0;
+      acc.set(key, cur);
+    }
+  }
+  const out: BatterBaselines = new Map();
+  for (const [key, v] of acc) {
+    if (v.den > 0 && v.pa > 0) {
+      out.set(key, { lgWoba: v.num / v.den, lgRunsPerPa: v.r / v.pa, pa: v.pa });
+    }
+  }
+  return out;
+}
+
+export function computeBatterStats(records: any[], baselines?: BatterBaselines) {
   const sum = records.reduce(
     (acc, r) => ({
       g: acc.g + (r.g || 0),
@@ -188,9 +245,10 @@ export function computeBatterStats(records: any[]) {
       hbp: acc.hbp + (r.hbp || 0),
       so: acc.so + (r.so || 0),
       sb: acc.sb + (r.sb || 0),
-      sf: acc.sf + (r.sf || 0)
+      sf: acc.sf + (r.sf || 0),
+      ibb: acc.ibb + (r.ibb || 0)
     }),
-    { g: 0, pa: 0, ab: 0, h: 0, d2: 0, d3: 0, hr: 0, rbi: 0, r: 0, bb: 0, hbp: 0, so: 0, sb: 0, sf: 0 }
+    { g: 0, pa: 0, ab: 0, h: 0, d2: 0, d3: 0, hr: 0, rbi: 0, r: 0, bb: 0, hbp: 0, so: 0, sb: 0, sf: 0, ibb: 0 }
   );
 
   const avg = sum.ab > 0 ? sum.h / sum.ab : 0;
@@ -202,11 +260,40 @@ export function computeBatterStats(records: any[]) {
   const ops = obp + slg;
   const bbk = sum.so > 0 ? sum.bb / sum.so : sum.bb;
 
+  // IsoP = 장타율 - 타율 / BABIP = (안타-홈런) / (타수-삼진-홈런+희생플라이)
+  const isop = sum.ab > 0 ? slg - avg : null;
+  const babipDenom = sum.ab - sum.so - sum.hr + sum.sf;
+  const babip = babipDenom > 0 ? (sum.h - sum.hr) / babipDenom : null;
+
+  // wOBA(추정) 는 합산 기록으로, wRC+(추정) 는 기록(시즌·리그)별 기준선 대비 타석가중 합산
+  const wobaTotals = records.reduce(
+    (acc, r) => {
+      const p = wobaParts(r);
+      return { num: acc.num + p.num, den: acc.den + p.den };
+    },
+    { num: 0, den: 0 }
+  );
+  const woba = wobaTotals.den > 0 ? wobaTotals.num / wobaTotals.den : null;
+
+  let wrcPlus: number | null = null;
+  if (baselines) {
+    let wraa = 0;
+    let lgRuns = 0;
+    for (const rec of records) {
+      const base = baselines.get(baselineKey(rec.year, rec.league || ''));
+      const p = wobaParts(rec);
+      if (!base || p.den <= 0 || !rec.pa) continue;
+      wraa += (p.num / p.den - base.lgWoba) * SABER_RULES.runsPerWoba * rec.pa;
+      lgRuns += base.lgRunsPerPa * rec.pa;
+    }
+    if (lgRuns > 0) wrcPlus = Math.max(0, ((wraa + lgRuns) / lgRuns) * 100);
+  }
+
   const hasOfficial = records.length > 0 && records.every((r) => r.requiredPa != null);
   const requiredPa = hasOfficial ? records.reduce((acc, r) => acc + r.requiredPa, 0) : null;
   const officialQualified = requiredPa != null ? sum.pa >= requiredPa : null;
 
-  return { ...sum, tb, avg, obp, slg, ops, bbk, requiredPa, officialQualified };
+  return { ...sum, tb, avg, obp, slg, ops, bbk, isop, babip, woba, wrcPlus, requiredPa, officialQualified };
 }
 
 export function computePitcherStats(records: any[], eraBasis = 7) {
@@ -332,8 +419,8 @@ export function computePkmnStatBars(player: any, stats: any, eraBasis = 7) {
       { code: '장타', label: '장타율 (한 방 능력)', value: power, raw: formatRate(stats.slg) },
       { code: '출루', label: '출루율 (살아나감)', value: onBase, raw: formatRate(stats.obp) },
       { code: '선구', label: '볼삼비 (눈야구)', value: eye, raw: stats.bbk.toFixed(2) },
-      { code: '해결', label: '경기당 타점', value: clutch, raw: `${stats.rbi}타점` },
-      { code: '주루', label: '경기당 도루', value: speed, raw: `${stats.sb}도루` }
+      { code: '해결', label: '타점', value: clutch, raw: `${stats.rbi}타점` },
+      { code: '주루', label: '도루', value: speed, raw: `${stats.sb}도루` }
     ];
   }
   const scale = eraBasis / 7;
@@ -385,7 +472,10 @@ export function compareWithTieBreakers(a: any, b: any, key: string, dir: string)
     return a.player.name.localeCompare(b.player.name, 'ko') * mult;
   }
 
-  const primaryDiff = ((a.stats[key] ?? 0) - (b.stats[key] ?? 0)) * mult;
+  const rawA = a.stats[key];
+  const rawB = b.stats[key];
+  if ((rawA == null) !== (rawB == null)) return rawA == null ? 1 : -1;
+  const primaryDiff = ((rawA ?? 0) - (rawB ?? 0)) * mult;
   if (Math.abs(primaryDiff) > 1e-9) return primaryDiff;
 
   const tieList = (LEAGUE_RULES.tieBreakers as Record<string, string[]>)[key];

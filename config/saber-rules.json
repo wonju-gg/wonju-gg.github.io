@@ -1,0 +1,23 @@
+{
+  "description": "WBSA 타자 세이버 지표(wOBA·wRC+) 추정 상수. scripts/calibrate_saber.py 로 재산출 가능.",
+  "wobaWeights": {
+    "uBB": 0.69,
+    "hbp": 0.72,
+    "single": 0.89,
+    "double": 1.27,
+    "triple": 1.62,
+    "hr": 2.1
+  },
+  "runsPerWoba": 0.895,
+  "calibration": {
+    "method": "팀-시즌(리그·팀 단위) 득점/타석 ~ 가중출루율(wOBA) 타석가중 선형회귀 기울기",
+    "teamSeasons": 677,
+    "r2": 0.675,
+    "dataRange": "2008~2026 batter_seasons.json",
+    "notes": [
+      "wOBA 가중치는 MLB 표준값을 그대로 쓴 근사치이며 WBSA 실측 런 가치가 아닙니다.",
+      "득점환경(타석당 득점 약 0.27~0.37)은 KBO/MLB의 약 2.7배이므로 리그·연도별 기준선을 반드시 분리 적용합니다.",
+      "구장·수비·주루 상황 보정은 포함하지 않으며 화면에는 항상 '추정'으로 표기합니다."
+    ]
+  }
+}

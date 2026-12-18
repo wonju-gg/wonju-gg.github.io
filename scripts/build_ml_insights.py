@@ -10,6 +10,16 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 PUBLIC_DIR = ROOT / "public" / "data"
+ALIAS_PATH = ROOT / "config" / "player-aliases.json"
+PLAYER_ALIASES: dict[str, str] = (
+    json.loads(ALIAS_PATH.read_text(encoding="utf-8")).get("aliases", {})
+    if ALIAS_PATH.exists()
+    else {}
+)
+
+
+def resolve_player_id(player_id: str) -> str:
+    return PLAYER_ALIASES.get(player_id, player_id)
 
 
 def z_standardize(vectors: list[list[float]]) -> list[list[float]]:
@@ -45,7 +55,7 @@ def league_family(league_name: str, group_code: str | int | None) -> str:
 def compute_batter_insights(batter_seasons: list[dict]):
     by_player: dict[str, list[dict]] = {}
     for r in batter_seasons:
-        by_player.setdefault(r["player_id"], []).append(r)
+        by_player.setdefault(resolve_player_id(r["player_id"]), []).append(r)
 
     # 1. Paired division conversion (same player in both 북원(2부) and 영서(3부))
     ops_ratios: list[float] = []
@@ -167,7 +177,7 @@ def compute_batter_insights(batter_seasons: list[dict]):
 def compute_pitcher_insights(pitcher_seasons: list[dict]):
     by_player: dict[str, list[dict]] = {}
     for r in pitcher_seasons:
-        by_player.setdefault(r["player_id"], []).append(r)
+        by_player.setdefault(resolve_player_id(r["player_id"]), []).append(r)
 
     era_ratios: list[float] = []
     for recs in by_player.values():

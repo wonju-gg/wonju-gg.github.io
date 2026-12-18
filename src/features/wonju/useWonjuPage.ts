@@ -14,7 +14,8 @@ import {
   computePitcherStats,
   computePitcherTier,
   computePkmnStatBars,
-  matchesLeagueFilter
+  matchesLeagueFilter,
+  resolvePlayerId
 } from './domain';
 import { LEAGUE_FILTER_OPTIONS } from './constants';
 import { useWonjuData } from './useWonjuData';
@@ -137,9 +138,9 @@ export function useWonjuPage() {
     const defaultPool = sortedBatters.length > 0 ? sortedBatters : pitchers;
     if (defaultPool.length === 0) return;
 
-    const urlPlayer = initialUrl.current.player;
-    const urlA = initialUrl.current.a;
-    const urlB = initialUrl.current.b;
+    const urlPlayer = initialUrl.current.player ? resolvePlayerId(initialUrl.current.player) : null;
+    const urlA = initialUrl.current.a ? resolvePlayerId(initialUrl.current.a) : null;
+    const urlB = initialUrl.current.b ? resolvePlayerId(initialUrl.current.b) : null;
     const hasPlayer = (id: string | null) => Boolean(id && allPlayers.some((p) => p.id === id));
 
     const resolvedA = hasPlayer(urlA) ? (urlA as string) : '';

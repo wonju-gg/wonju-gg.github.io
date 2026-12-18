@@ -1,6 +1,13 @@
 import LEAGUE_RULES from '../../../config/league-rules.json';
+import PLAYER_ALIASES from '../../../config/player-aliases.json';
 import SABER_RULES from '../../../config/saber-rules.json';
 import TIER_RULES from '../../../config/tier-rules.json';
+
+const ALIAS_MAP: Record<string, string> = (PLAYER_ALIASES as { aliases?: Record<string, string> }).aliases || {};
+
+export function resolvePlayerId(id: string): string {
+  return ALIAS_MAP[id] || id;
+}
 
 export function groupBatterSeasons(records: any[]) {
   const playersById = new Map<string, any>();
@@ -8,11 +15,12 @@ export function groupBatterSeasons(records: any[]) {
 
   for (const record of records) {
     if (!record.player_id || record.season == null) continue;
+    const playerId = resolvePlayerId(record.player_id);
 
-    let player = playersById.get(record.player_id);
+    let player = playersById.get(playerId);
     if (!player) {
       player = {
-        id: record.player_id,
+        id: playerId,
         name: record.name || '이름 미상',
         backNumber: record.back_number ?? null,
         type: 'BATTER',
@@ -65,11 +73,12 @@ export function groupPitcherSeasons(records: any[]) {
 
   for (const record of records) {
     if (!record.player_id || record.season == null) continue;
+    const playerId = resolvePlayerId(record.player_id);
 
-    let player = playersById.get(record.player_id);
+    let player = playersById.get(playerId);
     if (!player) {
       player = {
-        id: record.player_id,
+        id: playerId,
         name: record.name || '이름 미상',
         backNumber: record.back_number ?? null,
         type: 'PITCHER',

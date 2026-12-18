@@ -1,7 +1,15 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import LEAGUE_RULES from '../../../../config/league-rules.json';
 import { TIER_RULE_SUMMARY } from '../constants';
-import { TIER_META, computeArchetype, formatInnings, type TierGrade } from '../domain';
+import {
+  TIER_META,
+  computeArchetype,
+  computeBatterStats,
+  computePitcherStats,
+  formatInnings,
+  formatRate,
+  type TierGrade
+} from '../domain';
 import {
   ArrowUpDown,
   Award,
@@ -379,7 +387,10 @@ export function PlayerSearchSelect({
   const [query, setQuery] = useState('');
   const wrapperRef = useRef<HTMLDivElement>(null);
 
-  const selected = useMemo(() => players.find((p) => p.id === selectedId) || players[0], [players, selectedId]);
+  const selected = useMemo(
+    () => (selectedId ? players.find((p) => p.id === selectedId) || null : null),
+    [players, selectedId]
+  );
 
   useEffect(() => {
     const onOutside = (e: MouseEvent) => {
@@ -438,35 +449,50 @@ export function PlayerSearchSelect({
           {filtered.length === 0 ? (
             <div className="p-4 text-center text-xs text-slate-400">검색 결과가 없습니다.</div>
           ) : (
-            filtered.map((p) => (
-              <button
-                key={p.id}
-                type="button"
-                onClick={() => {
-                  onSelect(p.id);
-                  setOpen(false);
-                  setQuery('');
-                }}
-                className="w-full px-3.5 py-2.5 flex items-center justify-between hover:bg-slate-800/70 transition-colors text-left"
-              >
-                <div>
-                  <div className="flex items-center gap-2">
-                    <span className="text-sm font-bold text-white">{p.name}</span>
-                    {p.backNumber != null && (
-                      <span className="text-[11px] font-mono text-slate-400">등번호 {p.backNumber}</span>
-                    )}
-                    <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-canvas text-slate-300 border border-line">
-                      {p.type === 'BATTER' ? '타자' : '투수'}
-                    </span>
+            filtered.map((p) => {
+              const latest = p.seasons[0];
+              let latestSummary = '';
+              if (latest) {
+                if (p.type === 'BATTER') {
+                  const st = computeBatterStats([latest]);
+                  latestSummary = `${latest.year} · 타율 ${formatRate(st.avg)} · OPS ${st.ops.toFixed(3)}`;
+                } else {
+                  const st = computePitcherStats([latest]);
+                  latestSummary = `${latest.year} · ERA ${st.era.toFixed(2)} · ${formatInnings(st.outs)}이닝`;
+                }
+              }
+              return (
+                <button
+                  key={`${p.id}-${p.type}`}
+                  type="button"
+                  onClick={() => {
+                    onSelect(p.id);
+                    setOpen(false);
+                    setQuery('');
+                  }}
+                  className="w-full px-3.5 py-2.5 flex items-center justify-between gap-2 hover:bg-slate-800/70 transition-colors text-left"
+                >
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <span className="text-sm font-bold text-white">{p.name}</span>
+                      {p.backNumber != null && (
+                        <span className="text-[11px] font-mono text-slate-400">#{p.backNumber}</span>
+                      )}
+                      <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-canvas text-slate-300 border border-line">
+                        {p.type === 'BATTER' ? '타자' : '투수'}
+                      </span>
+                      {latestSummary && (
+                        <span className="text-[11px] font-mono text-brand-soft tabular-nums">{latestSummary}</span>
+                      )}
+                    </div>
+                    <div className="mt-0.5 flex items-center gap-1.5">
+                      <TeamBadge team={latest?.team || '팀 미상'} />
+                    </div>
                   </div>
-                  <div className="mt-0.5 flex items-center gap-1.5">
-                    <TeamBadge team={p.seasons[0]?.team || '팀 미상'} />
-                    <span className="text-[11px] text-slate-500">{p.seasons[0]?.year}</span>
-                  </div>
-                </div>
-                <span className="text-[10px] font-mono text-slate-500">#{p.id.slice(0, 6)}</span>
-              </button>
-            ))
+                  <span className="text-[10px] font-mono text-slate-500 shrink-0">#{p.id.slice(0, 6)}</span>
+                </button>
+              );
+            })
           )}
         </div>
       )}

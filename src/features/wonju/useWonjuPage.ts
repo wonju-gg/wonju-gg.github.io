@@ -108,8 +108,8 @@ export function useWonjuPage() {
   // 1:1 비교 상태
   const [compareType, setCompareType] = useState<'BATTER' | 'PITCHER'>('BATTER');
   const [comparePeriod, setComparePeriod] = useState('ALL');
-  const [comparePlayerA, setComparePlayerAState] = useState(initialUrl.current.a || 'WJ-1001');
-  const [comparePlayerB, setComparePlayerBState] = useState(initialUrl.current.b || 'WJ-1002');
+  const [comparePlayerA, setComparePlayerAState] = useState(initialUrl.current.a || '');
+  const [comparePlayerB, setComparePlayerBState] = useState(initialUrl.current.b || '');
 
   // 글로벌 검색 상태
   const [searchQuery, setSearchQuery] = useState('');
@@ -132,9 +132,9 @@ export function useWonjuPage() {
     const urlB = initialUrl.current.b;
     const hasPlayer = (id: string | null) => Boolean(id && allPlayers.some((p) => p.id === id));
 
-    const resolvedA = hasPlayer(urlA) ? (urlA as string) : defaultPool[0].id;
-    const resolvedB = hasPlayer(urlB) ? (urlB as string) : (defaultPool[1]?.id || defaultPool[0].id);
-    const playerAObj = allPlayers.find((p) => p.id === resolvedA);
+    const resolvedA = hasPlayer(urlA) ? (urlA as string) : '';
+    const resolvedB = hasPlayer(urlB) ? (urlB as string) : '';
+    const playerAObj = resolvedA ? allPlayers.find((p) => p.id === resolvedA) : null;
 
     setCompareType(playerAObj?.type || (sortedBatters.length > 0 ? 'BATTER' : 'PITCHER'));
     setSelectedPlayerIdState(hasPlayer(urlPlayer) ? (urlPlayer as string) : '');
@@ -166,8 +166,8 @@ export function useWonjuPage() {
       setActiveViewState(next.view);
       setSelectedPlayerIdState(next.player || '');
       if (next.type) setProfileTypeState(next.type);
-      if (next.a) setComparePlayerAState(next.a);
-      if (next.b) setComparePlayerBState(next.b);
+      setComparePlayerAState(next.a || '');
+      setComparePlayerBState(next.b || '');
     };
     window.addEventListener('popstate', onPopState);
     return () => window.removeEventListener('popstate', onPopState);
@@ -178,6 +178,13 @@ export function useWonjuPage() {
     if (nextView === 'profile') {
       setSelectedPlayerIdState('');
       writeUrlState({ view: 'profile', player: null }, 'push');
+      return;
+    }
+    if (nextView === 'compare') {
+      setComparePeriod('ALL');
+      setComparePlayerAState('');
+      setComparePlayerBState('');
+      writeUrlState({ view: 'compare', a: null, b: null }, 'push');
       return;
     }
     writeUrlState(
@@ -242,13 +249,10 @@ export function useWonjuPage() {
 
   const handleCompareTypeChange = (nextType: 'BATTER' | 'PITCHER') => {
     setCompareType(nextType);
-    const pool = nextType === 'BATTER' ? batters : pitchers;
-    if (pool.length >= 2) {
-      setComparePlayerA(pool[0].id);
-      setComparePlayerB(pool[1].id);
-    } else if (pool.length === 1) {
-      setComparePlayerA(pool[0].id);
-      setComparePlayerB(pool[0].id);
+    setComparePlayerAState('');
+    setComparePlayerBState('');
+    if (activeView === 'compare') {
+      writeUrlState({ view: 'compare', a: null, b: null }, 'replace');
     }
   };
 
@@ -532,8 +536,8 @@ export function useWonjuPage() {
   const compareData = useMemo(() => {
     const pool = compareType === 'BATTER' ? batters : pitchers;
     if (pool.length === 0) return { pool, a: null, b: null };
-    const pA = pool.find((p) => p.id === comparePlayerA) || pool[0];
-    const pB = pool.find((p) => p.id === comparePlayerB) || pool[1] || pool[0];
+    const pA = comparePlayerA ? pool.find((p) => p.id === comparePlayerA) || null : null;
+    const pB = comparePlayerB ? pool.find((p) => p.id === comparePlayerB) || null : null;
     const isCareer = comparePeriod === 'ALL';
 
     const getBundle = (p: any) => {
@@ -551,7 +555,7 @@ export function useWonjuPage() {
       return { player: p, stats, tier, totalPower, team: p.seasons[0]?.team || '팀 미상' };
     };
 
-    return { pool, a: getBundle(pA), b: getBundle(pB) };
+    return { pool, a: pA ? getBundle(pA) : null, b: pB ? getBundle(pB) : null };
   }, [batters, pitchers, baselines, compareType, comparePeriod, comparePlayerA, comparePlayerB, eraBasis]);
 
   const quickSeasons = useMemo(() => seasonOptions.slice(0, 4), [seasonOptions]);

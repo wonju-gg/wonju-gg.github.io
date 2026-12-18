@@ -80,60 +80,82 @@ export default function CompareView({
                 <div className="bg-card border-2 border-brand/50 rounded-xl p-5 space-y-3">
                   <div className="flex items-center justify-between">
                     <span className="text-xs font-black text-brand-soft">선수 A</span>
-                    <div className="flex items-center gap-2">
-                      <span className="text-[11px] font-mono text-slate-300">종합 {compareData.a.totalPower}</span>
-                      <TierBadge tier={compareData.a.tier} size="sm" />
-                    </div>
+                    {compareData.a && (
+                      <div className="flex items-center gap-2">
+                        <span className="text-[11px] font-mono text-slate-300">종합 {compareData.a.totalPower}</span>
+                        <TierBadge tier={compareData.a.tier} size="sm" />
+                      </div>
+                    )}
                   </div>
                   <PlayerSearchSelect
                     players={compareData.pool}
-                    selectedId={compareData.a.player.id}
+                    selectedId={compareData.a?.player.id || ''}
                     onSelect={setComparePlayerA}
                     accent="blue"
+                    placeholder="선수 A 이름, 등번호, 팀명 검색..."
                   />
-                  <div className="flex items-center justify-between pt-1 flex-wrap gap-2">
-                    <div className="flex items-center gap-1.5">
-                      <TeamBadge team={compareData.a.team} />
-                      <ArchetypeChip type={compareType} stats={compareData.a.stats} />
+                  {compareData.a ? (
+                    <div className="flex items-center justify-between pt-1 flex-wrap gap-2">
+                      <div className="flex items-center gap-1.5">
+                        <TeamBadge team={compareData.a.team} />
+                        <ArchetypeChip type={compareType} stats={compareData.a.stats} />
+                      </div>
+                      <button
+                        onClick={() => openPlayerProfile(compareData.a.player.id, compareType)}
+                        className="text-xs font-semibold text-brand-soft hover:underline"
+                      >
+                        도감 상세 보기 →
+                      </button>
                     </div>
-                    <button
-                      onClick={() => openPlayerProfile(compareData.a.player.id, compareType)}
-                      className="text-xs font-semibold text-brand-soft hover:underline"
-                    >
-                      도감 상세 보기 →
-                    </button>
-                  </div>
+                  ) : (
+                    <p className="text-[11px] text-ink-3 pt-1">비교할 첫 번째 선수를 검색해 선택하세요.</p>
+                  )}
                 </div>
 
                 <div className="bg-card border-2 border-rose-500/50 rounded-xl p-5 space-y-3">
                   <div className="flex items-center justify-between">
                     <span className="text-xs font-black text-rose-400">선수 B</span>
-                    <div className="flex items-center gap-2">
-                      <span className="text-[11px] font-mono text-slate-300">종합 {compareData.b.totalPower}</span>
-                      <TierBadge tier={compareData.b.tier} size="sm" />
-                    </div>
+                    {compareData.b && (
+                      <div className="flex items-center gap-2">
+                        <span className="text-[11px] font-mono text-slate-300">종합 {compareData.b.totalPower}</span>
+                        <TierBadge tier={compareData.b.tier} size="sm" />
+                      </div>
+                    )}
                   </div>
                   <PlayerSearchSelect
                     players={compareData.pool}
-                    selectedId={compareData.b.player.id}
+                    selectedId={compareData.b?.player.id || ''}
                     onSelect={setComparePlayerB}
                     accent="rose"
+                    placeholder="선수 B 이름, 등번호, 팀명 검색..."
                   />
-                  <div className="flex items-center justify-between pt-1 flex-wrap gap-2">
-                    <div className="flex items-center gap-1.5">
-                      <TeamBadge team={compareData.b.team} />
-                      <ArchetypeChip type={compareType} stats={compareData.b.stats} />
+                  {compareData.b ? (
+                    <div className="flex items-center justify-between pt-1 flex-wrap gap-2">
+                      <div className="flex items-center gap-1.5">
+                        <TeamBadge team={compareData.b.team} />
+                        <ArchetypeChip type={compareType} stats={compareData.b.stats} />
+                      </div>
+                      <button
+                        onClick={() => openPlayerProfile(compareData.b.player.id, compareType)}
+                        className="text-xs font-semibold text-rose-400 hover:underline"
+                      >
+                        도감 상세 보기 →
+                      </button>
                     </div>
-                    <button
-                      onClick={() => openPlayerProfile(compareData.b.player.id, compareType)}
-                      className="text-xs font-semibold text-rose-400 hover:underline"
-                    >
-                      도감 상세 보기 →
-                    </button>
-                  </div>
+                  ) : (
+                    <p className="text-[11px] text-ink-3 pt-1">비교할 두 번째 선수를 검색해 선택하세요.</p>
+                  )}
                 </div>
               </section>
 
+              {!compareData.a || !compareData.b ? (
+                <section className="bg-card rounded-xl py-12 px-4 text-center">
+                  <p className="text-sm font-bold text-white">선수 A와 선수 B를 모두 선택해 주세요</p>
+                  <p className="mt-1.5 text-xs text-ink-2">
+                    이름을 입력하면 가장 최신 시즌 기록과 소속팀이 함께 표시되며, 기본적으로 <strong className="text-slate-200">역대 통산</strong> 기록으로 비교합니다.
+                  </p>
+                </section>
+              ) : (
               <section className="bg-card rounded-xl p-5 sm:p-6 space-y-5">
                 <div className="flex items-center justify-between text-xs font-extrabold border-b border-line pb-3">
                   <span className="text-brand-soft">{compareData.a.player.name}</span>
@@ -207,6 +229,7 @@ export default function CompareView({
                   );
                 })}
               </section>
+              )}
             </div>
   );
 }

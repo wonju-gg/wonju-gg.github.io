@@ -214,9 +214,10 @@ export function ArchetypeChip({ type, stats }: { type: 'BATTER' | 'PITCHER'; sta
 export function TeamBadge({ team }: { team: string }) {
   return (
     <span
-      className={`inline-flex items-center px-2 py-0.5 rounded-md text-[11px] font-semibold border whitespace-nowrap ${getTeamBadgeClass(team)}`}
+      title={team}
+      className={`inline-flex items-center max-w-full min-w-0 px-2 py-0.5 rounded-md text-[11px] font-semibold border whitespace-nowrap ${getTeamBadgeClass(team)}`}
     >
-      {team}
+      <span className="truncate">{team}</span>
     </span>
   );
 }
@@ -447,7 +448,7 @@ export function PlayerSearchSelect({
             setOpen(true);
           }}
           placeholder={placeholder}
-          className="w-full bg-transparent text-sm font-bold text-white placeholder:text-slate-500 outline-none"
+          className="w-full min-w-0 bg-transparent text-xs sm:text-sm font-bold text-white placeholder:text-slate-500 outline-none truncate"
         />
         <ChevronDown className="w-4 h-4 text-slate-500 shrink-0" />
       </div>
@@ -608,12 +609,12 @@ export function TierGuideModal({ open, onClose }: { open: boolean; onClose: () =
 
           {/* 2. 항목별 배점표 */}
           <div className="space-y-2.5">
-            <div className="flex items-center justify-between gap-2">
+            <div className="flex flex-wrap items-center justify-between gap-2">
               <h3 className="text-sm font-extrabold text-white">2. 항목별 배점 합산 (100점 만점)</h3>
-              <div className="inline-flex bg-canvas p-1 rounded-lg">
+              <div className="inline-flex bg-canvas p-1 rounded-lg shrink-0">
                 <button
                   onClick={() => setRole('BATTER')}
-                  className={`px-3 py-1 rounded-md text-xs font-bold ${
+                  className={`px-3 py-1 rounded-md text-xs font-bold whitespace-nowrap ${
                     role === 'BATTER' ? 'bg-amber-400 text-canvas' : 'text-ink-2 hover:text-white'
                   }`}
                 >
@@ -621,7 +622,7 @@ export function TierGuideModal({ open, onClose }: { open: boolean; onClose: () =
                 </button>
                 <button
                   onClick={() => setRole('PITCHER')}
-                  className={`px-3 py-1 rounded-md text-xs font-bold ${
+                  className={`px-3 py-1 rounded-md text-xs font-bold whitespace-nowrap ${
                     role === 'PITCHER' ? 'bg-emerald-400 text-canvas' : 'text-ink-2 hover:text-white'
                   }`}
                 >
@@ -633,7 +634,7 @@ export function TierGuideModal({ open, onClose }: { open: boolean; onClose: () =
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
               {(role === 'BATTER' ? batterWeights : pitcherWeights).map((item) => (
                 <div key={item.name} className="bg-canvas border border-line/70 rounded-xl p-3 flex items-start justify-between gap-2">
-                  <div>
+                  <div className="min-w-0">
                     <div className="font-bold text-white">{item.name}</div>
                     <p className="text-[11px] text-ink-2 mt-0.5">{item.desc}</p>
                     <p className="text-[10px] text-ink-3 mt-1">원주 평균 기준: <span className="font-mono text-slate-300">{item.avg}</span></p>
@@ -654,16 +655,17 @@ export function TierGuideModal({ open, onClose }: { open: boolean; onClose: () =
                 규정 미달(타자 시즌 {TIER_RULE_SUMMARY.batter.minPaSeason}타석·통산 {TIER_RULE_SUMMARY.batter.minPaCareer}타석 / 투수 시즌 {formatInnings(TIER_RULE_SUMMARY.pitcher.minOutsSeason)}·통산 {formatInnings(TIER_RULE_SUMMARY.pitcher.minOutsCareer)}이닝 미만) = 미달
               </span>
             </div>
+            <p className="sm:hidden text-[10px] text-ink-3 text-right">좌우로 스크롤하여 전체 표를 확인하세요</p>
             <div className="overflow-x-auto rounded-xl border border-line/70 bg-canvas">
-              <table className="w-full text-left border-collapse">
+              <table className="w-full min-w-[580px] text-left border-collapse">
                 <thead>
-                  <tr className="bg-black/30 text-[11px] text-ink-2 border-b border-line/70">
+                  <tr className="bg-black/30 text-[11px] text-ink-2 border-b border-line/70 whitespace-nowrap">
                     <th className="py-2 px-3">티어</th>
                     <th className="py-2 px-3">등급 · 비율</th>
                     <th className="py-2 px-3 text-right">타자 점수</th>
                     <th className="py-2 px-3 text-right">투수 점수</th>
                     <th className="py-2 px-3 text-right">20–80 스케일</th>
-                    <th className="py-2 px-3">한줄 코멘트</th>
+                    <th className="py-2 px-3 min-w-[180px]">한줄 코멘트</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-line/50">
@@ -671,15 +673,15 @@ export function TierGuideModal({ open, onClose }: { open: boolean; onClose: () =
                     const m = TIER_META[row.tier];
                     return (
                       <tr key={row.tier} className="hover:bg-white/[0.03]">
-                        <td className="py-2.5 px-3"><TierBadge tier={row.tier} size="sm" /></td>
-                        <td className="py-2.5 px-3">
+                        <td className="py-2.5 px-3 whitespace-nowrap"><TierBadge tier={row.tier} size="sm" /></td>
+                        <td className="py-2.5 px-3 whitespace-nowrap">
                           <span className={`font-bold ${row.cls}`}>{m.title}</span>
                           <span className="ml-1.5 text-[10px] text-ink-3">{m.badge}</span>
                         </td>
-                        <td className="py-2.5 px-3 text-right font-mono text-white tabular-nums">{row.bCut}</td>
-                        <td className="py-2.5 px-3 text-right font-mono text-white tabular-nums">{row.pCut}</td>
-                        <td className="py-2.5 px-3 text-right font-mono text-brand-soft tabular-nums">{m.scoutRange}</td>
-                        <td className="py-2.5 px-3 text-ink-2">{m.desc}</td>
+                        <td className="py-2.5 px-3 text-right font-mono text-white tabular-nums whitespace-nowrap">{row.bCut}</td>
+                        <td className="py-2.5 px-3 text-right font-mono text-white tabular-nums whitespace-nowrap">{row.pCut}</td>
+                        <td className="py-2.5 px-3 text-right font-mono text-brand-soft tabular-nums whitespace-nowrap">{m.scoutRange}</td>
+                        <td className="py-2.5 px-3 text-ink-2 min-w-[180px]">{m.desc}</td>
                       </tr>
                     );
                   })}

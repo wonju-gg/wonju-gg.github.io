@@ -232,14 +232,14 @@ export default function CompareView({
 
                   return (
                     <div key={m.label} className="space-y-1.5">
-                      <div className="grid grid-cols-3 items-center text-xs sm:text-sm">
-                        <div className={`font-mono font-black flex items-center gap-1.5 tabular-nums ${aWins ? 'text-brand-soft' : 'text-ink-3'}`}>
+                      <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,1.45fr)_minmax(0,1fr)] items-center gap-1 text-xs sm:text-sm">
+                        <div className={`font-mono font-black flex items-center gap-1 tabular-nums whitespace-nowrap ${aWins ? 'text-brand-soft' : 'text-ink-3'}`}>
                           {m.fmt(m.a)}
-                          {aWins && <Award className="w-3.5 h-3.5 text-amber-400" />}
+                          {aWins && <Award className="w-3.5 h-3.5 text-amber-400 shrink-0" />}
                         </div>
-                        <div className="text-center text-xs font-bold text-slate-300">{m.label}</div>
-                        <div className={`font-mono font-black flex items-center justify-end gap-1.5 tabular-nums ${bWins ? 'text-rose-400' : 'text-ink-3'}`}>
-                          {bWins && <Award className="w-3.5 h-3.5 text-amber-400" />}
+                        <div className="text-center text-[11px] sm:text-xs font-bold text-slate-300 leading-snug">{m.label}</div>
+                        <div className={`font-mono font-black flex items-center justify-end gap-1 tabular-nums whitespace-nowrap ${bWins ? 'text-rose-400' : 'text-ink-3'}`}>
+                          {bWins && <Award className="w-3.5 h-3.5 text-amber-400 shrink-0" />}
                           {m.fmt(m.b)}
                         </div>
                       </div>

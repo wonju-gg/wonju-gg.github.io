@@ -185,13 +185,17 @@ export default function TeamView({
             {/* 팀 헤더 & 3단 요약 */}
             <section className="grid grid-cols-1 lg:grid-cols-3 gap-4">
               {/* 공격력 */}
-              <div className="bg-card rounded-xl p-4 space-y-3">
-                <div className="flex items-center justify-between">
-                  <div className="flex items-center gap-2">
-                    <Flame className="w-4 h-4 text-amber-400" />
-                    <h2 className="text-base font-bold text-white">{summary.team} 공격력</h2>
+              <div className="bg-card rounded-xl p-4 space-y-3 min-w-0">
+                <div className="flex items-start sm:items-center justify-between gap-2">
+                  <div className="flex items-center gap-2 min-w-0">
+                    <Flame className="w-4 h-4 text-amber-400 shrink-0" />
+                    <h2 className="text-base font-bold text-white leading-snug">
+                      {summary.team} <span className="whitespace-nowrap">공격력</span>
+                    </h2>
                   </div>
-                  <DivisionChip league={summary.league} groupCode={summary.leagueGroupCode} />
+                  <div className="shrink-0">
+                    <DivisionChip league={summary.league} groupCode={summary.leagueGroupCode} />
+                  </div>
                 </div>
                 <div className="grid grid-cols-3 gap-2 text-center">
                   <div className="bg-card-2 rounded-lg p-2.5">
@@ -309,14 +313,14 @@ export default function TeamView({
                 </div>
                 <div className="overflow-x-auto max-h-[540px]">
                   <table className="w-full text-left border-collapse text-xs sm:text-sm">
-                    <thead className="sticky top-0 bg-card-2 border-b border-line text-[11px] text-ink-2">
+                    <thead className="sticky top-0 bg-card-2 border-b border-line text-[11px] text-ink-2 whitespace-nowrap">
                       <tr>
-                        <th className="py-2 px-3">선수</th>
-                        <th className="py-2 px-2 text-center">티어</th>
-                        <th className="py-2 px-2 text-right">타석</th>
-                        <th className="py-2 px-2 text-right">타율</th>
-                        <th className="py-2 px-2 text-right">홈런</th>
-                        <th className="py-2 px-3 text-right">OPS</th>
+                        <th className="py-2 px-2.5 sm:px-3">선수</th>
+                        <th className="py-2 px-1.5 sm:px-2 text-center">티어</th>
+                        <th className="py-2 px-1.5 sm:px-2 text-right">타석</th>
+                        <th className="py-2 px-1.5 sm:px-2 text-right">타율</th>
+                        <th className="py-2 px-1.5 sm:px-2 text-right">홈런</th>
+                        <th className="py-2 px-2.5 sm:px-3 text-right">OPS</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-canvas">
@@ -326,12 +330,14 @@ export default function TeamView({
                           onClick={() => onOpenPlayer(r.player.id, 'BATTER')}
                           className="hover:bg-white/[0.04] cursor-pointer transition-colors"
                         >
-                          <td className="py-2.5 px-3 font-semibold text-white">{r.player.name}</td>
-                          <td className="py-2.5 px-2 text-center"><TierBadge tier={r.tier} size="sm" /></td>
-                          <td className="py-2.5 px-2 text-right font-mono text-ink-2 tabular-nums">{r.stats.pa}</td>
-                          <td className="py-2.5 px-2 text-right font-mono text-white tabular-nums">{formatRate(r.stats.avg)}</td>
-                          <td className="py-2.5 px-2 text-right font-mono text-amber-200 tabular-nums">{r.stats.hr}</td>
-                          <td className="py-2.5 px-3 text-right font-mono font-bold text-amber-300 tabular-nums">{r.stats.ops.toFixed(3)}</td>
+                          <td className="py-2.5 px-2.5 sm:px-3 font-semibold text-white">
+                            <span className="block max-w-[84px] sm:max-w-none truncate" title={r.player.name}>{r.player.name}</span>
+                          </td>
+                          <td className="py-2.5 px-1.5 sm:px-2 text-center whitespace-nowrap"><TierBadge tier={r.tier} size="sm" /></td>
+                          <td className="py-2.5 px-1.5 sm:px-2 text-right font-mono text-ink-2 tabular-nums whitespace-nowrap">{r.stats.pa}</td>
+                          <td className="py-2.5 px-1.5 sm:px-2 text-right font-mono text-white tabular-nums whitespace-nowrap">{formatRate(r.stats.avg)}</td>
+                          <td className="py-2.5 px-1.5 sm:px-2 text-right font-mono text-amber-200 tabular-nums whitespace-nowrap">{r.stats.hr}</td>
+                          <td className="py-2.5 px-2.5 sm:px-3 text-right font-mono font-bold text-amber-300 tabular-nums whitespace-nowrap">{r.stats.ops.toFixed(3)}</td>
                         </tr>
                       ))}
                     </tbody>
@@ -346,14 +352,14 @@ export default function TeamView({
                 </div>
                 <div className="overflow-x-auto max-h-[540px]">
                   <table className="w-full text-left border-collapse text-xs sm:text-sm">
-                    <thead className="sticky top-0 bg-card-2 border-b border-line text-[11px] text-ink-2">
+                    <thead className="sticky top-0 bg-card-2 border-b border-line text-[11px] text-ink-2 whitespace-nowrap">
                       <tr>
-                        <th className="py-2 px-3">선수</th>
-                        <th className="py-2 px-2 text-center">티어</th>
-                        <th className="py-2 px-2 text-right">이닝</th>
-                        <th className="py-2 px-2 text-right">승-패</th>
-                        <th className="py-2 px-2 text-right">탈삼진</th>
-                        <th className="py-2 px-3 text-right">ERA</th>
+                        <th className="py-2 px-2.5 sm:px-3">선수</th>
+                        <th className="py-2 px-1.5 sm:px-2 text-center">티어</th>
+                        <th className="py-2 px-1.5 sm:px-2 text-right">이닝</th>
+                        <th className="py-2 px-1.5 sm:px-2 text-right">승-패</th>
+                        <th className="py-2 px-1.5 sm:px-2 text-right">탈삼진</th>
+                        <th className="py-2 px-2.5 sm:px-3 text-right">ERA</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-canvas">
@@ -368,12 +374,14 @@ export default function TeamView({
                             onClick={() => onOpenPlayer(r.player.id, 'PITCHER')}
                             className="hover:bg-white/[0.04] cursor-pointer transition-colors"
                           >
-                            <td className="py-2.5 px-3 font-semibold text-white">{r.player.name}</td>
-                            <td className="py-2.5 px-2 text-center"><TierBadge tier={r.tier} size="sm" /></td>
-                            <td className="py-2.5 px-2 text-right font-mono text-white tabular-nums">{formatInnings(r.stats.outs)}</td>
-                            <td className="py-2.5 px-2 text-right font-mono text-ink-2 tabular-nums">{r.stats.w}-{r.stats.l}</td>
-                            <td className="py-2.5 px-2 text-right font-mono text-amber-200 tabular-nums">{r.stats.so}</td>
-                            <td className="py-2.5 px-3 text-right font-mono font-bold text-brand-soft tabular-nums">
+                            <td className="py-2.5 px-2.5 sm:px-3 font-semibold text-white">
+                              <span className="block max-w-[84px] sm:max-w-none truncate" title={r.player.name}>{r.player.name}</span>
+                            </td>
+                            <td className="py-2.5 px-1.5 sm:px-2 text-center whitespace-nowrap"><TierBadge tier={r.tier} size="sm" /></td>
+                            <td className="py-2.5 px-1.5 sm:px-2 text-right font-mono text-white tabular-nums whitespace-nowrap">{formatInnings(r.stats.outs)}</td>
+                            <td className="py-2.5 px-1.5 sm:px-2 text-right font-mono text-ink-2 tabular-nums whitespace-nowrap">{r.stats.w}-{r.stats.l}</td>
+                            <td className="py-2.5 px-1.5 sm:px-2 text-right font-mono text-amber-200 tabular-nums whitespace-nowrap">{r.stats.so}</td>
+                            <td className="py-2.5 px-2.5 sm:px-3 text-right font-mono font-bold text-brand-soft tabular-nums whitespace-nowrap">
                               {r.stats.eraSafe == null ? '—' : r.stats.eraSafe.toFixed(2)}
                             </td>
                           </tr>
@@ -401,7 +409,7 @@ export default function TeamView({
                     <button
                       key={key}
                       onClick={() => setTeamSort(key)}
-                      className={`px-2.5 py-1 rounded-md text-xs font-bold transition-colors ${
+                      className={`px-2.5 py-1 rounded-md text-xs font-bold whitespace-nowrap transition-colors ${
                         teamSort === key ? 'bg-coral text-white' : 'text-ink-2 hover:text-white'
                       }`}
                     >
@@ -412,16 +420,16 @@ export default function TeamView({
               </div>
               <div className="overflow-x-auto max-h-[420px]">
                 <table className="w-full text-left border-collapse text-xs sm:text-sm">
-                  <thead className="sticky top-0 bg-card-2 border-b border-line text-[11px] text-ink-2">
+                  <thead className="sticky top-0 bg-card-2 border-b border-line text-[11px] text-ink-2 whitespace-nowrap">
                     <tr>
-                      <th className="py-2 px-3 w-10">순위</th>
-                      <th className="py-2 px-3">팀</th>
+                      <th className="py-2 px-1.5 sm:px-3 w-7 sm:w-10">순위</th>
+                      <th className="py-2 px-1 sm:px-3">팀</th>
                       <th className="py-2 px-2 hidden sm:table-cell">리그</th>
-                      <th className="py-2 px-2 text-right">팀 타율</th>
-                      <th className="py-2 px-2 text-right">팀 OPS</th>
+                      <th className="py-2 px-1 sm:px-2 text-right"><span className="hidden sm:inline">팀 </span>타율</th>
+                      <th className="py-2 px-1 sm:px-2 text-right"><span className="hidden sm:inline">팀 </span>OPS</th>
                       <th className="py-2 px-2 text-right hidden sm:table-cell">wRC+</th>
-                      <th className="py-2 px-2 text-right">ERA({eraBasis}회)</th>
-                      <th className="py-2 px-3 text-right">S+·S</th>
+                      <th className="py-2 px-1 sm:px-2 text-right">ERA<span className="hidden sm:inline">({eraBasis}회)</span></th>
+                      <th className="py-2 px-1.5 sm:px-3 text-right">S+·S</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-canvas">
@@ -436,20 +444,22 @@ export default function TeamView({
                           row.team === activeTeam ? 'bg-brand/10' : ''
                         }`}
                       >
-                        <td className="py-2.5 px-3 font-mono font-bold text-ink-2 tabular-nums">{idx + 1}</td>
-                        <td className="py-2.5 px-3 font-semibold text-white">{row.team}</td>
+                        <td className="py-2.5 px-1.5 sm:px-3 font-mono font-bold text-ink-2 tabular-nums whitespace-nowrap">{idx + 1}</td>
+                        <td className="py-2.5 px-1 sm:px-3 font-semibold text-white">
+                          <span className="block max-w-[78px] sm:max-w-none truncate" title={row.team}>{row.team}</span>
+                        </td>
                         <td className="py-2.5 px-2 hidden sm:table-cell">
                           <DivisionChip league={row.league} groupCode={row.leagueGroupCode} />
                         </td>
-                        <td className="py-2.5 px-2 text-right font-mono text-white tabular-nums">{formatRate(row.teamAvg)}</td>
-                        <td className="py-2.5 px-2 text-right font-mono font-bold text-amber-300 tabular-nums">{row.teamOps.toFixed(3)}</td>
-                        <td className="py-2.5 px-2 text-right font-mono text-brand-soft hidden sm:table-cell tabular-nums">
+                        <td className="py-2.5 px-1 sm:px-2 text-right font-mono text-white tabular-nums whitespace-nowrap">{formatRate(row.teamAvg)}</td>
+                        <td className="py-2.5 px-1 sm:px-2 text-right font-mono font-bold text-amber-300 tabular-nums whitespace-nowrap">{row.teamOps.toFixed(3)}</td>
+                        <td className="py-2.5 px-2 text-right font-mono text-brand-soft hidden sm:table-cell tabular-nums whitespace-nowrap">
                           {row.wrcPlus == null ? '—' : Math.round(row.wrcPlus)}
                         </td>
-                        <td className="py-2.5 px-2 text-right font-mono text-brand-soft tabular-nums">
+                        <td className="py-2.5 px-1 sm:px-2 text-right font-mono text-brand-soft tabular-nums whitespace-nowrap">
                           {row.teamEra == null ? '—' : row.teamEra.toFixed(2)}
                         </td>
-                        <td className="py-2.5 px-3 text-right font-mono font-bold text-rose-300 tabular-nums">{row.highTierCount}명</td>
+                        <td className="py-2.5 px-1.5 sm:px-3 text-right font-mono font-bold text-rose-300 tabular-nums whitespace-nowrap">{row.highTierCount}명</td>
                       </tr>
                     ))}
                   </tbody>

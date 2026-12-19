@@ -264,14 +264,14 @@ export default function LeaderboardView({
 
                 {/* 우측: 목록 검색 + 간단/상세 + 테이블/도감카드 */}
                 <div className="flex flex-wrap items-center gap-2">
-                  <div className="relative flex-1 sm:flex-initial">
+                  <div className="relative w-full sm:w-44">
                     <Search className="w-3.5 h-3.5 text-ink-3 absolute left-3 top-1/2 -translate-y-1/2" />
                     <input
                       type="text"
                       value={tableQuery}
                       onChange={(e) => setTableQuery(e.target.value)}
                       placeholder="목록 내 이름·팀 찾기..."
-                      className="w-full sm:w-44 bg-canvas border border-line focus:border-brand rounded-xl pl-8 pr-7 py-1.5 text-xs text-white placeholder:text-ink-3 outline-none"
+                      className="w-full bg-canvas border border-line focus:border-brand rounded-xl pl-8 pr-7 py-1.5 text-xs text-white placeholder:text-ink-3 outline-none"
                     />
                     {tableQuery && (
                       <button

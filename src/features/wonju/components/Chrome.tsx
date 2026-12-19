@@ -199,7 +199,7 @@ export function AppHeader({
 
       {/* 3단: 메뉴 탭 (코랄 밑줄) — 스크롤 시 상단 고정 */}
       <nav className="sticky top-0 z-40 bg-card border-b border-line/70">
-        <div className="max-w-[1120px] mx-auto px-4 flex items-stretch gap-1 sm:gap-5 overflow-x-auto">
+        <div className="max-w-[1120px] mx-auto px-1.5 sm:px-4 grid grid-cols-5 sm:flex sm:items-stretch sm:gap-5">
           {NAV_TABS.map((tab) => {
             const Icon = tab.icon;
             const active = activeView === tab.id;
@@ -207,13 +207,13 @@ export function AppHeader({
               <button
                 key={tab.id}
                 onClick={() => onChangeView(tab.id)}
-                className={`relative h-[52px] shrink-0 inline-flex items-center gap-1.5 px-2 sm:px-1 text-[13px] sm:text-[15px] font-medium transition-colors ${
+                className={`relative h-[54px] sm:h-[52px] shrink-0 inline-flex flex-col sm:flex-row items-center justify-center gap-0.5 sm:gap-1.5 px-0.5 sm:px-1 text-[11px] sm:text-[15px] font-medium whitespace-nowrap transition-colors ${
                   active ? 'text-white' : 'text-ink-2 hover:text-white'
                 }`}
               >
-                <Icon className="w-4 h-4" />
-                {tab.label}
-                {active && <span className="absolute left-0 right-0 bottom-0 h-[3px] bg-coral rounded-t" />}
+                <Icon className="w-4 h-4 shrink-0" />
+                <span>{tab.label}</span>
+                {active && <span className="absolute left-1 right-1 sm:left-0 sm:right-0 bottom-0 h-[3px] bg-coral rounded-t" />}
               </button>
             );
           })}
@@ -308,10 +308,10 @@ export function TopListCard({
         <h2 className="text-lg font-semibold text-white tracking-tight">{title}</h2>
         <Pill tone="brand">{badge}</Pill>
       </div>
-      <div className="mt-3 flex items-center h-[30px] px-3 rounded bg-black/25 text-xs text-ink-2">
-        <span className="w-9">순위</span>
+      <div className="mt-3 flex items-center h-[30px] px-2 sm:px-3 rounded bg-black/25 text-xs text-ink-2">
+        <span className="w-7 sm:w-9">순위</span>
         <span className="flex-1">선수</span>
-        <span className="w-20 text-right">{valueLabel}</span>
+        <span className="w-16 sm:w-20 text-right">{valueLabel}</span>
       </div>
       {rows.length === 0 ? (
         <p className="py-8 text-center text-xs text-ink-3">조건에 맞는 기록이 없습니다.</p>
@@ -321,18 +321,20 @@ export function TopListCard({
             <li key={row.player.id} className="gg-row">
               <button
                 onClick={() => onOpen(row.player.id, row.player.type)}
-                className="w-full flex items-center gap-2 px-3 py-2.5 rounded-md hover:bg-white/[0.04] transition-colors text-left"
+                className="w-full flex items-center gap-2 px-2 sm:px-3 py-2.5 rounded-md hover:bg-white/[0.04] transition-colors text-left"
               >
                 <RankNumber rank={idx + 1} />
                 <PlayerAvatar player={row.player} />
                 <div className="flex-1 min-w-0">
-                  <div className="text-sm font-semibold text-white truncate">{row.player.name}</div>
-                  <div className="mt-0.5 flex items-center gap-1.5 min-w-0">
+                  <div className="flex items-center gap-1.5 min-w-0">
+                    <span className="text-sm font-semibold text-white shrink-0 max-w-[104px] truncate">{row.player.name}</span>
+                    {row.note && <span className="text-[11px] text-ink-3 min-w-0 truncate">{row.note}</span>}
+                  </div>
+                  <div className="mt-0.5 flex items-center min-w-0">
                     <TeamBadge team={row.team} />
-                    {row.note && <span className="text-[11px] text-ink-3 truncate">{row.note}</span>}
                   </div>
                 </div>
-                <span className="w-20 text-right text-base font-bold text-white tabular-nums">{row.value}</span>
+                <span className="w-16 sm:w-20 shrink-0 text-right text-sm sm:text-base font-bold text-white tabular-nums">{row.value}</span>
               </button>
             </li>
           ))}

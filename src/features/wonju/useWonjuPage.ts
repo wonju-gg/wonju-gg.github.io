@@ -20,8 +20,8 @@ import {
 import { LEAGUE_FILTER_OPTIONS } from './constants';
 import { useWonjuData } from './useWonjuData';
 
-type AppView = 'leaderboard' | 'records' | 'team' | 'profile' | 'compare';
-const VALID_VIEWS = new Set<AppView>(['leaderboard', 'records', 'team', 'profile', 'compare']);
+type AppView = 'leaderboard' | 'records' | 'team' | 'profile' | 'compare' | 'galaxy';
+const VALID_VIEWS = new Set<AppView>(['leaderboard', 'records', 'team', 'profile', 'compare', 'galaxy']);
 
 function readUrlState(): { view: AppView; player: string | null; type: 'BATTER' | 'PITCHER' | null; a: string | null; b: string | null; team: string | null; year: string | null } {
   if (typeof window === 'undefined') return { view: 'leaderboard', player: null, type: null, a: null, b: null, team: null, year: null };

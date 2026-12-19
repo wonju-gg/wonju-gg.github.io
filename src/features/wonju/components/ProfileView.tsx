@@ -5,6 +5,7 @@ import { TIER_META, type TierGrade, computePkmnStatBars, formatRate, getDexBarCo
 import { getPlayerTitleAwards } from '../records';
 import { TopListCard } from './Chrome';
 import { ArchetypeChip, DivisionChip, PlayerSearchSelect, TeamBadge, TierBadge } from './Shared';
+import { ProfileMathLabCard } from './ProfileMathLabCard';
 
 export type ProfileViewProps = {
   allPlayers: any[];
@@ -19,7 +20,7 @@ export type ProfileViewProps = {
   setSelectedPlayerId: (id: string) => void;
   eraBasis: number;
   setEraBasis: (b: number) => void;
-  setActiveView: (v: 'leaderboard' | 'records' | 'team' | 'profile' | 'compare') => void;
+  setActiveView: (v: 'leaderboard' | 'records' | 'team' | 'profile' | 'compare' | 'galaxy') => void;
   openCompareWithPlayer: (p: any) => void;
   openPlayerProfile: (id: string, type?: 'BATTER' | 'PITCHER') => void;
   openTeamView: (team: string, year?: string) => void;
@@ -489,6 +490,14 @@ export default function ProfileView({
               </div>
             </section>
 
+
+            {/* Math Lab 고급 카드: Kalman 추세 밴드 · GMM 성향 · BH-FDR MIP · DTW 레전드 */}
+            <ProfileMathLabCard
+              playerId={selectedPlayer.id}
+              playerType={selectedPlayer.type}
+              batters={batters}
+              onOpenPlayer={openPlayerProfile}
+            />
 
             {/* Python 경량 ML 인사이트: 기대 성적 & 닮은꼴 선수 TOP 3 */}
             {mlInsights && (() => {

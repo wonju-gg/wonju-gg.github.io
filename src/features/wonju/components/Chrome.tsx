@@ -1,5 +1,5 @@
 import type { ReactNode, RefObject } from 'react';
-import { Award, BarChart3, BookOpen, Medal, Search, Swords, Trophy, User, Users, X } from 'lucide-react';
+import { Award, BarChart3, BookOpen, Compass, Medal, Search, Swords, Trophy, User, Users, X } from 'lucide-react';
 import { computeBatterStats, computePitcherStats, formatInnings, formatRate } from '../domain';
 import { TeamBadge } from './Shared';
 
@@ -8,14 +8,15 @@ import { TeamBadge } from './Shared';
 // OP.GG 포켓몬 챔피언스의 레이아웃 문법을 참고해 WONJU.GG 용으로 재구성
 // ============================================================================
 
-export type AppView = 'leaderboard' | 'records' | 'team' | 'profile' | 'compare';
+export type AppView = 'leaderboard' | 'records' | 'team' | 'profile' | 'compare' | 'galaxy';
 
-const NAV_TABS: { id: AppView; label: string; icon: typeof BarChart3 }[] = [
-  { id: 'leaderboard', label: '티어 랭킹', icon: BarChart3 },
-  { id: 'records', label: '역대 기록', icon: Medal },
-  { id: 'team', label: '팀 전력', icon: Users },
-  { id: 'profile', label: '선수 도감', icon: User },
-  { id: 'compare', label: '1:1 비교', icon: Swords }
+const NAV_TABS: { id: AppView; label: string; shortLabel: string; icon: typeof BarChart3 }[] = [
+  { id: 'leaderboard', label: '티어 랭킹', shortLabel: '랭킹', icon: BarChart3 },
+  { id: 'records', label: '역대 기록', shortLabel: '기록', icon: Medal },
+  { id: 'team', label: '팀 전력', shortLabel: '팀전력', icon: Users },
+  { id: 'profile', label: '선수 도감', shortLabel: '도감', icon: User },
+  { id: 'compare', label: '1:1 비교', shortLabel: '1:1비교', icon: Swords },
+  { id: 'galaxy', label: '은하수 맵', shortLabel: '은하수', icon: Compass }
 ];
 
 function formatUpdated(iso: string | null) {
@@ -199,7 +200,7 @@ export function AppHeader({
 
       {/* 3단: 메뉴 탭 (코랄 밑줄) — 스크롤 시 상단 고정 */}
       <nav className="sticky top-0 z-40 bg-card border-b border-line/70">
-        <div className="max-w-[1120px] mx-auto px-1.5 sm:px-4 grid grid-cols-5 sm:flex sm:items-stretch sm:gap-5">
+        <div className="max-w-[1120px] mx-auto px-1 sm:px-4 grid grid-cols-6 sm:flex sm:items-stretch sm:gap-5">
           {NAV_TABS.map((tab) => {
             const Icon = tab.icon;
             const active = activeView === tab.id;
@@ -207,12 +208,13 @@ export function AppHeader({
               <button
                 key={tab.id}
                 onClick={() => onChangeView(tab.id)}
-                className={`relative h-[54px] sm:h-[52px] shrink-0 inline-flex flex-col sm:flex-row items-center justify-center gap-0.5 sm:gap-1.5 px-0.5 sm:px-1 text-[11px] sm:text-[15px] font-medium whitespace-nowrap transition-colors ${
+                className={`relative h-[54px] sm:h-[52px] shrink-0 inline-flex flex-col sm:flex-row items-center justify-center gap-0.5 sm:gap-1.5 px-0.5 sm:px-1 text-[10.5px] sm:text-[15px] font-medium whitespace-nowrap transition-colors ${
                   active ? 'text-white' : 'text-ink-2 hover:text-white'
                 }`}
               >
                 <Icon className="w-4 h-4 shrink-0" />
-                <span>{tab.label}</span>
+                <span className="sm:hidden">{tab.shortLabel}</span>
+                <span className="hidden sm:inline">{tab.label}</span>
                 {active && <span className="absolute left-1 right-1 sm:left-0 sm:right-0 bottom-0 h-[3px] bg-coral rounded-t" />}
               </button>
             );

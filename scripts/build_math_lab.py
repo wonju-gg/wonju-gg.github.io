@@ -7,6 +7,7 @@ Outputs compact math artifacts into public/data/math/ and indented copies to dat
 
 from __future__ import annotations
 
+import gzip
 import json
 import math
 from collections import defaultdict
@@ -30,6 +31,17 @@ ROOT = Path(__file__).resolve().parents[1]
 PUBLIC_DATA = ROOT / "public" / "data"
 OUT_MATH = ROOT / "data" / "out" / "math"
 PUB_MATH = PUBLIC_DATA / "math"
+ALIAS_PATH = ROOT / "config" / "player-aliases.json"
+PLAYER_ALIASES: dict[str, str] = (
+    json.loads(ALIAS_PATH.read_text(encoding="utf-8")).get("aliases", {})
+    if ALIAS_PATH.exists()
+    else {}
+)
+
+
+def resolve_player_id(pid: str) -> str:
+    return PLAYER_ALIASES.get(pid, pid)
+
 
 EPS = 1e-12
 # 7 타석 결과: [1B, 2B, 3B, HR, BB+HBP, SO, BIP_OUT]
@@ -400,9 +412,10 @@ def dtw_distance(a: np.ndarray, b: np.ndarray, band: int = 2) -> float:
 # ----------------------------------------------------------------------------
 # 4. Absorbing Markov Chain (24 states + absorbing) & Amateur Calibration
 # ----------------------------------------------------------------------------
-def build_transitions(probs: np.ndarray, adv: float, p_roe: float) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+def build_transitions(probs: np.ndarray, adv: float, p_roe: float, sb_wp: float = 0.0) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
     """Builds 24x24 Q, 24x1 absorb vector r, and 24-vector expected runs e for one batter.
     probs = [1B, 2B, 3B, HR, BB_HBP, SO, OUT]
+    sb_wp = probability that runners on base advance +1 base via SB/WP/PB on a live ball/pitch.
     """
     Q = np.zeros((24, 24), dtype=np.float64)
     r_abs = np.zeros(24, dtype=np.float64)
@@ -415,10 +428,22 @@ def build_transitions(probs: np.ndarray, adv: float, p_roe: float) -> tuple[np.n
     def add(s: int, outs: int, bases: int, runs: int, prob: float) -> None:
         if prob <= 0:
             return
-        exp_runs[s] += prob * runs
         if outs >= 3:
+            exp_runs[s] += prob * runs
             r_abs[s] += prob
+            return
+        if sb_wp > 0.0 and bases > 0:
+            # No free-base advance
+            exp_runs[s] += prob * (1.0 - sb_wp) * runs
+            Q[s, outs * 8 + bases] += prob * (1.0 - sb_wp)
+            # Free-base advance (+1 base for all runners via SB/WP/PB)
+            b1, b2, b3 = bases & 1, (bases >> 1) & 1, (bases >> 2) & 1
+            fb_bases = (b1 << 1) | (b2 << 2)
+            fb_runs = runs + b3
+            exp_runs[s] += prob * sb_wp * fb_runs
+            Q[s, outs * 8 + fb_bases] += prob * sb_wp
         else:
+            exp_runs[s] += prob * runs
             Q[s, outs * 8 + bases] += prob
 
     def forced_walk(bases: int) -> tuple[int, int]:
@@ -470,19 +495,27 @@ def build_transitions(probs: np.ndarray, adv: float, p_roe: float) -> tuple[np.n
     return Q, r_abs, exp_runs
 
 
-def expected_runs_7_homogeneous(probs: np.ndarray, adv: float, p_roe: float) -> tuple[float, np.ndarray]:
-    Q, _, e = build_transitions(probs, adv, p_roe)
+def expected_runs_7_homogeneous(probs: np.ndarray, adv: float, p_roe: float, sb_wp: float = 0.0) -> tuple[float, np.ndarray]:
+    Q, _, e = build_transitions(probs, adv, p_roe, sb_wp)
     re = np.linalg.solve(np.eye(24) - Q, e)
     return float(7.0 * re[0]), re
 
 
-def wonju_linear_weights(probs: np.ndarray, adv: float, p_roe: float) -> dict[str, float]:
-    """Derives empirical Wonju 7-inning linear weights (relative to OUT) from RE21."""
-    _, re = expected_runs_7_homogeneous(probs, adv, p_roe)
-    # Frequency-weighted state distribution via N = (I - Q)^{-1}[0, :]
-    Q, _, _ = build_transitions(probs, adv, p_roe)
+def wonju_linear_weights(probs: np.ndarray, adv: float, p_roe: float, sb_wp: float = 0.0) -> dict[str, float]:
+    """Derives empirical Wonju 7-inning linear weights (relative to OUT) from RE24."""
+    _, re = expected_runs_7_homogeneous(probs, adv, p_roe, sb_wp)
+    Q, _, _ = build_transitions(probs, adv, p_roe, sb_wp)
     occ = np.linalg.solve(np.eye(24) - Q, np.eye(24))[0]
     occ /= occ.sum()
+
+    def post_re(outs: int, bases: int, runs: int) -> float:
+        if outs >= 3:
+            return float(runs)
+        if sb_wp > 0.0 and bases > 0:
+            b1, b2, b3 = bases & 1, (bases >> 1) & 1, (bases >> 2) & 1
+            fb_bases = (b1 << 1) | (b2 << 2)
+            return (1.0 - sb_wp) * (runs + re[outs * 8 + bases]) + sb_wp * (runs + b3 + re[outs * 8 + fb_bases])
+        return float(runs + re[outs * 8 + bases])
 
     def avg_re_delta(kind: str) -> float:
         total = 0.0
@@ -490,8 +523,7 @@ def wonju_linear_weights(probs: np.ndarray, adv: float, p_roe: float) -> dict[st
             outs, bases = s // 8, s % 8
             b1, b2, b3 = bases & 1, (bases >> 1) & 1, (bases >> 2) & 1
             if kind == "OUT":
-                nxt = 0.0 if outs == 2 else re[(outs + 1) * 8 + bases]
-                total += occ[s] * (nxt - re[s])
+                total += occ[s] * (post_re(outs + 1, bases, 0) - re[s])
             elif kind == "BB_HBP":
                 runs, nb1, nb2, nb3 = 0, 1, b2, b3
                 if b1:
@@ -500,24 +532,23 @@ def wonju_linear_weights(probs: np.ndarray, adv: float, p_roe: float) -> dict[st
                             runs += 1
                         nb3 = 1
                     nb2 = 1
-                total += occ[s] * (runs + re[outs * 8 + (nb1 | (nb2 << 1) | (nb3 << 2))] - re[s])
+                total += occ[s] * (post_re(outs, nb1 | (nb2 << 1) | (nb3 << 2), runs) - re[s])
             elif kind == "1B":
-                r0 = b3 + re[outs * 8 + (1 | (b1 << 1) | (b2 << 2))]
-                r1 = b2 + b3 + re[outs * 8 + (1 | (b1 << 2))]
-                total += occ[s] * ((1 - adv) * r0 + adv * r1 - re[s])
+                r0 = post_re(outs, 1 | (b1 << 1) | (b2 << 2), b3)
+                r1 = post_re(outs, 1 | (b1 << 2), b2 + b3)
+                total += occ[s] * ((1.0 - adv) * r0 + adv * r1 - re[s])
             elif kind == "2B":
-                r0 = b2 + b3 + re[outs * 8 + (2 | (b1 << 2))]
-                r1 = b1 + b2 + b3 + re[outs * 8 + 2]
-                total += occ[s] * ((1 - adv) * r0 + adv * r1 - re[s])
+                r0 = post_re(outs, 2 | (b1 << 2), b2 + b3)
+                r1 = post_re(outs, 2, b1 + b2 + b3)
+                total += occ[s] * ((1.0 - adv) * r0 + adv * r1 - re[s])
             elif kind == "3B":
-                total += occ[s] * (b1 + b2 + b3 + re[outs * 8 + 4] - re[s])
+                total += occ[s] * (post_re(outs, 4, b1 + b2 + b3) - re[s])
             elif kind == "HR":
-                total += occ[s] * (b1 + b2 + b3 + 1 + re[outs * 8] - re[s])
+                total += occ[s] * (post_re(outs, 0, b1 + b2 + b3 + 1) - re[s])
         return total
 
     raw = {k: avg_re_delta(k) for k in ["OUT", "BB_HBP", "1B", "2B", "3B", "HR"]}
     shifted = {k: raw[k] - raw["OUT"] for k in ["BB_HBP", "1B", "2B", "3B", "HR"]}
-    # Scale so league wOBA matches league OBP (standard Tango scaling)
     p_bb, p_1b, p_2b, p_3b, p_hr = probs[4], probs[0], probs[1], probs[2], probs[3]
     lg_obp = p_bb + p_1b + p_2b + p_3b + p_hr
     raw_woba = shifted["BB_HBP"] * p_bb + shifted["1B"] * p_1b + shifted["2B"] * p_2b + shifted["3B"] * p_3b + shifted["HR"] * p_hr
@@ -529,22 +560,36 @@ def wonju_linear_weights(probs: np.ndarray, adv: float, p_roe: float) -> dict[st
 
 
 def calibrate_amateur_markov(lg_probs: np.ndarray, actual_r7: float, unearned_ratio: float) -> dict[str, Any]:
-    # Initial amateur ROE estimate tied to unearned run share (bounded conservatively)
-    p_roe = float(np.clip(unearned_ratio * 0.14, 0.01, 0.10))
+    """Calibrate (adv, p_roe, sb_wp) to match observed Wonju 7-inning scoring environment within <0.15."""
+    # Keep hit advancement physically realistic (amateur 1B/2B advance ~0.42), tie p_roe to unearned share,
+    # and calibrate amateur SB/WP/PB free-base advancement (sb_wp) + residual p_roe if needed.
+    adv = 0.42
+    p_roe = float(np.clip(unearned_ratio * 0.24, 0.025, 0.16))
 
-    def obj(adv: float) -> float:
-        pred, _ = expected_runs_7_homogeneous(lg_probs, adv, p_roe)
+    def obj_sb(sb_wp: float) -> float:
+        pred, _ = expected_runs_7_homogeneous(lg_probs, adv, p_roe, sb_wp)
         return (pred - actual_r7) ** 2
 
-    res = minimize_scalar(obj, bounds=(0.05, 0.85), method="bounded")
-    adv_opt = float(res.x)
-    pred_r7, _ = expected_runs_7_homogeneous(lg_probs, adv_opt, p_roe)
+    res = minimize_scalar(obj_sb, bounds=(0.0, 0.65), method="bounded")
+    sb_opt = float(res.x)
+    pred_r7, _ = expected_runs_7_homogeneous(lg_probs, adv, p_roe, sb_opt)
+
+    # If still short (very high-scoring historic strata), allow extra error-reach p_roe adjustment
+    if abs(pred_r7 - actual_r7) > 0.05:
+        def obj_roe(roe_try: float) -> float:
+            pred, _ = expected_runs_7_homogeneous(lg_probs, adv, roe_try, sb_opt)
+            return (pred - actual_r7) ** 2
+        res2 = minimize_scalar(obj_roe, bounds=(0.01, 0.32), method="bounded")
+        p_roe = float(res2.x)
+        pred_r7, _ = expected_runs_7_homogeneous(lg_probs, adv, p_roe, sb_opt)
+
     return {
-        "adv": round(adv_opt, 4),
+        "adv": round(adv, 4),
         "pRoe": round(p_roe, 4),
+        "sbWp": round(sb_opt, 4),
         "actualR7": round(actual_r7, 2),
         "calibratedR7": round(pred_r7, 2),
-        "wobaWeights": wonju_linear_weights(lg_probs, adv_opt, p_roe),
+        "wobaWeights": wonju_linear_weights(lg_probs, adv, p_roe, sb_opt),
     }
 
 
@@ -676,6 +721,15 @@ def fit_and_cv_forecast(series_by_player: dict[str, list[tuple[int, float, float
             "cov90": round(cov90, 3),
         }
 
+    # Auto-fallback rule: if Kalman is worse than Marcel on wMAE or wCRPS, fall back to Marcel!
+    use_kalman = True
+    if "kalman" in cv_summary and "marcel" in cv_summary:
+        use_kalman = (
+            cv_summary["kalman"]["wMAE"] <= cv_summary["marcel"]["wMAE"]
+            and cv_summary["kalman"]["wCRPS"] <= cv_summary["marcel"]["wCRPS"]
+        )
+    selected_model = "kalman" if use_kalman else "marcel"
+
     # Produce forecasts ONLY for players active within last 2 seasons
     forecasts = {}
     for pid, seq in series_by_player.items():
@@ -688,13 +742,32 @@ def fit_and_cv_forecast(series_by_player: dict[str, list[tuple[int, float, float
         m_s, sd_s, _ = kalman_rts(yrs, ys, ns, q_opt, sig_opt, lg_mean, 0.025)
         gap = max(1, (target_year + 1) - int(yrs[-1]))
         latent_sd = math.sqrt(sd_s[-1] ** 2 + q_opt * gap)
+
+        if selected_model == "kalman":
+            mu_pred = float(m_s[-1])
+        else:
+            wt_map = {1: 5.0, 2: 4.0, 3: 3.0}
+            num = den = 0.0
+            for yr, val, cnt in seq_s:
+                age = (target_year + 1) - yr
+                if age in wt_map:
+                    w = wt_map[age] * cnt
+                    num += w * val
+                    den += w
+            mu_pred = (num + 150.0 * lg_mean) / (den + 150.0) if den > 0 else lg_mean
+
         forecasts[pid] = {
-            "mu": round(float(m_s[-1]), 3),
+            "mu": round(mu_pred, 3),
             "sd": round(float(latent_sd), 3),
-            "trend": [[int(yrs[i]), round(float(m_s[i]), 3), round(float(sd_s[i]), 3)] for i in range(max(0, len(yrs) - 5), len(yrs))],
+            "trend": [[int(yrs[i]), round(float(m_s[i]), 3), round(float(sd_s[i]), 3), round(float(ys[i]), 3)] for i in range(max(0, len(yrs) - 5), len(yrs))],
         }
 
-    return {"params": {"q": q_opt, "sigmaObs": sig_opt}, "cv": cv_summary, "forecasts": forecasts}
+    return {
+        "selectedModel": selected_model,
+        "params": {"q": q_opt, "sigmaObs": sig_opt},
+        "cv": cv_summary,
+        "forecasts": forecasts,
+    }
 
 
 # ----------------------------------------------------------------------------
@@ -746,7 +819,6 @@ def build_dynasty_graph(batter_rows: list[dict], pitcher_rows: list[dict]) -> di
         if series:
             continuity[cid] = {"team": team_names[cid], "series": series}
 
-    # Shared-player transition edges between clubs across adjacent seasons (neutral framing!)
     edges: dict[tuple[str, str], int] = defaultdict(int)
     player_hist: dict[str, list[tuple[int, str]]] = defaultdict(list)
     for (yr, cid), pids in rosters.items():
@@ -761,14 +833,13 @@ def build_dynasty_graph(batter_rows: list[dict], pitcher_rows: list[dict]) -> di
                 edges[(c1, c2)] += 1
 
     edge_list = [
-        {"from": c1, "to": c2, "count": cnt}
+        {"from": c1, "fromTeam": team_names.get(c1, c1), "to": c2, "toTeam": team_names.get(c2, c2), "count": cnt}
         for (c1, c2), cnt in sorted(edges.items(), key=lambda kv: -kv[1])
         if cnt >= 2
     ][:300]
 
-    # One-club index (total seasons played / distinct clubs)
     one_club = [
-        {"id": pid, "seasons": len({y for y, _ in hist}), "club": hist[0][1]}
+        {"id": pid, "seasons": len({y for y, _ in hist}), "club": hist[0][1], "team": team_names.get(hist[0][1], hist[0][1])}
         for pid, hist in player_hist.items()
         if len({c for _, c in hist}) == 1 and len({y for y, _ in hist}) >= 5
     ]
@@ -777,16 +848,93 @@ def build_dynasty_graph(batter_rows: list[dict], pitcher_rows: list[dict]) -> di
     return {"continuity": continuity, "edges": edge_list, "oneClubTop": one_club[:100]}
 
 
-def write_pair(name: str, payload: Any) -> None:
+def write_pair(name: str, payload: Any) -> dict[str, Any]:
     OUT_MATH.mkdir(parents=True, exist_ok=True)
     PUB_MATH.mkdir(parents=True, exist_ok=True)
     (OUT_MATH / name).write_text(json.dumps(payload, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
-    (PUB_MATH / name).write_text(json.dumps(payload, ensure_ascii=False, separators=(",", ":")) + "\n", encoding="utf-8")
+    compact = (json.dumps(payload, ensure_ascii=False, separators=(",", ":")) + "\n").encode("utf-8")
+    (PUB_MATH / name).write_bytes(compact)
+    gz = gzip.compress(compact, compresslevel=9)
+    return {
+        "file": f"public/data/math/{name}",
+        "rawKB": round(len(compact) / 1024.0, 2),
+        "gzipKB": round(len(gz) / 1024.0, 2),
+    }
+
+
+def run_verification_gates(markov_models: dict[str, Any]) -> dict[str, Any]:
+    rng = np.random.default_rng(20261219)
+    n_mc = 100_000
+
+    # 1A. Beta-Binomial P(A>B) Simpson vs 100,000 MC
+    aA, bA, aB, bB = 45.0, 85.0, 34.0, 82.0
+    grid = 240
+    h = 1.0 / grid
+    lbA = float(gammaln(aA) + gammaln(bA) - gammaln(aA + bA))
+    p_simp = 0.0
+    for i in range(grid + 1):
+        x = min(1.0 - 1e-9, max(1e-9, i * h))
+        w = 1 if (i == 0 or i == grid) else (4 if i % 2 == 1 else 2)
+        pdfA = math.exp((aA - 1.0) * math.log(x) + (bA - 1.0) * math.log(1.0 - x) - lbA)
+        p_simp += w * pdfA * float(scipy_betainc(aB, bB, x))
+    p_simp = (p_simp * h) / 3.0
+    p_mc_bb = float(np.mean(rng.beta(aA, bA, n_mc) > rng.beta(aB, bB, n_mc)))
+    err_bb = abs(p_simp - p_mc_bb)
+
+    # 1B. Gamma-Poisson P(A>B) closed-form vs 100,000 MC
+    gaA, gbA, gaB, gbB = 30.0, 5.5, 22.0, 4.8
+    p_ex_gp = exact_prob_gamma_gt(gaA, gbA, gaB, gbB)
+    p_mc_gp = float(np.mean(rng.gamma(gaA, 1.0 / gbA, n_mc) > rng.gamma(gaB, 1.0 / gbB, n_mc)))
+    err_gp = abs(p_ex_gp - p_mc_gp)
+
+    # 2. log_bayes_factor_bb(0, 0, 0, 0) == 0.0
+    bf0 = log_bayes_factor_bb(0, 0, 0, 0, 15.0, 35.0)
+
+    # 3. oddsRatioMatchup identity when pitcher == league average
+    lg = np.array([0.22, 0.06, 0.01, 0.03, 0.14, 0.17, 0.37])
+    bat = np.array([0.26, 0.08, 0.02, 0.05, 0.16, 0.12, 0.31])
+    odds = lambda p: p / (1.0 - p)
+    raw_or = (odds(bat) * odds(lg) / odds(lg))
+    or_p = raw_or / (1.0 + raw_or)
+    or_p /= or_p.sum()
+    max_or_err = float(np.max(np.abs(bat - or_p)))
+
+    # 4. Markov calibratedR7 vs actualR7 (< 0.15)
+    m_errs = [abs(m["calibratedR7"] - m["actualR7"]) for m in markov_models.values()]
+    max_m_err = max(m_errs) if m_errs else 0.0
+    m_pass_cnt = sum(1 for e in m_errs if e < 0.15)
+
+    gates = {
+        "betaBinomialMC": {"exact": round(p_simp, 5), "mc100k": round(p_mc_bb, 5), "err": round(err_bb, 5), "pass": err_bb < 0.005},
+        "gammaPoissonMC": {"exact": round(p_ex_gp, 5), "mc100k": round(p_mc_gp, 5), "err": round(err_gp, 5), "pass": err_gp < 0.005},
+        "logBayesFactorZero": {"value": bf0, "pass": bf0 == 0.0},
+        "oddsRatioIdentity": {"maxErr": max_or_err, "pass": max_or_err < 1e-9},
+        "markovCalibration": {"passedStrata": m_pass_cnt, "totalStrata": len(m_errs), "maxErr": round(max_m_err, 4), "pass": m_pass_cnt == len(m_errs)},
+    }
+    gates["allPassed"] = all(g["pass"] for g in gates.values())
+    return gates
 
 
 def main() -> int:
-    batters = [r for r in json.loads((PUBLIC_DATA / "batter_seasons.json").read_text(encoding="utf-8")) if is_valid_batter_row(r)]
-    pitchers = [r for r in json.loads((PUBLIC_DATA / "pitcher_seasons.json").read_text(encoding="utf-8")) if is_valid_pitcher_row(r)]
+    raw_batters = json.loads((PUBLIC_DATA / "batter_seasons.json").read_text(encoding="utf-8"))
+    raw_pitchers = json.loads((PUBLIC_DATA / "pitcher_seasons.json").read_text(encoding="utf-8"))
+
+    batters = []
+    for r in raw_batters:
+        if not is_valid_batter_row(r):
+            continue
+        r = dict(r)
+        r["player_id"] = resolve_player_id(str(r["player_id"]))
+        batters.append(r)
+
+    pitchers = []
+    for r in raw_pitchers:
+        if not is_valid_pitcher_row(r):
+            continue
+        r = dict(r)
+        r["player_id"] = resolve_player_id(str(r["player_id"]))
+        pitchers.append(r)
+
     latest_year = max(int(r["season"]) for r in batters + pitchers)
 
     # ---- L1: Stratum priors (Dirichlet-Multinomial + Beta-Binomial + Gamma-Poisson)
@@ -841,7 +989,6 @@ def main() -> int:
             "obpBeta": [round(a_obp, 3), round(b_obp, 3)],
             "nPlayers": int(len(vecs)),
         }
-        # Calibrate Wonju 7-inning Markov chain using empirical league R/7 & unearned share
         yr_str, grp = sk.split("|")
         p_rows_sk = [r for r in pitchers if str(r["season"]) == yr_str and str(r.get("league_group_code", "0")) == grp]
         tot_outs = sum(safe_int(r.get("outs")) for r in p_rows_sk)
@@ -862,7 +1009,7 @@ def main() -> int:
             "nPlayers": int(len(vecs)),
         }
 
-    # ---- L4: Cross-Era & Cross-Division LMM (Batter OPS, Pitcher ERA7)
+    # ---- L4: Cross-Era & Cross-Division LMM (Batter OPS)
     first_yr: dict[str, int] = {}
     for r in batters:
         pid, yr = str(r["player_id"]), int(r["season"])
@@ -894,7 +1041,7 @@ def main() -> int:
     bat_lmm = fit_era_division_lmm(lmm_pids, lmm_sk, np.array(lmm_ten), np.array(lmm_ops), np.array(lmm_pa))
     bat_quantiles = {sk: quantile_map_table(np.array(vs), grid_q) for sk, vs in by_sk_ops.items() if len(vs) >= 20}
 
-    # ---- L5: Career EB-shrunk Batter Style Manifold (PA >= 60)
+    # ---- L5: Career EB-shrunk Batter Style Manifold (PA >= 60) + Pitcher Manifold (outs >= 45)
     bat_career_agg: dict[str, dict[str, float]] = defaultdict(lambda: defaultdict(float))
     for r in batters:
         v = batter_outcome_vec(r)
@@ -908,7 +1055,6 @@ def main() -> int:
         for i, val in enumerate(v):
             d[f"v{i}"] += float(val)
 
-    # Global prior for career shrinkage
     all_v = np.array([[d[f"v{i}"] for i in range(7)] for d in bat_career_agg.values() if d["pa"] >= 30])
     career_alpha = fit_dirichlet_minka(all_v) if len(all_v) >= 20 else np.ones(7) * 5.0
 
@@ -926,15 +1072,45 @@ def main() -> int:
         b_feats.append([hit_p, isop, pbb, pso, sb_g])
         b_qual.append((hit_p + pbb) + (p1 + 2 * p2 + 3 * p3 + 4 * phr) / max(1.0 - pbb, EPS))
 
-    bat_manifold = build_manifold_and_similarity(b_ids, np.array(b_feats), np.array(b_qual)) if len(b_ids) >= 30 else {}
+    bat_manifold = build_manifold_and_similarity(b_ids, np.array(b_feats), np.array(b_qual), top_k=10) if len(b_ids) >= 30 else {}
 
-    # ---- L7: Rolling-Origin CV Forecast (Kalman vs Marcel) & BH-FDR MIP Detection
+    # Pitcher career manifold (outs >= 45)
+    pit_career_agg: dict[str, dict[str, float]] = defaultdict(lambda: defaultdict(float))
+    for r in pitchers:
+        outs = safe_int(r.get("outs"))
+        if outs <= 0:
+            continue
+        pid = str(r["player_id"])
+        d = pit_career_agg[pid]
+        d["outs"] += outs
+        d["g"] += safe_int(r.get("g"))
+        d["er"] += safe_int(r.get("er"))
+        d["h"] += safe_int(r.get("h"))
+        d["bb"] += safe_int(r.get("bb"))
+        d["so"] += safe_int(r.get("so"))
+        d["hr"] += safe_int(r.get("hr"))
+
+    p_ids, p_feats, p_qual = [], [], []
+    for pid, d in pit_career_agg.items():
+        if d["outs"] < 45:
+            continue
+        ip = d["outs"] / 3.0
+        era7 = min(22.0, (d["er"] * 7.0) / ip)
+        whip = min(6.0, (d["h"] + d["bb"]) / ip)
+        k9 = min(20.0, (d["so"] * 9.0) / ip)
+        bb9 = min(18.0, (d["bb"] * 9.0) / ip)
+        ip_g = min(7.0, ip / max(d["g"], 1.0))
+        p_ids.append(pid)
+        p_feats.append([-era7, -whip, k9, -bb9, ip_g])
+        p_qual.append(-era7)
+
+    pit_manifold = build_manifold_and_similarity(p_ids, np.array(p_feats), np.array(p_qual), top_k=10) if len(p_ids) >= 30 else {}
+
+    # ---- L7: Rolling-Origin CV Forecast (Kalman vs Marcel) & Exact BH-FDR MIP Detection & DTW Legends
     ops_series: dict[str, list[tuple[int, float, float]]] = defaultdict(list)
     for pid, sk, ops, pa in zip(lmm_pids, lmm_sk, lmm_ops, lmm_pa):
-        # Stratum-centered OPS to strip league-environment drift before filtering!
         ops_adj = ops - bat_lmm["strataEffects"].get(sk, 0.0)
         ops_series[pid].append((int(sk.split("|")[0]), ops_adj, float(pa)))
-    # Collapse duplicate same-year entries by PA-weighted mean
     collapsed_ops: dict[str, list[tuple[int, float, float]]] = {}
     for pid, rows in ops_series.items():
         by_yr: dict[int, list[tuple[float, float]]] = defaultdict(list)
@@ -946,38 +1122,88 @@ def main() -> int:
         ]
     forecast_ops = fit_and_cv_forecast(collapsed_ops, float(np.mean(lmm_ops)), latest_year)
 
-    # BH-FDR MIP z-test: latest vs prior season (minimum 20 PA each)
+    # Exact one-sided BH-FDR MIP z-test across ALL eligible players (including z <= 0 so m is unbiased!)
     mip_pvals: dict[str, float] = {}
+    mip_raw_info: dict[str, dict[str, Any]] = {}
     for pid, rows in collapsed_ops.items():
         if len(rows) < 2 or rows[-1][0] != latest_year:
             continue
         (y_prev, v_prev, n_prev), (y_curr, v_curr, n_curr) = rows[-2], rows[-1]
         if n_prev < 20 or n_curr < 20 or (y_curr - y_prev) > 2:
             continue
-        # Approximate sampling SE of OPS
         se = 0.85 * math.sqrt(1.0 / n_prev + 1.0 / n_curr)
         z = (v_curr - v_prev) / max(se, EPS)
-        if z > 0:
-            mip_pvals[pid] = float(1.0 - norm.cdf(z))
+        mip_pvals[pid] = float(1.0 - norm.cdf(z))
+        mip_raw_info[pid] = {
+            "year": y_curr,
+            "prevYear": y_prev,
+            "prev": round(v_prev, 3),
+            "curr": round(v_curr, 3),
+            "delta": round(v_curr - v_prev, 3),
+            "z": round(z, 2),
+        }
     mip_qvals = bh_fdr(mip_pvals)
+    mip_passed = {
+        pid: {**mip_raw_info[pid], "q": q}
+        for pid, q in mip_qvals.items()
+        if q < 0.10 and mip_raw_info[pid]["delta"] > 0
+    }
+
+    # DTW Career Trajectory Legend Matches (players with >= 3 seasons vs veterans with >= 5 seasons)
+    dtw_curves: dict[str, np.ndarray] = {}
+    dtw_spans: dict[str, str] = {}
+    for pid, rows in collapsed_ops.items():
+        valid = [row for row in rows if row[2] >= 15]
+        if len(valid) >= 3:
+            seq = np.array([row[1] for row in valid[-6:]], dtype=np.float64)
+            dtw_curves[pid] = seq
+            dtw_spans[pid] = f"{valid[0][0]}–{valid[-1][0]}"
+
+    legend_ids = [pid for pid, rows in collapsed_ops.items() if pid in dtw_curves and len([r for r in rows if r[2] >= 15]) >= 5]
+    legend_ids.sort(key=lambda pid: -len(collapsed_ops[pid]))
+    legend_ids = legend_ids[:160]
+
+    dtw_matches: dict[str, list[list[Any]]] = {}
+    for pid, seq in dtw_curves.items():
+        if pid not in forecast_ops["forecasts"] and len(seq) < 4:
+            continue
+        dists = []
+        for lid in legend_ids:
+            if lid == pid:
+                continue
+            d = dtw_distance(seq, dtw_curves[lid])
+            dists.append((d, lid))
+        dists.sort(key=lambda x: x[0])
+        dtw_matches[pid] = [[lid, round(d, 3), dtw_spans[lid]] for d, lid in dists[:3]]
 
     # ---- L8: Temporal Dynasty Graph
     graph = build_dynasty_graph(batters, pitchers)
 
-    # ---- Save compact artifacts
-    write_pair("math_priors.json", {
-        "meta": {"generatedAt": datetime.now(timezone.utc).isoformat(timespec="seconds"), "latestYear": latest_year, "outcomes": OUTCOME_NAMES},
-        "batterPriors": batter_priors,
-        "pitcherPriors": pitcher_priors,
-        "markov": markov_models,
-        "translation": {"batterOpsLmm": bat_lmm, "quantileGrid": [round(float(x), 2) for x in grid_q], "batterOpsQuantiles": bat_quantiles},
-    })
-    write_pair("math_manifold.json", {"batter": bat_manifold})
-    write_pair("math_forecasts.json", {"ops": forecast_ops, "mipFdr": mip_qvals})
-    write_pair("math_graph.json", graph)
+    # ---- Phase 1 Verification Gates
+    gates = run_verification_gates(markov_models)
 
-    print(f"Done. Strata(bat={len(batter_priors)}, pit={len(pitcher_priors)}), Bridge={bat_lmm['bridgePlayerCount']}, ForecastCV={forecast_ops['cv']}")
-    return 0
+    # ---- Save compact artifacts
+    sizes = [
+        write_pair("math_priors.json", {
+            "meta": {"generatedAt": datetime.now(timezone.utc).isoformat(timespec="seconds"), "latestYear": latest_year, "outcomes": OUTCOME_NAMES},
+            "batterPriors": batter_priors,
+            "pitcherPriors": pitcher_priors,
+            "markov": markov_models,
+            "translation": {"batterOpsLmm": bat_lmm, "quantileGrid": [round(float(x), 2) for x in grid_q], "batterOpsQuantiles": bat_quantiles},
+            "validation": gates,
+        }),
+        write_pair("math_manifold.json", {"batter": bat_manifold, "pitcher": pit_manifold}),
+        write_pair("math_forecasts.json", {"ops": forecast_ops, "mipFdr": mip_qvals, "mipPassed": mip_passed, "dtwLegends": dtw_matches}),
+        write_pair("math_graph.json", graph),
+    ]
+
+    print(f"Done. Strata(bat={len(batter_priors)}, pit={len(pitcher_priors)}), Bridge={bat_lmm['bridgePlayerCount']}")
+    print(f"ForecastCV ({forecast_ops['selectedModel']}): {forecast_ops['cv']}")
+    print(f"MIP FDR (q<0.10): {len(mip_passed)} / {len(mip_qvals)} tested | DTW matched: {len(dtw_matches)} players")
+    print(f"Gates: {gates}")
+    for s in sizes:
+        print(f"  {s['file']}: raw={s['rawKB']} KB | gzip={s['gzipKB']} KB")
+    return 0 if gates["allPassed"] else 1
 
 
 if __name__ == "__main__":

@@ -1,8 +1,9 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { Award, BarChart3, Check, Link2, Swords } from 'lucide-react';
 import { copyShareUrl } from '../shareCard';
 import { formatInnings, formatRate } from '../domain';
 import { ArchetypeChip, PlayerSearchSelect, TeamBadge, TierBadge } from './Shared';
+import { BayesianSameRolePanel, CrossMatchupPanel } from './BayesianComparePanel';
 
 export type CompareViewProps = {
   compareType: 'BATTER' | 'PITCHER';
@@ -17,6 +18,8 @@ export type CompareViewProps = {
   eraBasis: number;
   openPlayerProfile: (id: string, type?: 'BATTER' | 'PITCHER') => void;
   mlInsights?: any;
+  batters?: any[];
+  pitchers?: any[];
 };
 
 export default function CompareView({
@@ -31,9 +34,23 @@ export default function CompareView({
   setComparePlayerB,
   eraBasis,
   openPlayerProfile,
-  mlInsights
+  mlInsights,
+  batters = [],
+  pitchers = [],
 }: CompareViewProps) {
   const [copied, setCopied] = useState(false);
+  const [crossMode, setCrossMode] = useState(false);
+  const [matchBatterId, setMatchBatterId] = useState('');
+  const [matchPitcherId, setMatchPitcherId] = useState('');
+
+  const matchBatter = useMemo(
+    () => batters.find((p) => p.id === matchBatterId) || batters[0] || null,
+    [batters, matchBatterId],
+  );
+  const matchPitcher = useMemo(
+    () => pitchers.find((p) => p.id === matchPitcherId) || pitchers[0] || null,
+    [pitchers, matchPitcherId],
+  );
 
   const handleCopy = async () => {
     const ok = await copyShareUrl();
@@ -51,12 +68,12 @@ export default function CompareView({
             <div className="space-y-5">
               <section className="bg-card rounded-xl p-4 flex flex-wrap items-center justify-between gap-3">
                 <div className="flex items-center gap-2.5">
-                  <div className="w-8 h-8 rounded-xl bg-brand/15 border border-brand/35 flex items-center justify-center">
+                  <div className="w-8 h-8 rounded-xl bg-brand/15 border border-brand/35 flex items-center justify-center shrink-0">
                     <Swords className="w-4 h-4 text-brand-soft" />
                   </div>
                   <div>
-                    <h1 className="text-sm sm:text-base font-black text-white">1:1 능력치 비교</h1>
-                    <p className="text-[11px] text-ink-2">두 선수의 기록과 능력치 종합 점수를 한눈에 겨뤄봅니다</p>
+                    <h1 className="text-sm sm:text-base font-black text-white">1:1 능력치 & 확률 비교</h1>
+                    <p className="text-[11px] text-ink-2">베이지안 사후분포, ROPE 판정, 투타 가상 맞대결까지 한눈에 비교합니다</p>
                   </div>
                 </div>
 
@@ -65,14 +82,27 @@ export default function CompareView({
                     {(['BATTER', 'PITCHER'] as const).map((t) => (
                       <button
                         key={t}
-                        onClick={() => handleCompareTypeChange(t)}
-                        className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-colors ${
-                          compareType === t ? 'bg-brand text-white' : 'text-ink-2 hover:text-white'
+                        onClick={() => {
+                          setCrossMode(false);
+                          handleCompareTypeChange(t);
+                        }}
+                        className={`px-3 py-1.5 rounded-lg text-xs font-bold whitespace-nowrap transition-colors ${
+                          !crossMode && compareType === t ? 'bg-brand text-white' : 'text-ink-2 hover:text-white'
                         }`}
                       >
                         {t === 'BATTER' ? '타자 비교' : '투수 비교'}
                       </button>
                     ))}
+                    {batters.length > 0 && pitchers.length > 0 && (
+                      <button
+                        onClick={() => setCrossMode(true)}
+                        className={`px-3 py-1.5 rounded-lg text-xs font-bold whitespace-nowrap transition-colors ${
+                          crossMode ? 'bg-amber-400 text-canvas' : 'text-ink-2 hover:text-white'
+                        }`}
+                      >
+                        투타 맞대결
+                      </button>
+                    )}
                   </div>
 
                   <select
@@ -97,6 +127,58 @@ export default function CompareView({
                 </div>
               </section>
 
+              {crossMode ? (
+                <>
+                  <section className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                    <div className="bg-card border-2 border-brand/50 rounded-xl p-5 space-y-3">
+                      <div className="flex items-center justify-between">
+                        <span className="text-xs font-black text-brand-soft">타자 선택</span>
+                        {matchBatter && (
+                          <button
+                            onClick={() => openPlayerProfile(matchBatter.id, 'BATTER')}
+                            className="text-xs font-semibold text-brand-soft hover:underline"
+                          >
+                            도감 상세 →
+                          </button>
+                        )}
+                      </div>
+                      <PlayerSearchSelect
+                        players={batters}
+                        selectedId={matchBatter?.id || ''}
+                        onSelect={setMatchBatterId}
+                        accent="blue"
+                        placeholder="타자 이름, 등번호, 팀명 검색..."
+                      />
+                    </div>
+
+                    <div className="bg-card border-2 border-rose-500/50 rounded-xl p-5 space-y-3">
+                      <div className="flex items-center justify-between">
+                        <span className="text-xs font-black text-rose-400">투수 선택</span>
+                        {matchPitcher && (
+                          <button
+                            onClick={() => openPlayerProfile(matchPitcher.id, 'PITCHER')}
+                            className="text-xs font-semibold text-rose-400 hover:underline"
+                          >
+                            도감 상세 →
+                          </button>
+                        )}
+                      </div>
+                      <PlayerSearchSelect
+                        players={pitchers}
+                        selectedId={matchPitcher?.id || ''}
+                        onSelect={setMatchPitcherId}
+                        accent="rose"
+                        placeholder="투수 이름, 등번호, 팀명 검색..."
+                      />
+                    </div>
+                  </section>
+
+                  {matchBatter && matchPitcher && (
+                    <CrossMatchupPanel batter={matchBatter} pitcher={matchPitcher} period={comparePeriod} />
+                  )}
+                </>
+              ) : (
+              <>
               <section className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 <div className="bg-card border-2 border-brand/50 rounded-xl p-5 space-y-3">
                   <div className="flex items-center justify-between">
@@ -178,6 +260,15 @@ export default function CompareView({
                 </section>
               ) : (
               <>
+              <BayesianSameRolePanel
+                compareType={compareType}
+                playerA={compareData.a.player}
+                playerB={compareData.b.player}
+                statsA={compareData.a.stats}
+                statsB={compareData.b.stats}
+                period={comparePeriod}
+              />
+
               {(() => {
                 const lgA = compareData.a.player.seasons[0]?.league || '';
                 const lgB = compareData.b.player.seasons[0]?.league || '';
@@ -266,6 +357,8 @@ export default function CompareView({
                   );
                 })}
               </section>
+              </>
+              )}
               </>
               )}
             </div>

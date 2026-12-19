@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { Flame, Shield, Users } from 'lucide-react';
+import { Flame, Shield, Sparkles, Users } from 'lucide-react';
 import {
   TIER_LIST,
   formatInnings,
@@ -10,6 +10,7 @@ import {
 import { buildTeamLeaderboard, buildTeamSummary, getTeamDirectory, getTeamYears } from '../team';
 import { PageHero, Pill } from './Chrome';
 import { DivisionChip, TierBadge } from './Shared';
+import { LineupOptimizerPanel } from './LineupOptimizerPanel';
 
 export default function TeamView({
   batters,
@@ -38,6 +39,7 @@ export default function TeamView({
 }) {
   const [teamQuery, setTeamQuery] = useState('');
   const [teamSort, setTeamSort] = useState<'ops' | 'era' | 'highTier'>('ops');
+  const [teamSubTab, setTeamSubTab] = useState<'roster' | 'lineup'>('roster');
   const years = useMemo(() => getTeamYears(batters, pitchers), [batters, pitchers]);
   const activeYear = selectedYear || years[0] || '2026';
 
@@ -99,7 +101,7 @@ export default function TeamView({
     <>
       <PageHero
         title="팀 전력 · 로스터"
-        subtitle="소속 타자·투수 시즌 기록을 합산해 팀 공격력, 마운드 지표, 티어 분포와 전체 로스터를 한눈에 확인합니다."
+        subtitle="소속 타자·투수 시즌 기록을 합산해 팀 공격력, 마운드 지표, 7이닝 타순 최적화와 팀 대결을 한눈에 확인합니다."
       >
         <Pill tone="brand">{activeYear === 'ALL' ? '역대 통산' : `${activeYear} 시즌`}</Pill>
         <Pill>{directory.length}개 팀</Pill>
@@ -144,19 +146,41 @@ export default function TeamView({
               />
             </div>
 
-            <div className="inline-flex items-center gap-1 bg-canvas p-1 rounded-lg self-start md:self-auto">
-              <span className="text-[11px] text-ink-2 px-1.5 font-semibold">투수 기준</span>
-              {[7, 9].map((basis) => (
+            <div className="flex flex-wrap items-center gap-2 self-start md:self-auto">
+              <div className="inline-flex bg-canvas p-1 rounded-lg">
                 <button
-                  key={basis}
-                  onClick={() => setEraBasis(basis)}
-                  className={`px-2.5 py-1 rounded-md text-xs font-bold transition-colors ${
-                    eraBasis === basis ? 'bg-brand text-white' : 'text-ink-2 hover:text-white'
+                  onClick={() => setTeamSubTab('roster')}
+                  className={`px-3 py-1 rounded-md text-xs font-bold whitespace-nowrap transition-colors ${
+                    teamSubTab === 'roster' ? 'bg-coral text-white' : 'text-ink-2 hover:text-white'
                   }`}
                 >
-                  {basis}이닝
+                  전력 · 로스터
                 </button>
-              ))}
+                <button
+                  onClick={() => setTeamSubTab('lineup')}
+                  className={`inline-flex items-center gap-1 px-3 py-1 rounded-md text-xs font-bold whitespace-nowrap transition-colors ${
+                    teamSubTab === 'lineup' ? 'bg-coral text-white' : 'text-ink-2 hover:text-white'
+                  }`}
+                >
+                  <Sparkles className="w-3 h-3" />
+                  7이닝 타순 최적화
+                </button>
+              </div>
+
+              <div className="inline-flex items-center gap-1 bg-canvas p-1 rounded-lg">
+                <span className="text-[11px] text-ink-2 px-1.5 font-semibold whitespace-nowrap">투수 기준</span>
+                {[7, 9].map((basis) => (
+                  <button
+                    key={basis}
+                    onClick={() => setEraBasis(basis)}
+                    className={`px-2.5 py-1 rounded-md text-xs font-bold whitespace-nowrap transition-colors ${
+                      eraBasis === basis ? 'bg-brand text-white' : 'text-ink-2 hover:text-white'
+                    }`}
+                  >
+                    {basis}이닝
+                  </button>
+                ))}
+              </div>
             </div>
           </div>
 
@@ -180,7 +204,17 @@ export default function TeamView({
           )}
         </section>
 
-        {summary && (
+        {summary && teamSubTab === 'lineup' && (
+          <LineupOptimizerPanel
+            summary={summary}
+            teamBoard={teamBoard}
+            activeYear={activeYear}
+            eraBasis={eraBasis}
+            onOpenPlayer={onOpenPlayer}
+          />
+        )}
+
+        {summary && teamSubTab === 'roster' && (
           <>
             {/* 팀 헤더 & 3단 요약 */}
             <section className="grid grid-cols-1 lg:grid-cols-3 gap-4">

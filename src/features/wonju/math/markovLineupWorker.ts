@@ -4,16 +4,24 @@ interface LineupReq {
   probs: number[][]; // K batters x [1B, 2B, 3B, HR, BB_HBP, SO, OUT]
   adv: number;
   pRoe: number;
+  sbWp?: number;
   iterations?: number;
 }
 
-function evaluateLineup7(order: number[], probs: number[][], adv: number, pRoe: number): number {
+function advanceFreeBase(bases: number): { nb: number; runs: number } {
+  const b1 = bases & 1;
+  const b2 = (bases >> 1) & 1;
+  const b3 = (bases >> 2) & 1;
+  const runs = b3;
+  const nb = (b1 << 1) | (b2 << 2);
+  return { nb, runs };
+}
+
+function evaluateLineup7(order: number[], probs: number[][], adv: number, pRoe: number, sbWp = 0): number {
   const K = order.length;
-  // Build sparse 1-inning transitions T[startSlot][endSlot] and mu[startSlot]
   const mu = new Float64Array(K);
   const T = Array.from({ length: K }, () => new Float64Array(K));
 
-  // Precompute per-slot state transitions (24 states)
   const slotQ: { s: number; runs: number; p: number }[][][] = order.map((idx) => {
     const [p1b, p2b, p3b, phr, pbb, pso, pout] = probs[idx];
     const pTrueOut = pout * (1 - pRoe);
@@ -22,17 +30,27 @@ function evaluateLineup7(order: number[], probs: number[][], adv: number, pRoe: 
     for (let outs = 0; outs < 3; outs++) {
       for (let bases = 0; bases < 8; bases++) {
         const s = outs * 8 + bases;
-        const b1 = bases & 1, b2 = (bases >> 1) & 1, b3 = (bases >> 2) & 1;
         const push = (no: number, nb: number, r: number, p: number) => {
-          if (p > 0) states[s].push({ s: no >= 3 ? 24 : no * 8 + nb, runs: r, p });
+          if (p <= 0) return;
+          if (no >= 3) {
+            states[s].push({ s: 24, runs: r, p });
+            return;
+          }
+          if (sbWp > 0 && nb > 0) {
+            const fb = advanceFreeBase(nb);
+            states[s].push({ s: no * 8 + nb, runs: r, p: p * (1 - sbWp) });
+            states[s].push({ s: no * 8 + fb.nb, runs: r + fb.runs, p: p * sbWp });
+          } else {
+            states[s].push({ s: no * 8 + nb, runs: r, p });
+          }
         };
+        const b1 = bases & 1, b2 = (bases >> 1) & 1, b3 = (bases >> 2) & 1;
         push(outs, 1 | (b1 << 1) | (b2 << 2), b3, p1b * (1 - adv));
         push(outs, 1 | (b1 << 2), b2 + b3, p1b * adv);
         push(outs, 2 | (b1 << 2), b2 + b3, p2b * (1 - adv));
         push(outs, 2, b1 + b2 + b3, p2b * adv);
         push(outs, 4, b1 + b2 + b3, p3b);
         push(outs, 0, b1 + b2 + b3 + 1, phr);
-        // Forced walk
         let nbW = bases | 1, rw = 0;
         if (b1) {
           let nb2 = b2, nb3 = b3;
@@ -55,12 +73,11 @@ function evaluateLineup7(order: number[], probs: number[][], adv: number, pRoe: 
     return states;
   });
 
-  // Forward probability propagation for each starting batter slot
   for (let start = 0; start < K; start++) {
     let cur = Array.from({ length: K }, () => new Float64Array(24));
     cur[start][0] = 1;
     let expR = 0;
-    for (let step = 0; step < 48; step++) {
+    for (let step = 0; step < 56; step++) {
       const nxt = Array.from({ length: K }, () => new Float64Array(24));
       let mass = 0;
       for (let slot = 0; slot < K; slot++) {
@@ -90,7 +107,6 @@ function evaluateLineup7(order: number[], probs: number[][], adv: number, pRoe: 
     mu[start] = expR;
   }
 
-  // Exact 7-inning expected runs via u_{t+1} = T^T u_t
   let u = new Float64Array(K);
   u[0] = 1;
   let totalRuns = 0;
@@ -106,16 +122,16 @@ function evaluateLineup7(order: number[], probs: number[][], adv: number, pRoe: 
 }
 
 self.onmessage = (ev: MessageEvent<LineupReq>) => {
-  const { probs, adv, pRoe, iterations = 350 } = ev.data;
+  const { probs, adv, pRoe, sbWp = 0, iterations = 360 } = ev.data;
   const K = probs.length;
-  let order = Array.from({ length: K }, (_, i) => i);
-  const startRuns = evaluateLineup7(order, probs, adv, pRoe);
+  const order = Array.from({ length: K }, (_, i) => i);
+  const startRuns = evaluateLineup7(order, probs, adv, pRoe, sbWp);
 
   let curOrder = [...order];
   let curVal = startRuns;
   let bestOrder = [...order];
   let bestVal = startRuns;
-  const history: number[] = [startRuns];
+  const history: number[] = [Number(startRuns.toFixed(4))];
 
   for (let it = 0; it < iterations; it++) {
     const temp = 0.08 * Math.pow(0.01, it / iterations);
@@ -124,7 +140,7 @@ self.onmessage = (ev: MessageEvent<LineupReq>) => {
     const j = Math.floor(Math.random() * K);
     if (i === j) continue;
     [cand[i], cand[j]] = [cand[j], cand[i]];
-    const val = evaluateLineup7(cand, probs, adv, pRoe);
+    const val = evaluateLineup7(cand, probs, adv, pRoe, sbWp);
     const delta = val - curVal;
     if (delta > 0 || Math.random() < Math.exp(delta / Math.max(temp, 1e-6))) {
       curOrder = cand;
@@ -134,8 +150,9 @@ self.onmessage = (ev: MessageEvent<LineupReq>) => {
         bestOrder = [...cand];
       }
     }
-    if (it % 25 === 0) history.push(Number(bestVal.toFixed(4)));
+    if (it % 20 === 0) history.push(Number(bestVal.toFixed(4)));
   }
+  history.push(Number(bestVal.toFixed(4)));
 
   self.postMessage({
     baselineRuns: Number(startRuns.toFixed(3)),

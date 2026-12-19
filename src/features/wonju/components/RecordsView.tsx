@@ -104,7 +104,12 @@ function buildColumns(
             <span className="text-sm font-semibold text-white truncate max-w-[84px] sm:max-w-[96px]" title={r.player.name}>{r.player.name}</span>
             {r.ties > 0 && <span className="text-[10px] text-ink-3 whitespace-nowrap">외 {r.ties}명</span>}
           </div>
-          <span className="sm:hidden block text-[11px] text-ink-3 truncate max-w-[104px]" title={r.team}>{r.team}</span>
+          <span
+            className="sm:hidden block text-[11px] text-ink-3 truncate max-w-[100px]"
+            title={mode === 'career' && r.period ? `${r.team} (${r.period})` : r.team}
+          >
+            {mode === 'career' && r.period ? `${r.team} · ${r.period}` : r.team}
+          </span>
         </div>
       )
     },
@@ -128,7 +133,7 @@ function buildColumns(
             key: 'period',
             label: '기간',
             align: 'left',
-            className: 'w-24',
+            className: 'hidden sm:table-cell w-24',
             render: (r) => <span className="text-xs text-ink-2 tabular-nums whitespace-nowrap">{r.period}</span>
           }
         ]
@@ -229,7 +234,12 @@ function buildPitcherColumns(mode: Mode, category: PitcherRecordCategory, showYe
             <span className="text-sm font-semibold text-white truncate max-w-[84px] sm:max-w-[96px]" title={r.player.name}>{r.player.name}</span>
             {r.ties > 0 && <span className="text-[10px] text-ink-3 whitespace-nowrap">외 {r.ties}명</span>}
           </div>
-          <span className="sm:hidden block text-[11px] text-ink-3 truncate max-w-[104px]" title={r.team}>{r.team}</span>
+          <span
+            className="sm:hidden block text-[11px] text-ink-3 truncate max-w-[100px]"
+            title={mode === 'career' && r.period ? `${r.team} (${r.period})` : r.team}
+          >
+            {mode === 'career' && r.period ? `${r.team} · ${r.period}` : r.team}
+          </span>
         </div>
       )
     },
@@ -253,7 +263,7 @@ function buildPitcherColumns(mode: Mode, category: PitcherRecordCategory, showYe
             key: 'period',
             label: '기간',
             align: 'left' as const,
-            className: 'w-24',
+            className: 'hidden sm:table-cell w-24',
             render: (r: RankedPitcherEntry) => <span className="text-xs text-ink-2 tabular-nums whitespace-nowrap">{r.period}</span>
           }
         ]
@@ -330,11 +340,11 @@ function RecordTable({
     <div className="overflow-x-auto">
       <table className="w-full border-collapse">
         <thead>
-          <tr className="h-[30px] bg-black/25 text-xs text-ink-2">
+          <tr className="h-[30px] bg-black/25 text-[11px] sm:text-xs text-ink-2">
             {columns.map((col) => (
               <th
                 key={col.key}
-                className={`px-2 font-medium whitespace-nowrap ${col.align === 'right' ? 'text-right' : 'text-left'} ${col.className || ''}`}
+                className={`px-1.5 sm:px-2 font-medium whitespace-nowrap ${col.align === 'right' ? 'text-right' : 'text-left'} ${col.className || ''}`}
               >
                 {col.label}
               </th>
@@ -349,7 +359,7 @@ function RecordTable({
               className="h-12 cursor-pointer hover:bg-white/[0.04] transition-colors"
             >
               {columns.map((col) => (
-                <td key={col.key} className={`px-2 ${col.align === 'right' ? 'text-right' : 'text-left'} text-sm ${col.className || ''}`}>
+                <td key={col.key} className={`px-1.5 sm:px-2 ${col.align === 'right' ? 'text-right' : 'text-left'} text-xs sm:text-sm ${col.className || ''}`}>
                   {col.render(row)}
                 </td>
               ))}

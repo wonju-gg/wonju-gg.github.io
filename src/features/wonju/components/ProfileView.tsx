@@ -102,7 +102,7 @@ export default function ProfileView({
               players={allPlayers}
               selectedId=""
               onSelect={(id) => openPlayerProfile(id)}
-              placeholder="선수 이름, 등번호, 팀명으로 도감 검색..."
+              placeholder="이름, 등번호, 팀명 검색..."
             />
           </div>
         </section>
@@ -206,11 +206,11 @@ export default function ProfileView({
             </div>
 
             {/* 히어로 도감 카드 */}
-            <section className={`dex-card-${profileData.tier} border rounded-xl p-6 `}>
-              <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-6">
-                <div className="flex items-start gap-4">
-                  <div className="w-20 h-20 rounded-xl bg-canvas/90 border border-line/80 flex flex-col items-center justify-center shrink-0 ring-1 ring-white/10">
-                    <span className="text-2xl font-black text-white">
+            <section className={`dex-card-${profileData.tier} border rounded-xl p-4 sm:p-6`}>
+              <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-5 sm:gap-6">
+                <div className="flex items-start gap-3 sm:gap-4 min-w-0">
+                  <div className="w-16 h-16 sm:w-20 sm:h-20 rounded-xl bg-canvas/90 border border-line/80 flex flex-col items-center justify-center shrink-0 ring-1 ring-white/10">
+                    <span className="text-xl sm:text-2xl font-black text-white">
                       {selectedPlayer.backNumber != null ? selectedPlayer.backNumber : selectedPlayer.name.slice(0, 1)}
                     </span>
                     <span className="text-[11px] font-extrabold text-brand-soft mt-0.5">
@@ -218,26 +218,26 @@ export default function ProfileView({
                     </span>
                   </div>
 
-                  <div>
-                    <div className="flex flex-wrap items-center gap-2">
+                  <div className="min-w-0 flex-1">
+                    <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
                       <h1 className="text-2xl sm:text-3xl font-black text-white tracking-tight">
                         {selectedPlayer.name}
                       </h1>
                       <TierBadge tier={profileData.tier} size="lg" />
                       {profileData.tier !== 'UNRANKED' && (
                         <span
-                          className="inline-flex items-center gap-1.5 text-[11px] font-mono font-bold text-amber-200 bg-canvas/85 px-2.5 py-1 rounded-full border border-amber-400/30"
+                          className="inline-flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[11px] font-mono font-bold text-amber-200 bg-canvas/85 px-2.5 py-1 rounded-xl sm:rounded-full border border-amber-400/30"
                           title={`${TIER_META[profileData.tier as TierGrade]?.desc || ""} (표본 반영률 ${profileData.reliability}%)`}
                         >
-                          <span>종합 {profileData.tierScore}점</span>
+                          <span className="whitespace-nowrap">종합 {profileData.tierScore}점</span>
                           <span className="text-ink-3">·</span>
-                          <span className="text-brand-soft">스카우팅 {profileData.scout2080}/80</span>
+                          <span className="text-brand-soft whitespace-nowrap">스카우팅 {profileData.scout2080}/80</span>
                           <span className="hidden sm:inline text-ink-3">·</span>
-                          <span className="hidden sm:inline text-ink-2 font-sans">신뢰도 {profileData.reliability}%</span>
+                          <span className="hidden sm:inline text-ink-2 font-sans whitespace-nowrap">신뢰도 {profileData.reliability}%</span>
                         </span>
                       )}
                       <ArchetypeChip type={selectedPlayer.type} stats={profileData.activeStats} />
-                      <span className="inline-flex items-center gap-1 text-[11px] font-mono text-ink-2 bg-canvas/80 px-2 py-0.5 rounded-lg border border-line">
+                      <span className="inline-flex items-center gap-1 text-[11px] font-mono text-ink-2 bg-canvas/80 px-2 py-0.5 rounded-lg border border-line whitespace-nowrap">
                         <Hash className="w-3 h-3 text-ink-3" />
                         {selectedPlayer.id.slice(0, 10)}
                       </span>
@@ -259,26 +259,27 @@ export default function ProfileView({
                         <button
                           key={t}
                           onClick={() => openTeamView(t)}
-                          className="inline-flex items-center gap-1 hover:opacity-85 transition-opacity"
+                          className="inline-flex items-center gap-1 max-w-full hover:opacity-85 transition-opacity"
                           title={`${t} 팀 전력·로스터 보기`}
                         >
                           <TeamBadge team={t} />
-                          {i === 0 && <span className="text-[10px] text-emerald-400 font-bold">(최근)</span>}
+                          {i === 0 && <span className="text-[10px] text-emerald-400 font-bold shrink-0">(최근)</span>}
                         </button>
                       ))}
                     </div>
 
                     {titleAwards.length > 0 && (
                       <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
-                        <span className="text-[11px] text-amber-300 font-bold inline-flex items-center gap-1 mr-0.5">
+                        <span className="text-[11px] text-amber-300 font-bold inline-flex items-center gap-1 mr-0.5 shrink-0">
                           <Trophy className="w-3.5 h-3.5" /> 타이틀:
                         </span>
                         {titleAwards.slice(0, 8).map((aw, idx) => (
                           <span
                             key={`${aw.year}-${aw.competition}-${aw.label}-${idx}`}
-                            className="inline-flex items-center px-2 py-0.5 rounded-full bg-amber-400/15 border border-amber-400/35 text-[11px] font-bold text-amber-200"
+                            className="inline-flex flex-wrap items-center gap-x-1 px-2 py-0.5 rounded-lg sm:rounded-full bg-amber-400/15 border border-amber-400/35 text-[11px] font-bold text-amber-200 leading-snug"
                           >
-                            {aw.year} {aw.competition} {aw.label} 1위
+                            <span>{aw.year} {aw.competition}</span>
+                            <span className="whitespace-nowrap">{aw.label} 1위</span>
                           </span>
                         ))}
                         {titleAwards.length > 8 && (
@@ -291,10 +292,10 @@ export default function ProfileView({
 
                 {/* 기간 선택 */}
                 <div className="flex flex-col sm:items-end gap-2">
-                  <div className="flex items-center gap-2">
+                  <div className="flex flex-wrap items-center gap-2">
                     <button
                       onClick={() => setProfilePeriod('ALL')}
-                      className={`px-3 py-1.5 rounded-xl text-xs font-bold border transition-colors ${
+                      className={`px-3 py-1.5 rounded-xl text-xs font-bold border whitespace-nowrap transition-colors ${
                         profilePeriod === 'ALL'
                           ? 'bg-brand text-white border-brand'
                           : 'bg-canvas text-ink-2 border-line hover:text-white'
@@ -316,13 +317,13 @@ export default function ProfileView({
                     </select>
                   </div>
                   {selectedPlayer.type === 'PITCHER' && (
-                    <div className="inline-flex items-center gap-1 bg-canvas p-1 rounded-lg">
-                      <span className="text-[11px] text-ink-2 px-2">자책 기준</span>
+                    <div className="inline-flex items-center gap-1 bg-canvas p-1 rounded-lg self-start sm:self-end">
+                      <span className="text-[11px] text-ink-2 px-2 whitespace-nowrap">자책 기준</span>
                       {[7, 9].map((b) => (
                         <button
                           key={b}
                           onClick={() => setEraBasis(b)}
-                          className={`px-2.5 py-0.5 rounded-lg text-[11px] font-bold ${
+                          className={`px-2.5 py-0.5 rounded-lg text-[11px] font-bold whitespace-nowrap ${
                             eraBasis === b ? 'bg-brand text-white' : 'text-ink-2'
                           }`}
                         >
@@ -335,67 +336,69 @@ export default function ProfileView({
               </div>
 
               {/* 4개 핵심 수치 타일 */}
-              <div className="mt-6 grid grid-cols-2 lg:grid-cols-4 gap-3">
+              <div className="mt-5 sm:mt-6 grid grid-cols-2 lg:grid-cols-4 gap-2.5 sm:gap-3">
                 {selectedPlayer.type === 'BATTER' ? (
                   <>
-                    <div className="bg-canvas/80 border border-line/90 rounded-xl p-4">
+                    <div className="bg-canvas/80 border border-line/90 rounded-xl p-3 sm:p-4 min-w-0">
                       <p className="text-[11px] font-semibold text-ink-2">
                         출루+장타 <span className="text-slate-600 font-mono">OPS</span>
                       </p>
-                      <p className="text-2xl font-black font-mono text-amber-300 mt-1 tabular-nums">
+                      <p className="text-xl sm:text-2xl font-black font-mono text-amber-300 mt-1 tabular-nums">
                         {profileData.activeStats.ops.toFixed(3)}
                       </p>
                     </div>
-                    <div className="bg-canvas/80 border border-line/90 rounded-xl p-4">
+                    <div className="bg-canvas/80 border border-line/90 rounded-xl p-3 sm:p-4 min-w-0">
                       <p className="text-[11px] font-semibold text-ink-2">타율 (안타 확률)</p>
-                      <p className="text-2xl font-black font-mono text-white mt-1 tabular-nums">
+                      <p className="text-xl sm:text-2xl font-black font-mono text-white mt-1 tabular-nums">
                         {formatRate(profileData.activeStats.avg)}
                       </p>
                     </div>
-                    <div className="bg-canvas/80 border border-line/90 rounded-xl p-4">
+                    <div className="bg-canvas/80 border border-line/90 rounded-xl p-3 sm:p-4 min-w-0">
                       <p className="text-[11px] font-semibold text-ink-2">홈런 / 타점 / 총루타</p>
-                      <p className="text-xl sm:text-2xl font-black font-mono text-emerald-300 mt-1 tabular-nums">
-                        {profileData.activeStats.hr}
-                        <span className="text-xs text-ink-3 font-normal mx-1">/</span>
-                        {profileData.activeStats.rbi}
-                        <span className="text-xs text-sky-300 font-semibold ml-2 whitespace-nowrap">({profileData.activeStats.tb}루타)</span>
+                      <p className="text-lg sm:text-2xl font-black font-mono text-emerald-300 mt-1 tabular-nums flex flex-wrap items-baseline gap-x-1.5 gap-y-0.5">
+                        <span className="whitespace-nowrap">
+                          {profileData.activeStats.hr}
+                          <span className="text-xs text-ink-3 font-normal mx-1">/</span>
+                          {profileData.activeStats.rbi}
+                        </span>
+                        <span className="text-xs text-sky-300 font-semibold whitespace-nowrap">({profileData.activeStats.tb}루타)</span>
                       </p>
                     </div>
-                    <div className="bg-canvas/80 border border-line/90 rounded-xl p-4">
+                    <div className="bg-canvas/80 border border-line/90 rounded-xl p-3 sm:p-4 min-w-0">
                       <p className="text-[11px] font-semibold text-ink-2">출루율 / 볼삼비</p>
-                      <p className="text-2xl font-black font-mono text-brand-soft mt-1 tabular-nums">
-                        {formatRate(profileData.activeStats.obp)}
-                        <span className="text-xs text-ink-2 font-normal ml-2">({profileData.activeStats.bbk.toFixed(2)})</span>
+                      <p className="text-xl sm:text-2xl font-black font-mono text-brand-soft mt-1 tabular-nums flex flex-wrap items-baseline gap-x-1.5 gap-y-0.5">
+                        <span>{formatRate(profileData.activeStats.obp)}</span>
+                        <span className="text-xs text-ink-2 font-normal whitespace-nowrap">({profileData.activeStats.bbk.toFixed(2)})</span>
                       </p>
                     </div>
                   </>
                 ) : (
                   <>
-                    <div className="bg-canvas/80 border border-line/90 rounded-xl p-4">
+                    <div className="bg-canvas/80 border border-line/90 rounded-xl p-3 sm:p-4 min-w-0">
                       <p className="text-[11px] font-semibold text-ink-2">평균자책 ({eraBasis}이닝)</p>
-                      <p className="text-2xl font-black font-mono text-brand-soft mt-1 tabular-nums">
+                      <p className="text-xl sm:text-2xl font-black font-mono text-brand-soft mt-1 tabular-nums">
                         {profileData.activeStats.era.toFixed(2)}
                       </p>
                     </div>
-                    <div className="bg-canvas/80 border border-line/90 rounded-xl p-4">
+                    <div className="bg-canvas/80 border border-line/90 rounded-xl p-3 sm:p-4 min-w-0">
                       <p className="text-[11px] font-semibold text-ink-2">
                         이닝당 주자 <span className="text-slate-600 font-mono">WHIP</span>
                       </p>
-                      <p className="text-2xl font-black font-mono text-white mt-1 tabular-nums">
+                      <p className="text-xl sm:text-2xl font-black font-mono text-white mt-1 tabular-nums">
                         {profileData.activeStats.whip.toFixed(2)}
                       </p>
                     </div>
-                    <div className="bg-canvas/80 border border-line/90 rounded-xl p-4">
+                    <div className="bg-canvas/80 border border-line/90 rounded-xl p-3 sm:p-4 min-w-0">
                       <p className="text-[11px] font-semibold text-ink-2">승 - 패 - 세이브</p>
-                      <p className="text-2xl font-black font-mono text-emerald-300 mt-1 tabular-nums">
+                      <p className="text-xl sm:text-2xl font-black font-mono text-emerald-300 mt-1 tabular-nums whitespace-nowrap">
                         {profileData.activeStats.w}-{profileData.activeStats.l}-{profileData.activeStats.sv}
                       </p>
                     </div>
-                    <div className="bg-canvas/80 border border-line/90 rounded-xl p-4">
+                    <div className="bg-canvas/80 border border-line/90 rounded-xl p-3 sm:p-4 min-w-0">
                       <p className="text-[11px] font-semibold text-ink-2">소화 이닝 / 탈삼진</p>
-                      <p className="text-2xl font-black font-mono text-amber-300 mt-1 tabular-nums">
-                        {profileData.activeStats.ipDisplay}
-                        <span className="text-xs text-ink-2 font-normal ml-2">({profileData.activeStats.so}삼진)</span>
+                      <p className="text-xl sm:text-2xl font-black font-mono text-amber-300 mt-1 tabular-nums flex flex-wrap items-baseline gap-x-1.5 gap-y-0.5">
+                        <span>{profileData.activeStats.ipDisplay}</span>
+                        <span className="text-xs text-ink-2 font-normal whitespace-nowrap">({profileData.activeStats.so}삼진)</span>
                       </p>
                     </div>
                   </>
@@ -503,10 +506,10 @@ export default function ProfileView({
               return (
                 <section className="grid grid-cols-1 lg:grid-cols-12 gap-4">
                   {exp && (
-                    <div className="lg:col-span-5 bg-card rounded-xl p-5 space-y-3">
-                      <div className="flex items-center justify-between gap-2">
+                    <div className="lg:col-span-5 bg-card rounded-xl p-4 sm:p-5 space-y-3">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
                         <h2 className="text-sm font-extrabold text-white">표본 보정 기대 성적 · 리그 환산</h2>
-                        <span className="text-[10px] px-2 py-0.5 rounded bg-brand/20 text-brand-soft font-bold">Empirical Bayes</span>
+                        <span className="text-[10px] px-2 py-0.5 rounded bg-brand/20 text-brand-soft font-bold whitespace-nowrap shrink-0">Empirical Bayes</span>
                       </div>
                       <div className="grid grid-cols-2 gap-2.5">
                         {isBatter ? (
@@ -542,10 +545,10 @@ export default function ProfileView({
                   )}
 
                   {sims && sims.length > 0 && (
-                    <div className={`${exp ? 'lg:col-span-7' : 'lg:col-span-12'} bg-card rounded-xl p-5 space-y-3`}>
-                      <div className="flex items-center justify-between gap-2">
+                    <div className={`${exp ? 'lg:col-span-7' : 'lg:col-span-12'} bg-card rounded-xl p-4 sm:p-5 space-y-3`}>
+                      <div className="flex flex-wrap items-center justify-between gap-2">
                         <h2 className="text-sm font-extrabold text-white">플레이 스타일 닮은꼴 TOP 3</h2>
-                        <span className="text-[10px] text-ink-3">코사인 유사도 기반</span>
+                        <span className="text-[10px] text-ink-3 whitespace-nowrap shrink-0">코사인 유사도 기반</span>
                       </div>
                       <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
                         {sims.map((sim: any) => (

@@ -1,5 +1,5 @@
-import type { ReactNode, RefObject } from 'react';
-import { Award, BarChart3, BookOpen, Compass, Medal, Search, Swords, Trophy, User, Users, X } from 'lucide-react';
+import { useState, type ReactNode, type RefObject } from 'react';
+import { Award, BarChart3, BookOpen, Compass, Eye, Medal, Search, Swords, Trophy, User, Users, X } from 'lucide-react';
 import { computeBatterStats, computePitcherStats, formatInnings, formatRate } from '../domain';
 import { TeamBadge } from './Shared';
 
@@ -18,6 +18,49 @@ const NAV_TABS: { id: AppView; label: string; shortLabel: string; icon: typeof B
   { id: 'compare', label: '1:1 비교', shortLabel: '1:1비교', icon: Swords },
   { id: 'galaxy', label: '은하수 맵', shortLabel: '은하수', icon: Compass }
 ];
+
+const HITS_BADGE_URL =
+  'https://hits.sh/wonju-gg.github.io.svg?view=today-total&style=flat&label=TODAY%2FALL&color=5383e8&labelColor=282830';
+const HITS_DASHBOARD_URL = 'https://hits.sh/wonju-gg.github.io/';
+
+function DailyHitsBadge() {
+  const [hidden, setHidden] = useState(false);
+  const isLocal =
+    typeof window !== 'undefined' &&
+    (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1');
+
+  if (hidden) return null;
+
+  if (isLocal) {
+    return (
+      <span
+        title="배포 환경(wonju-gg.github.io)에서 일별/누적 조회수가 자동 집계됩니다"
+        className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-card-2 border border-line/70 text-[10px] font-mono text-ink-2 whitespace-nowrap shrink-0"
+      >
+        <Eye className="w-3 h-3 text-brand-soft" />
+        오늘/누적
+      </span>
+    );
+  }
+
+  return (
+    <a
+      href={HITS_DASHBOARD_URL}
+      target="_blank"
+      rel="noopener noreferrer"
+      title="오늘 / 누적 조회수 (클릭하면 일별·월별 방문 통계 대시보드 확인)"
+      className="inline-flex items-center shrink-0 hover:opacity-90 transition-opacity"
+    >
+      <img
+        src={HITS_BADGE_URL}
+        alt="오늘 / 누적 조회수"
+        loading="lazy"
+        onError={() => setHidden(true)}
+        className="h-[18px] w-auto rounded-[4px] block"
+      />
+    </a>
+  );
+}
 
 function formatUpdated(iso: string | null) {
   if (!iso) return null;
@@ -61,8 +104,8 @@ export function AppHeader({
     <>
       {/* 1단: 상단 스트립 */}
       <div className="bg-black/35 border-b border-line/60">
-        <div className="max-w-[1120px] mx-auto px-4 h-10 flex items-center justify-between gap-3 text-xs">
-          <div className="flex items-center gap-2.5 min-w-0">
+        <div className="max-w-[1120px] mx-auto px-3 sm:px-4 h-10 flex items-center justify-between gap-2 sm:gap-3 text-xs">
+          <div className="flex items-center gap-2 sm:gap-2.5 min-w-0">
             <span className="text-sm font-black tracking-tight text-white shrink-0">
               WONJU<span className="text-coral">.GG</span>
             </span>
@@ -72,18 +115,19 @@ export function AppHeader({
               북원 2부 · 영서 3부
             </span>
           </div>
-          <div className="flex items-center gap-3 shrink-0 text-ink-3">
+          <div className="flex items-center gap-2 sm:gap-3 shrink-0 text-ink-3">
             {updated && <span className="hidden sm:inline tabular-nums">데이터 기준 {updated}</span>}
+            <DailyHitsBadge />
             <button
               onClick={onOpenTierGuide}
-              className="sm:hidden inline-flex items-center gap-1 text-rose-300 hover:text-white transition-colors"
+              className="sm:hidden inline-flex items-center gap-1 text-rose-300 hover:text-white transition-colors whitespace-nowrap"
             >
               <Award className="w-3.5 h-3.5" />
               티어 기준
             </button>
             <button
               onClick={onOpenGlossary}
-              className="sm:hidden inline-flex items-center gap-1 text-ink-2 hover:text-white transition-colors"
+              className="sm:hidden inline-flex items-center gap-1 text-ink-2 hover:text-white transition-colors whitespace-nowrap"
             >
               <BookOpen className="w-3.5 h-3.5" />
               용어

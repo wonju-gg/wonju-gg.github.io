@@ -1,0 +1,984 @@
+#!/usr/bin/env python3
+"""WONJU.GG Mathematical & Comparison Engine Offline Pipeline.
+
+Reads ONLY cleaned JSONs from public/data/ (never touches data/raw/ or scripts/local/).
+Outputs compact math artifacts into public/data/math/ and indented copies to data/out/math/.
+"""
+
+from __future__ import annotations
+
+import json
+import math
+from collections import defaultdict
+from datetime import datetime, timezone
+from pathlib import Path
+from typing import Any
+
+import numpy as np
+from scipy.optimize import minimize_scalar
+from scipy.sparse import lil_matrix
+from scipy.sparse.linalg import lsqr
+from scipy.special import betainc as scipy_betainc
+from scipy.special import digamma, gammaln
+from scipy.stats import norm
+from sklearn.covariance import LedoitWolf
+from sklearn.decomposition import PCA
+from sklearn.mixture import GaussianMixture
+from sklearn.preprocessing import StandardScaler
+
+ROOT = Path(__file__).resolve().parents[1]
+PUBLIC_DATA = ROOT / "public" / "data"
+OUT_MATH = ROOT / "data" / "out" / "math"
+PUB_MATH = PUBLIC_DATA / "math"
+
+EPS = 1e-12
+# 7 타석 결과: [1B, 2B, 3B, HR, BB+HBP, SO, BIP_OUT]
+OUTCOME_NAMES = ["1B", "2B", "3B", "HR", "BB_HBP", "SO", "OUT"]
+
+
+# ----------------------------------------------------------------------------
+# 0. Null-safe utilities & schema adapters
+# ----------------------------------------------------------------------------
+def num_or_none(v: Any) -> float | None:
+    if v is None or v == "":
+        return None
+    try:
+        f = float(v)
+        return f if math.isfinite(f) else None
+    except (TypeError, ValueError):
+        return None
+
+
+def safe_int(v: Any, default: int = 0) -> int:
+    n = num_or_none(v)
+    return int(round(n)) if n is not None else default
+
+
+def is_valid_batter_row(r: dict) -> bool:
+    return bool(r.get("player_id") and r.get("season") is not None and safe_int(r.get("pa")) > 0)
+
+
+def is_valid_pitcher_row(r: dict) -> bool:
+    return bool(r.get("player_id") and r.get("season") is not None and safe_int(r.get("outs")) > 0)
+
+
+def stratum_key(r: dict) -> str:
+    return f"{r['season']}|{r.get('league_group_code', '0')}"
+
+
+def batter_outcome_vec(r: dict) -> np.ndarray | None:
+    """Returns [1B, 2B, 3B, HR, BB+HBP, SO, BIP_OUT] or None if inconsistent."""
+    ab = num_or_none(r.get("ab"))
+    h = num_or_none(r.get("h"))
+    d2 = num_or_none(r.get("d2"))
+    d3 = num_or_none(r.get("d3"))
+    hr = num_or_none(r.get("hr"))
+    bb = num_or_none(r.get("bb"))
+    hbp = num_or_none(r.get("hbp"))
+    so = num_or_none(r.get("so"))
+    sf = num_or_none(r.get("sf")) or 0.0
+    if any(x is None for x in (ab, h, d2, d3, hr, bb, hbp, so)):
+        return None
+    assert ab is not None and h is not None and d2 is not None and d3 is not None
+    assert hr is not None and bb is not None and hbp is not None and so is not None
+    s1 = h - d2 - d3 - hr
+    bip_out = ab - h - so + sf
+    if s1 < 0 or bip_out < 0:
+        return None
+    vec = np.array([s1, d2, d3, hr, bb + hbp, so, bip_out], dtype=np.float64)
+    return vec if vec.sum() > 0 else None
+
+
+def pitcher_outcome_vec(r: dict) -> np.ndarray | None:
+    """Returns [H_est_1B, ..., or collapsed 4-cat: H_nonHR, HR, BB+HBP, SO, OUT_BIP]."""
+    ab = num_or_none(r.get("ab"))
+    h = num_or_none(r.get("h"))
+    hr = num_or_none(r.get("hr"))
+    bb = num_or_none(r.get("bb"))
+    hbp = num_or_none(r.get("hbp"))
+    so = num_or_none(r.get("so"))
+    sf = num_or_none(r.get("sf")) or 0.0
+    if any(x is None for x in (ab, h, hr, bb, hbp, so)):
+        return None
+    assert ab is not None and h is not None and hr is not None
+    assert bb is not None and hbp is not None and so is not None
+    if h < hr:
+        return None
+    bip_out = ab - h - so + sf
+    if bip_out < 0:
+        return None
+    # Note: HTML pitcher table lacks 2B/3B allowed; HR/non-HR hits kept cleanly separated.
+    vec = np.array([h - hr, hr, bb + hbp, so, bip_out], dtype=np.float64)
+    return vec if vec.sum() > 0 else None
+
+
+# ----------------------------------------------------------------------------
+# 1. Empirical Bayes: Dirichlet-Multinomial (Minka 2000) + Beta-Binomial (Kleinman 1973)
+# ----------------------------------------------------------------------------
+def fit_dirichlet_minka(X: np.ndarray, max_iter: int = 200, tol: float = 1e-6) -> np.ndarray:
+    """Fits Dirichlet concentration alpha for rows of count matrix X (I x K)."""
+    totals = X.sum(axis=1)
+    mask = totals > 0
+    X = X[mask]
+    totals = totals[mask]
+    K = X.shape[1]
+    if len(X) < 15:
+        pi = (X.sum(axis=0) + 1.0) / (totals.sum() + K)
+        return np.clip(pi * 40.0, 1e-2, None)
+
+    pi = (X.sum(axis=0) + 0.5) / (totals.sum() + 0.5 * K)
+    # Kleinman-style initialization for concentration M
+    alpha = np.clip(pi * 60.0, 1e-2, None)
+
+    for _ in range(max_iter):
+        s = alpha.sum()
+        num = np.sum(digamma(X + alpha) - digamma(alpha), axis=0)
+        den = np.sum(digamma(totals + s) - digamma(s))
+        if den <= EPS:
+            break
+        alpha_new = np.clip(alpha * (num / den), 1e-3, 5000.0)
+        if np.max(np.abs(alpha_new - alpha)) < tol:
+            alpha = alpha_new
+            break
+        alpha = alpha_new
+    return alpha
+
+
+def fit_beta_binomial_mom(k: np.ndarray, n: np.ndarray, min_m: float = 10.0, max_m: float = 600.0) -> tuple[float, float]:
+    """Kleinman (1973) weighted moment estimator for Beta(a0, b0)."""
+    mask = n > 0
+    k, n = k[mask].astype(float), n[mask].astype(float)
+    I = len(n)
+    N = n.sum()
+    if I < 10 or N <= 0:
+        pi = float(np.clip((k.sum() + 1) / (N + 2), 1e-3, 1 - 1e-3))
+        return pi * 50.0, (1 - pi) * 50.0
+    pi = float(np.clip(k.sum() / N, 1e-4, 1 - 1e-4))
+    p_hat = k / n
+    S = float(np.sum(n * (p_hat - pi) ** 2))
+    W2 = float(np.sum(n ** 2))
+    denom = (N - W2 / N) - (I - 1)
+    if denom <= EPS:
+        M = 50.0
+    else:
+        rho = (S / (pi * (1 - pi)) - (I - 1)) / denom
+        if rho <= 1e-4:
+            M = max_m
+        elif rho >= 0.99:
+            M = min_m
+        else:
+            M = float(np.clip((1 - rho) / rho, min_m, max_m))
+    return pi * M, (1 - pi) * M
+
+
+def fit_gamma_poisson_mom(y: np.ndarray, exposure: np.ndarray) -> tuple[float, float]:
+    """Moment estimator for Gamma(shape=a0, rate=b0) prior of Poisson rate lambda = y / exposure."""
+    mask = exposure > 0
+    y, E = y[mask].astype(float), exposure[mask].astype(float)
+    if len(E) < 10 or E.sum() <= 0:
+        lam = max((y.sum() + 1.0) / (E.sum() + 1.0), 1e-3)
+        return lam * 15.0, 15.0
+    lam = float(np.clip(y.sum() / E.sum(), 1e-4, 100.0))
+    # Unbiased-ish variance of rate minus Poisson sampling variance
+    rates = y / E
+    w = E / E.sum()
+    emp_var = float(np.sum(w * (rates - lam) ** 2))
+    samp_var = float(np.sum(w * (lam / E)))
+    tau2 = max(emp_var - samp_var, (lam * 0.12) ** 2)
+    a0 = float(np.clip((lam ** 2) / tau2, 0.5, 200.0))
+    b0 = float(a0 / lam)
+    return a0, b0
+
+
+def js_divergence(p: np.ndarray, q: np.ndarray) -> float:
+    p = np.clip(p, EPS, 1.0)
+    q = np.clip(q, EPS, 1.0)
+    p /= p.sum()
+    q /= q.sum()
+    m = 0.5 * (p + q)
+    kl_pm = float(np.sum(p * np.log(p / m)))
+    kl_qm = float(np.sum(q * np.log(q / m)))
+    return math.sqrt(max(0.0, 0.5 * (kl_pm + kl_qm)))
+
+
+def log_bayes_factor_bb(xA: float, nA: float, xB: float, nB: float, a0: float, b0: float) -> float:
+    def log_beta(a: float, b: float) -> float:
+        return float(gammaln(a) + gammaln(b) - gammaln(a + b))
+    return (
+        log_beta(a0 + xA, b0 + nA - xA)
+        + log_beta(a0 + xB, b0 + nB - xB)
+        - log_beta(a0, b0)
+        - log_beta(a0 + xA + xB, b0 + nA + nB - xA - xB)
+    )
+
+
+def exact_prob_gamma_gt(aA: float, bA: float, aB: float, bB: float) -> float:
+    """Exact P(lambda_A > lambda_B) for Gamma(shape, rate) via regularized incomplete beta."""
+    return float(scipy_betainc(aB, aA, bB / (bA + bB)))
+
+
+# ----------------------------------------------------------------------------
+# 2. Cross-Era & Cross-Division Linear Mixed-Effects (Huber IRLS + Ridge LSQR)
+# ----------------------------------------------------------------------------
+def fit_era_division_lmm(
+    player_ids: list[str],
+    strata: list[str],
+    tenures: np.ndarray,
+    y: np.ndarray,
+    exposures: np.ndarray,
+    kappa: float = 35.0,
+    lam_player: float = 2.5,
+    lam_stratum: float = 0.5,
+    huber_delta: float = 0.15,
+    n_irls: int = 8,
+    ref_stratum: str | None = None,
+) -> dict[str, Any]:
+    """Solves y_is = mu + theta_i + gamma_s + b1*tau + b2*tau^2 via sparse Huber-Ridge LSQR."""
+    uniq_p = sorted(set(player_ids))
+    uniq_s = sorted(set(strata))
+    if ref_stratum not in uniq_s:
+        ref_stratum = uniq_s[-1]
+    free_s = [s for s in uniq_s if s != ref_stratum]
+
+    p_idx = {p: i for i, p in enumerate(uniq_p)}
+    s_idx = {s: i for i, s in enumerate(free_s)}
+    n_obs = len(y)
+    n_p = len(uniq_p)
+    n_s = len(free_s)
+    # Columns: [mu(1), tau(1), tau^2(1), theta(n_p), gamma(n_s)]
+    n_cols = 3 + n_p + n_s
+    mu0 = float(np.average(y, weights=exposures))
+    tau_c = tenures - np.mean(tenures)
+    tau2_c = (tau_c ** 2) - np.mean(tau_c ** 2)
+
+    base_w = exposures / (exposures + kappa)
+    irls_w = np.ones(n_obs, dtype=np.float64)
+
+    A = lil_matrix((n_obs + n_p + n_s, n_cols), dtype=np.float64)
+    for i in range(n_obs):
+        A[i, 0] = 1.0
+        A[i, 1] = tau_c[i]
+        A[i, 2] = tau2_c[i]
+        A[i, 3 + p_idx[player_ids[i]]] = 1.0
+        if strata[i] in s_idx:
+            A[i, 3 + n_p + s_idx[strata[i]]] = 1.0
+    for j in range(n_p):
+        A[n_obs + j, 3 + j] = math.sqrt(lam_player)
+    for j in range(n_s):
+        A[n_obs + n_p + j, 3 + n_p + j] = math.sqrt(lam_stratum)
+    A_csr = A.tocsr()
+
+    sol = np.zeros(n_cols, dtype=np.float64)
+    for _ in range(n_irls):
+        rw = np.sqrt(np.concatenate([base_w * irls_w, np.ones(n_p + n_s)]))
+        Aw = A_csr.multiply(rw[:, None])
+        bw = np.concatenate([y - mu0, np.zeros(n_p + n_s)]) * rw
+        sol = lsqr(Aw, bw, atol=1e-8, btol=1e-8)[0]
+        resid = (y - mu0) - A_csr[:n_obs] @ sol
+        abs_r = np.abs(resid)
+        irls_w = np.where(abs_r <= huber_delta, 1.0, huber_delta / np.maximum(abs_r, EPS))
+
+    strata_effects = {ref_stratum: 0.0}
+    for s, j in s_idx.items():
+        strata_effects[s] = round(float(sol[3 + n_p + j]), 4)
+
+    # Count dual-stratum bridge players for identifiability transparency
+    player_strata = defaultdict(set)
+    for p, s in zip(player_ids, strata):
+        player_strata[p].add(s)
+    bridge_players = sum(1 for ss in player_strata.values() if len(ss) >= 2)
+
+    return {
+        "refStratum": ref_stratum,
+        "intercept": round(float(mu0 + sol[0]), 4),
+        "tenureSlope": round(float(sol[1]), 5),
+        "tenureQuad": round(float(sol[2]), 6),
+        "strataEffects": strata_effects,
+        "bridgePlayerCount": bridge_players,
+        "obsCount": n_obs,
+    }
+
+
+def quantile_map_table(vals: np.ndarray, grid_q: np.ndarray) -> list[float]:
+    return [round(float(x), 4) for x in np.quantile(vals, grid_q)]
+
+
+# ----------------------------------------------------------------------------
+# 3. Ledoit-Wolf ZCA Similarity + GMM Soft Archetypes + UMAP/PCA + DTW
+# ----------------------------------------------------------------------------
+def build_manifold_and_similarity(
+    ids: list[str],
+    features: np.ndarray,
+    quality: np.ndarray,
+    top_k: int = 5,
+    max_gmm_k: int = 6,
+) -> dict[str, Any]:
+    scaler = StandardScaler()
+    Z = scaler.fit_transform(features)
+    lw = LedoitWolf().fit(Z)
+    cov = lw.covariance_
+    eigvals, eigvecs = np.linalg.eigh(cov)
+    eigvals = np.maximum(eigvals, 1e-5)
+    # ZCA whitening matrix: Sigma^{-1/2}
+    inv_sqrt_cov = eigvecs @ np.diag(1.0 / np.sqrt(eigvals)) @ eigvecs.T
+    W = Z @ inv_sqrt_cov
+    norms = np.maximum(np.linalg.norm(W, axis=1, keepdims=True), EPS)
+    Wn = W / norms
+
+    # Cosine similarity on ZCA-whitened space (decorrelated style!)
+    sim_mat = Wn @ Wn.T
+    np.fill_diagonal(sim_mat, -2.0)
+
+    # GMM soft archetypes selected by BIC
+    best_gmm = None
+    best_bic = float("inf")
+    n_samples = len(ids)
+    upper_k = min(max_gmm_k, max(2, n_samples // 60))
+    for k in range(2, upper_k + 1):
+        gmm = GaussianMixture(n_components=k, covariance_type="full", reg_covar=1e-4, n_init=3, random_state=42)
+        gmm.fit(Z)
+        bic = gmm.bic(Z)
+        if bic < best_bic:
+            best_bic = bic
+            best_gmm = gmm
+    probs = best_gmm.predict_proba(Z) if best_gmm is not None else np.ones((n_samples, 1))
+
+    # 2D projection: try UMAP, fallback to PCA deterministically
+    method = "pca"
+    try:
+        import umap  # type: ignore
+        reducer = umap.UMAP(n_neighbors=min(20, max(5, n_samples - 1)), min_dist=0.25, metric="cosine", random_state=42)
+        xy = reducer.fit_transform(W)
+        method = "umap"
+    except Exception:
+        xy = PCA(n_components=2, random_state=42).fit_transform(W)
+
+    # Normalize coordinates to [-1, 1] for compact Canvas rendering
+    xy_min, xy_max = xy.min(axis=0), xy.max(axis=0)
+    span = np.maximum(xy_max - xy_min, EPS)
+    xy_norm = 2.0 * (xy - xy_min) / span - 1.0
+
+    # Compact per-player entries: [id, x, y, q, gmmProbs, [[nnId, styleSimInt], ...]]
+    q_std = max(float(np.std(quality)), 1e-3)
+    entries = []
+    for i, pid in enumerate(ids):
+        # Retrieve top_k*2 by style, let UI blend with quality delta
+        order = np.argpartition(sim_mat[i], -top_k * 2)[-top_k * 2 :]
+        order = order[np.argsort(sim_mat[i, order])[::-1]][:top_k]
+        nn = [[ids[j], int(round(((sim_mat[i, j] + 1.0) * 0.5) * 100))] for j in order]
+        entries.append({
+            "id": pid,
+            "xy": [round(float(xy_norm[i, 0]), 4), round(float(xy_norm[i, 1]), 4)],
+            "q": round(float(quality[i]), 3),
+            "g": [round(float(p), 3) for p in probs[i]],
+            "nn": nn,
+        })
+
+    return {
+        "projection": method,
+        "lwShrinkage": round(float(lw.shrinkage_), 4),
+        "gmmK": int(probs.shape[1]),
+        "qualityStd": round(q_std, 4),
+        "clusterCentersZ": [[round(float(v), 3) for v in c] for c in (best_gmm.means_ if best_gmm else [])],
+        "players": entries,
+    }
+
+
+def dtw_distance(a: np.ndarray, b: np.ndarray, band: int = 2) -> float:
+    """Sakoe-Chiba constrained DTW distance normalized by path length."""
+    n, m = len(a), len(b)
+    w = max(band, abs(n - m))
+    dp = np.full((n + 1, m + 1), np.inf, dtype=np.float64)
+    dp[0, 0] = 0.0
+    for i in range(1, n + 1):
+        for j in range(max(1, i - w), min(m, i + w) + 1):
+            cost = abs(a[i - 1] - b[j - 1])
+            dp[i, j] = cost + min(dp[i - 1, j], dp[i, j - 1], dp[i - 1, j - 1])
+    return float(dp[n, m] / (n + m))
+
+
+# ----------------------------------------------------------------------------
+# 4. Absorbing Markov Chain (24 states + absorbing) & Amateur Calibration
+# ----------------------------------------------------------------------------
+def build_transitions(probs: np.ndarray, adv: float, p_roe: float) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """Builds 24x24 Q, 24x1 absorb vector r, and 24-vector expected runs e for one batter.
+    probs = [1B, 2B, 3B, HR, BB_HBP, SO, OUT]
+    """
+    Q = np.zeros((24, 24), dtype=np.float64)
+    r_abs = np.zeros(24, dtype=np.float64)
+    exp_runs = np.zeros(24, dtype=np.float64)
+
+    p1b, p2b, p3b, phr, pbb, pso, pout = probs
+    p_true_out = pout * (1.0 - p_roe)
+    p_err = pout * p_roe
+
+    def add(s: int, outs: int, bases: int, runs: int, prob: float) -> None:
+        if prob <= 0:
+            return
+        exp_runs[s] += prob * runs
+        if outs >= 3:
+            r_abs[s] += prob
+        else:
+            Q[s, outs * 8 + bases] += prob
+
+    def forced_walk(bases: int) -> tuple[int, int]:
+        runs = 0
+        b1, b2, b3 = bases & 1, (bases >> 1) & 1, (bases >> 2) & 1
+        if b1:
+            if b2:
+                if b3:
+                    runs += 1
+                b3 = 1
+            b2 = 1
+        b1 = 1
+        return b1 | (b2 << 1) | (b3 << 2), runs
+
+    for outs in range(3):
+        for bases in range(8):
+            s = outs * 8 + bases
+            b1, b2, b3 = bases & 1, (bases >> 1) & 1, (bases >> 2) & 1
+
+            # 1B: conservative vs aggressive amateur advancement (adv)
+            add(s, outs, 1 | (b1 << 1) | (b2 << 2), b3, p1b * (1.0 - adv))
+            add(s, outs, 1 | (b1 << 2), b2 + b3, p1b * adv)
+
+            # 2B
+            add(s, outs, 2 | (b1 << 2), b2 + b3, p2b * (1.0 - adv))
+            add(s, outs, 2, b1 + b2 + b3, p2b * adv)
+
+            # 3B & HR
+            add(s, outs, 4, b1 + b2 + b3, p3b)
+            add(s, outs, 0, b1 + b2 + b3 + 1, phr)
+
+            # BB/HBP & Reach-on-Error
+            nb_w, rw = forced_walk(bases)
+            add(s, outs, nb_w, rw, pbb)
+            nb_e, re_runs = ((bases << 1) | 1) & 7, (bases >> 2) & 1
+            add(s, outs, nb_e, re_runs, p_err)
+
+            # SO
+            add(s, outs + 1, bases, 0, pso)
+
+            # BIP OUT (with calibrated sac fly on 3B when outs < 2)
+            if outs < 2 and b3:
+                sf_p = 0.25 * adv
+                add(s, outs + 1, bases & 3, 1, p_true_out * sf_p)
+                add(s, outs + 1, bases, 0, p_true_out * (1.0 - sf_p))
+            else:
+                add(s, outs + 1, bases, 0, p_true_out)
+
+    return Q, r_abs, exp_runs
+
+
+def expected_runs_7_homogeneous(probs: np.ndarray, adv: float, p_roe: float) -> tuple[float, np.ndarray]:
+    Q, _, e = build_transitions(probs, adv, p_roe)
+    re = np.linalg.solve(np.eye(24) - Q, e)
+    return float(7.0 * re[0]), re
+
+
+def wonju_linear_weights(probs: np.ndarray, adv: float, p_roe: float) -> dict[str, float]:
+    """Derives empirical Wonju 7-inning linear weights (relative to OUT) from RE21."""
+    _, re = expected_runs_7_homogeneous(probs, adv, p_roe)
+    # Frequency-weighted state distribution via N = (I - Q)^{-1}[0, :]
+    Q, _, _ = build_transitions(probs, adv, p_roe)
+    occ = np.linalg.solve(np.eye(24) - Q, np.eye(24))[0]
+    occ /= occ.sum()
+
+    def avg_re_delta(kind: str) -> float:
+        total = 0.0
+        for s in range(24):
+            outs, bases = s // 8, s % 8
+            b1, b2, b3 = bases & 1, (bases >> 1) & 1, (bases >> 2) & 1
+            if kind == "OUT":
+                nxt = 0.0 if outs == 2 else re[(outs + 1) * 8 + bases]
+                total += occ[s] * (nxt - re[s])
+            elif kind == "BB_HBP":
+                runs, nb1, nb2, nb3 = 0, 1, b2, b3
+                if b1:
+                    if b2:
+                        if b3:
+                            runs += 1
+                        nb3 = 1
+                    nb2 = 1
+                total += occ[s] * (runs + re[outs * 8 + (nb1 | (nb2 << 1) | (nb3 << 2))] - re[s])
+            elif kind == "1B":
+                r0 = b3 + re[outs * 8 + (1 | (b1 << 1) | (b2 << 2))]
+                r1 = b2 + b3 + re[outs * 8 + (1 | (b1 << 2))]
+                total += occ[s] * ((1 - adv) * r0 + adv * r1 - re[s])
+            elif kind == "2B":
+                r0 = b2 + b3 + re[outs * 8 + (2 | (b1 << 2))]
+                r1 = b1 + b2 + b3 + re[outs * 8 + 2]
+                total += occ[s] * ((1 - adv) * r0 + adv * r1 - re[s])
+            elif kind == "3B":
+                total += occ[s] * (b1 + b2 + b3 + re[outs * 8 + 4] - re[s])
+            elif kind == "HR":
+                total += occ[s] * (b1 + b2 + b3 + 1 + re[outs * 8] - re[s])
+        return total
+
+    raw = {k: avg_re_delta(k) for k in ["OUT", "BB_HBP", "1B", "2B", "3B", "HR"]}
+    shifted = {k: raw[k] - raw["OUT"] for k in ["BB_HBP", "1B", "2B", "3B", "HR"]}
+    # Scale so league wOBA matches league OBP (standard Tango scaling)
+    p_bb, p_1b, p_2b, p_3b, p_hr = probs[4], probs[0], probs[1], probs[2], probs[3]
+    lg_obp = p_bb + p_1b + p_2b + p_3b + p_hr
+    raw_woba = shifted["BB_HBP"] * p_bb + shifted["1B"] * p_1b + shifted["2B"] * p_2b + shifted["3B"] * p_3b + shifted["HR"] * p_hr
+    scale = lg_obp / max(raw_woba, EPS)
+    return {
+        "scale": round(float(scale), 4),
+        **{k: round(float(v * scale), 4) for k, v in shifted.items()},
+    }
+
+
+def calibrate_amateur_markov(lg_probs: np.ndarray, actual_r7: float, unearned_ratio: float) -> dict[str, Any]:
+    # Initial amateur ROE estimate tied to unearned run share (bounded conservatively)
+    p_roe = float(np.clip(unearned_ratio * 0.14, 0.01, 0.10))
+
+    def obj(adv: float) -> float:
+        pred, _ = expected_runs_7_homogeneous(lg_probs, adv, p_roe)
+        return (pred - actual_r7) ** 2
+
+    res = minimize_scalar(obj, bounds=(0.05, 0.85), method="bounded")
+    adv_opt = float(res.x)
+    pred_r7, _ = expected_runs_7_homogeneous(lg_probs, adv_opt, p_roe)
+    return {
+        "adv": round(adv_opt, 4),
+        "pRoe": round(p_roe, 4),
+        "actualR7": round(actual_r7, 2),
+        "calibratedR7": round(pred_r7, 2),
+        "wobaWeights": wonju_linear_weights(lg_probs, adv_opt, p_roe),
+    }
+
+
+# ----------------------------------------------------------------------------
+# 5. Heteroscedastic 1D Kalman Filter + RTS Smoother (with gap handling)
+# ----------------------------------------------------------------------------
+def kalman_rts(
+    years: np.ndarray, y: np.ndarray, n: np.ndarray, q: float, sigma_obs: float, m0: float, p0: float
+) -> tuple[np.ndarray, np.ndarray, float]:
+    T = len(years)
+    m_f = np.zeros(T)
+    p_f = np.zeros(T)
+    m_pred = np.zeros(T)
+    p_pred = np.zeros(T)
+    ll = 0.0
+
+    for t in range(T):
+        if t == 0:
+            mp, pp = m0, p0
+        else:
+            gap = max(1, int(years[t] - years[t - 1]))
+            mp = m_f[t - 1]
+            pp = p_f[t - 1] + q * gap
+        m_pred[t], p_pred[t] = mp, pp
+        r_t = (sigma_obs ** 2) / max(float(n[t]), 1.0)
+        s_t = pp + r_t
+        v_t = y[t] - mp
+        ll += -0.5 * (math.log(2.0 * math.pi * s_t) + (v_t ** 2) / s_t)
+        k_t = pp / s_t
+        m_f[t] = mp + k_t * v_t
+        p_f[t] = (1.0 - k_t) * pp
+
+    m_s = m_f.copy()
+    p_s = p_f.copy()
+    for t in range(T - 2, -1, -1):
+        g = p_f[t] / max(p_pred[t + 1], EPS)
+        m_s[t] = m_f[t] + g * (m_s[t + 1] - m_pred[t + 1])
+        p_s[t] = max(EPS, p_f[t] + (g ** 2) * (p_s[t + 1] - p_pred[t + 1]))
+    return m_s, np.sqrt(p_s), ll
+
+
+def fit_and_cv_forecast(series_by_player: dict[str, list[tuple[int, float, float]]], lg_mean: float, target_year: int) -> dict[str, Any]:
+    """Compares Raw Last, Marcel(5/4/3 + reg), EB, and Kalman on rolling-origin holdout."""
+    # Holdout folds: predict target_year-1 and target_year (if present)
+    train_max_candidates = sorted({y for seq in series_by_player.values() for y, _, _ in seq})
+    eval_years = [y for y in train_max_candidates[-2:]] if len(train_max_candidates) >= 4 else []
+
+    def eval_crps_norm(y_true: float, mu: float, sd: float) -> float:
+        sd = max(sd, 1e-4)
+        z = (y_true - mu) / sd
+        return float(sd * (z * (2 * norm.cdf(z) - 1) + 2 * norm.pdf(z) - 1 / math.sqrt(math.pi)))
+
+    # Tune (q, sigma_obs) by maximizing marginal log-likelihood strictly on older seasons
+    cutoff = eval_years[0] - 1 if eval_years else 9999
+    train_seqs = [
+        sorted([row for row in seq if row[0] <= cutoff])
+        for seq in series_by_player.values()
+    ]
+    train_seqs = [s for s in train_seqs if len(s) >= 2]
+
+    best_params = (0.0025, 0.85)
+    best_ll = -float("inf")
+    if train_seqs:
+        for q_try in (0.0005, 0.0015, 0.003, 0.006, 0.012):
+            for sig_try in (0.5, 0.85, 1.3, 1.9):
+                ll_sum = 0.0
+                for s in train_seqs[:800]:
+                    yrs = np.array([x[0] for x in s])
+                    ys = np.array([x[1] for x in s])
+                    ns = np.array([x[2] for x in s])
+                    _, _, ll = kalman_rts(yrs, ys, ns, q_try, sig_try, lg_mean, 0.025)
+                    ll_sum += ll
+                if ll_sum > best_ll:
+                    best_ll = ll_sum
+                    best_params = (q_try, sig_try)
+
+    q_opt, sig_opt = best_params
+    metrics: dict[str, list[tuple[float, float, float, float]]] = defaultdict(list)
+
+    for ey in eval_years:
+        for pid, seq in series_by_player.items():
+            past = sorted([row for row in seq if row[0] < ey])
+            fut = [row for row in seq if row[0] == ey]
+            if not past or not fut:
+                continue
+            y_true, n_true = fut[0][1], fut[0][2]
+            if n_true < 20:
+                continue
+            # 1) Raw last
+            metrics["raw"].append((y_true, past[-1][1], n_true, 0.18))
+            # 2) Marcel 5/4/3 + 50 PA/units regression to mean
+            wt_map = {1: 5.0, 2: 4.0, 3: 3.0}
+            num = den = 0.0
+            for yr, val, cnt in past:
+                age = ey - yr
+                if age in wt_map:
+                    w = wt_map[age] * cnt
+                    num += w * val
+                    den += w
+            marcel_mu = (num + 150.0 * lg_mean) / (den + 150.0) if den > 0 else lg_mean
+            metrics["marcel"].append((y_true, marcel_mu, n_true, 0.15))
+            # 3) Kalman predictive distribution
+            yrs = np.array([x[0] for x in past])
+            ys = np.array([x[1] for x in past])
+            ns = np.array([x[2] for x in past])
+            m_s, sd_s, _ = kalman_rts(yrs, ys, ns, q_opt, sig_opt, lg_mean, 0.025)
+            gap = max(1, ey - int(yrs[-1]))
+            # Variance of next *observed* value includes observation noise
+            pred_sd = math.sqrt(sd_s[-1] ** 2 + q_opt * gap + (sig_opt ** 2) / n_true)
+            metrics["kalman"].append((y_true, float(m_s[-1]), n_true, pred_sd))
+
+    cv_summary = {}
+    for name, rows in metrics.items():
+        if not rows:
+            continue
+        yt = np.array([r[0] for r in rows])
+        yp = np.array([r[1] for r in rows])
+        wt = np.array([r[2] for r in rows])
+        sd = np.array([r[3] for r in rows])
+        mae = float(np.average(np.abs(yt - yp), weights=wt))
+        rmse = float(math.sqrt(np.average((yt - yp) ** 2, weights=wt)))
+        crps = float(np.average([eval_crps_norm(a, b, s) for a, b, s in zip(yt, yp, sd)], weights=wt))
+        cov90 = float(np.mean(np.abs(yt - yp) <= 1.645 * sd))
+        cv_summary[name] = {
+            "n": len(rows),
+            "wMAE": round(mae, 4),
+            "wRMSE": round(rmse, 4),
+            "wCRPS": round(crps, 4),
+            "cov90": round(cov90, 3),
+        }
+
+    # Produce forecasts ONLY for players active within last 2 seasons
+    forecasts = {}
+    for pid, seq in series_by_player.items():
+        seq_s = sorted(seq)
+        if target_year - seq_s[-1][0] > 2:
+            continue
+        yrs = np.array([x[0] for x in seq_s])
+        ys = np.array([x[1] for x in seq_s])
+        ns = np.array([x[2] for x in seq_s])
+        m_s, sd_s, _ = kalman_rts(yrs, ys, ns, q_opt, sig_opt, lg_mean, 0.025)
+        gap = max(1, (target_year + 1) - int(yrs[-1]))
+        latent_sd = math.sqrt(sd_s[-1] ** 2 + q_opt * gap)
+        forecasts[pid] = {
+            "mu": round(float(m_s[-1]), 3),
+            "sd": round(float(latent_sd), 3),
+            "trend": [[int(yrs[i]), round(float(m_s[i]), 3), round(float(sd_s[i]), 3)] for i in range(max(0, len(yrs) - 5), len(yrs))],
+        }
+
+    return {"params": {"q": q_opt, "sigmaObs": sig_opt}, "cv": cv_summary, "forecasts": forecasts}
+
+
+# ----------------------------------------------------------------------------
+# 6. Benjamini-Hochberg (1995) FDR
+# ----------------------------------------------------------------------------
+def bh_fdr(pvals: dict[str, float]) -> dict[str, float]:
+    items = sorted(pvals.items(), key=lambda kv: kv[1])
+    m = len(items)
+    if m == 0:
+        return {}
+    q_arr = np.zeros(m)
+    running = 1.0
+    for i in range(m - 1, -1, -1):
+        rank = i + 1
+        running = min(running, (m / rank) * items[i][1])
+        q_arr[i] = running
+    return {items[i][0]: round(float(q_arr[i]), 4) for i in range(m)}
+
+
+# ----------------------------------------------------------------------------
+# 7. Temporal Bipartite Graph: Jaccard Continuity & Transfer Edges
+# ----------------------------------------------------------------------------
+def build_dynasty_graph(batter_rows: list[dict], pitcher_rows: list[dict]) -> dict[str, Any]:
+    rosters: dict[tuple[int, str], set[str]] = defaultdict(set)
+    team_names: dict[str, str] = {}
+    for r in batter_rows + pitcher_rows:
+        cid = str(r.get("club_id") or "")
+        pid = str(r.get("player_id") or "")
+        yr = r.get("season")
+        if not cid or not pid or yr is None:
+            continue
+        rosters[(int(yr), cid)].add(pid)
+        team_names[cid] = str(r.get("team") or cid)
+
+    by_club: dict[str, list[int]] = defaultdict(list)
+    for yr, cid in rosters:
+        by_club[cid].append(yr)
+
+    continuity = {}
+    for cid, yrs in by_club.items():
+        yrs = sorted(set(yrs))
+        series = []
+        for i in range(1, len(yrs)):
+            prev_r = rosters[(yrs[i - 1], cid)]
+            curr_r = rosters[(yrs[i], cid)]
+            inter = len(prev_r & curr_r)
+            union = max(1, len(prev_r | curr_r))
+            series.append([yrs[i], round(inter / union, 3), len(curr_r)])
+        if series:
+            continuity[cid] = {"team": team_names[cid], "series": series}
+
+    # Shared-player transition edges between clubs across adjacent seasons (neutral framing!)
+    edges: dict[tuple[str, str], int] = defaultdict(int)
+    player_hist: dict[str, list[tuple[int, str]]] = defaultdict(list)
+    for (yr, cid), pids in rosters.items():
+        for pid in pids:
+            player_hist[pid].append((yr, cid))
+    for pid, hist in player_hist.items():
+        hist_s = sorted(set(hist))
+        for i in range(1, len(hist_s)):
+            y1, c1 = hist_s[i - 1]
+            y2, c2 = hist_s[i]
+            if c1 != c2 and (y2 - y1) <= 2:
+                edges[(c1, c2)] += 1
+
+    edge_list = [
+        {"from": c1, "to": c2, "count": cnt}
+        for (c1, c2), cnt in sorted(edges.items(), key=lambda kv: -kv[1])
+        if cnt >= 2
+    ][:300]
+
+    # One-club index (total seasons played / distinct clubs)
+    one_club = [
+        {"id": pid, "seasons": len({y for y, _ in hist}), "club": hist[0][1]}
+        for pid, hist in player_hist.items()
+        if len({c for _, c in hist}) == 1 and len({y for y, _ in hist}) >= 5
+    ]
+    one_club.sort(key=lambda x: -x["seasons"])
+
+    return {"continuity": continuity, "edges": edge_list, "oneClubTop": one_club[:100]}
+
+
+def write_pair(name: str, payload: Any) -> None:
+    OUT_MATH.mkdir(parents=True, exist_ok=True)
+    PUB_MATH.mkdir(parents=True, exist_ok=True)
+    (OUT_MATH / name).write_text(json.dumps(payload, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    (PUB_MATH / name).write_text(json.dumps(payload, ensure_ascii=False, separators=(",", ":")) + "\n", encoding="utf-8")
+
+
+def main() -> int:
+    batters = [r for r in json.loads((PUBLIC_DATA / "batter_seasons.json").read_text(encoding="utf-8")) if is_valid_batter_row(r)]
+    pitchers = [r for r in json.loads((PUBLIC_DATA / "pitcher_seasons.json").read_text(encoding="utf-8")) if is_valid_pitcher_row(r)]
+    latest_year = max(int(r["season"]) for r in batters + pitchers)
+
+    # ---- L1: Stratum priors (Dirichlet-Multinomial + Beta-Binomial + Gamma-Poisson)
+    bat_strata_vecs: dict[str, list[np.ndarray]] = defaultdict(list)
+    bat_avg_k, bat_avg_n = defaultdict(list), defaultdict(list)
+    bat_obp_k, bat_obp_n = defaultdict(list), defaultdict(list)
+    pit_strata_vecs: dict[str, list[np.ndarray]] = defaultdict(list)
+    pit_er_y, pit_er_e = defaultdict(list), defaultdict(list)
+
+    for r in batters:
+        sk = stratum_key(r)
+        v = batter_outcome_vec(r)
+        if v is not None and safe_int(r.get("pa")) >= 15:
+            bat_strata_vecs[sk].append(v)
+        ab = num_or_none(r.get("ab"))
+        h = num_or_none(r.get("h"))
+        bb = num_or_none(r.get("bb"))
+        hbp = num_or_none(r.get("hbp"))
+        sf = num_or_none(r.get("sf")) or 0.0
+        if ab and ab >= 10 and h is not None:
+            bat_avg_k[sk].append(h)
+            bat_avg_n[sk].append(ab)
+        if ab is not None and h is not None and bb is not None and hbp is not None:
+            denom = ab + bb + hbp + sf
+            if denom >= 15:
+                bat_obp_k[sk].append(h + bb + hbp)
+                bat_obp_n[sk].append(denom)
+
+    for r in pitchers:
+        sk = stratum_key(r)
+        v = pitcher_outcome_vec(r)
+        if v is not None and safe_int(r.get("outs")) >= 15:
+            pit_strata_vecs[sk].append(v)
+        outs = safe_int(r.get("outs"))
+        er = num_or_none(r.get("er"))
+        if outs >= 15 and er is not None:
+            pit_er_y[sk].append(er)
+            pit_er_e[sk].append(outs / 21.0)  # 7-inning exposure units!
+
+    batter_priors = {}
+    markov_models = {}
+    for sk, vecs in sorted(bat_strata_vecs.items()):
+        mat = np.vstack(vecs)
+        alpha = fit_dirichlet_minka(mat)
+        pi = alpha / alpha.sum()
+        a_avg, b_avg = fit_beta_binomial_mom(np.array(bat_avg_k[sk]), np.array(bat_avg_n[sk]))
+        a_obp, b_obp = fit_beta_binomial_mom(np.array(bat_obp_k[sk]), np.array(bat_obp_n[sk]))
+        batter_priors[sk] = {
+            "dirAlpha": [round(float(x), 3) for x in alpha],
+            "pi": [round(float(x), 5) for x in pi],
+            "avgBeta": [round(a_avg, 3), round(b_avg, 3)],
+            "obpBeta": [round(a_obp, 3), round(b_obp, 3)],
+            "nPlayers": int(len(vecs)),
+        }
+        # Calibrate Wonju 7-inning Markov chain using empirical league R/7 & unearned share
+        yr_str, grp = sk.split("|")
+        p_rows_sk = [r for r in pitchers if str(r["season"]) == yr_str and str(r.get("league_group_code", "0")) == grp]
+        tot_outs = sum(safe_int(r.get("outs")) for r in p_rows_sk)
+        tot_r = sum(safe_int(r.get("r")) for r in p_rows_sk if num_or_none(r.get("r")) is not None)
+        tot_er = sum(safe_int(r.get("er")) for r in p_rows_sk if num_or_none(r.get("er")) is not None)
+        actual_r7 = (tot_r * 21.0 / tot_outs) if tot_outs > 0 else 8.0
+        unearned_ratio = ((tot_r - tot_er) / tot_r) if tot_r > 0 and tot_r >= tot_er else 0.25
+        markov_models[sk] = calibrate_amateur_markov(pi, actual_r7, unearned_ratio)
+
+    pitcher_priors = {}
+    for sk, vecs in sorted(pit_strata_vecs.items()):
+        mat = np.vstack(vecs)
+        alpha = fit_dirichlet_minka(mat)
+        a_er, b_er = fit_gamma_poisson_mom(np.array(pit_er_y[sk]), np.array(pit_er_e[sk]))
+        pitcher_priors[sk] = {
+            "dirAlpha": [round(float(x), 3) for x in alpha],
+            "er7Gamma": [round(a_er, 3), round(b_er, 3)],
+            "nPlayers": int(len(vecs)),
+        }
+
+    # ---- L4: Cross-Era & Cross-Division LMM (Batter OPS, Pitcher ERA7)
+    first_yr: dict[str, int] = {}
+    for r in batters:
+        pid, yr = str(r["player_id"]), int(r["season"])
+        first_yr[pid] = min(first_yr.get(pid, yr), yr)
+
+    lmm_pids, lmm_sk, lmm_ten, lmm_ops, lmm_pa = [], [], [], [], []
+    by_sk_ops: dict[str, list[float]] = defaultdict(list)
+    for r in batters:
+        pa = safe_int(r.get("pa"))
+        v = batter_outcome_vec(r)
+        if pa < 15 or v is None:
+            continue
+        ab = safe_int(r["ab"])
+        if ab <= 0:
+            continue
+        obp = (safe_int(r["h"]) + safe_int(r["bb"]) + safe_int(r["hbp"])) / (ab + safe_int(r["bb"]) + safe_int(r["hbp"]) + safe_int(r.get("sf")))
+        tb = v[0] + 2 * v[1] + 3 * v[2] + 4 * v[3]
+        ops = obp + tb / ab
+        pid = str(r["player_id"])
+        sk = stratum_key(r)
+        lmm_pids.append(pid)
+        lmm_sk.append(sk)
+        lmm_ten.append(int(r["season"]) - first_yr[pid])
+        lmm_ops.append(ops)
+        lmm_pa.append(pa)
+        by_sk_ops[sk].append(ops)
+
+    grid_q = np.linspace(0.05, 0.95, 19)
+    bat_lmm = fit_era_division_lmm(lmm_pids, lmm_sk, np.array(lmm_ten), np.array(lmm_ops), np.array(lmm_pa))
+    bat_quantiles = {sk: quantile_map_table(np.array(vs), grid_q) for sk, vs in by_sk_ops.items() if len(vs) >= 20}
+
+    # ---- L5: Career EB-shrunk Batter Style Manifold (PA >= 60)
+    bat_career_agg: dict[str, dict[str, float]] = defaultdict(lambda: defaultdict(float))
+    for r in batters:
+        v = batter_outcome_vec(r)
+        if v is None:
+            continue
+        pid = str(r["player_id"])
+        d = bat_career_agg[pid]
+        d["g"] += safe_int(r.get("g"))
+        d["sb"] += safe_int(r.get("sb"))
+        d["pa"] += float(v.sum())
+        for i, val in enumerate(v):
+            d[f"v{i}"] += float(val)
+
+    # Global prior for career shrinkage
+    all_v = np.array([[d[f"v{i}"] for i in range(7)] for d in bat_career_agg.values() if d["pa"] >= 30])
+    career_alpha = fit_dirichlet_minka(all_v) if len(all_v) >= 20 else np.ones(7) * 5.0
+
+    b_ids, b_feats, b_qual = [], [], []
+    for pid, d in bat_career_agg.items():
+        if d["pa"] < 60:
+            continue
+        raw = np.array([d[f"v{i}"] for i in range(7)])
+        post = (raw + career_alpha) / (raw.sum() + career_alpha.sum())
+        p1, p2, p3, phr, pbb, pso, _ = post
+        hit_p = p1 + p2 + p3 + phr
+        isop = (p2 + 2 * p3 + 3 * phr) / max(1.0 - pbb, EPS)
+        sb_g = d["sb"] / max(d["g"], 1.0)
+        b_ids.append(pid)
+        b_feats.append([hit_p, isop, pbb, pso, sb_g])
+        b_qual.append((hit_p + pbb) + (p1 + 2 * p2 + 3 * p3 + 4 * phr) / max(1.0 - pbb, EPS))
+
+    bat_manifold = build_manifold_and_similarity(b_ids, np.array(b_feats), np.array(b_qual)) if len(b_ids) >= 30 else {}
+
+    # ---- L7: Rolling-Origin CV Forecast (Kalman vs Marcel) & BH-FDR MIP Detection
+    ops_series: dict[str, list[tuple[int, float, float]]] = defaultdict(list)
+    for pid, sk, ops, pa in zip(lmm_pids, lmm_sk, lmm_ops, lmm_pa):
+        # Stratum-centered OPS to strip league-environment drift before filtering!
+        ops_adj = ops - bat_lmm["strataEffects"].get(sk, 0.0)
+        ops_series[pid].append((int(sk.split("|")[0]), ops_adj, float(pa)))
+    # Collapse duplicate same-year entries by PA-weighted mean
+    collapsed_ops: dict[str, list[tuple[int, float, float]]] = {}
+    for pid, rows in ops_series.items():
+        by_yr: dict[int, list[tuple[float, float]]] = defaultdict(list)
+        for yr, val, pa in rows:
+            by_yr[yr].append((val, pa))
+        collapsed_ops[pid] = [
+            (yr, float(np.average([x[0] for x in vs], weights=[x[1] for x in vs])), float(sum(x[1] for x in vs)))
+            for yr, vs in sorted(by_yr.items())
+        ]
+    forecast_ops = fit_and_cv_forecast(collapsed_ops, float(np.mean(lmm_ops)), latest_year)
+
+    # BH-FDR MIP z-test: latest vs prior season (minimum 20 PA each)
+    mip_pvals: dict[str, float] = {}
+    for pid, rows in collapsed_ops.items():
+        if len(rows) < 2 or rows[-1][0] != latest_year:
+            continue
+        (y_prev, v_prev, n_prev), (y_curr, v_curr, n_curr) = rows[-2], rows[-1]
+        if n_prev < 20 or n_curr < 20 or (y_curr - y_prev) > 2:
+            continue
+        # Approximate sampling SE of OPS
+        se = 0.85 * math.sqrt(1.0 / n_prev + 1.0 / n_curr)
+        z = (v_curr - v_prev) / max(se, EPS)
+        if z > 0:
+            mip_pvals[pid] = float(1.0 - norm.cdf(z))
+    mip_qvals = bh_fdr(mip_pvals)
+
+    # ---- L8: Temporal Dynasty Graph
+    graph = build_dynasty_graph(batters, pitchers)
+
+    # ---- Save compact artifacts
+    write_pair("math_priors.json", {
+        "meta": {"generatedAt": datetime.now(timezone.utc).isoformat(timespec="seconds"), "latestYear": latest_year, "outcomes": OUTCOME_NAMES},
+        "batterPriors": batter_priors,
+        "pitcherPriors": pitcher_priors,
+        "markov": markov_models,
+        "translation": {"batterOpsLmm": bat_lmm, "quantileGrid": [round(float(x), 2) for x in grid_q], "batterOpsQuantiles": bat_quantiles},
+    })
+    write_pair("math_manifold.json", {"batter": bat_manifold})
+    write_pair("math_forecasts.json", {"ops": forecast_ops, "mipFdr": mip_qvals})
+    write_pair("math_graph.json", graph)
+
+    print(f"Done. Strata(bat={len(batter_priors)}, pit={len(pitcher_priors)}), Bridge={bat_lmm['bridgePlayerCount']}, ForecastCV={forecast_ops['cv']}")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

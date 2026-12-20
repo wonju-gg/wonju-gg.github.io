@@ -1,9 +1,14 @@
 node_modules/
 dist/
+.venv/
+__pycache__/
+*.py[cod]
 *.local
 *.local.*
 data/raw/*.html
+data/raw/**/*.html
 data/raw/*.htm
+data/raw/**/*.htm
 scripts/local/
 .DS_Store
 !data/raw/.gitkeep

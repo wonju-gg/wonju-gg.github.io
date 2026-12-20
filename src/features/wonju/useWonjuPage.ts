@@ -31,8 +31,8 @@ import {
   type SearchChipItem
 } from './searchSuggestions';
 
-type AppView = 'leaderboard' | 'records' | 'team' | 'profile' | 'compare' | 'galaxy';
-const VALID_VIEWS = new Set<AppView>(['leaderboard', 'records', 'team', 'profile', 'compare', 'galaxy']);
+type AppView = 'leaderboard' | 'records' | 'team' | 'profile' | 'compare';
+const VALID_VIEWS = new Set<AppView>(['leaderboard', 'records', 'team', 'profile', 'compare']);
 
 function readUrlState(): { view: AppView; player: string | null; type: 'BATTER' | 'PITCHER' | null; a: string | null; b: string | null; team: string | null; year: string | null } {
   if (typeof window === 'undefined') return { view: 'leaderboard', player: null, type: null, a: null, b: null, team: null, year: null };

@@ -1,11 +1,8 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Award, Compass, Sparkles, TrendingUp } from 'lucide-react';
 import {
-  labelGmmClusters,
   loadMathForecasts,
-  loadMathManifold,
   type MathForecastsData,
-  type MathManifoldData,
 } from '../math/mathData';
 
 interface ProfileMathLabCardProps {
@@ -22,12 +19,10 @@ export function ProfileMathLabCard({
   onOpenPlayer,
 }: ProfileMathLabCardProps) {
   const [forecasts, setForecasts] = useState<MathForecastsData | null>(null);
-  const [manifold, setManifold] = useState<MathManifoldData | null>(null);
 
   useEffect(() => {
     let alive = true;
     loadMathForecasts().then((d) => alive && d && setForecasts(d));
-    loadMathManifold().then((d) => alive && d && setManifold(d));
     return () => {
       alive = false;
     };
@@ -43,17 +38,7 @@ export function ProfileMathLabCard({
   const mip = playerType === 'BATTER' ? forecasts?.mipPassed?.[playerId] : null;
   const dtwList = playerType === 'BATTER' ? forecasts?.dtwLegends?.[playerId] : null;
 
-  const manifoldBlock = playerType === 'BATTER' ? manifold?.batter : manifold?.pitcher;
-  const manifoldEntry = useMemo(
-    () => manifoldBlock?.players?.find((p) => p.id === playerId) || null,
-    [manifoldBlock, playerId],
-  );
-  const gmmLabels = useMemo(
-    () => (manifoldBlock ? labelGmmClusters(manifoldBlock.clusterCentersZ || [], playerType) : []),
-    [manifoldBlock, playerType],
-  );
-
-  if (!fc && !mip && !manifoldEntry && (!dtwList || dtwList.length === 0)) {
+  if (!fc && !mip && (!dtwList || dtwList.length === 0)) {
     return null;
   }
 
@@ -220,37 +205,8 @@ export function ProfileMathLabCard({
           </div>
         )}
 
-        {/* 2. GMM 소프트 성향 막대 + DTW 닮은 성장 곡선 레전드 */}
+        {/* 2. DTW 닮은 성장 곡선 레전드 */}
         <div className={`${fc && allBandPts.length >= 2 ? 'lg:col-span-5' : 'lg:col-span-12'} space-y-3`}>
-          {manifoldEntry && gmmLabels.length > 0 && (
-            <div className="bg-canvas/80 border border-line/70 rounded-xl p-3.5 space-y-2.5">
-              <h3 className="text-xs font-extrabold text-white">GMM 소프트 플레이 성향</h3>
-              <div className="h-3.5 w-full rounded-full overflow-hidden flex bg-card-2">
-                {manifoldEntry.g.map((prob, idx) => (
-                  <div
-                    key={idx}
-                    style={{
-                      width: `${Math.round(prob * 100)}%`,
-                      backgroundColor: gmmLabels[idx]?.color || '#5383e8',
-                    }}
-                  />
-                ))}
-              </div>
-              <div className="flex flex-wrap gap-x-3 gap-y-1 text-[11px]">
-                {manifoldEntry.g.map((prob, idx) => (
-                  <span key={idx} className="inline-flex items-center gap-1.5 text-slate-300">
-                    <span
-                      className="w-2.5 h-2.5 rounded-full inline-block"
-                      style={{ backgroundColor: gmmLabels[idx]?.color || '#5383e8' }}
-                    />
-                    {gmmLabels[idx]?.name || `유형 ${idx + 1}`}{' '}
-                    <strong className="font-mono text-white">{Math.round(prob * 100)}%</strong>
-                  </span>
-                ))}
-              </div>
-            </div>
-          )}
-
           {dtwList && dtwList.length > 0 && (
             <div className="bg-canvas/80 border border-line/70 rounded-xl p-3.5 space-y-2">
               <h3 className="text-xs font-extrabold text-white flex items-center gap-1.5">

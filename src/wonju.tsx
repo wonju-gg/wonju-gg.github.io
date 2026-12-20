@@ -9,7 +9,6 @@ const RecordsView = lazy(() => import('./features/wonju/components/RecordsView')
 const TeamView = lazy(() => import('./features/wonju/components/TeamView'));
 const ProfileView = lazy(() => import('./features/wonju/components/ProfileView'));
 const CompareView = lazy(() => import('./features/wonju/components/CompareView'));
-const GalaxyView = lazy(() => import('./features/wonju/components/GalaxyView'));
 
 function ViewFallback() {
   return (
@@ -198,8 +197,6 @@ export default function App() {
             onSelectYear={setTeamYear}
             onOpenPlayer={openPlayerProfile}
           />
-        ) : activeView === 'galaxy' ? (
-          <GalaxyView batters={batters} pitchers={pitchers} onOpenPlayer={openPlayerProfile} />
         ) : (
           <main className="flex-1 max-w-[1240px] w-full mx-auto px-4 py-6 space-y-5">
             {activeView === 'leaderboard' && (

@@ -1,5 +1,5 @@
 import { useState, type ReactNode, type RefObject } from 'react';
-import { Award, BarChart3, BookOpen, Clock, Compass, Eye, Flame, Medal, Search, Sparkles, Swords, Trash2, Trophy, User, Users, X } from 'lucide-react';
+import { Award, BarChart3, BookOpen, Clock, Eye, Flame, Medal, Search, Sparkles, Swords, Trash2, Trophy, User, Users, X } from 'lucide-react';
 import { computeBatterStats, computePitcherStats, formatInnings, formatRate } from '../domain';
 import type { SearchChipItem } from '../searchSuggestions';
 import { TeamBadge, TierBadge } from './Shared';
@@ -9,15 +9,14 @@ import { TeamBadge, TierBadge } from './Shared';
 // OP.GG 포켓몬 챔피언스의 레이아웃 문법을 참고해 WONJU.GG 용으로 재구성
 // ============================================================================
 
-export type AppView = 'leaderboard' | 'records' | 'team' | 'profile' | 'compare' | 'galaxy';
+export type AppView = 'leaderboard' | 'records' | 'team' | 'profile' | 'compare';
 
 const NAV_TABS: { id: AppView; label: string; shortLabel: string; icon: typeof BarChart3 }[] = [
   { id: 'leaderboard', label: '티어 랭킹', shortLabel: '랭킹', icon: BarChart3 },
   { id: 'records', label: '역대 기록', shortLabel: '기록', icon: Medal },
   { id: 'team', label: '팀 전력', shortLabel: '팀전력', icon: Users },
   { id: 'profile', label: '선수 도감', shortLabel: '도감', icon: User },
-  { id: 'compare', label: '1:1 비교', shortLabel: '1:1비교', icon: Swords },
-  { id: 'galaxy', label: '은하수 맵', shortLabel: '은하수', icon: Compass }
+  { id: 'compare', label: '1:1 비교', shortLabel: '1:1비교', icon: Swords }
 ];
 
 const HITS_BADGE_URL =

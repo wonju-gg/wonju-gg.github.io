@@ -20,7 +20,7 @@ export type ProfileViewProps = {
   setSelectedPlayerId: (id: string) => void;
   eraBasis: number;
   setEraBasis: (b: number) => void;
-  setActiveView: (v: 'leaderboard' | 'records' | 'team' | 'profile' | 'compare' | 'galaxy') => void;
+  setActiveView: (v: 'leaderboard' | 'records' | 'team' | 'profile' | 'compare') => void;
   openCompareWithPlayer: (p: any) => void;
   openPlayerProfile: (id: string, type?: 'BATTER' | 'PITCHER') => void;
   openTeamView: (team: string, year?: string) => void;

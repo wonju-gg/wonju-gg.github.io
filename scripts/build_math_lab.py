@@ -1192,7 +1192,6 @@ def main() -> int:
             "translation": {"batterOpsLmm": bat_lmm, "quantileGrid": [round(float(x), 2) for x in grid_q], "batterOpsQuantiles": bat_quantiles},
             "validation": gates,
         }),
-        write_pair("math_manifold.json", {"batter": bat_manifold, "pitcher": pit_manifold}),
         write_pair("math_forecasts.json", {"ops": forecast_ops, "mipFdr": mip_qvals, "mipPassed": mip_passed, "dtwLegends": dtw_matches}),
         write_pair("math_graph.json", graph),
     ]

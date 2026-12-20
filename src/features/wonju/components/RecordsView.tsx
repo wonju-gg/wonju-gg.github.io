@@ -170,11 +170,24 @@ function buildColumns(
             key: category.key,
             label: category.label,
             align: 'right',
-            render: (r) => (
-              <span className="text-amber-300 font-bold tabular-nums">
-                {category.format((r.stats as any)[category.key] as number)}
-              </span>
-            )
+            render: (r) => {
+              const hasSplit = r.stats.hrOtf != null || r.stats.hrG != null;
+              const isHrCat = category.key === 'hr' || category.key === 'hrOtf' || category.key === 'hrG';
+              return (
+                <div className="inline-flex flex-col items-end">
+                  <span className="text-amber-300 font-bold tabular-nums">
+                    {category.format((r.stats as any)[category.key] as number)}
+                  </span>
+                  {isHrCat && hasSplit && (
+                    <span className="text-[11px] font-mono text-ink-3 whitespace-nowrap">
+                      {category.key === 'hr'
+                        ? `장외${r.stats.hrOtf ?? 0} · G${r.stats.hrG ?? 0}`
+                        : `전체 ${r.stats.hr} (장외${r.stats.hrOtf ?? 0}·G${r.stats.hrG ?? 0})`}
+                    </span>
+                  )}
+                </div>
+              );
+            }
           }
         ];
 
@@ -702,6 +715,13 @@ export default function RecordsView({
                   </button>
                 ))}
           </div>
+          {position === 'BATTER' && (category.key === 'hrOtf' || category.key === 'hrG') && (
+            <p className="text-[11px] text-ink-2 bg-canvas/70 border border-line/60 rounded-lg px-3 py-2">
+              ※ <strong className="text-white">{category.label}</strong> 순위 및 개인 타이틀은 스코어북(박스스코어) 수록 연도 실측 기준입니다.
+              (우월홈·좌월홈 등 담장 넘긴 홈런 = <span className="text-rose-300 font-semibold">장외홈런</span>, G홈·중월G홈·4G ={' '}
+              <span className="text-teal-300 font-semibold">G홈런</span> · 미수록 시즌 제외)
+            </p>
+          )}
         </section>
 
         {position === 'BATTER' ? (

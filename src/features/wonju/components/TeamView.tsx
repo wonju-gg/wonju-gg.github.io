@@ -323,7 +323,11 @@ export default function TeamView({
                   </div>
                 </div>
                 <p className="text-[11px] text-ink-2 tabular-nums">
-                  안타 {summary.teamBatting.h.toLocaleString()} · 홈런 {summary.teamBatting.hr} · 득점 {summary.teamBatting.r.toLocaleString()} · 도루 {summary.teamBatting.sb}
+                  안타 {summary.teamBatting.h.toLocaleString()} · 홈런 {summary.teamBatting.hr}
+                  {(summary.teamBatting.hrOtf != null || summary.teamBatting.hrG != null) && summary.teamBatting.hr > 0
+                    ? ` (장외 ${summary.teamBatting.hrOtf ?? 0} · G ${summary.teamBatting.hrG ?? 0})`
+                    : ''}
+                  {' '}· 득점 {summary.teamBatting.r.toLocaleString()} · 도루 {summary.teamBatting.sb}
                   {summary.teamGames ? ` · 팀 경기 ${summary.teamGames}` : ''}
                 </p>
               </div>

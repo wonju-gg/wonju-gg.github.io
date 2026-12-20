@@ -301,7 +301,13 @@ export default function CompareView({
                       { label: '출루율 (살아나간 비율)', a: compareData.a.stats.obp, b: compareData.b.stats.obp, fmt: formatRate, lowerBetter: false },
                       { label: '장타율 (장타 능력)', a: compareData.a.stats.slg, b: compareData.b.stats.slg, fmt: formatRate, lowerBetter: false },
                       { label: '출루+장타 (OPS)', a: compareData.a.stats.ops, b: compareData.b.stats.ops, fmt: (v: number) => v.toFixed(3), lowerBetter: false },
-                      { label: '홈런', a: compareData.a.stats.hr, b: compareData.b.stats.hr, fmt: (v: number) => `${v}개`, lowerBetter: false },
+                      { label: '통합 홈런', a: compareData.a.stats.hr, b: compareData.b.stats.hr, fmt: (v: number) => `${v}개`, lowerBetter: false },
+                      ...(compareData.a.stats.hrOtf != null && compareData.b.stats.hrOtf != null
+                        ? [
+                            { label: '장외홈런 (담장넘김)', a: compareData.a.stats.hrOtf, b: compareData.b.stats.hrOtf, fmt: (v: number) => `${v}개`, lowerBetter: false },
+                            { label: 'G홈런 (그라운드)', a: compareData.a.stats.hrG ?? 0, b: compareData.b.stats.hrG ?? 0, fmt: (v: number) => `${v}개`, lowerBetter: false }
+                          ]
+                        : []),
                       { label: '총루타', a: compareData.a.stats.tb, b: compareData.b.stats.tb, fmt: (v: number) => `${v}루타`, lowerBetter: false },
                       { label: '타점', a: compareData.a.stats.rbi, b: compareData.b.stats.rbi, fmt: (v: number) => `${v}점`, lowerBetter: false },
                       { label: '득점', a: compareData.a.stats.r, b: compareData.b.stats.r, fmt: (v: number) => `${v}점`, lowerBetter: false },

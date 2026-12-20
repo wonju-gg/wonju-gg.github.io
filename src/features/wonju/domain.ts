@@ -41,6 +41,8 @@ export function groupBatterSeasons(records: any[]) {
       teamGames: record.team_games ?? null,
       requiredPa: record.qualification?.required_pa ?? null,
       officialQualified: record.qualification?.qualified ?? null,
+      hrOtf: record.hr_otf ?? null,
+      hrG: record.hr_g ?? null,
       ...Object.fromEntries(statFields.map((field) => [field, Number(record[field]) || 0]))
     });
   }
@@ -357,6 +359,11 @@ export function computeBatterStats(records: any[], baselines?: BatterBaselines) 
     if (lgRuns > 0) wrcPlus = Math.max(0, ((wraa + lgRuns) / lgRuns) * 100);
   }
 
+  const hasHrSplit = records.some((r) => r.hrOtf != null || r.hrG != null);
+  const hrOtf = hasHrSplit ? records.reduce((acc, r) => acc + (r.hrOtf ?? 0), 0) : null;
+  const hrG = hasHrSplit ? records.reduce((acc, r) => acc + (r.hrG ?? 0), 0) : null;
+  const hrUnclassified = Math.max(0, sum.hr - ((hrOtf ?? 0) + (hrG ?? 0)));
+
   const hasOfficial = records.length > 0 && records.every((r) => r.requiredPa != null);
   const maxRequiredPa = hasOfficial ? Math.max(...records.map((r) => Number(r.requiredPa) || 0)) : null;
   const requiredPa = records.length === 1 && hasOfficial ? records[0].requiredPa : maxRequiredPa;
@@ -364,7 +371,24 @@ export function computeBatterStats(records: any[], baselines?: BatterBaselines) 
     ? records.some((r) => r.officialQualified === true) || (maxRequiredPa != null && sum.pa >= maxRequiredPa)
     : null;
 
-  return { ...sum, tb, avg, obp, slg, ops, bbk, isop, babip, woba, wrcPlus, requiredPa, officialQualified };
+  return {
+    ...sum,
+    hrOtf,
+    hrG,
+    hrUnclassified,
+    tb,
+    avg,
+    obp,
+    slg,
+    ops,
+    bbk,
+    isop,
+    babip,
+    woba,
+    wrcPlus,
+    requiredPa,
+    officialQualified
+  };
 }
 
 export type PitcherBaseline = { avgEra7: number; cFip7: number };

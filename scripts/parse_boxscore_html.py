@@ -414,9 +414,10 @@ def parse_single_pa(raw_token: str) -> dict[str, Any]:
     num_seq = re.fullmatch(r"([1-9])((?:-[1-9])+)", core)
 
     if core_u == "4G":
-        # 구형 연도(2009-2010 등) game_sum["hr"]와 일치하는 홈런 약어
+        # 구형 연도(2009-2010 등) game_sum["hr"]와 일치하는 그라운드 홈런 약어
         outcome = "HR"
-        flags.append("LEGACY_4G")
+        bb_type = "FB"
+        flags.extend(["LEGACY_4G", "ITPHR"])
     elif "삼중살" in core:
         # DIR_PREFIXES의 "삼"(3루)이 앞글자를 잘라먹지 않도록 선처리
         outcome = "DP"
@@ -450,13 +451,21 @@ def parse_single_pa(raw_token: str) -> dict[str, Any]:
     ):
         outcome = "HR"
         bb_type = "FB"
-        if any(k in core for k in ("그라운드", "런닝", "인사이드")):
-            flags.append("ITPHR")
-        prefix = re.sub(r"(만루|솔로|투런|쓰리런)?(장외|그라운드|런닝|인사이드)?(홈런|홈)$", "", core)
+        is_itphr = (
+            "G홈" in core
+            or "G홈런" in core
+            or any(k in core for k in ("그라운드", "런닝", "인사이드"))
+        )
+        prefix = re.sub(r"(만루|솔로|투런|쓰리런)?(장외|그라운드|런닝|인사이드)?G?(홈런|홈)$", "", core)
         for p, d, z, ow, lh in DIR_PREFIXES:
             if prefix.startswith(p):
                 direction, zone, over_wall, line_hit = d, z, ow, lh
                 break
+        if is_itphr:
+            flags.append("ITPHR")
+            over_wall = False
+        else:
+            flags.append("OTF_HR")
     elif "3루타" in core or core_u == "3B":
         outcome = "3B"
     elif "2루타" in core or core_u == "2B":
@@ -1389,6 +1398,7 @@ def main() -> int:
     }
     stadium_acc: dict[str, dict[str, Any]] = {}
     field_avail: dict[str, Counter[str]] = defaultdict(Counter)
+    hr_breakdown_acc: dict[tuple[str, str, str], list[int]] = defaultdict(lambda: [0, 0])
 
     unknown_tokens: Counter[str] = Counter()
     total_pa = matched_pa = 0
@@ -1423,6 +1433,7 @@ def main() -> int:
             "pos_all": Counter(),
             "slots": Counter(),
             "g_bat": 0, "g_pit": 0, "gs_pit": 0, "gr_pit": 0, "cg_pit": 0, "sho_pit": 0, "mvp": 0,
+            "hr_otf": 0, "hr_g": 0,
             "first_date": None, "last_date": None,
         })
         if name:
@@ -1447,10 +1458,17 @@ def main() -> int:
             "hit_dir": Counter(), "out_dir": Counter(), "xbh_dir": Counter(), "hr_dir": Counter(),
             "bb_type": Counter(), "out": Counter(), "events": Counter(),
             "ow": 0, "lh": 0, "ifh": 0, "bnt": 0, "foul": 0,
+            "hr_otf": 0, "hr_g": 0,
         })
         if oc not in ("EMPTY", "BR_ONLY", "SUB"):
             b["pa"] += 1
             b["out"][oc] += 1
+        fs = set(pa["flags"])
+        if oc == "HR":
+            if "ITPHR" in fs:
+                b["hr_g"] += 1
+            else:
+                b["hr_otf"] += 1
         if pa["dir"]:
             b["dir"][pa["dir"]] += 1
             if oc in HIT_OUTCOMES:
@@ -1467,7 +1485,6 @@ def main() -> int:
             b["bb_type"][pa["bb_type"]] += 1
         for ev in pa["events"]:
             b["events"][ev] += 1
-        fs = set(pa["flags"])
         if "OW" in fs:
             b["ow"] += 1
         if "LH" in fs:
@@ -1779,6 +1796,14 @@ def main() -> int:
                         if pid:
                             add_spray(spray_acc[pid], yr_key, pa)
                             add_spray(spray_acc[pid], "career", pa)
+                            if pa["outcome"] == "HR":
+                                fam_key = "북원" if "북원" in lg_norm else ("영서" if "영서" in lg_norm else lg_norm)
+                                is_g_hr = "ITPHR" in pa["flags"]
+                                hr_breakdown_acc[(pid, yr_key, fam_key)][1 if is_g_hr else 0] += 1
+                                if is_g_hr:
+                                    pm["hr_g"] += 1
+                                else:
+                                    pm["hr_otf"] += 1
 
                         compact_pas.append([
                             pa["inning"], pa["outcome"], pa["dir"], pa["zone"],
@@ -1953,11 +1978,19 @@ def main() -> int:
             "cg_pit": p["cg_pit"],
             "sho_pit": p["sho_pit"],
             "mvp_count": p["mvp"],
+            "hr_otf": p["hr_otf"],
+            "hr_g": p["hr_g"],
             "is_two_way": (p["g_bat"] >= 1 and p["g_pit"] >= 1),
             "first_date": p["first_date"],
             "last_date": p["last_date"],
         }
     write_json_pair("players_meta.json", players_out)
+
+    hr_breakdown_out = {
+        f"{pid}|{yr}|{fam}": {"otf": vals[0], "g": vals[1]}
+        for (pid, yr, fam), vals in sorted(hr_breakdown_acc.items())
+    }
+    write_json_pair("hr_breakdown.json", hr_breakdown_out, out_only=True, compact_out=True)
 
     def serialize_buckets(raw_map: dict[str, dict[str, dict[str, Any]]]) -> dict[str, dict[str, Any]]:
         out = {}

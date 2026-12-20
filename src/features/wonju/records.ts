@@ -20,7 +20,7 @@ export const RECORD_FAMILIES: RecordFamily[] = ['북원', '영서'];
 export const CAREER_RATE_MIN_PA = 300;
 const SEASON_FALLBACK_MIN_PA = TIER_RULES.batter.qualification.minPaSeason;
 
-export type RecordCategoryKey = 'avg' | 'h' | 'hr' | 'rbi' | 'r' | 'sb' | 'obp' | 'ops';
+export type RecordCategoryKey = 'avg' | 'h' | 'hr' | 'hrOtf' | 'hrG' | 'rbi' | 'r' | 'sb' | 'obp' | 'ops';
 
 export type RecordCategory = {
   key: RecordCategoryKey;
@@ -32,7 +32,9 @@ export type RecordCategory = {
 export const RECORD_CATEGORIES: RecordCategory[] = [
   { key: 'avg', label: '타율', isRate: true, format: formatRate },
   { key: 'h', label: '안타', isRate: false, format: (v) => String(v) },
-  { key: 'hr', label: '홈런', isRate: false, format: (v) => String(v) },
+  { key: 'hr', label: '통합홈런', isRate: false, format: (v) => String(v) },
+  { key: 'hrOtf', label: '장외홈런', isRate: false, format: (v) => String(v) },
+  { key: 'hrG', label: 'G홈런', isRate: false, format: (v) => String(v) },
   { key: 'rbi', label: '타점', isRate: false, format: (v) => String(v) },
   { key: 'r', label: '득점', isRate: false, format: (v) => String(v) },
   { key: 'sb', label: '도루', isRate: false, format: (v) => String(v) },

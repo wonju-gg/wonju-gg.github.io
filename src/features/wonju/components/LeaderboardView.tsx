@@ -514,7 +514,7 @@ export default function LeaderboardView({
                             <>
                               <StatTh label="타석" sub="PA" tip="타격하러 들어선 모든 횟수 (볼넷·사구 포함)" sortKey="pa" sortConfig={sortConfig} onSort={handleSort} />
                               <StatTh label="안타" sub="H" tip="1루타~홈런을 모두 합친 안타 수" sortKey="h" sortConfig={sortConfig} onSort={handleSort} />
-                              <StatTh label="홈런" sub="HR" tip="한 번에 홈까지 들어온 큰 타구 수" sortKey="hr" sortConfig={sortConfig} onSort={handleSort} />
+                              <StatTh label="홈런" sub="HR" tip="장외홈런 + G홈런 합산 총 홈런 수" sortKey="hr" sortConfig={sortConfig} onSort={handleSort} />
                               <StatTh label="타점" sub="RBI" tip="내 타격으로 주자가 득점한 수" sortKey="rbi" sortConfig={sortConfig} onSort={handleSort} />
                               <StatTh label="타율" sub="AVG" tip="타수 대비 안타 비율 (.300 = 3할)" sortKey="avg" sortConfig={sortConfig} onSort={handleSort} />
                               <StatTh label="출루율" sub="OBP" tip="안타·볼넷·사구로 살아 나간 비율" sortKey="obp" sortConfig={sortConfig} onSort={handleSort} />
@@ -540,7 +540,9 @@ export default function LeaderboardView({
                               <StatTh label="안타" sub="H" tip="모든 안타 합계" sortKey="h" sortConfig={sortConfig} onSort={handleSort} />
                               <StatTh label="2루타" sub="2B" tip="2루까지 진루한 안타" sortKey="d2" sortConfig={sortConfig} onSort={handleSort} />
                               <StatTh label="3루타" sub="3B" tip="3루까지 진루한 안타" sortKey="d3" sortConfig={sortConfig} onSort={handleSort} />
-                              <StatTh label="홈런" sub="HR" tip="홈런 개수" sortKey="hr" sortConfig={sortConfig} onSort={handleSort} />
+                              <StatTh label="통합홈런" sub="HR" tip="장외홈런 + G홈런 합계" sortKey="hr" sortConfig={sortConfig} onSort={handleSort} />
+                              <StatTh label="장외홈런" sub="OTF" tip="담장을 넘긴 장외홈런 (스코어북 실측 연도 구분)" sortKey="hrOtf" sortConfig={sortConfig} onSort={handleSort} />
+                              <StatTh label="G홈런" sub="ITPHR" tip="그라운드 홈런 (스코어북 G홈·4G 실측 연도 구분)" sortKey="hrG" sortConfig={sortConfig} onSort={handleSort} />
                               <StatTh label="타점" sub="RBI" tip="내 타격으로 들어온 점수" sortKey="rbi" sortConfig={sortConfig} onSort={handleSort} />
                               <StatTh label="득점" sub="R" tip="내가 직접 홈을 밟은 점수" sortKey="r" sortConfig={sortConfig} onSort={handleSort} />
                               <StatTh label="도루" sub="SB" tip="도루 성공 수" sortKey="sb" sortConfig={sortConfig} onSort={handleSort} />
@@ -680,7 +682,14 @@ export default function LeaderboardView({
                                   <>
                                     <td className="py-3 px-2.5 text-right font-mono text-ink-2 tabular-nums">{stats.pa}</td>
                                     <td className="py-3 px-2.5 text-right font-mono text-slate-200 tabular-nums">{stats.h}</td>
-                                    <td className="py-3 px-2.5 text-right font-mono font-bold text-slate-200 tabular-nums">{stats.hr}</td>
+                                    <td className="py-3 px-2.5 text-right font-mono font-bold text-slate-200 tabular-nums">
+                                      <span>{stats.hr}</span>
+                                      {(stats.hrOtf != null || stats.hrG != null) && stats.hr > 0 && (
+                                        <span className="block text-[11px] font-normal text-ink-3 whitespace-nowrap">
+                                          장외{stats.hrOtf ?? 0}·G{stats.hrG ?? 0}
+                                        </span>
+                                      )}
+                                    </td>
                                     <td className="py-3 px-2.5 text-right font-mono text-ink-2 tabular-nums">{stats.rbi}</td>
                                     <td className="py-3 px-2.5 text-right font-mono font-semibold text-white tabular-nums">{formatRate(stats.avg)}</td>
                                     <td className="py-3 px-2.5 text-right font-mono text-ink-2 tabular-nums">{formatRate(stats.obp)}</td>
@@ -714,6 +723,8 @@ export default function LeaderboardView({
                                     <td className="py-3 px-2.5 text-right font-mono text-ink-2 tabular-nums">{stats.d2}</td>
                                     <td className="py-3 px-2.5 text-right font-mono text-ink-2 tabular-nums">{stats.d3}</td>
                                     <td className="py-3 px-2.5 text-right font-mono font-bold text-amber-200 tabular-nums">{stats.hr}</td>
+                                    <td className="py-3 px-2.5 text-right font-mono text-rose-300 tabular-nums">{stats.hrOtf == null ? '—' : stats.hrOtf}</td>
+                                    <td className="py-3 px-2.5 text-right font-mono text-teal-300 tabular-nums">{stats.hrG == null ? '—' : stats.hrG}</td>
                                     <td className="py-3 px-2.5 text-right font-mono text-slate-200 tabular-nums">{stats.rbi}</td>
                                     <td className="py-3 px-2.5 text-right font-mono text-ink-2 tabular-nums">{stats.r}</td>
                                     <td className="py-3 px-2.5 text-right font-mono text-cyan-300 tabular-nums">{stats.sb}</td>

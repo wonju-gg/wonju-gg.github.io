@@ -468,6 +468,16 @@ export default function ProfileView({
                         </span>
                         <span className="text-xs text-sky-300 font-semibold whitespace-nowrap">({profileData.activeStats.tb}루타)</span>
                       </p>
+                      {(profileData.activeStats.hrOtf != null || profileData.activeStats.hrG != null) && profileData.activeStats.hr > 0 && (
+                        <p className="text-[11px] font-mono text-ink-3 mt-1">
+                          <span className="text-rose-300 font-semibold">장외 {profileData.activeStats.hrOtf ?? 0}</span>
+                          {' · '}
+                          <span className="text-teal-300 font-semibold">G홈 {profileData.activeStats.hrG ?? 0}</span>
+                          {profileData.activeStats.hrUnclassified > 0 && (
+                            <span> · 미분류 {profileData.activeStats.hrUnclassified}</span>
+                          )}
+                        </p>
+                      )}
                     </div>
                     <div className="bg-canvas/80 border border-line/90 rounded-xl p-3 sm:p-4 min-w-0">
                       <p className="text-[11px] font-semibold text-ink-2">출루율 / 볼삼비</p>
@@ -768,7 +778,14 @@ export default function ProfileView({
                             <td className="py-3 px-2.5 text-right text-slate-100 font-semibold">{s.h}</td>
                             <td className="py-3 px-2.5 text-right text-slate-300">{s.d2}</td>
                             <td className="py-3 px-2.5 text-right text-slate-300">{s.d3}</td>
-                            <td className="py-3 px-2.5 text-right text-amber-200 font-bold">{s.hr}</td>
+                            <td className="py-3 px-2.5 text-right text-amber-200 font-bold">
+                              <span>{s.hr}</span>
+                              {(s.computed.hrOtf != null || s.computed.hrG != null) && s.hr > 0 && (
+                                <span className="block text-[11px] font-normal text-ink-3 whitespace-nowrap">
+                                  장외{s.computed.hrOtf ?? 0}·G{s.computed.hrG ?? 0}
+                                </span>
+                              )}
+                            </td>
                             <td className="py-3 px-2.5 text-right text-sky-300 font-semibold">{s.computed.tb}</td>
                             <td className="py-3 px-2.5 text-right text-slate-200">{s.rbi}</td>
                             <td className="py-3 px-2.5 text-right text-slate-300">{s.r}</td>
@@ -822,7 +839,15 @@ export default function ProfileView({
                           <td className="py-3.5 px-2.5 text-right text-white">{profileData.careerStats.h}</td>
                           <td className="py-3.5 px-2.5 text-right text-white">{profileData.careerStats.d2}</td>
                           <td className="py-3.5 px-2.5 text-right text-white">{profileData.careerStats.d3}</td>
-                          <td className="py-3.5 px-2.5 text-right text-amber-300">{profileData.careerStats.hr}</td>
+                          <td className="py-3.5 px-2.5 text-right text-amber-300">
+                            <span>{profileData.careerStats.hr}</span>
+                            {(profileData.careerStats.hrOtf != null || profileData.careerStats.hrG != null) && profileData.careerStats.hr > 0 && (
+                              <span className="block text-[11px] font-normal text-ink-3 whitespace-nowrap">
+                                장외{profileData.careerStats.hrOtf ?? 0}·G{profileData.careerStats.hrG ?? 0}
+                                {profileData.careerStats.hrUnclassified > 0 ? `·미${profileData.careerStats.hrUnclassified}` : ''}
+                              </span>
+                            )}
+                          </td>
                           <td className="py-3.5 px-2.5 text-right text-sky-300">{profileData.careerStats.tb}</td>
                           <td className="py-3.5 px-2.5 text-right text-white">{profileData.careerStats.rbi}</td>
                           <td className="py-3.5 px-2.5 text-right text-white">{profileData.careerStats.r}</td>

@@ -165,6 +165,8 @@ export interface SprayBucket {
   ifh: number;
   bnt: number;
   foul: number;
+  hr_otf?: number;
+  hr_g?: number;
 }
 
 export interface PitcherBipBucket {
@@ -190,6 +192,8 @@ export interface PlayerBoxMeta {
   cg_pit: number;
   sho_pit: number;
   mvp_count: number;
+  hr_otf?: number;
+  hr_g?: number;
   is_two_way: boolean;
   first_date: string | null;
   last_date: string | null;

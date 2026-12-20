@@ -290,9 +290,11 @@ export function SprayChartCard({ playerId, playerName, playerType, period }: Spr
                 <span className="font-extrabold text-ink-2">타구 유형 (아웃·판정 타구 {bbTotal}개)</span>
                 {batterExtra && (
                   <div className="flex flex-wrap gap-1.5 text-[11px] font-mono">
+                    {(batterExtra.hr_otf ?? 0) > 0 && <span className="px-2 py-0.5 rounded bg-rose-500/15 border border-rose-400/30 text-rose-300 font-bold">장외홈런 {batterExtra.hr_otf}</span>}
+                    {(batterExtra.hr_g ?? 0) > 0 && <span className="px-2 py-0.5 rounded bg-teal-500/15 border border-teal-400/30 text-teal-300 font-bold">G홈런 {batterExtra.hr_g}</span>}
                     {batterExtra.ifh > 0 && <span className="px-2 py-0.5 rounded bg-card-2 text-emerald-300">내야안타 {batterExtra.ifh}</span>}
                     {batterExtra.lh > 0 && <span className="px-2 py-0.5 rounded bg-card-2 text-sky-300">선상타구 {batterExtra.lh}</span>}
-                    {batterExtra.ow > 0 && <span className="px-2 py-0.5 rounded bg-card-2 text-amber-300">담장넘김 {batterExtra.ow}</span>}
+                    {batterExtra.ow > 0 && <span className="px-2 py-0.5 rounded bg-card-2 text-amber-300">외야넘김 {batterExtra.ow}</span>}
                   </div>
                 )}
               </div>

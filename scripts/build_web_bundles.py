@@ -16,11 +16,39 @@ from typing import Any
 
 ROOT = Path(__file__).resolve().parents[1]
 PUB_DATA = ROOT / "public" / "data"
+OUT_GAMES = ROOT / "data" / "out" / "games"
+ALIAS_PATH = ROOT / "config" / "player-aliases.json"
 WEB_DIR = PUB_DATA / "web"
 RECENT_CUTOFF_YEAR = 2025
+FULL_HR_BOXSCORE_SEASONS = {"2008", "2009", "2020", "2026"}
 
 
-def strip_batter(r: dict[str, Any]) -> dict[str, Any]:
+def load_hr_breakdown() -> dict[tuple[str, str, str], tuple[int, int]]:
+    fp = OUT_GAMES / "hr_breakdown.json"
+    if not fp.exists():
+        return {}
+    aliases: dict[str, str] = {}
+    if ALIAS_PATH.exists():
+        aliases = json.loads(ALIAS_PATH.read_text(encoding="utf-8")).get("aliases", {}) or {}
+    raw = json.loads(fp.read_text(encoding="utf-8"))
+    out: dict[tuple[str, str, str], list[int]] = {}
+    for k, val in raw.items():
+        parts = k.split("|", 2)
+        if len(parts) != 3:
+            continue
+        pid, yr, fam = parts
+        rpid = aliases.get(pid, pid)
+        cur = out.setdefault((rpid, yr, fam), [0, 0])
+        cur[0] += int(val.get("otf") or 0)
+        cur[1] += int(val.get("g") or 0)
+    return {k: (v[0], v[1]) for k, v in out.items()}
+
+
+def strip_batter(
+    r: dict[str, Any],
+    hr_map: dict[tuple[str, str, str], tuple[int, int]],
+    aliases: dict[str, str],
+) -> dict[str, Any]:
     out = {k: v for k, v in r.items() if k not in ("source_files", "league_id", "target_league_id")}
     q = out.get("qualification")
     if isinstance(q, dict):
@@ -28,6 +56,19 @@ def strip_batter(r: dict[str, Any]) -> dict[str, Any]:
             "required_pa": q.get("required_pa"),
             "qualified": q.get("qualified"),
         }
+    hr_total = int(out.get("hr") or 0)
+    yr = str(out.get("season") or "")
+    pid = aliases.get(str(out.get("player_id") or ""), str(out.get("player_id") or ""))
+    lg = str(out.get("league_name") or "")
+    fam = "북원" if "북원" in lg else ("영서" if "영서" in lg else lg)
+    if (pid, yr, fam) in hr_map:
+        otf, g_cnt = hr_map[(pid, yr, fam)]
+        if otf + g_cnt == hr_total:
+            out["hr_otf"] = otf
+            out["hr_g"] = g_cnt
+    elif hr_total == 0 and yr in FULL_HR_BOXSCORE_SEASONS:
+        out["hr_otf"] = 0
+        out["hr_g"] = 0
     return out
 
 
@@ -45,15 +86,19 @@ def strip_pitcher(r: dict[str, Any]) -> dict[str, Any]:
 def main() -> int:
     batters = json.loads((PUB_DATA / "batter_seasons.json").read_text(encoding="utf-8"))
     pitchers = json.loads((PUB_DATA / "pitcher_seasons.json").read_text(encoding="utf-8"))
+    hr_map = load_hr_breakdown()
+    aliases: dict[str, str] = {}
+    if ALIAS_PATH.exists():
+        aliases = json.loads(ALIAS_PATH.read_text(encoding="utf-8")).get("aliases", {}) or {}
 
     recent_payload = {
         "cutoffYear": RECENT_CUTOFF_YEAR,
-        "b": [strip_batter(r) for r in batters if int(r.get("season") or 0) >= RECENT_CUTOFF_YEAR],
+        "b": [strip_batter(r, hr_map, aliases) for r in batters if int(r.get("season") or 0) >= RECENT_CUTOFF_YEAR],
         "p": [strip_pitcher(r) for r in pitchers if int(r.get("season") or 0) >= RECENT_CUTOFF_YEAR],
     }
     archive_payload = {
         "cutoffYear": RECENT_CUTOFF_YEAR,
-        "b": [strip_batter(r) for r in batters if int(r.get("season") or 0) < RECENT_CUTOFF_YEAR],
+        "b": [strip_batter(r, hr_map, aliases) for r in batters if int(r.get("season") or 0) < RECENT_CUTOFF_YEAR],
         "p": [strip_pitcher(r) for r in pitchers if int(r.get("season") or 0) < RECENT_CUTOFF_YEAR],
     }
 

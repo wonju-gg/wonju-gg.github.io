@@ -1456,7 +1456,7 @@ def main() -> int:
         b = bucket_map.setdefault(scope, {
             "pa": 0, "dir": Counter(), "zone": Counter(),
             "hit_dir": Counter(), "out_dir": Counter(), "xbh_dir": Counter(), "hr_dir": Counter(),
-            "bb_type": Counter(), "out": Counter(), "events": Counter(),
+            "bb_type": Counter(), "out": Counter(), "events": Counter(), "bips": Counter(),
             "ow": 0, "lh": 0, "ifh": 0, "bnt": 0, "foul": 0,
             "hr_otf": 0, "hr_g": 0,
         })
@@ -1469,6 +1469,14 @@ def main() -> int:
                 b["hr_g"] += 1
             else:
                 b["hr_otf"] += 1
+        bip_oc = ("HR_G" if "ITPHR" in fs else "HR_OTF") if oc == "HR" else (
+            oc if oc in ("1B", "2B", "3B") else (
+                "OUT" if oc in ("GB", "LD", "FB", "PU", "SF", "ROE", "FC", "DP") else None
+            )
+        )
+        if bip_oc is not None:
+            z = pa["zone"] or pa["dir"] or "UNK"
+            b["bips"][f"{bip_oc}:{z}"] += 1
         if pa["dir"]:
             b["dir"][pa["dir"]] += 1
             if oc in HIT_OUTCOMES:
@@ -1867,13 +1875,19 @@ def main() -> int:
                     if is_solo_cg and pid:
                         for scope in (yr_key, "career"):
                             pb = pitcher_bip_acc[pid].setdefault(scope, {
-                                "games": 0, "bf": 0, "dir": Counter(), "bb_type": Counter(), "out": Counter(),
+                                "games": 0, "bf": 0, "dir": Counter(), "bb_type": Counter(), "out": Counter(), "bips": Counter(),
                             })
                             pb["games"] += 1
                             pb["bf"] += (r["bf"] or 0)
                         for obr in opp_bat:
                             for pa in obr["pas_full"]:
                                 oc = pa["outcome"]
+                                fs = set(pa["flags"])
+                                bip_oc = ("HR_G" if "ITPHR" in fs else "HR_OTF") if oc == "HR" else (
+                                    oc if oc in ("1B", "2B", "3B") else (
+                                        "OUT" if oc in ("GB", "LD", "FB", "PU", "SF", "ROE", "FC", "DP") else None
+                                    )
+                                )
                                 for scope in (yr_key, "career"):
                                     pb = pitcher_bip_acc[pid][scope]
                                     if oc not in ("EMPTY", "BR_ONLY", "SUB"):
@@ -1882,6 +1896,9 @@ def main() -> int:
                                         pb["dir"][pa["dir"]] += 1
                                     if pa["bb_type"]:
                                         pb["bb_type"][pa["bb_type"]] += 1
+                                    if bip_oc is not None:
+                                        z = pa["zone"] or pa["dir"] or "UNK"
+                                        pb["bips"][f"{bip_oc}:{z}"] += 1
 
                     pit_by_year[yr_key].append({
                         "game_idx": gid, "club_id": cid, "side": side,

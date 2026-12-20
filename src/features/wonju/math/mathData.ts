@@ -167,6 +167,7 @@ export interface SprayBucket {
   foul: number;
   hr_otf?: number;
   hr_g?: number;
+  bips?: Record<string, number>;
 }
 
 export interface PitcherBipBucket {
@@ -175,6 +176,7 @@ export interface PitcherBipBucket {
   dir: Record<string, number>;
   bb_type: Record<string, number>;
   out: Record<string, number>;
+  bips?: Record<string, number>;
 }
 
 export interface PlayerBoxMeta {

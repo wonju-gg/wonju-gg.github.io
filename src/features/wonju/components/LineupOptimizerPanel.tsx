@@ -2,13 +2,15 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowDown, ArrowUp, GripVertical, Play, RotateCcw, Sparkles, Swords, Users } from 'lucide-react';
 import {
   buildBatterOutcomeProbs,
+  loadMathForecasts,
   loadMathGraph,
   loadMathPriors,
   resolveStratumKey,
+  type MathForecastsData,
   type MathGraphData,
   type MathPriorsData,
 } from '../math/mathData';
-import { formatRate } from '../domain';
+import { formatRate, matchesLeagueFilter } from '../domain';
 import { TierBadge } from './Shared';
 
 interface LineupResult {
@@ -22,23 +24,33 @@ interface LineupResult {
 export function LineupOptimizerPanel({
   summary,
   teamBoard,
+  allTeamBoard,
+  batters = [],
+  pitchers = [],
   activeYear,
+  leagueFilter = '전체 리그',
   eraBasis,
   onOpenPlayer,
 }: {
   summary: any;
   teamBoard: any[];
+  allTeamBoard?: any[];
+  batters?: any[];
+  pitchers?: any[];
   activeYear: string;
+  leagueFilter?: string;
   eraBasis: number;
   onOpenPlayer: (id: string, type?: 'BATTER' | 'PITCHER') => void;
 }) {
   const [priors, setPriors] = useState<MathPriorsData | null>(null);
   const [graph, setGraph] = useState<MathGraphData | null>(null);
+  const [forecasts, setForecasts] = useState<MathForecastsData | null>(null);
   const [slotCount, setSlotCount] = useState<9 | 10>(9);
   const [lineupIds, setLineupIds] = useState<string[]>([]);
   const [dragIdx, setDragIdx] = useState<number | null>(null);
   const [running, setRunning] = useState(false);
   const [result, setResult] = useState<LineupResult | null>(null);
+  const [oppLeague, setOppLeague] = useState<string>(leagueFilter);
   const [opponentTeam, setOpponentTeam] = useState('');
   const workerRef = useRef<Worker | null>(null);
 
@@ -46,11 +58,31 @@ export function LineupOptimizerPanel({
     let alive = true;
     loadMathPriors().then((d) => alive && d && setPriors(d));
     loadMathGraph().then((d) => alive && d && setGraph(d));
+    loadMathForecasts().then((d) => alive && d && setForecasts(d));
     return () => {
       alive = false;
       workerRef.current?.terminate();
     };
   }, []);
+
+  useEffect(() => {
+    if (leagueFilter !== '전체 리그') {
+      setOppLeague(leagueFilter);
+    } else if (summary?.league?.includes('북원')) {
+      setOppLeague('북원리그');
+    } else if (summary?.league?.includes('영서')) {
+      setOppLeague('영서리그');
+    } else {
+      setOppLeague('전체 리그');
+    }
+  }, [leagueFilter, summary?.league, summary?.team]);
+
+  const playerNameMap = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const p of batters) map.set(p.id, p.name);
+    for (const p of pitchers) if (!map.has(p.id)) map.set(p.id, p.name);
+    return map;
+  }, [batters, pitchers]);
 
   // Initialize 9 or 10 batter lineup from team's top batters by PA/OPS
   const roster = summary?.batterRoster || [];
@@ -61,12 +93,22 @@ export function LineupOptimizerPanel({
     setResult(null);
   }, [summary?.team, activeYear, slotCount, roster.length]);
 
+  const boardPool = allTeamBoard && allTeamBoard.length > 0 ? allTeamBoard : teamBoard;
+  const oppCandidates = useMemo(
+    () =>
+      boardPool.filter(
+        (t) =>
+          t.team !== summary?.team &&
+          (oppLeague === '전체 리그' || matchesLeagueFilter({ league: t.league, leagueGroupCode: t.leagueGroupCode }, oppLeague))
+      ),
+    [boardPool, oppLeague, summary?.team]
+  );
+
   useEffect(() => {
-    if (!opponentTeam || opponentTeam === summary?.team) {
-      const other = teamBoard.find((t) => t.team !== summary?.team);
-      setOpponentTeam(other?.team || '');
+    if (!opponentTeam || !oppCandidates.some((t) => t.team === opponentTeam)) {
+      setOpponentTeam(oppCandidates[0]?.team || '');
     }
-  }, [opponentTeam, summary?.team, teamBoard]);
+  }, [oppCandidates, opponentTeam]);
 
   const rosterMap = useMemo(() => {
     const m = new Map<string, any>();
@@ -119,10 +161,42 @@ export function LineupOptimizerPanel({
     setRunning(true);
     setResult(null);
 
-    const probs = lineupRows.map((r: any) => buildBatterOutcomeProbs(r.stats, dirAlpha));
     const adv = markovInfo?.adv ?? 0.42;
     const pRoe = markovInfo?.pRoe ?? 0.06;
-    const sbWp = markovInfo?.sbWp ?? 0.28;
+    const sbLg = markovInfo?.sbWp ?? 0.28;
+    const csPrior = 0.0121;
+
+    const probs = lineupRows.map((r: any) => {
+      const baseP = buildBatterOutcomeProbs(r.stats, dirAlpha);
+      const fc = forecasts?.ops?.forecasts?.[r.player.id];
+      if (!fc || (r.stats.pa || 0) >= 35 || r.stats.ops <= 0) return baseP;
+      // Small-sample Kalman outlook blend: gently shift hit vs out weight
+      const opsRatio = Math.max(0.85, Math.min(1.15, fc.mu / Math.max(0.5, r.stats.ops)));
+      const wBlend = 0.25 * (1 - (r.stats.pa || 0) / 35);
+      const mult = 1 + wBlend * (opsRatio - 1);
+      const adj = [
+        baseP[0] * mult,
+        baseP[1] * mult,
+        baseP[2] * mult,
+        baseP[3] * mult,
+        baseP[4],
+        baseP[5],
+        Math.max(0.05, baseP[6]),
+      ];
+      const s = adj.reduce((a, b) => a + b, 0) || 1;
+      return adj.map((v) => v / s);
+    });
+
+    const sbRates = lineupRows.map((r: any) => {
+      const onb = Math.max(0, (r.stats.h || 0) - (r.stats.hr || 0) + (r.stats.bb || 0) + (r.stats.hbp || 0));
+      return Math.min(0.65, ((r.stats.sb || 0) + sbLg * 25) / (onb + 25));
+    });
+    const csRates = lineupRows.map((r: any) => {
+      const onb = Math.max(0, (r.stats.h || 0) - (r.stats.hr || 0) + (r.stats.bb || 0) + (r.stats.hbp || 0));
+      return Math.min(0.12, ((r.stats.cs || 0) + csPrior * 25) / (onb + 25));
+    });
+    const obps = lineupRows.map((r: any) => r.stats.obp || 0);
+    const opss = lineupRows.map((r: any) => r.stats.ops || 0);
 
     const worker = new Worker(new URL('../math/markovLineupWorker.ts', import.meta.url), { type: 'module' });
     workerRef.current = worker;
@@ -137,7 +211,7 @@ export function LineupOptimizerPanel({
       worker.terminate();
       workerRef.current = null;
     };
-    worker.postMessage({ probs, adv, pRoe, sbWp, iterations: 360 });
+    worker.postMessage({ probs, adv, pRoe, sbWp: sbLg, sbRates, csRates, obps, opss });
   };
 
   const applyBestOrder = () => {
@@ -155,8 +229,8 @@ export function LineupOptimizerPanel({
     return entry || null;
   }, [graph, summary?.team]);
 
-  const myBoardRow = useMemo(() => teamBoard.find((t) => t.team === summary?.team) || null, [summary?.team, teamBoard]);
-  const oppBoardRow = useMemo(() => teamBoard.find((t) => t.team === opponentTeam) || null, [opponentTeam, teamBoard]);
+  const myBoardRow = useMemo(() => boardPool.find((t) => t.team === summary?.team) || null, [boardPool, summary?.team]);
+  const oppBoardRow = useMemo(() => oppCandidates.find((t) => t.team === opponentTeam) || null, [oppCandidates, opponentTeam]);
 
   // SVG convergence curve helper
   const history = result?.history || [];
@@ -174,7 +248,7 @@ export function LineupOptimizerPanel({
               7이닝 순환 마르코프 타순 최적화 ({summary?.team})
             </h2>
             <p className="text-[11px] text-ink-3 mt-0.5">
-              드래그·드롭 또는 화살표로 타순을 조정한 뒤 Web Worker Simulated Annealing으로 기대 득점을 탐색합니다.
+              개인별 Empirical Bayes 도루·주루 확률과 Kalman 예측치를 반영해 Multi-start 2-opt로 기대 득점을 탐색합니다.
             </p>
           </div>
 
@@ -250,7 +324,7 @@ export function LineupOptimizerPanel({
                         <TierBadge tier={row.tier} size="sm" />
                       </div>
                       <p className="text-[11px] font-mono text-ink-3 tabular-nums">
-                        타율 {formatRate(row.stats.avg)} · 출루 {formatRate(row.stats.obp)} · 장타 {formatRate(row.stats.slg)} · {row.stats.pa}타석
+                        타율 {formatRate(row.stats.avg)} · 출루 {formatRate(row.stats.obp)} · 장타 {formatRate(row.stats.slg)} · {row.stats.pa}타석 · {row.stats.sb}도루
                       </p>
                     </div>
 
@@ -323,7 +397,7 @@ export function LineupOptimizerPanel({
                   {/* 수렴 곡선 SVG */}
                   {history.length >= 2 && (
                     <div className="space-y-1">
-                      <p className="text-[11px] text-ink-3">Simulated Annealing 수렴 곡선</p>
+                      <p className="text-[11px] text-ink-3">Multi-start 2-opt 최적화 수렴 곡선</p>
                       <svg viewBox="0 0 280 76" className="w-full h-20 bg-card rounded-lg border border-line/50">
                         <polyline
                           fill="none"
@@ -411,20 +485,38 @@ export function LineupOptimizerPanel({
               <Swords className="w-4 h-4 text-brand-soft" />
               팀 vs 팀 맞대결 비교
             </h3>
-            <select
-              value={opponentTeam}
-              onChange={(e) => setOpponentTeam(e.target.value)}
-              aria-label="상대 팀 선택"
-              className="h-8 rounded-lg bg-canvas px-2.5 text-xs font-bold text-white border border-line outline-none max-w-[180px]"
-            >
-              {teamBoard
-                .filter((t) => t.team !== summary?.team)
-                .map((t) => (
+            <div className="flex flex-wrap items-center gap-1.5">
+              <div className="inline-flex bg-canvas p-0.5 rounded-lg">
+                {([
+                  ['북원리그', '북원'],
+                  ['영서리그', '영서'],
+                  ['전체 리그', '전체']
+                ] as const).map(([val, lbl]) => (
+                  <button
+                    key={val}
+                    type="button"
+                    onClick={() => setOppLeague(val)}
+                    className={`px-2 py-1 rounded-md text-[11px] font-bold transition-colors ${
+                      oppLeague === val ? 'bg-brand text-white' : 'text-ink-3 hover:text-white'
+                    }`}
+                  >
+                    {lbl}
+                  </button>
+                ))}
+              </div>
+              <select
+                value={opponentTeam}
+                onChange={(e) => setOpponentTeam(e.target.value)}
+                aria-label="상대 팀 선택"
+                className="h-8 rounded-lg bg-canvas px-2.5 text-xs font-bold text-white border border-line outline-none max-w-[170px]"
+              >
+                {oppCandidates.map((t) => (
                   <option key={t.team} value={t.team} className="bg-card">
                     vs {t.team}
                   </option>
                 ))}
-            </select>
+              </select>
+            </div>
           </div>
 
           {myBoardRow && oppBoardRow ? (
@@ -505,8 +597,9 @@ export function LineupOptimizerPanel({
                     onClick={() => onOpenPlayer(oc.id, 'BATTER')}
                     className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-card-2 hover:bg-white/[0.08] text-[11px] text-slate-200 transition-colors"
                   >
+                    <span className="font-bold text-white">{playerNameMap.get(oc.id) || oc.id.slice(0, 6)}</span>
                     <span className="font-bold text-amber-300">{oc.seasons}시즌</span>
-                    <span className="text-ink-2 truncate max-w-[110px]">{oc.team || oc.club}</span>
+                    <span className="text-ink-2 truncate max-w-[100px]">{oc.team || oc.club}</span>
                   </button>
                 ))}
               </div>

@@ -6,6 +6,7 @@ import {
   computePitcherComposite,
   computePitcherStats,
   computePitcherTier,
+  matchesLeagueFilter,
   type BatterBaselines,
   type PitcherBaselines
 } from './domain';
@@ -17,11 +18,17 @@ export function getTeamYears(batters: any[], pitchers: any[]): string[] {
   return [...years].sort((a, b) => Number(b) - Number(a));
 }
 
-export function getTeamDirectory(batters: any[], pitchers: any[], year: string): { team: string; league: string; players: number }[] {
+export function getTeamDirectory(
+  batters: any[],
+  pitchers: any[],
+  year: string,
+  leagueFilter = '전체 리그'
+): { team: string; league: string; players: number }[] {
   const map = new Map<string, { league: string; ids: Set<string>; pa: number }>();
   const add = (p: any, weightKey: 'pa' | 'outs') => {
     for (const s of p.seasons) {
       if (year !== 'ALL' && String(s.year) !== year) continue;
+      if (!matchesLeagueFilter(s, leagueFilter)) continue;
       const t = String(s.team || '').trim();
       if (!t) continue;
       const cur = map.get(t) || { league: s.league || '', ids: new Set<string>(), pa: 0 };
@@ -47,15 +54,16 @@ export function buildTeamSummary(params: {
   team: string;
   year: string;
   eraBasis: number;
+  leagueFilter?: string;
 }) {
-  const { batters, pitchers, batterBaselines, pitcherBaselines, team, year, eraBasis } = params;
+  const { batters, pitchers, batterBaselines, pitcherBaselines, team, year, eraBasis, leagueFilter = '전체 리그' } = params;
   const isCareer = year === 'ALL';
 
   const allBatterRecords: any[] = [];
   const batterRoster: any[] = [];
   for (const player of batters) {
     const recs = player.seasons.filter(
-      (s: any) => s.team === team && (isCareer || String(s.year) === year)
+      (s: any) => s.team === team && (isCareer || String(s.year) === year) && matchesLeagueFilter(s, leagueFilter)
     );
     if (recs.length === 0) continue;
     allBatterRecords.push(...recs);
@@ -93,7 +101,7 @@ export function buildTeamSummary(params: {
   const pitcherRoster: any[] = [];
   for (const player of pitchers) {
     const recs = player.seasons.filter(
-      (s: any) => s.team === team && (isCareer || String(s.year) === year)
+      (s: any) => s.team === team && (isCareer || String(s.year) === year) && matchesLeagueFilter(s, leagueFilter)
     );
     if (recs.length === 0) continue;
     allPitcherRecords.push(...recs);
@@ -174,8 +182,9 @@ export function buildTeamLeaderboard(params: {
   pitcherBaselines: PitcherBaselines;
   year: string;
   eraBasis: number;
+  leagueFilter?: string;
 }): TeamLeaderboardRow[] {
-  const { batters, pitchers, batterBaselines, pitcherBaselines, year, eraBasis } = params;
+  const { batters, pitchers, batterBaselines, pitcherBaselines, year, eraBasis, leagueFilter = '전체 리그' } = params;
   const isCareer = year === 'ALL';
 
   const byTeam = new Map<
@@ -212,6 +221,7 @@ export function buildTeamLeaderboard(params: {
     const grouped = new Map<string, any[]>();
     for (const s of player.seasons) {
       if (!isCareer && String(s.year) !== year) continue;
+      if (!matchesLeagueFilter(s, leagueFilter)) continue;
       if (!s.team) continue;
       const arr = grouped.get(s.team);
       if (arr) arr.push(s);
@@ -231,6 +241,7 @@ export function buildTeamLeaderboard(params: {
     const grouped = new Map<string, any[]>();
     for (const s of player.seasons) {
       if (!isCareer && String(s.year) !== year) continue;
+      if (!matchesLeagueFilter(s, leagueFilter)) continue;
       if (!s.team) continue;
       const arr = grouped.get(s.team);
       if (arr) arr.push(s);

@@ -38,14 +38,15 @@ export default function TeamView({
   onOpenPlayer: (id: string, type?: 'BATTER' | 'PITCHER') => void;
 }) {
   const [teamQuery, setTeamQuery] = useState('');
+  const [leagueFilter, setLeagueFilter] = useState<'전체 리그' | '북원리그' | '영서리그'>('전체 리그');
   const [teamSort, setTeamSort] = useState<'ops' | 'era' | 'highTier'>('ops');
   const [teamSubTab, setTeamSubTab] = useState<'roster' | 'lineup'>('roster');
   const years = useMemo(() => getTeamYears(batters, pitchers), [batters, pitchers]);
   const activeYear = selectedYear || years[0] || '2026';
 
   const directory = useMemo(
-    () => getTeamDirectory(batters, pitchers, activeYear),
-    [batters, pitchers, activeYear]
+    () => getTeamDirectory(batters, pitchers, activeYear, leagueFilter),
+    [batters, pitchers, activeYear, leagueFilter]
   );
 
   const filteredDirectory = useMemo(() => {
@@ -59,7 +60,7 @@ export default function TeamView({
       ? selectedTeam
       : directory[0]?.team || '';
 
-  const teamBoard = useMemo(() => {
+  const allTeamBoard = useMemo(() => {
     const rows = buildTeamLeaderboard({
       batters,
       pitchers,
@@ -81,6 +82,30 @@ export default function TeamView({
     return rows;
   }, [batters, pitchers, batterBaselines, pitcherBaselines, activeYear, eraBasis, teamSort]);
 
+  const teamBoard = useMemo(() => {
+    if (leagueFilter === '전체 리그') return allTeamBoard;
+    const rows = buildTeamLeaderboard({
+      batters,
+      pitchers,
+      batterBaselines,
+      pitcherBaselines,
+      year: activeYear,
+      eraBasis,
+      leagueFilter
+    });
+    rows.sort((a, b) => {
+      if (teamSort === 'era') {
+        if ((a.teamEra == null) !== (b.teamEra == null)) return a.teamEra == null ? 1 : -1;
+        return (a.teamEra ?? 999) - (b.teamEra ?? 999);
+      }
+      if (teamSort === 'highTier') {
+        return b.highTierCount - a.highTierCount || b.teamOps - a.teamOps;
+      }
+      return b.teamOps - a.teamOps;
+    });
+    return rows;
+  }, [allTeamBoard, batters, pitchers, batterBaselines, pitcherBaselines, activeYear, eraBasis, leagueFilter, teamSort]);
+
   const summary = useMemo(
     () =>
       activeTeam
@@ -91,10 +116,11 @@ export default function TeamView({
             pitcherBaselines,
             team: activeTeam,
             year: activeYear,
-            eraBasis
+            eraBasis,
+            leagueFilter
           })
         : null,
-    [activeTeam, activeYear, batters, pitchers, batterBaselines, pitcherBaselines, eraBasis]
+    [activeTeam, activeYear, batters, pitchers, batterBaselines, pitcherBaselines, eraBasis, leagueFilter]
   );
 
   return (
@@ -104,6 +130,9 @@ export default function TeamView({
         subtitle="소속 타자·투수 시즌 기록을 합산해 팀 공격력, 마운드 지표, 7이닝 타순 최적화와 팀 대결을 한눈에 확인합니다."
       >
         <Pill tone="brand">{activeYear === 'ALL' ? '역대 통산' : `${activeYear} 시즌`}</Pill>
+        {leagueFilter !== '전체 리그' && (
+          <Pill tone="emerald">{leagueFilter === '북원리그' ? '북원 (2부)' : '영서 (3부)'}</Pill>
+        )}
         <Pill>{directory.length}개 팀</Pill>
       </PageHero>
 
@@ -123,6 +152,25 @@ export default function TeamView({
                   <option key={y} value={y} className="bg-card-2">{y}년</option>
                 ))}
               </select>
+
+              <div className="inline-flex h-10 items-center bg-canvas p-1 rounded-lg">
+                {([
+                  ['전체 리그', '전체'],
+                  ['북원리그', '북원 (2부)'],
+                  ['영서리그', '영서 (3부)']
+                ] as const).map(([val, label]) => (
+                  <button
+                    key={val}
+                    type="button"
+                    onClick={() => setLeagueFilter(val)}
+                    className={`px-2.5 py-1.5 rounded-md text-xs font-bold whitespace-nowrap transition-colors ${
+                      leagueFilter === val ? 'bg-brand text-white' : 'text-ink-2 hover:text-white'
+                    }`}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
 
               <select
                 value={activeTeam}
@@ -208,7 +256,11 @@ export default function TeamView({
           <LineupOptimizerPanel
             summary={summary}
             teamBoard={teamBoard}
+            allTeamBoard={allTeamBoard}
+            batters={batters}
+            pitchers={pitchers}
             activeYear={activeYear}
+            leagueFilter={leagueFilter}
             eraBasis={eraBasis}
             onOpenPlayer={onOpenPlayer}
           />

@@ -1,0 +1,351 @@
+{
+  "민사고": {
+    "stadium": "민사고",
+    "stadium_norm": "민사고",
+    "seasons": [
+      "2010"
+    ],
+    "games": 1,
+    "h_games": 1,
+    "e_games": 1,
+    "b_games": 0,
+    "avg_r_per_game": 27.0,
+    "avg_r_per_7": 37.8,
+    "h_per_game": 25.0,
+    "hr_per_game": 0.0,
+    "d2_per_game": 8.0,
+    "d3_per_game": 2.0,
+    "e_per_game": 2.0,
+    "b_per_game": null,
+    "sb_per_game": 22.0,
+    "so_per_game": 7.0,
+    "cold_pct": 0.0,
+    "extra_pct": 0.0,
+    "unearned_pct": 36.4,
+    "time_buckets": {
+      "오후": 1
+    }
+  },
+  "야구장": {
+    "stadium": "야구장",
+    "stadium_norm": "야구장",
+    "seasons": [
+      "2008"
+    ],
+    "games": 15,
+    "h_games": 15,
+    "e_games": 15,
+    "b_games": 0,
+    "avg_r_per_game": 17.53,
+    "avg_r_per_7": 19.18,
+    "h_per_game": 18.13,
+    "hr_per_game": 0.667,
+    "d2_per_game": 2.4,
+    "d3_per_game": 1.467,
+    "e_per_game": 4.6,
+    "b_per_game": null,
+    "sb_per_game": 7.87,
+    "so_per_game": 9.0,
+    "cold_pct": 13.3,
+    "extra_pct": 0.0,
+    "unearned_pct": 36.7,
+    "time_buckets": {
+      "오전": 2,
+      "오후": 10,
+      "아침": 3
+    }
+  },
+  "원주중학교": {
+    "stadium": "원주중학교",
+    "stadium_norm": "원주중학교",
+    "seasons": [
+      "2008",
+      "2010"
+    ],
+    "games": 16,
+    "h_games": 16,
+    "e_games": 16,
+    "b_games": 0,
+    "avg_r_per_game": 20.38,
+    "avg_r_per_7": 25.36,
+    "h_per_game": 20.62,
+    "hr_per_game": 0.562,
+    "d2_per_game": 3.81,
+    "d3_per_game": 0.75,
+    "e_per_game": 4.12,
+    "b_per_game": null,
+    "sb_per_game": 10.69,
+    "so_per_game": 11.94,
+    "cold_pct": 50.0,
+    "extra_pct": 0.0,
+    "unearned_pct": 35.9,
+    "time_buckets": {
+      "오전": 5,
+      "오후": 8,
+      "아침": 3
+    }
+  },
+  "원중": {
+    "stadium": "원중",
+    "stadium_norm": "원중",
+    "seasons": [
+      "2008",
+      "2009"
+    ],
+    "games": 90,
+    "h_games": 90,
+    "e_games": 90,
+    "b_games": 4,
+    "avg_r_per_game": 18.49,
+    "avg_r_per_7": 21.03,
+    "h_per_game": 17.42,
+    "hr_per_game": 0.567,
+    "d2_per_game": 3.54,
+    "d3_per_game": 1.022,
+    "e_per_game": 3.81,
+    "b_per_game": 0.0,
+    "sb_per_game": 9.51,
+    "so_per_game": 10.82,
+    "cold_pct": 34.4,
+    "extra_pct": 4.4,
+    "unearned_pct": 29.8,
+    "time_buckets": {
+      "아침": 19,
+      "오전": 17,
+      "오후": 53,
+      "저녁": 1
+    }
+  },
+  "제1구장": {
+    "stadium": "제1구장",
+    "stadium_norm": "제1구장",
+    "seasons": [
+      "2009",
+      "2010"
+    ],
+    "games": 98,
+    "h_games": 98,
+    "e_games": 98,
+    "b_games": 4,
+    "avg_r_per_game": 21.27,
+    "avg_r_per_7": 25.46,
+    "h_per_game": 19.98,
+    "hr_per_game": 0.5,
+    "d2_per_game": 3.18,
+    "d3_per_game": 1.765,
+    "e_per_game": 4.44,
+    "b_per_game": 0.0,
+    "sb_per_game": 11.01,
+    "so_per_game": 9.03,
+    "cold_pct": 26.5,
+    "extra_pct": 0.0,
+    "unearned_pct": 33.1,
+    "time_buckets": {
+      "아침": 22,
+      "오전": 21,
+      "오후": 55
+    }
+  },
+  "제2구장": {
+    "stadium": "제2구장",
+    "stadium_norm": "제2구장",
+    "seasons": [
+      "2009",
+      "2010"
+    ],
+    "games": 96,
+    "h_games": 96,
+    "e_games": 96,
+    "b_games": 3,
+    "avg_r_per_game": 19.82,
+    "avg_r_per_7": 22.58,
+    "h_per_game": 20.17,
+    "hr_per_game": 0.646,
+    "d2_per_game": 3.09,
+    "d3_per_game": 1.667,
+    "e_per_game": 4.23,
+    "b_per_game": 0.0,
+    "sb_per_game": 11.64,
+    "so_per_game": 9.16,
+    "cold_pct": 35.4,
+    "extra_pct": 1.0,
+    "unearned_pct": 29.0,
+    "time_buckets": {
+      "아침": 19,
+      "오전": 18,
+      "오후": 59
+    }
+  },
+  "중앙": {
+    "stadium": "중앙",
+    "stadium_norm": "중앙",
+    "seasons": [
+      "2008"
+    ],
+    "games": 1,
+    "h_games": 1,
+    "e_games": 1,
+    "b_games": 0,
+    "avg_r_per_game": 16.0,
+    "avg_r_per_7": 16.0,
+    "h_per_game": 15.0,
+    "hr_per_game": 2.0,
+    "d2_per_game": 3.0,
+    "d3_per_game": 0.0,
+    "e_per_game": 5.0,
+    "b_per_game": null,
+    "sb_per_game": 5.0,
+    "so_per_game": 8.0,
+    "cold_pct": 0.0,
+    "extra_pct": 0.0,
+    "unearned_pct": 0.0,
+    "time_buckets": {
+      "오후": 1
+    }
+  },
+  "치악": {
+    "stadium": "치악",
+    "stadium_norm": "치악",
+    "seasons": [
+      "2008",
+      "2009"
+    ],
+    "games": 77,
+    "h_games": 77,
+    "e_games": 77,
+    "b_games": 3,
+    "avg_r_per_game": 17.77,
+    "avg_r_per_7": 19.38,
+    "h_per_game": 17.94,
+    "hr_per_game": 0.61,
+    "d2_per_game": 2.87,
+    "d3_per_game": 1.961,
+    "e_per_game": 3.88,
+    "b_per_game": 0.0,
+    "sb_per_game": 9.06,
+    "so_per_game": 8.9,
+    "cold_pct": 29.9,
+    "extra_pct": 2.6,
+    "unearned_pct": 31.4,
+    "time_buckets": {
+      "아침": 17,
+      "오전": 18,
+      "오후": 41,
+      "저녁": 1
+    }
+  },
+  "치악야구장": {
+    "stadium": "치악야구장",
+    "stadium_norm": "치악야구장",
+    "seasons": [
+      "2008"
+    ],
+    "games": 6,
+    "h_games": 6,
+    "e_games": 6,
+    "b_games": 1,
+    "avg_r_per_game": 13.17,
+    "avg_r_per_7": 13.17,
+    "h_per_game": 12.83,
+    "hr_per_game": 0.333,
+    "d2_per_game": 1.5,
+    "d3_per_game": 1.5,
+    "e_per_game": 2.83,
+    "b_per_game": 0.0,
+    "sb_per_game": 4.67,
+    "so_per_game": 7.83,
+    "cold_pct": 33.3,
+    "extra_pct": 16.7,
+    "unearned_pct": 17.6,
+    "time_buckets": {
+      "아침": 2,
+      "오전": 2,
+      "오후": 2
+    }
+  },
+  "태장2구장": {
+    "stadium": "태장2구장",
+    "stadium_norm": "태장2구장",
+    "seasons": [
+      "2026"
+    ],
+    "games": 4,
+    "h_games": 4,
+    "e_games": 4,
+    "b_games": 4,
+    "avg_r_per_game": 20.0,
+    "avg_r_per_7": 25.45,
+    "h_per_game": 17.75,
+    "hr_per_game": 0.0,
+    "d2_per_game": 2.0,
+    "d3_per_game": 1.25,
+    "e_per_game": 4.0,
+    "b_per_game": 12.5,
+    "sb_per_game": 9.75,
+    "so_per_game": 9.5,
+    "cold_pct": 50.0,
+    "extra_pct": 0.0,
+    "unearned_pct": 31.2,
+    "time_buckets": {
+      "아침": 2,
+      "오전": 2
+    }
+  },
+  "태장3구장": {
+    "stadium": "태장3구장",
+    "stadium_norm": "태장3구장",
+    "seasons": [
+      "2026"
+    ],
+    "games": 3,
+    "h_games": 3,
+    "e_games": 3,
+    "b_games": 3,
+    "avg_r_per_game": 27.0,
+    "avg_r_per_7": 33.35,
+    "h_per_game": 24.0,
+    "hr_per_game": 1.667,
+    "d2_per_game": 1.67,
+    "d3_per_game": 1.333,
+    "e_per_game": 6.33,
+    "b_per_game": 12.33,
+    "sb_per_game": 10.33,
+    "so_per_game": 8.67,
+    "cold_pct": 100.0,
+    "extra_pct": 0.0,
+    "unearned_pct": 28.4,
+    "time_buckets": {
+      "아침": 2,
+      "오전": 1
+    }
+  },
+  "태장4구장": {
+    "stadium": "태장4구장",
+    "stadium_norm": "태장4구장",
+    "seasons": [
+      "2026"
+    ],
+    "games": 3,
+    "h_games": 3,
+    "e_games": 3,
+    "b_games": 3,
+    "avg_r_per_game": 18.67,
+    "avg_r_per_7": 23.06,
+    "h_per_game": 20.0,
+    "hr_per_game": 0.333,
+    "d2_per_game": 3.67,
+    "d3_per_game": 1.333,
+    "e_per_game": 2.0,
+    "b_per_game": 11.67,
+    "sb_per_game": 10.33,
+    "so_per_game": 8.67,
+    "cold_pct": 33.3,
+    "extra_pct": 0.0,
+    "unearned_pct": 25.0,
+    "time_buckets": {
+      "아침": 1,
+      "오전": 1,
+      "오후": 1
+    }
+  }
+}

@@ -1,0 +1,107 @@
+{
+  "generated_at": "2026-12-19T09:35:28Z",
+  "pa_tuple_schema": [
+    "inning",
+    "outcome",
+    "dir",
+    "zone",
+    "bb_type",
+    "err_code",
+    "flags",
+    "events",
+    "raw"
+  ],
+  "seasons": [
+    "2008",
+    "2009",
+    "2010",
+    "2026"
+  ],
+  "has_unknown_season": false,
+  "total_games": 410,
+  "game_counts": {
+    "2008": 119,
+    "2009": 132,
+    "2010": 149,
+    "2026": 10
+  },
+  "league_counts": {
+    "북원": 403,
+    "영서": 7
+  },
+  "stage_counts": {},
+  "stadium_count": 12,
+  "club_count": 42,
+  "player_count": 863,
+  "pa_token_coverage_pct": 100.0,
+  "field_availability_by_year": {
+    "2008": {
+      "games": 119,
+      "has_time": 119,
+      "has_stadium": 119,
+      "has_linescore": 119,
+      "has_game_sum": 119,
+      "has_batting": 113,
+      "has_pitching": 113,
+      "has_positions": 113,
+      "has_pa_tokens": 113,
+      "has_season_avg_snap": 113,
+      "has_pit_np": 113,
+      "has_pit_er": 113,
+      "has_pit_bf": 113,
+      "has_pit_season_era_snap": 113,
+      "has_linescore_heb": 6
+    },
+    "2009": {
+      "games": 132,
+      "has_time": 132,
+      "has_stadium": 132,
+      "has_linescore": 132,
+      "has_game_sum": 132,
+      "has_batting": 125,
+      "has_pitching": 125,
+      "has_positions": 124,
+      "has_pa_tokens": 125,
+      "has_season_avg_snap": 125,
+      "has_pit_np": 125,
+      "has_pit_er": 125,
+      "has_pit_bf": 125,
+      "has_pit_season_era_snap": 125,
+      "has_linescore_heb": 7
+    },
+    "2010": {
+      "games": 149,
+      "has_time": 149,
+      "has_stadium": 149,
+      "has_linescore": 149,
+      "has_game_sum": 149,
+      "has_batting": 147,
+      "has_pitching": 147,
+      "has_positions": 147,
+      "has_pa_tokens": 147,
+      "has_season_avg_snap": 147,
+      "has_pit_np": 147,
+      "has_pit_er": 147,
+      "has_pit_bf": 147,
+      "has_pit_season_era_snap": 147,
+      "has_linescore_heb": 2
+    },
+    "2026": {
+      "games": 10,
+      "has_time": 10,
+      "has_stadium": 10,
+      "has_linescore": 10,
+      "has_linescore_heb": 10,
+      "has_game_sum": 10,
+      "has_batting": 10,
+      "has_pitching": 10,
+      "has_positions": 10,
+      "has_pa_tokens": 10,
+      "has_season_avg_snap": 10,
+      "has_pit_np": 10,
+      "has_pit_er": 10,
+      "has_pit_bf": 10,
+      "has_pit_season_era_snap": 10
+    }
+  }
+}

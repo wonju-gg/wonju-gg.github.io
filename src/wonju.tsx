@@ -68,6 +68,11 @@ export default function App() {
     searchOpen,
     setSearchOpen,
     searchRef,
+    recentSearches,
+    removeRecentSearch,
+    clearRecentSearches,
+    featuredSearchChips,
+    relatedSearchChips,
     leagueOptions,
     handlePositionTabChange,
     handleCompareTypeChange,
@@ -141,6 +146,11 @@ export default function App() {
         searchRef={searchRef}
         searchResults={searchResults}
         onOpenPlayer={openPlayerProfile}
+        recentSearches={recentSearches}
+        onRemoveRecentSearch={removeRecentSearch}
+        onClearRecentSearches={clearRecentSearches}
+        featuredSearchChips={featuredSearchChips}
+        relatedSearchChips={relatedSearchChips}
       />
 
       {activeView === 'leaderboard' && (
@@ -151,6 +161,22 @@ export default function App() {
           <Pill tone="brand">{period === 'ALL' ? `통산 (${seasonSpanLabel})` : `${period} 시즌`}</Pill>
           <Pill tone="neutral">북원 2부</Pill>
           <Pill tone="neutral">영서 3부</Pill>
+          {featuredSearchChips.length > 0 && (
+            <div className="w-full pt-2 flex flex-wrap items-center gap-1.5">
+              <span className="text-[11px] font-bold text-amber-300 mr-0.5 whitespace-nowrap">추천 검색</span>
+              {featuredSearchChips.slice(0, 4).map((chip) => (
+                <button
+                  key={`hero-chip-${chip.id}-${chip.type}`}
+                  type="button"
+                  onClick={() => openPlayerProfile(chip.id, chip.type)}
+                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-card/85 hover:bg-card-2 border border-line/80 hover:border-coral/60 text-[11px] text-slate-200 transition-colors"
+                >
+                  <span className="font-bold text-white">{chip.name}</span>
+                  {chip.tag && <span className="text-[10px] font-mono text-brand-soft">{chip.tag}</span>}
+                </button>
+              ))}
+            </div>
+          )}
         </PageHero>
       )}
 

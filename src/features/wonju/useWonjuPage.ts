@@ -19,6 +19,15 @@ import {
 } from './domain';
 import { LEAGUE_FILTER_OPTIONS } from './constants';
 import { useWonjuData } from './useWonjuData';
+import {
+  buildFeaturedSearchChips,
+  buildRelatedSearchChips,
+  clearAllRecentSearches,
+  loadRecentSearches,
+  removeRecentSearchItem,
+  saveRecentSearch,
+  type SearchChipItem
+} from './searchSuggestions';
 
 type AppView = 'leaderboard' | 'records' | 'team' | 'profile' | 'compare' | 'galaxy';
 const VALID_VIEWS = new Set<AppView>(['leaderboard', 'records', 'team', 'profile', 'compare', 'galaxy']);
@@ -125,6 +134,7 @@ export function useWonjuPage() {
   // 글로벌 검색 상태
   const [searchQuery, setSearchQuery] = useState('');
   const [searchOpen, setSearchOpen] = useState(false);
+  const [recentSearches, setRecentSearches] = useState<SearchChipItem[]>(() => loadRecentSearches());
   const searchRef = useRef<HTMLDivElement>(null);
 
   const leagueOptions = LEAGUE_FILTER_OPTIONS;
@@ -303,6 +313,17 @@ export function useWonjuPage() {
         : hasBatter
         ? 'BATTER'
         : 'PITCHER';
+    const targetObj = (nextType === 'BATTER' ? batters : pitchers).find((p) => p.id === playerId);
+    if (targetObj) {
+      setRecentSearches(
+        saveRecentSearch({
+          id: targetObj.id,
+          name: targetObj.name,
+          type: nextType,
+          team: targetObj.seasons?.[0]?.team || ''
+        })
+      );
+    }
     setSelectedPlayerIdState(playerId);
     setProfileTypeState(nextType);
     setProfilePeriod('ALL');
@@ -311,6 +332,14 @@ export function useWonjuPage() {
     setSearchOpen(false);
     setSearchQuery('');
     window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const removeRecentSearch = (id: string, type: 'BATTER' | 'PITCHER') => {
+    setRecentSearches(removeRecentSearchItem(id, type));
+  };
+
+  const clearRecentSearches = () => {
+    setRecentSearches(clearAllRecentSearches());
   };
 
   const openCompareWithPlayer = (player: any) => {
@@ -653,6 +682,14 @@ export function useWonjuPage() {
     searchOpen,
     setSearchOpen,
     searchRef,
+    recentSearches,
+    removeRecentSearch,
+    clearRecentSearches,
+    featuredSearchChips: useMemo(() => buildFeaturedSearchChips(topHighlights, allPlayers), [topHighlights, allPlayers]),
+    relatedSearchChips: useMemo(
+      () => buildRelatedSearchChips(searchResults[0] || selectedPlayer || null, allPlayers, mlInsights),
+      [searchResults, selectedPlayer, allPlayers, mlInsights]
+    ),
     leagueOptions,
     handlePositionTabChange,
     handleCompareTypeChange,

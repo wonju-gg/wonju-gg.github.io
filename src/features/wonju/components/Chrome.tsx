@@ -1,6 +1,7 @@
 import { useState, type ReactNode, type RefObject } from 'react';
-import { Award, BarChart3, BookOpen, Compass, Eye, Medal, Search, Swords, Trophy, User, Users, X } from 'lucide-react';
+import { Award, BarChart3, BookOpen, Clock, Compass, Eye, Flame, Medal, Search, Sparkles, Swords, Trash2, Trophy, User, Users, X } from 'lucide-react';
 import { computeBatterStats, computePitcherStats, formatInnings, formatRate } from '../domain';
+import type { SearchChipItem } from '../searchSuggestions';
 import { TeamBadge } from './Shared';
 
 // ============================================================================
@@ -82,6 +83,11 @@ type AppHeaderProps = {
   searchRef: RefObject<HTMLDivElement | null>;
   searchResults: any[];
   onOpenPlayer: (id: string, type?: 'BATTER' | 'PITCHER') => void;
+  recentSearches?: SearchChipItem[];
+  onRemoveRecentSearch?: (id: string, type: 'BATTER' | 'PITCHER') => void;
+  onClearRecentSearches?: () => void;
+  featuredSearchChips?: SearchChipItem[];
+  relatedSearchChips?: SearchChipItem[];
 };
 
 export function AppHeader({
@@ -96,7 +102,12 @@ export function AppHeader({
   onSearchOpenChange,
   searchRef,
   searchResults,
-  onOpenPlayer
+  onOpenPlayer,
+  recentSearches = [],
+  onRemoveRecentSearch,
+  onClearRecentSearches,
+  featuredSearchChips = [],
+  relatedSearchChips = []
 }: AppHeaderProps) {
   const updated = formatUpdated(lastUpdated);
 
@@ -173,51 +184,152 @@ export function AppHeader({
               </button>
             )}
 
+            {searchOpen && searchQuery.trim().length === 0 && (recentSearches.length > 0 || featuredSearchChips.length > 0) && (
+              <div className="absolute left-0 right-0 mt-2 bg-card-2 border border-line rounded-xl shadow-2xl overflow-hidden z-50 divide-y divide-line/60">
+                {recentSearches.length > 0 && (
+                  <div className="p-3.5 space-y-2">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-[11px] font-bold text-ink-2 inline-flex items-center gap-1.5">
+                        <Clock className="w-3.5 h-3.5 text-brand-soft" />
+                        최근 검색한 선수
+                      </span>
+                      {onClearRecentSearches && (
+                        <button
+                          type="button"
+                          onClick={onClearRecentSearches}
+                          className="text-[10px] text-ink-3 hover:text-white inline-flex items-center gap-1 transition-colors"
+                        >
+                          <Trash2 className="w-3 h-3" />
+                          전체 삭제
+                        </button>
+                      )}
+                    </div>
+                    <div className="flex flex-wrap gap-1.5">
+                      {recentSearches.map((item) => (
+                        <div
+                          key={`recent-${item.id}-${item.type}`}
+                          className="inline-flex items-center rounded-lg bg-canvas border border-line/80 hover:border-brand/60 transition-colors"
+                        >
+                          <button
+                            type="button"
+                            onClick={() => onOpenPlayer(item.id, item.type)}
+                            className="pl-2.5 pr-1.5 py-1 text-xs font-bold text-white inline-flex items-center gap-1.5"
+                          >
+                            <span>{item.name}</span>
+                            <span className="text-[10px] font-normal text-ink-3">{item.type === 'BATTER' ? '타' : '투'}</span>
+                          </button>
+                          {onRemoveRecentSearch && (
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                onRemoveRecentSearch(item.id, item.type);
+                              }}
+                              aria-label={`${item.name} 최근 검색 삭제`}
+                              className="pr-2 pl-0.5 py-1 text-ink-3 hover:text-white"
+                            >
+                              <X className="w-3 h-3" />
+                            </button>
+                          )}
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                {featuredSearchChips.length > 0 && (
+                  <div className="p-3.5 space-y-2">
+                    <span className="text-[11px] font-bold text-amber-300 inline-flex items-center gap-1.5">
+                      <Flame className="w-3.5 h-3.5 text-coral" />
+                      오늘의 주목 선수
+                    </span>
+                    <div className="flex flex-wrap gap-1.5">
+                      {featuredSearchChips.map((item) => (
+                        <button
+                          key={`feat-${item.id}-${item.type}`}
+                          type="button"
+                          onClick={() => onOpenPlayer(item.id, item.type)}
+                          className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-canvas hover:bg-white/[0.06] border border-line/70 hover:border-coral/50 text-xs transition-colors"
+                        >
+                          <span className="font-bold text-white">{item.name}</span>
+                          {item.tag && <span className="text-[10px] font-mono text-brand-soft">{item.tag}</span>}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                )}
+              </div>
+            )}
+
             {searchOpen && searchQuery.trim().length > 0 && (
               <div className="absolute left-0 right-0 mt-2 bg-card-2 border border-line rounded-xl shadow-2xl overflow-hidden z-50">
                 {searchResults.length === 0 ? (
                   <div className="p-4 text-center text-xs text-ink-2">일치하는 선수 또는 팀이 없습니다.</div>
                 ) : (
-                  <div className="divide-y divide-line/70">
-                    {searchResults.map((p) => {
-                      const latest = p.seasons[0];
-                      let latestSummary = '';
-                      if (latest) {
-                        if (p.type === 'BATTER') {
-                          const st = computeBatterStats([latest]);
-                          latestSummary = `${latest.year} · 타율 ${formatRate(st.avg)} · OPS ${st.ops.toFixed(3)}`;
-                        } else {
-                          const st = computePitcherStats([latest]);
-                          latestSummary = `${latest.year} · ERA ${st.era.toFixed(2)} · ${formatInnings(st.outs)}이닝`;
+                  <>
+                    <div className="divide-y divide-line/70 max-h-80 overflow-y-auto">
+                      {searchResults.map((p) => {
+                        const latest = p.seasons[0];
+                        let latestSummary = '';
+                        if (latest) {
+                          if (p.type === 'BATTER') {
+                            const st = computeBatterStats([latest]);
+                            latestSummary = `${latest.year} · 타율 ${formatRate(st.avg)} · OPS ${st.ops.toFixed(3)}`;
+                          } else {
+                            const st = computePitcherStats([latest]);
+                            latestSummary = `${latest.year} · ERA ${st.era.toFixed(2)} · ${formatInnings(st.outs)}이닝`;
+                          }
                         }
-                      }
-                      return (
-                        <button
-                          key={`${p.id}-${p.type}`}
-                          onClick={() => onOpenPlayer(p.id, p.type)}
-                          className="w-full px-4 py-2.5 flex items-center justify-between gap-2 hover:bg-white/5 transition-colors text-left"
-                        >
-                          <div className="min-w-0">
-                            <div className="flex items-center gap-2 flex-wrap">
-                              <span className="font-bold text-sm text-white">{p.name}</span>
-                              {p.backNumber != null && (
-                                <span className="text-[11px] font-mono text-ink-2">#{p.backNumber}</span>
-                              )}
-                              {latestSummary && (
-                                <span className="text-[11px] font-mono text-brand-soft tabular-nums">{latestSummary}</span>
-                              )}
+                        return (
+                          <button
+                            key={`${p.id}-${p.type}`}
+                            onClick={() => onOpenPlayer(p.id, p.type)}
+                            className="w-full px-4 py-2.5 flex items-center justify-between gap-2 hover:bg-white/5 transition-colors text-left"
+                          >
+                            <div className="min-w-0">
+                              <div className="flex items-center gap-2 flex-wrap">
+                                <span className="font-bold text-sm text-white">{p.name}</span>
+                                {p.backNumber != null && (
+                                  <span className="text-[11px] font-mono text-ink-2">#{p.backNumber}</span>
+                                )}
+                                {latestSummary && (
+                                  <span className="text-[11px] font-mono text-brand-soft tabular-nums">{latestSummary}</span>
+                                )}
+                              </div>
+                              <div className="mt-1 flex items-center gap-1.5">
+                                <TeamBadge team={latest?.team || '팀 미상'} />
+                              </div>
                             </div>
-                            <div className="mt-1 flex items-center gap-1.5">
-                              <TeamBadge team={latest?.team || '팀 미상'} />
-                            </div>
-                          </div>
-                          <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-canvas text-ink-2 border border-line shrink-0">
-                            {p.type === 'BATTER' ? '타자' : '투수'}
-                          </span>
-                        </button>
-                      );
-                    })}
-                  </div>
+                            <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-canvas text-ink-2 border border-line shrink-0">
+                              {p.type === 'BATTER' ? '타자' : '투수'}
+                            </span>
+                          </button>
+                        );
+                      })}
+                    </div>
+
+                    {relatedSearchChips.length > 0 && (
+                      <div className="px-4 py-3 bg-canvas/75 border-t border-line/80 space-y-2">
+                        <span className="text-[11px] font-bold text-ink-2 inline-flex items-center gap-1.5">
+                          <Sparkles className="w-3.5 h-3.5 text-amber-400" />
+                          <strong className="text-white">{searchResults[0].name}</strong> 연관 검색어 (닮은꼴 · 같은 팀)
+                        </span>
+                        <div className="flex flex-wrap gap-1.5">
+                          {relatedSearchChips.map((item) => (
+                            <button
+                              key={`rel-${item.id}-${item.type}`}
+                              type="button"
+                              onClick={() => onOpenPlayer(item.id, item.type)}
+                              className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-card-2 hover:bg-white/[0.08] border border-line/70 text-xs transition-colors"
+                            >
+                              <span className="font-bold text-white">{item.name}</span>
+                              {item.tag && <span className="text-[10px] text-cyan-300 font-semibold">{item.tag}</span>}
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+                  </>
                 )}
               </div>
             )}

@@ -503,6 +503,79 @@ export function useWonjuPage() {
     };
   }, [batters, pitchers, baselines, pitcherBaselines, period, eraBasis]);
 
+  // 2026 현 시즌 기준 대시보드 TOP 4 (규정 충족자 중 20-80 종합점수 순 · 전체(보정)/북원/영서)
+  const dashboardTop4 = useMemo(() => {
+    const targetYear = seasonOptions.find((s) => s !== 'ALL') || '2026';
+
+    const buildBatters = (fam: 'ALL' | '북원' | '영서') =>
+      batters
+        .map((p) => {
+          let recs = p.seasons.filter((s: any) => String(s.year) === targetYear);
+          if (fam !== 'ALL') {
+            recs = recs.filter((s: any) => matchesLeagueFilter(s, `${fam}리그`));
+          }
+          if (recs.length === 0) return null;
+          const stats = computeBatterStats(recs, baselines);
+          const tier = computeBatterTier(stats, false);
+          if (tier === 'UNRANKED') return null;
+          const composite = computeBatterComposite(stats, false);
+          return {
+            player: p,
+            stats,
+            tier,
+            tierScore: composite.score,
+            scout2080: composite.scout2080,
+            team: recs[0].team,
+            league: recs[0].league,
+            leagueGroupCode: recs[0].leagueGroupCode
+          };
+        })
+        .filter(Boolean)
+        .sort((a: any, b: any) => b.scout2080 - a.scout2080 || b.tierScore - a.tierScore || b.stats.ops - a.stats.ops)
+        .slice(0, 4);
+
+    const buildPitchers = (fam: 'ALL' | '북원' | '영서') =>
+      pitchers
+        .map((p) => {
+          let recs = p.seasons.filter((s: any) => String(s.year) === targetYear);
+          if (fam !== 'ALL') {
+            recs = recs.filter((s: any) => matchesLeagueFilter(s, `${fam}리그`));
+          }
+          if (recs.length === 0) return null;
+          const stats = computePitcherStats(recs, eraBasis, pitcherBaselines);
+          const tier = computePitcherTier(stats, false, eraBasis);
+          if (tier === 'UNRANKED') return null;
+          const composite = computePitcherComposite(stats, false, eraBasis);
+          return {
+            player: p,
+            stats,
+            tier,
+            tierScore: composite.score,
+            scout2080: composite.scout2080,
+            team: recs[0].team,
+            league: recs[0].league,
+            leagueGroupCode: recs[0].leagueGroupCode
+          };
+        })
+        .filter(Boolean)
+        .sort((a: any, b: any) => b.scout2080 - a.scout2080 || b.tierScore - a.tierScore || a.stats.era - b.stats.era)
+        .slice(0, 4);
+
+    return {
+      season: targetYear,
+      batters: {
+        ALL: buildBatters('ALL'),
+        북원: buildBatters('북원'),
+        영서: buildBatters('영서')
+      },
+      pitchers: {
+        ALL: buildPitchers('ALL'),
+        북원: buildPitchers('북원'),
+        영서: buildPitchers('영서')
+      }
+    };
+  }, [batters, pitchers, baselines, pitcherBaselines, seasonOptions, eraBasis]);
+
   const handleSort = (key: string) => {
     setSortConfig((prev) => {
       if (prev.key === key) {
@@ -703,6 +776,7 @@ export function useWonjuPage() {
     safePage,
     pagedRows,
     topHighlights,
+    dashboardTop4,
     handleSort,
     selectedPlayer,
     profileType,

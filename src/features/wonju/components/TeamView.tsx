@@ -107,7 +107,7 @@ export default function TeamView({
         <Pill>{directory.length}개 팀</Pill>
       </PageHero>
 
-      <main className="flex-1 max-w-[1120px] w-full mx-auto px-4 py-6 space-y-5">
+      <main className="flex-1 max-w-[1240px] w-full mx-auto px-4 py-6 space-y-5">
         {/* 팀 & 시즌 선택 */}
         <section className="bg-card rounded-xl p-4 space-y-3">
           <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
@@ -317,7 +317,7 @@ export default function TeamView({
                       onClick={() => onOpenPlayer(summary.topBatter.player.id, 'BATTER')}
                       className="bg-card-2 hover:bg-white/[0.06] rounded-lg p-2.5 text-left transition-colors"
                     >
-                      <p className="text-[10px] text-amber-300 font-bold">간판 타자</p>
+                      <p className="text-[11px] text-amber-300 font-bold">간판 타자</p>
                       <p className="font-bold text-white truncate">{summary.topBatter.player.name}</p>
                       <p className="text-[11px] font-mono text-ink-2">OPS {summary.topBatter.stats.ops.toFixed(3)}</p>
                     </button>
@@ -327,7 +327,7 @@ export default function TeamView({
                       onClick={() => onOpenPlayer(summary.topPitcher.player.id, 'PITCHER')}
                       className="bg-card-2 hover:bg-white/[0.06] rounded-lg p-2.5 text-left transition-colors"
                     >
-                      <p className="text-[10px] text-emerald-300 font-bold">팀 에이스</p>
+                      <p className="text-[11px] text-emerald-300 font-bold">팀 에이스</p>
                       <p className="font-bold text-white truncate">{summary.topPitcher.player.name}</p>
                       <p className="text-[11px] font-mono text-ink-2">
                         ERA {summary.topPitcher.stats.eraSafe == null ? '—' : summary.topPitcher.stats.eraSafe.toFixed(2)}

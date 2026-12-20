@@ -76,7 +76,7 @@ function buildColumns(
               <div className="flex flex-col items-start gap-1">
                 <span className="text-sm font-bold text-white tabular-nums">{r.year}</span>
                 {showCompetition && r.competition !== `${r.family}리그` && (
-                  <span className="text-[10px] text-ink-3 leading-none">{r.competition}</span>
+                  <span className="text-[11px] text-ink-3 leading-none">{r.competition}</span>
                 )}
               </div>
             )
@@ -102,7 +102,7 @@ function buildColumns(
         <div className="min-w-0">
           <div className="flex items-center gap-1.5">
             <span className="text-sm font-semibold text-white truncate max-w-[84px] sm:max-w-[96px]" title={r.player.name}>{r.player.name}</span>
-            {r.ties > 0 && <span className="text-[10px] text-ink-3 whitespace-nowrap">외 {r.ties}명</span>}
+            {r.ties > 0 && <span className="text-[11px] text-ink-3 whitespace-nowrap">외 {r.ties}명</span>}
           </div>
           <span
             className="sm:hidden block text-[11px] text-ink-3 truncate max-w-[100px]"
@@ -207,7 +207,7 @@ function buildPitcherColumns(mode: Mode, category: PitcherRecordCategory, showYe
           render: (r) => (
             <div className="leading-tight">
               <span className="text-sm font-semibold text-white tabular-nums">{r.year}</span>
-              <span className="block text-[10px] text-ink-3 truncate max-w-[84px]">{r.competition}</span>
+              <span className="block text-[11px] text-ink-3 truncate max-w-[84px]">{r.competition}</span>
             </div>
           )
         }
@@ -232,7 +232,7 @@ function buildPitcherColumns(mode: Mode, category: PitcherRecordCategory, showYe
         <div className="min-w-0">
           <div className="flex items-center gap-1.5">
             <span className="text-sm font-semibold text-white truncate max-w-[84px] sm:max-w-[96px]" title={r.player.name}>{r.player.name}</span>
-            {r.ties > 0 && <span className="text-[10px] text-ink-3 whitespace-nowrap">외 {r.ties}명</span>}
+            {r.ties > 0 && <span className="text-[11px] text-ink-3 whitespace-nowrap">외 {r.ties}명</span>}
           </div>
           <span
             className="sm:hidden block text-[11px] text-ink-3 truncate max-w-[100px]"
@@ -475,7 +475,7 @@ export default function RecordsView({
         <Pill>2008~2026</Pill>
       </PageHero>
 
-      <main className="flex-1 max-w-[1120px] w-full mx-auto px-4 py-6 space-y-4">
+      <main className="flex-1 max-w-[1240px] w-full mx-auto px-4 py-6 space-y-4">
         {/* 컨트롤 */}
         <section className="bg-card rounded-xl p-4 space-y-3">
           <div className="flex flex-col md:flex-row md:items-center gap-3 flex-wrap">

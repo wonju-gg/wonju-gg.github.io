@@ -264,7 +264,7 @@ export default function ProfileView({
                           title={`${t} 팀 전력·로스터 보기`}
                         >
                           <TeamBadge team={t} />
-                          {i === 0 && <span className="text-[10px] text-emerald-400 font-bold shrink-0">(최근)</span>}
+                          {i === 0 && <span className="text-[11px] text-emerald-400 font-bold shrink-0">(최근)</span>}
                         </button>
                       ))}
                     </div>
@@ -518,7 +518,7 @@ export default function ProfileView({
                     <div className="lg:col-span-5 bg-card rounded-xl p-4 sm:p-5 space-y-3">
                       <div className="flex flex-wrap items-center justify-between gap-2">
                         <h2 className="text-sm font-extrabold text-white">표본 보정 기대 성적 · 리그 환산</h2>
-                        <span className="text-[10px] px-2 py-0.5 rounded bg-brand/20 text-brand-soft font-bold whitespace-nowrap shrink-0">Empirical Bayes</span>
+                        <span className="text-[11px] px-2 py-0.5 rounded bg-brand/20 text-brand-soft font-bold whitespace-nowrap shrink-0">Empirical Bayes</span>
                       </div>
                       <div className="grid grid-cols-2 gap-2.5">
                         {isBatter ? (
@@ -557,7 +557,7 @@ export default function ProfileView({
                     <div className={`${exp ? 'lg:col-span-7' : 'lg:col-span-12'} bg-card rounded-xl p-4 sm:p-5 space-y-3`}>
                       <div className="flex flex-wrap items-center justify-between gap-2">
                         <h2 className="text-sm font-extrabold text-white">플레이 스타일 닮은꼴 TOP 3</h2>
-                        <span className="text-[10px] text-ink-3 whitespace-nowrap shrink-0">코사인 유사도 기반</span>
+                        <span className="text-[11px] text-ink-3 whitespace-nowrap shrink-0">코사인 유사도 기반</span>
                       </div>
                       <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
                         {sims.map((sim: any) => (
@@ -615,8 +615,8 @@ export default function ProfileView({
                           <th className="py-2.5 px-3 text-right">출루+장타</th>
                           <th className="py-2.5 px-2.5 text-right" title="장타율 − 타율">순장타율</th>
                           <th className="py-2.5 px-2.5 text-right" title="인플레이 타구의 안타 비율">인플레이 타율</th>
-                          <th className="py-2.5 px-2.5 text-right" title="리그 기록 기반 추정치">가중출루율<span className="text-[9px] text-ink-3">(추정)</span></th>
-                          <th className="py-2.5 px-4 text-right" title="100 = 연도·리그 평균 · 리그 기록 기반 추정치">조정득점창출력<span className="text-[9px] text-ink-3">(추정)</span></th>
+                          <th className="py-2.5 px-2.5 text-right" title="리그 기록 기반 추정치">가중출루율<span className="text-[11px] text-ink-3">(추정)</span></th>
+                          <th className="py-2.5 px-4 text-right" title="100 = 연도·리그 평균 · 리그 기록 기반 추정치">조정득점창출력<span className="text-[11px] text-ink-3">(추정)</span></th>
                         </>
                       ) : (
                         <>
@@ -634,7 +634,7 @@ export default function ProfileView({
                           <th className="py-2.5 px-3 text-right">이닝당 주자</th>
                           <th className="py-2.5 px-3 text-right">9이닝 삼진</th>
                           <th className="py-2.5 px-2.5 text-right">투구수</th>
-                          <th className="py-2.5 px-2.5 text-right">FIP<span className="text-[9px] text-ink-3">(참고)</span></th>
+                          <th className="py-2.5 px-2.5 text-right">FIP<span className="text-[11px] text-ink-3">(참고)</span></th>
                           <th className="py-2.5 px-2.5 text-right">ERA−</th>
                           <th className="py-2.5 px-2.5 text-right">K%−BB%</th>
                           <th className="py-2.5 px-4 text-right">이닝당 투구</th>

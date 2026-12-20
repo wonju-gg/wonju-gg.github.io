@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import {
   Calendar,
   ChevronDown,
@@ -21,7 +22,6 @@ import {
   getDexBarColor,
   getDexValueColor
 } from '../domain';
-import { GAME_RULE_SUMMARY, LEAGUE_RULE_SUMMARY, TIER_RULE_SUMMARY } from '../constants';
 import { Pill, RankNumber, TopListCard } from './Chrome';
 import {
   ArchetypeChip,
@@ -57,8 +57,8 @@ export type LeaderboardViewProps = {
   setTableDetailMode: (m: 'basic' | 'full' | 'saber') => void;
   sortConfig: { key: string; dir: string };
   handleSort: (k: string) => void;
-  showTierInfo: boolean;
-  setShowTierInfo: (v: any) => void;
+  showTierInfo?: boolean;
+  setShowTierInfo?: (v: any) => void;
   setShowGlossary: (v: boolean) => void;
   setShowTierGuide: (v: boolean) => void;
   seasonOptions: string[];
@@ -66,6 +66,11 @@ export type LeaderboardViewProps = {
   quickSeasons: string[];
   tierDistribution: { counts: Record<string, number>; total: number };
   topHighlights: { topBatters: any[]; topPitchers: any[] };
+  dashboardTop4?: {
+    season: string;
+    batters: Record<'ALL' | '북원' | '영서', any[]>;
+    pitchers: Record<'ALL' | '북원' | '영서', any[]>;
+  };
   leaderboardRows: any[];
   pagedRows: any[];
   pageSize: number;
@@ -99,8 +104,6 @@ export default function LeaderboardView({
   setTableDetailMode,
   sortConfig,
   handleSort,
-  showTierInfo,
-  setShowTierInfo,
   setShowGlossary,
   setShowTierGuide,
   seasonOptions,
@@ -108,6 +111,7 @@ export default function LeaderboardView({
   quickSeasons,
   tierDistribution,
   topHighlights,
+  dashboardTop4,
   leaderboardRows,
   pagedRows,
   pageSize,
@@ -116,6 +120,20 @@ export default function LeaderboardView({
   setPage,
   openPlayerProfile
 }: LeaderboardViewProps) {
+  const [batterTopTab, setBatterTopTab] = useState<'ALL' | '북원' | '영서'>('ALL');
+  const [pitcherTopTab, setPitcherTopTab] = useState<'ALL' | '북원' | '영서'>('ALL');
+  const [mobileFiltersOpen, setMobileFiltersOpen] = useState(false);
+
+  const topTabs = [
+    { id: 'ALL', label: '전체(보정)' },
+    { id: '북원', label: '북원' },
+    { id: '영서', label: '영서' }
+  ];
+
+  const topBatterRows = dashboardTop4?.batters?.[batterTopTab] ?? topHighlights.topBatters.slice(0, 4);
+  const topPitcherRows = dashboardTop4?.pitchers?.[pitcherTopTab] ?? topHighlights.topPitchers.slice(0, 4);
+  const topSeasonLabel = dashboardTop4?.season || '2026';
+
   return (
           <>
             {/* 티어 분포 + 타자/투수 TOP 5 */}
@@ -177,28 +195,40 @@ export default function LeaderboardView({
               </div>
 
               <TopListCard
-                title="타자 TOP 5"
-                badge="OPS 기준"
-                valueLabel="OPS"
+                title={`${topSeasonLabel} 타자 TOP 4`}
+                badge="20-80 · 규정 충족"
+                valueLabel="티어 · 20-80"
+                tabs={topTabs}
+                activeTab={batterTopTab}
+                onTabChange={(id) => setBatterTopTab(id as 'ALL' | '북원' | '영서')}
+                onOpenGuide={() => setShowTierGuide(true)}
                 onOpen={openPlayerProfile}
-                rows={topHighlights.topBatters.map((r: any) => ({
+                rows={topBatterRows.map((r: any) => ({
                   player: r.player,
                   team: r.team,
-                  value: r.stats.ops.toFixed(3),
+                  tier: r.tier,
+                  value: `${r.scout2080 ?? Math.round(r.tierScore)}/80`,
+                  subValue: `OPS ${r.stats.ops.toFixed(3)}`,
                   note: r.league
                 }))}
               />
 
               {pitchers.length > 0 && (
                 <TopListCard
-                  title="투수 TOP 5"
-                  badge={`방어율 (${eraBasis}회)`}
-                  valueLabel="방어율"
+                  title={`${topSeasonLabel} 투수 TOP 4`}
+                  badge="20-80 · 규정 충족"
+                  valueLabel="티어 · 20-80"
+                  tabs={topTabs}
+                  activeTab={pitcherTopTab}
+                  onTabChange={(id) => setPitcherTopTab(id as 'ALL' | '북원' | '영서')}
+                  onOpenGuide={() => setShowTierGuide(true)}
                   onOpen={openPlayerProfile}
-                  rows={topHighlights.topPitchers.map((r: any) => ({
+                  rows={topPitcherRows.map((r: any) => ({
                     player: r.player,
                     team: r.team,
-                    value: r.stats.era.toFixed(2),
+                    tier: r.tier,
+                    value: `${r.scout2080 ?? Math.round(r.tierScore)}/80`,
+                    subValue: `ERA ${r.stats.era.toFixed(2)}`,
                     note: r.league
                   }))}
                 />
@@ -260,10 +290,20 @@ export default function LeaderboardView({
                       ))}
                     </select>
                   </div>
+
+                  <button
+                    type="button"
+                    onClick={() => setMobileFiltersOpen((v) => !v)}
+                    className="sm:hidden inline-flex items-center gap-1.5 bg-canvas px-2.5 py-1.5 rounded-lg text-xs font-semibold text-slate-200 border border-line/80"
+                  >
+                    <SlidersHorizontal className="w-3.5 h-3.5 text-brand-soft" />
+                    세부 필터
+                    {mobileFiltersOpen ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
+                  </button>
                 </div>
 
                 {/* 우측: 목록 검색 + 간단/상세 + 테이블/도감카드 */}
-                <div className="flex flex-wrap items-center gap-2">
+                <div className={`${mobileFiltersOpen ? 'flex' : 'hidden sm:flex'} flex-wrap items-center gap-2`}>
                   <div className="relative w-full sm:w-44">
                     <Search className="w-3.5 h-3.5 text-ink-3 absolute left-3 top-1/2 -translate-y-1/2" />
                     <input
@@ -330,7 +370,7 @@ export default function LeaderboardView({
               </div>
 
               {/* 2행: 리그 + 티어 + 규정 충족 + 이닝 기준 + 안내 */}
-              <div className="flex flex-wrap items-center justify-between gap-3 pt-3 border-t border-line/80">
+              <div className={`${mobileFiltersOpen ? 'flex' : 'hidden sm:flex'} flex-wrap items-center justify-between gap-3 pt-3 border-t border-line/80`}>
                 <div className="flex flex-wrap items-center gap-2">
                   <div className="flex items-center gap-1.5 bg-canvas rounded-lg px-2.5 py-1.5">
                     <SlidersHorizontal className="w-3.5 h-3.5 text-ink-2" />
@@ -417,62 +457,14 @@ export default function LeaderboardView({
                     용어가 헷갈리나요?
                   </button>
                   <button
-                    onClick={() => setShowTierInfo((v) => !v)}
+                    onClick={() => setShowTierGuide(true)}
                     className="inline-flex items-center gap-1 text-xs font-semibold text-ink-2 hover:text-white transition-colors"
                   >
                     <Info className="w-3.5 h-3.5" />
                     티어·규정 기준
-                    {showTierInfo ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
                   </button>
                 </div>
               </div>
-
-              {showTierInfo && (
-                <div className="bg-canvas rounded-lg p-4 text-xs text-slate-300 grid grid-cols-1 md:grid-cols-3 gap-3">
-                  <div className="bg-card p-3 rounded-xl border border-line/80">
-                    <p className="font-bold text-white mb-1">원주시 리그 구분</p>
-                    <p className="text-[11px] text-ink-2">
-                      {LEAGUE_RULE_SUMMARY.bukwon.name}: <strong className="text-indigo-300">{LEAGUE_RULE_SUMMARY.bukwon.division}</strong> (선출 최대 {LEAGUE_RULE_SUMMARY.bukwon.maxProPlayers}명)
-                    </p>
-                    <p className="text-[11px] text-ink-2 mt-0.5">
-                      {LEAGUE_RULE_SUMMARY.yeongseo.name}: <strong className="text-teal-300">{LEAGUE_RULE_SUMMARY.yeongseo.division}</strong> (선출 최대 {LEAGUE_RULE_SUMMARY.yeongseo.maxProPlayers}명{LEAGUE_RULE_SUMMARY.yeongseo.excludeProFromAwards ? ' · 시상 제외' : ''})
-                    </p>
-                    <p className="text-[11px] text-ink-3 mt-1">
-                      {GAME_RULE_SUMMARY.defaultEraInnings}회 기본 · {GAME_RULE_SUMMARY.timeLimitLabel} 제한 · 규정 = 정식경기×{GAME_RULE_SUMMARY.qualifiedMultiplier}
-                    </p>
-                  </div>
-                  <div className="bg-card p-3 rounded-xl border border-line/80">
-                    <div className="flex items-center justify-between mb-1">
-                      <p className="font-bold text-white">타자 7티어 (20–80 종합 점수)</p>
-                      <button onClick={() => setShowTierGuide(true)} className="text-[11px] text-coral hover:underline font-bold">자세히 →</button>
-                    </div>
-                    <p className="text-[11px] text-ink-2">
-                      시즌 {TIER_RULE_SUMMARY.batter.minPaSeason}타석 / 통산 {TIER_RULE_SUMMARY.batter.minPaCareer}타석 미만은 규정 미달
-                    </p>
-                    <p className="text-[11px] mt-1 font-mono text-ink-2">
-                      <span className="text-rose-300 font-bold">S+</span> {(TIER_RULE_SUMMARY.batter.thresholds as any)['S+']}+ ·{' '}
-                      <span className="text-amber-300 font-bold">S</span> {TIER_RULE_SUMMARY.batter.thresholds.S}+ ·{' '}
-                      <span className="text-cyan-300 font-bold">A+</span> {(TIER_RULE_SUMMARY.batter.thresholds as any)['A+']}+ ·{' '}
-                      <span className="text-brand-soft font-bold">A</span> {TIER_RULE_SUMMARY.batter.thresholds.A}+
-                    </p>
-                  </div>
-                  <div className="bg-card p-3 rounded-xl border border-line/80">
-                    <div className="flex items-center justify-between mb-1">
-                      <p className="font-bold text-white">투수 7티어 (20–80 종합 점수)</p>
-                      <button onClick={() => setShowTierGuide(true)} className="text-[11px] text-coral hover:underline font-bold">배점표 →</button>
-                    </div>
-                    <p className="text-[11px] text-ink-2">
-                      시즌 {formatInnings(TIER_RULE_SUMMARY.pitcher.minOutsSeason)}이닝 / 통산 {formatInnings(TIER_RULE_SUMMARY.pitcher.minOutsCareer)}이닝 미만은 규정 미달
-                    </p>
-                    <p className="text-[11px] mt-1 font-mono text-ink-2">
-                      <span className="text-rose-300 font-bold">S+</span> {(TIER_RULE_SUMMARY.pitcher as any)['S+']}+ ·{' '}
-                      <span className="text-amber-300 font-bold">S</span> {TIER_RULE_SUMMARY.pitcher.S}+ ·{' '}
-                      <span className="text-cyan-300 font-bold">A+</span> {(TIER_RULE_SUMMARY.pitcher as any)['A+']}+ ·{' '}
-                      <span className="text-brand-soft font-bold">A</span> {TIER_RULE_SUMMARY.pitcher.A}+
-                    </p>
-                  </div>
-                </div>
-              )}
             </section>
 
             {/* 표 보기 vs 카드 도감 */}
@@ -493,7 +485,7 @@ export default function LeaderboardView({
                     <thead className="sticky top-0 z-20">
                       <tr className="bg-card-2 border-b border-line">
                         <th className="sticky-col left-0 py-2.5 px-1 text-center text-[11px] font-bold text-ink-2 w-[52px] min-w-[52px]">순위</th>
-                        <StatTh label="선수 · 팀 · 리그" sortKey="name" sortConfig={sortConfig} onSort={handleSort} align="left" className="sticky-col left-[52px] min-w-[220px]" />
+                        <StatTh label="선수 · 팀 · 리그" sortKey="name" sortConfig={sortConfig} onSort={handleSort} align="left" className="sticky-col left-[52px] min-w-[156px] sm:min-w-[220px]" />
                         <StatTh label="티어" sortKey="tier" sortConfig={sortConfig} onSort={handleSort} align="center" className="w-20" />
                         <StatTh label="경기" sub="G" tip="출전한 총 경기 수" sortKey="g" sortConfig={sortConfig} onSort={handleSort} />
 
@@ -619,20 +611,20 @@ export default function LeaderboardView({
                                 <RankNumber rank={rank} />
                               </td>
 
-                              <td className="sticky-col left-[52px] py-3 px-3 min-w-[220px]">
+                              <td className="sticky-col left-[52px] py-3 px-3 min-w-[156px] sm:min-w-[220px]">
                                 <div className="flex items-center gap-1.5 flex-wrap">
                                   <span className="font-bold text-white group-hover:text-brand-soft transition-colors">
                                     {player.name}
                                   </span>
                                   {player.backNumber != null && (
-                                    <span className="text-[10px] font-mono text-ink-3">#{player.backNumber}</span>
+                                    <span className="text-[11px] font-mono text-ink-3">#{player.backNumber}</span>
                                   )}
                                   <ArchetypeChip type={positionTab} stats={stats} />
                                   {era_eligible === true && <EraAwardBadge />}
                                   {stats.officialQualified && (
                                     <span
                                       title="리그 규정(정식경기 × 2) 타석 충족"
-                                      className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-300"
+                                      className="text-[11px] font-bold px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-300"
                                     >
                                       규정충족
                                     </span>
@@ -648,7 +640,7 @@ export default function LeaderboardView({
                                 <div className="inline-flex flex-col items-center gap-0.5" title={`종합 ${tierScore}점 · 미국 스카우팅 ${scout2080}/80`}>
                                   <TierBadge tier={tier} size="sm" />
                                   {tier !== 'UNRANKED' && (
-                                    <span className="text-[10px] font-mono text-ink-3 tabular-nums">{tierScore}점</span>
+                                    <span className="text-[11px] font-mono text-ink-3 tabular-nums">{tierScore}점</span>
                                   )}
                                 </div>
                               </td>
@@ -817,7 +809,7 @@ export default function LeaderboardView({
                               <span className="text-base font-black text-white leading-none">
                                 {player.backNumber != null ? player.backNumber : player.name.slice(0, 1)}
                               </span>
-                              <span className="text-[9px] font-bold text-brand-soft mt-0.5">
+                              <span className="text-[11px] font-bold text-brand-soft mt-0.5">
                                 {positionTab === 'BATTER' ? '타자' : '투수'}
                               </span>
                             </div>

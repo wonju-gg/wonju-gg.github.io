@@ -361,7 +361,7 @@ export default function GalaxyView({ batters, pitchers, onOpenPlayer }: GalaxyVi
         <Pill tone="neutral">{block?.projection?.toUpperCase() || 'PCA'} + GMM {block?.gmmK || 3}군집</Pill>
       </PageHero>
 
-      <main className="flex-1 max-w-[1120px] w-full mx-auto px-4 py-6 space-y-4">
+      <main className="flex-1 max-w-[1240px] w-full mx-auto px-4 py-6 space-y-4">
         {/* 상단 컨트롤 바 */}
         <section className="bg-card rounded-xl p-3.5 sm:p-4 flex flex-wrap items-center justify-between gap-3">
           <div className="flex flex-wrap items-center gap-2">
@@ -404,7 +404,7 @@ export default function GalaxyView({ batters, pitchers, onOpenPlayer }: GalaxyVi
                       className="w-full px-3 py-2 text-left hover:bg-white/5 flex items-center justify-between gap-2 text-xs"
                     >
                       <span className="font-bold text-white truncate">{n.name}</span>
-                      <span className="text-[10px] text-ink-3 truncate">{n.team}</span>
+                      <span className="text-[11px] text-ink-3 truncate">{n.team}</span>
                     </button>
                   ))}
                 </div>
@@ -496,7 +496,7 @@ export default function GalaxyView({ batters, pitchers, onOpenPlayer }: GalaxyVi
                   </span>
                 ))}
               </div>
-              <span className="text-[10px] text-ink-3">별 클릭: NN TOP 5 연결 · 드래그/휠: 이동·확대</span>
+              <span className="text-[11px] text-ink-3">별 클릭: NN TOP 5 연결 · 드래그/휠: 이동·확대</span>
             </div>
           </div>
 
@@ -521,7 +521,7 @@ export default function GalaxyView({ batters, pitchers, onOpenPlayer }: GalaxyVi
                 className="w-full accent-brand cursor-pointer"
                 aria-label="스타일 대 체급 유사도 슬라이더"
               />
-              <div className="flex justify-between text-[10px] text-ink-3">
+              <div className="flex justify-between text-[11px] text-ink-3">
                 <span>0.0 순수 스타일 (ZCA)</span>
                 <span>1.0 체급 반영 ({role === 'BATTER' ? 'OPS' : 'ERA'})</span>
               </div>
@@ -557,7 +557,7 @@ export default function GalaxyView({ batters, pitchers, onOpenPlayer }: GalaxyVi
                       />
                     ))}
                   </div>
-                  <div className="flex flex-wrap gap-x-3 gap-y-1 text-[10px] text-ink-2">
+                  <div className="flex flex-wrap gap-x-3 gap-y-1 text-[11px] text-ink-2">
                     {selectedNode.g.map((prob, i) => (
                       <span key={i} className="inline-flex items-center gap-1">
                         <span className="w-2 h-2 rounded-full" style={{ backgroundColor: clusters[i]?.color || '#5383e8' }} />
@@ -584,7 +584,7 @@ export default function GalaxyView({ batters, pitchers, onOpenPlayer }: GalaxyVi
                           <span className="text-xs font-bold text-white">
                             {idx + 1}. {item.node.name}
                           </span>
-                          <p className="text-[10px] text-ink-3 truncate">{item.node.team}</p>
+                          <p className="text-[11px] text-ink-3 truncate">{item.node.team}</p>
                         </div>
                         <span className="text-xs font-mono font-black text-cyan-300 shrink-0 tabular-nums">
                           {Math.round(item.blended * 100)}%

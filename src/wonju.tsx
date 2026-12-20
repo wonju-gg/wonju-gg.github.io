@@ -13,7 +13,7 @@ const GalaxyView = lazy(() => import('./features/wonju/components/GalaxyView'));
 
 function ViewFallback() {
   return (
-    <div className="max-w-[1120px] w-full mx-auto px-4 py-8">
+    <div className="max-w-[1240px] w-full mx-auto px-4 py-8">
       <div className="bg-card rounded-xl p-8 text-center text-sm text-ink-2">화면을 불러오는 중...</div>
     </div>
   );
@@ -86,6 +86,7 @@ export default function App() {
     safePage,
     pagedRows,
     topHighlights,
+    dashboardTop4,
     baselines,
     pitcherBaselines,
     mlInsights,
@@ -172,7 +173,7 @@ export default function App() {
                   className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-card/85 hover:bg-card-2 border border-line/80 hover:border-coral/60 text-[11px] text-slate-200 transition-colors"
                 >
                   <span className="font-bold text-white">{chip.name}</span>
-                  {chip.tag && <span className="text-[10px] font-mono text-brand-soft">{chip.tag}</span>}
+                  {chip.tag && <span className="text-[11px] font-mono text-brand-soft">{chip.tag}</span>}
                 </button>
               ))}
             </div>
@@ -200,7 +201,7 @@ export default function App() {
         ) : activeView === 'galaxy' ? (
           <GalaxyView batters={batters} pitchers={pitchers} onOpenPlayer={openPlayerProfile} />
         ) : (
-          <main className="flex-1 max-w-[1120px] w-full mx-auto px-4 py-6 space-y-5">
+          <main className="flex-1 max-w-[1240px] w-full mx-auto px-4 py-6 space-y-5">
             {activeView === 'leaderboard' && (
               <LeaderboardView
                 batters={batters}
@@ -235,6 +236,7 @@ export default function App() {
                 quickSeasons={quickSeasons}
                 tierDistribution={tierDistribution}
                 topHighlights={topHighlights}
+                dashboardTop4={dashboardTop4}
                 leaderboardRows={leaderboardRows}
                 pagedRows={pagedRows}
                 pageSize={pageSize}
@@ -295,7 +297,7 @@ export default function App() {
       </Suspense>
 
       <footer className="border-t border-line/80 bg-canvas/85 mt-10">
-        <div className="max-w-[1120px] mx-auto px-4 py-4 flex flex-col sm:flex-row items-center justify-between gap-2 text-[11px] text-ink-3">
+        <div className="max-w-[1240px] mx-auto px-4 py-4 flex flex-col sm:flex-row items-center justify-between gap-2 text-[11px] text-ink-3">
           <span>
             WONJU.GG · 원주시 사회인야구 (북원리그 2부 · 영서리그 3부) 기록실
           </span>

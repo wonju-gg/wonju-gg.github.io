@@ -2,7 +2,7 @@ import { useState, type ReactNode, type RefObject } from 'react';
 import { Award, BarChart3, BookOpen, Clock, Compass, Eye, Flame, Medal, Search, Sparkles, Swords, Trash2, Trophy, User, Users, X } from 'lucide-react';
 import { computeBatterStats, computePitcherStats, formatInnings, formatRate } from '../domain';
 import type { SearchChipItem } from '../searchSuggestions';
-import { TeamBadge } from './Shared';
+import { TeamBadge, TierBadge } from './Shared';
 
 // ============================================================================
 // 공통 크롬: 3단 헤더(상단 스트립 · 검색 행 · 코랄 밑줄 탭) + 히어로 배너 + TOP 리스트 카드
@@ -36,7 +36,7 @@ function DailyHitsBadge() {
     return (
       <span
         title="배포 환경(wonju-gg.github.io)에서 일별/누적 조회수가 자동 집계됩니다"
-        className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-card-2 border border-line/70 text-[10px] font-mono text-ink-2 whitespace-nowrap shrink-0"
+        className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-card-2 border border-line/70 text-[11px] font-mono text-ink-2 whitespace-nowrap shrink-0"
       >
         <Eye className="w-3 h-3 text-brand-soft" />
         오늘/누적
@@ -115,14 +115,14 @@ export function AppHeader({
     <>
       {/* 1단: 상단 스트립 */}
       <div className="bg-black/35 border-b border-line/60">
-        <div className="max-w-[1120px] mx-auto px-3 sm:px-4 h-10 flex items-center justify-between gap-2 sm:gap-3 text-xs">
+        <div className="max-w-[1240px] mx-auto px-3 sm:px-4 h-10 flex items-center justify-between gap-2 sm:gap-3 text-xs">
           <div className="flex items-center gap-2 sm:gap-2.5 min-w-0">
             <span className="text-sm font-black tracking-tight text-white shrink-0">
               WONJU<span className="text-coral">.GG</span>
             </span>
             <span className="hidden sm:inline text-line">|</span>
             <span className="hidden sm:inline text-ink-2 truncate">원주시 사회인야구 기록실</span>
-            <span className="hidden md:inline-flex items-center px-1.5 py-0.5 rounded bg-brand/90 text-[10px] font-bold text-white shrink-0">
+            <span className="hidden md:inline-flex items-center px-1.5 py-0.5 rounded bg-brand/90 text-[11px] font-bold text-white shrink-0">
               북원 2부 · 영서 3부
             </span>
           </div>
@@ -149,7 +149,7 @@ export function AppHeader({
 
       {/* 2단: 로고 + 검색 */}
       <div className="bg-card/70 border-b border-line/50">
-        <div className="max-w-[1120px] mx-auto px-4 py-3 flex items-center gap-3">
+        <div className="max-w-[1240px] mx-auto px-4 py-3 flex items-center gap-3">
           <button
             onClick={() => onChangeView('leaderboard')}
             aria-label="WONJU.GG 홈"
@@ -197,7 +197,7 @@ export function AppHeader({
                         <button
                           type="button"
                           onClick={onClearRecentSearches}
-                          className="text-[10px] text-ink-3 hover:text-white inline-flex items-center gap-1 transition-colors"
+                          className="text-[11px] text-ink-3 hover:text-white inline-flex items-center gap-1 transition-colors"
                         >
                           <Trash2 className="w-3 h-3" />
                           전체 삭제
@@ -216,7 +216,7 @@ export function AppHeader({
                             className="pl-2.5 pr-1.5 py-1 text-xs font-bold text-white inline-flex items-center gap-1.5"
                           >
                             <span>{item.name}</span>
-                            <span className="text-[10px] font-normal text-ink-3">{item.type === 'BATTER' ? '타' : '투'}</span>
+                            <span className="text-[11px] font-normal text-ink-3">{item.type === 'BATTER' ? '타' : '투'}</span>
                           </button>
                           {onRemoveRecentSearch && (
                             <button
@@ -252,7 +252,7 @@ export function AppHeader({
                           className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-canvas hover:bg-white/[0.06] border border-line/70 hover:border-coral/50 text-xs transition-colors"
                         >
                           <span className="font-bold text-white">{item.name}</span>
-                          {item.tag && <span className="text-[10px] font-mono text-brand-soft">{item.tag}</span>}
+                          {item.tag && <span className="text-[11px] font-mono text-brand-soft">{item.tag}</span>}
                         </button>
                       ))}
                     </div>
@@ -300,7 +300,7 @@ export function AppHeader({
                                 <TeamBadge team={latest?.team || '팀 미상'} />
                               </div>
                             </div>
-                            <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-canvas text-ink-2 border border-line shrink-0">
+                            <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-canvas text-ink-2 border border-line shrink-0">
                               {p.type === 'BATTER' ? '타자' : '투수'}
                             </span>
                           </button>
@@ -323,7 +323,7 @@ export function AppHeader({
                               className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-card-2 hover:bg-white/[0.08] border border-line/70 text-xs transition-colors"
                             >
                               <span className="font-bold text-white">{item.name}</span>
-                              {item.tag && <span className="text-[10px] text-cyan-300 font-semibold">{item.tag}</span>}
+                              {item.tag && <span className="text-[11px] text-cyan-300 font-semibold">{item.tag}</span>}
                             </button>
                           ))}
                         </div>
@@ -356,7 +356,7 @@ export function AppHeader({
 
       {/* 3단: 메뉴 탭 (코랄 밑줄) — 스크롤 시 상단 고정 */}
       <nav className="sticky top-0 z-40 bg-card border-b border-line/70">
-        <div className="max-w-[1120px] mx-auto px-1 sm:px-4 grid grid-cols-6 sm:flex sm:items-stretch sm:gap-5">
+        <div className="max-w-[1240px] mx-auto px-1 sm:px-4 grid grid-cols-6 sm:flex sm:items-stretch sm:gap-5">
           {NAV_TABS.map((tab) => {
             const Icon = tab.icon;
             const active = activeView === tab.id;
@@ -364,7 +364,7 @@ export function AppHeader({
               <button
                 key={tab.id}
                 onClick={() => onChangeView(tab.id)}
-                className={`relative h-[54px] sm:h-[52px] shrink-0 inline-flex flex-col sm:flex-row items-center justify-center gap-0.5 sm:gap-1.5 px-0.5 sm:px-1 text-[10.5px] sm:text-[15px] font-medium whitespace-nowrap transition-colors ${
+                className={`relative h-[54px] sm:h-[52px] shrink-0 inline-flex flex-col sm:flex-row items-center justify-center gap-0.5 sm:gap-1.5 px-0.5 sm:px-1 text-[11px] sm:text-[15px] font-medium whitespace-nowrap transition-colors ${
                   active ? 'text-white' : 'text-ink-2 hover:text-white'
                 }`}
               >
@@ -392,7 +392,7 @@ export function PageHero({
 }) {
   return (
     <section className="hero-banner border-b border-line/40">
-      <div className="max-w-[1120px] mx-auto px-4 pt-9 pb-11 sm:pt-12 sm:pb-14">
+      <div className="max-w-[1240px] mx-auto px-4 pt-9 pb-11 sm:pt-12 sm:pb-14">
         <h1 className="text-2xl sm:text-[28px] font-black text-white tracking-tight">{title}</h1>
         <p className="mt-2 text-sm text-ink-2 max-w-xl leading-relaxed">{subtitle}</p>
         {children && <div className="mt-4 flex flex-wrap items-center gap-2">{children}</div>}
@@ -443,33 +443,72 @@ export type TopListRow = {
   player: any;
   team: string;
   value: string;
+  subValue?: string;
+  tier?: string;
   note?: string;
 };
 
-// 홈 화면의 "포켓몬 랭킹" 미리보기 카드처럼 5행짜리 TOP 리스트
 export function TopListCard({
   title,
   badge,
   valueLabel,
   rows,
-  onOpen
+  onOpen,
+  tabs,
+  activeTab,
+  onTabChange,
+  onOpenGuide
 }: {
   title: string;
-  badge: string;
+  badge?: string;
   valueLabel: string;
   rows: TopListRow[];
   onOpen: (playerId: string, type?: 'BATTER' | 'PITCHER') => void;
+  tabs?: { id: string; label: string }[];
+  activeTab?: string;
+  onTabChange?: (id: any) => void;
+  onOpenGuide?: () => void;
 }) {
   return (
-    <section className="bg-card rounded-xl p-4">
+    <section className="bg-card rounded-xl p-4 flex flex-col">
       <div className="flex items-center justify-between gap-2">
         <h2 className="text-lg font-semibold text-white tracking-tight">{title}</h2>
-        <Pill tone="brand">{badge}</Pill>
+        <div className="flex items-center gap-1.5 shrink-0">
+          {badge && <Pill tone="brand">{badge}</Pill>}
+          {onOpenGuide && (
+            <button
+              type="button"
+              onClick={onOpenGuide}
+              className="inline-flex items-center gap-1 h-6 px-2 rounded-md bg-card-2 hover:bg-white/[0.08] border border-line/80 text-[11px] font-bold text-ink-2 hover:text-white transition-colors whitespace-nowrap"
+            >
+              <Award className="w-3 h-3 text-coral" />
+              기준표
+            </button>
+          )}
+        </div>
       </div>
+
+      {tabs && tabs.length > 0 && onTabChange && (
+        <div className="mt-2.5 grid grid-cols-3 bg-canvas p-1 rounded-lg gap-1">
+          {tabs.map((t) => (
+            <button
+              key={t.id}
+              type="button"
+              onClick={() => onTabChange(t.id)}
+              className={`py-1 px-1.5 rounded-md text-[11px] font-bold whitespace-nowrap transition-colors ${
+                activeTab === t.id ? 'bg-brand text-white' : 'text-ink-2 hover:text-white'
+              }`}
+            >
+              {t.label}
+            </button>
+          ))}
+        </div>
+      )}
+
       <div className="mt-3 flex items-center h-[30px] px-2 sm:px-3 rounded bg-black/25 text-xs text-ink-2">
         <span className="w-7 sm:w-9">순위</span>
         <span className="flex-1">선수</span>
-        <span className="w-16 sm:w-20 text-right">{valueLabel}</span>
+        <span className="w-24 sm:w-28 text-right">{valueLabel}</span>
       </div>
       {rows.length === 0 ? (
         <p className="py-8 text-center text-xs text-ink-3">조건에 맞는 기록이 없습니다.</p>
@@ -492,7 +531,15 @@ export function TopListCard({
                     <TeamBadge team={row.team} />
                   </div>
                 </div>
-                <span className="w-16 sm:w-20 shrink-0 text-right text-sm sm:text-base font-bold text-white tabular-nums">{row.value}</span>
+                <div className="w-24 sm:w-28 shrink-0 flex flex-col items-end justify-center">
+                  <div className="inline-flex items-center gap-1.5">
+                    {row.tier && <TierBadge tier={row.tier} size="sm" />}
+                    <span className="text-sm font-extrabold text-white tabular-nums">{row.value}</span>
+                  </div>
+                  {row.subValue && (
+                    <span className="mt-0.5 text-[11px] font-mono text-ink-3 tabular-nums">{row.subValue}</span>
+                  )}
+                </div>
               </button>
             </li>
           ))}

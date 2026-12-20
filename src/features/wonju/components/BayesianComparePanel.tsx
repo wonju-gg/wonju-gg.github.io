@@ -444,7 +444,7 @@ export function BayesianSameRolePanel({
             style={{ width: `${Math.max(4, analysis.jsdPct)}%` }}
           />
         </div>
-        <div className="flex justify-between text-[10px] text-ink-3">
+        <div className="flex justify-between text-[11px] text-ink-3">
           <span>0% (거의 동일한 타석 패턴)</span>
           <span>100% (완전히 다른 플레이 분포)</span>
         </div>
@@ -614,11 +614,11 @@ export function CrossMatchupPanel({ batter, pitcher, period }: CrossMatchupPanel
               })}
             </svg>
             <div className="absolute inset-0 flex flex-col items-center justify-center text-center pointer-events-none">
-              <span className="text-[10px] text-ink-3 font-semibold">출루 확률</span>
+              <span className="text-[11px] text-ink-3 font-semibold">출루 확률</span>
               <span className="text-xl font-black font-mono text-white tabular-nums">
                 {(sim.proj100.obp * 100).toFixed(1)}%
               </span>
-              <span className="text-[10px] font-mono text-amber-300 font-bold">
+              <span className="text-[11px] font-mono text-amber-300 font-bold">
                 OPS {sim.proj100.ops.toFixed(3)}
               </span>
             </div>
@@ -644,38 +644,38 @@ export function CrossMatchupPanel({ batter, pitcher, period }: CrossMatchupPanel
           <h3 className="text-xs font-extrabold text-ink-2">100타석 맞대결 기대 성적 (타자 기준)</h3>
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
             <div className="bg-canvas/85 border border-line/70 rounded-xl p-3">
-              <p className="text-[10px] text-ink-3">예상 타율</p>
+              <p className="text-[11px] text-ink-3">예상 타율</p>
               <p className="text-lg font-black font-mono text-white tabular-nums">{formatRate(sim.proj100.avg)}</p>
             </div>
             <div className="bg-canvas/85 border border-line/70 rounded-xl p-3">
-              <p className="text-[10px] text-ink-3">예상 출루율</p>
+              <p className="text-[11px] text-ink-3">예상 출루율</p>
               <p className="text-lg font-black font-mono text-emerald-300 tabular-nums">{formatRate(sim.proj100.obp)}</p>
             </div>
             <div className="bg-canvas/85 border border-line/70 rounded-xl p-3">
-              <p className="text-[10px] text-ink-3">예상 장타율</p>
+              <p className="text-[11px] text-ink-3">예상 장타율</p>
               <p className="text-lg font-black font-mono text-sky-300 tabular-nums">{formatRate(sim.proj100.slg)}</p>
             </div>
             <div className="bg-canvas/85 border border-line/70 rounded-xl p-3">
-              <p className="text-[10px] text-ink-3">예상 OPS</p>
+              <p className="text-[11px] text-ink-3">예상 OPS</p>
               <p className="text-lg font-black font-mono text-amber-300 tabular-nums">{sim.proj100.ops.toFixed(3)}</p>
             </div>
           </div>
 
           <div className="grid grid-cols-4 gap-2 text-center">
             <div className="bg-card-2 rounded-lg p-2.5">
-              <p className="text-[10px] text-ink-3">안타</p>
+              <p className="text-[11px] text-ink-3">안타</p>
               <p className="text-sm font-black font-mono text-white tabular-nums">{sim.proj100.hits.toFixed(1)}</p>
             </div>
             <div className="bg-card-2 rounded-lg p-2.5">
-              <p className="text-[10px] text-ink-3">홈런</p>
+              <p className="text-[11px] text-ink-3">홈런</p>
               <p className="text-sm font-black font-mono text-rose-300 tabular-nums">{sim.proj100.hr.toFixed(1)}</p>
             </div>
             <div className="bg-card-2 rounded-lg p-2.5">
-              <p className="text-[10px] text-ink-3">볼넷·사구</p>
+              <p className="text-[11px] text-ink-3">볼넷·사구</p>
               <p className="text-sm font-black font-mono text-emerald-300 tabular-nums">{sim.proj100.bb.toFixed(1)}</p>
             </div>
             <div className="bg-card-2 rounded-lg p-2.5">
-              <p className="text-[10px] text-ink-3">삼진</p>
+              <p className="text-[11px] text-ink-3">삼진</p>
               <p className="text-sm font-black font-mono text-amber-300 tabular-nums">{sim.proj100.so.toFixed(1)}</p>
             </div>
           </div>

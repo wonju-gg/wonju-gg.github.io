@@ -114,7 +114,7 @@ export function TierBadge({ tier, size = 'md' }: { tier: string; size?: 'sm' | '
     size === 'lg'
       ? 'px-3 py-1 text-xs font-black tracking-wide'
       : size === 'sm'
-      ? 'px-2 py-0.5 text-[10px] font-black tracking-wide'
+      ? 'px-2 py-0.5 text-[11px] font-black tracking-wide'
       : 'px-2.5 py-0.5 text-[11px] font-black tracking-wide';
 
   const meta = TIER_META[(tier as TierGrade) || 'UNRANKED'] || TIER_META.UNRANKED;
@@ -205,7 +205,7 @@ export function TierBadge({ tier, size = 'md' }: { tier: string; size?: 'sm' | '
 export function ArchetypeChip({ type, stats }: { type: 'BATTER' | 'PITCHER'; stats: any }) {
   const { label, cls } = computeArchetype(type, stats);
   return (
-    <span className={`inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-bold border whitespace-nowrap ${cls}`}>
+    <span className={`inline-flex items-center px-1.5 py-0.5 rounded text-[11px] font-bold border whitespace-nowrap ${cls}`}>
       {label}
     </span>
   );
@@ -226,7 +226,7 @@ export function EraAwardBadge() {
   return (
     <span
       title="규정이닝 충족 및 리그 1/2 이상 등판으로 공식 방어율상 수상 자격이 있습니다"
-      className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-md bg-amber-400/12 text-amber-300 border border-amber-400/30 text-[10px] font-bold whitespace-nowrap"
+      className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-md bg-amber-400/12 text-amber-300 border border-amber-400/30 text-[11px] font-bold whitespace-nowrap"
     >
       <Award className="w-2.5 h-2.5" />
       방어율상
@@ -248,7 +248,7 @@ export function DivisionChip({ league, groupCode }: { league: string; groupCode?
   return (
     <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-semibold border whitespace-nowrap ${style}`}>
       <span>{league}</span>
-      {division && <span className="opacity-80 text-[10px]">· {division}</span>}
+      {division && <span className="opacity-80 text-[11px]">· {division}</span>}
     </span>
   );
 }
@@ -301,7 +301,7 @@ export function StatTh({
           <ArrowUpDown className="w-2.5 h-2.5 text-slate-600" />
         )}
       </div>
-      {sub && <div className="text-[9px] font-mono text-slate-500 font-medium leading-tight mt-0.5">{sub}</div>}
+      {sub && <div className="text-[11px] font-mono text-slate-500 font-medium leading-tight mt-0.5">{sub}</div>}
     </th>
   );
 }
@@ -365,7 +365,7 @@ export function GlossaryModal({ open, onClose }: { open: boolean; onClose: () =>
             <div key={item.term} className="bg-canvas/80 border border-line/90 rounded-xl p-3">
               <div className="flex items-center justify-between gap-2">
                 <span className="text-sm font-extrabold text-white">{item.term}</span>
-                <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-card-2 text-slate-400">
+                <span className="text-[11px] font-mono px-1.5 py-0.5 rounded bg-card-2 text-slate-400">
                   {item.abbr}
                 </span>
               </div>
@@ -487,7 +487,7 @@ export function PlayerSearchSelect({
                       {p.backNumber != null && (
                         <span className="text-[11px] font-mono text-slate-400">#{p.backNumber}</span>
                       )}
-                      <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-canvas text-slate-300 border border-line">
+                      <span className="text-[11px] font-bold px-1.5 py-0.5 rounded bg-canvas text-slate-300 border border-line">
                         {p.type === 'BATTER' ? '타자' : '투수'}
                       </span>
                       {latestSummary && (
@@ -498,7 +498,7 @@ export function PlayerSearchSelect({
                       <TeamBadge team={latest?.team || '팀 미상'} />
                     </div>
                   </div>
-                  <span className="text-[10px] font-mono text-slate-500 shrink-0">#{p.id.slice(0, 6)}</span>
+                  <span className="text-[11px] font-mono text-slate-500 shrink-0">#{p.id.slice(0, 6)}</span>
                 </button>
               );
             })
@@ -585,19 +585,19 @@ export function TierGuideModal({ open, onClose }: { open: boolean; onClose: () =
             </p>
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 pt-1">
               <div className="bg-card rounded-lg p-2.5 text-center">
-                <p className="text-[10px] text-ink-3">75–80</p>
+                <p className="text-[11px] text-ink-3">75–80</p>
                 <p className="font-black text-rose-300">S+ 초월 엘리트</p>
               </div>
               <div className="bg-card rounded-lg p-2.5 text-center">
-                <p className="text-[10px] text-ink-3">61–74</p>
+                <p className="text-[11px] text-ink-3">61–74</p>
                 <p className="font-black text-amber-300">S ~ A+ 올스타</p>
               </div>
               <div className="bg-card rounded-lg p-2.5 text-center">
-                <p className="text-[10px] text-ink-3">50–60</p>
+                <p className="text-[11px] text-ink-3">50–60</p>
                 <p className="font-black text-emerald-300">B+ ~ A 주전급</p>
               </div>
               <div className="bg-card rounded-lg p-2.5 text-center">
-                <p className="text-[10px] text-ink-3">20–49</p>
+                <p className="text-[11px] text-ink-3">20–49</p>
                 <p className="font-black text-slate-300">B ~ C 육성형</p>
               </div>
             </div>
@@ -637,7 +637,7 @@ export function TierGuideModal({ open, onClose }: { open: boolean; onClose: () =
                   <div className="min-w-0">
                     <div className="font-bold text-white">{item.name}</div>
                     <p className="text-[11px] text-ink-2 mt-0.5">{item.desc}</p>
-                    <p className="text-[10px] text-ink-3 mt-1">원주 평균 기준: <span className="font-mono text-slate-300">{item.avg}</span></p>
+                    <p className="text-[11px] text-ink-3 mt-1">원주 평균 기준: <span className="font-mono text-slate-300">{item.avg}</span></p>
                   </div>
                   <span className="shrink-0 px-2 py-0.5 rounded-md bg-brand/20 text-brand-soft font-mono font-black">
                     {item.weight}
@@ -655,7 +655,7 @@ export function TierGuideModal({ open, onClose }: { open: boolean; onClose: () =
                 규정 미달(타자 시즌 {TIER_RULE_SUMMARY.batter.minPaSeason}타석·통산 {TIER_RULE_SUMMARY.batter.minPaCareer}타석 / 투수 시즌 {formatInnings(TIER_RULE_SUMMARY.pitcher.minOutsSeason)}·통산 {formatInnings(TIER_RULE_SUMMARY.pitcher.minOutsCareer)}이닝 미만) = 미달
               </span>
             </div>
-            <p className="sm:hidden text-[10px] text-ink-3 text-right">좌우로 스크롤하여 전체 표를 확인하세요</p>
+            <p className="sm:hidden text-[11px] text-ink-3 text-right">좌우로 스크롤하여 전체 표를 확인하세요</p>
             <div className="overflow-x-auto rounded-xl border border-line/70 bg-canvas">
               <table className="w-full min-w-[580px] text-left border-collapse">
                 <thead>
@@ -676,7 +676,7 @@ export function TierGuideModal({ open, onClose }: { open: boolean; onClose: () =
                         <td className="py-2.5 px-3 whitespace-nowrap"><TierBadge tier={row.tier} size="sm" /></td>
                         <td className="py-2.5 px-3 whitespace-nowrap">
                           <span className={`font-bold ${row.cls}`}>{m.title}</span>
-                          <span className="ml-1.5 text-[10px] text-ink-3">{m.badge}</span>
+                          <span className="ml-1.5 text-[11px] text-ink-3">{m.badge}</span>
                         </td>
                         <td className="py-2.5 px-3 text-right font-mono text-white tabular-nums whitespace-nowrap">{row.bCut}</td>
                         <td className="py-2.5 px-3 text-right font-mono text-white tabular-nums whitespace-nowrap">{row.pCut}</td>

@@ -145,7 +145,7 @@ export function ProfileMathLabCard({
                 <TrendingUp className="w-3.5 h-3.5 text-cyan-400" />
                 Kalman 기량 추세 & 90% 신뢰 밴드 (리그 보정 OPS)
               </span>
-              <span className="text-[10px] font-mono text-cyan-300">
+              <span className="text-[11px] font-mono text-cyan-300">
                 {nextYear} 예측 {fc.mu.toFixed(3)} (±{(1.645 * fc.sd).toFixed(3)}) · {selectedModel.toUpperCase()}
                 {cov90 != null && ` · CV cov90 ${(cov90 * 100).toFixed(1)}%`}
               </span>
@@ -208,7 +208,7 @@ export function ProfileMathLabCard({
               })}
             </svg>
 
-            <div className="flex flex-wrap items-center gap-3 text-[10px] text-ink-3">
+            <div className="flex flex-wrap items-center gap-3 text-[11px] text-ink-3">
               <span className="inline-flex items-center gap-1">
                 <span className="w-2.5 h-2.5 rounded-full bg-sky-400 inline-block" /> Kalman 잠재 기량
               </span>
@@ -268,9 +268,9 @@ export function ProfileMathLabCard({
                     >
                       <div className="min-w-0">
                         <span className="text-xs font-bold text-white">{target?.name || lid.slice(0, 8)}</span>
-                        <span className="ml-1.5 text-[10px] text-ink-3">{span}</span>
+                        <span className="ml-1.5 text-[11px] text-ink-3">{span}</span>
                         {target?.seasons?.[0]?.team && (
-                          <p className="text-[10px] text-ink-2 truncate">{target.seasons[0].team}</p>
+                          <p className="text-[11px] text-ink-2 truncate">{target.seasons[0].team}</p>
                         )}
                       </div>
                       <span className="text-[11px] font-mono font-bold text-emerald-300 shrink-0 tabular-nums">

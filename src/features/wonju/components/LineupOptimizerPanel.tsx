@@ -249,7 +249,7 @@ export function LineupOptimizerPanel({
                         </select>
                         <TierBadge tier={row.tier} size="sm" />
                       </div>
-                      <p className="text-[10px] font-mono text-ink-3 tabular-nums">
+                      <p className="text-[11px] font-mono text-ink-3 tabular-nums">
                         타율 {formatRate(row.stats.avg)} · 출루 {formatRate(row.stats.obp)} · 장타 {formatRate(row.stats.slg)} · {row.stats.pa}타석
                       </p>
                     </div>
@@ -301,19 +301,19 @@ export function LineupOptimizerPanel({
                 <>
                   <div className="grid grid-cols-3 gap-2 text-center">
                     <div className="bg-card-2 rounded-lg p-2.5">
-                      <p className="text-[10px] text-ink-3">현재 타순</p>
+                      <p className="text-[11px] text-ink-3">현재 타순</p>
                       <p className="text-base font-black font-mono text-slate-200 tabular-nums">
                         {result.baselineRuns.toFixed(2)}점
                       </p>
                     </div>
                     <div className="bg-card-2 rounded-lg p-2.5">
-                      <p className="text-[10px] text-ink-3">탐색 최적</p>
+                      <p className="text-[11px] text-ink-3">탐색 최적</p>
                       <p className="text-base font-black font-mono text-amber-300 tabular-nums">
                         {result.bestRuns.toFixed(2)}점
                       </p>
                     </div>
                     <div className="bg-card-2 rounded-lg p-2.5">
-                      <p className="text-[10px] text-ink-3">기대 상승</p>
+                      <p className="text-[11px] text-ink-3">기대 상승</p>
                       <p className="text-base font-black font-mono text-emerald-300 tabular-nums">
                         +{Math.max(0, result.gainRuns).toFixed(2)}
                       </p>
@@ -323,7 +323,7 @@ export function LineupOptimizerPanel({
                   {/* 수렴 곡선 SVG */}
                   {history.length >= 2 && (
                     <div className="space-y-1">
-                      <p className="text-[10px] text-ink-3">Simulated Annealing 수렴 곡선</p>
+                      <p className="text-[11px] text-ink-3">Simulated Annealing 수렴 곡선</p>
                       <svg viewBox="0 0 280 76" className="w-full h-20 bg-card rounded-lg border border-line/50">
                         <polyline
                           fill="none"
@@ -343,7 +343,7 @@ export function LineupOptimizerPanel({
 
                   {/* 추천 순서 미리보기 */}
                   <div className="space-y-1">
-                    <p className="text-[10px] text-ink-3">추천 타순 미리보기</p>
+                    <p className="text-[11px] text-ink-3">추천 타순 미리보기</p>
                     <div className="flex flex-wrap gap-1">
                       {result.bestOrder.map((origIdx, pos) => {
                         const p = lineupRows[origIdx];
@@ -366,7 +366,7 @@ export function LineupOptimizerPanel({
                 </p>
               )}
 
-              <p className="text-[10px] text-ink-3 leading-relaxed border-t border-line/50 pt-2">
+              <p className="text-[11px] text-ink-3 leading-relaxed border-t border-line/50 pt-2">
                 참고: 야구 통계학상 타순 재배치 효과는 보통 경기당 0.1~0.3점 내외의 소폭 차이입니다. 과장 없이 참고치로 활용하세요.
               </p>
             </div>
@@ -376,7 +376,7 @@ export function LineupOptimizerPanel({
               <div className="bg-canvas/85 border border-line/70 rounded-xl p-4 space-y-2.5">
                 <div className="flex flex-wrap items-center justify-between gap-1">
                   <h3 className="text-xs font-extrabold text-white">원주 자체 7이닝 Markov wOBA 가중치</h3>
-                  <span className="text-[10px] font-mono text-brand-soft">
+                  <span className="text-[11px] font-mono text-brand-soft">
                     실측 {markovInfo.actualR7}점 ≈ 보정 {markovInfo.calibratedR7}점
                   </span>
                 </div>
@@ -389,12 +389,12 @@ export function LineupOptimizerPanel({
                     ['홈런', markovInfo.wobaWeights.HR],
                   ] as const).map(([lbl, val]) => (
                     <div key={lbl} className="bg-card-2 rounded-lg py-2 px-1">
-                      <p className="text-[10px] text-ink-3 whitespace-nowrap">{lbl}</p>
+                      <p className="text-[11px] text-ink-3 whitespace-nowrap">{lbl}</p>
                       <p className="text-xs font-mono font-black text-white tabular-nums mt-0.5">{val.toFixed(2)}</p>
                     </div>
                   ))}
                 </div>
-                <p className="text-[10px] text-ink-3">
+                <p className="text-[11px] text-ink-3">
                   사회인 실책출루({(markovInfo.pRoe * 100).toFixed(1)}%) · 도루/폭투 진루({((markovInfo.sbWp || 0) * 100).toFixed(1)}%) 보정 기준
                 </p>
               </div>
@@ -473,7 +473,7 @@ export function LineupOptimizerPanel({
               <Users className="w-4 h-4 text-emerald-400" />
               구단 로스터 연속성 (Jaccard 왕조 지수)
             </h3>
-            <span className="text-[10px] text-ink-3">이분 그래프 분석</span>
+            <span className="text-[11px] text-ink-3">이분 그래프 분석</span>
           </div>
 
           {teamContinuity && teamContinuity.series.length > 0 ? (
@@ -484,9 +484,9 @@ export function LineupOptimizerPanel({
               <div className="grid grid-cols-3 sm:grid-cols-6 gap-1.5">
                 {teamContinuity.series.slice(-6).map(([yr, jacc, cnt]) => (
                   <div key={yr} className="bg-canvas/85 border border-line/60 rounded-lg p-2 text-center">
-                    <p className="text-[10px] text-ink-3">{yr}년</p>
+                    <p className="text-[11px] text-ink-3">{yr}년</p>
                     <p className="text-xs font-mono font-black text-emerald-300 tabular-nums">{Math.round(jacc * 100)}%</p>
-                    <p className="text-[9px] text-ink-3">{cnt}명</p>
+                    <p className="text-[11px] text-ink-3">{cnt}명</p>
                   </div>
                 ))}
               </div>

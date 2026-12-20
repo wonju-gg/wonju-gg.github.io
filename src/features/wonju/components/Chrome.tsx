@@ -489,14 +489,14 @@ export function TopListCard({
       </div>
 
       {tabs && tabs.length > 0 && onTabChange && (
-        <div className="mt-2.5 grid grid-cols-3 bg-canvas p-1 rounded-lg gap-1">
+        <div className={`mt-2.5 grid ${tabs.length === 2 ? 'grid-cols-2' : 'grid-cols-3'} bg-canvas p-1 rounded-lg gap-1`}>
           {tabs.map((t) => (
             <button
               key={t.id}
               type="button"
               onClick={() => onTabChange(t.id)}
-              className={`py-1 px-1.5 rounded-md text-[11px] font-bold whitespace-nowrap transition-colors ${
-                activeTab === t.id ? 'bg-brand text-white' : 'text-ink-2 hover:text-white'
+              className={`py-1.5 px-2 rounded-md text-xs font-bold whitespace-nowrap transition-colors ${
+                activeTab === t.id ? 'bg-brand text-white shadow-sm' : 'text-ink-2 hover:text-white'
               }`}
             >
               {t.label}

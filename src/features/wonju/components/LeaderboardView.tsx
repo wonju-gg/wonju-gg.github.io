@@ -125,8 +125,8 @@ export default function LeaderboardView({
   const [mobileFiltersOpen, setMobileFiltersOpen] = useState(false);
 
   const topTabs = [
-    { id: '북원', label: '북원' },
-    { id: '영서', label: '영서' }
+    { id: '북원', label: '북원 (2부)' },
+    { id: '영서', label: '영서 (3부)' }
   ];
 
   const topBatterRows = dashboardTop4?.batters?.[batterTopTab] ?? topHighlights.topBatters.slice(0, 4);

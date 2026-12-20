@@ -1,5 +1,5 @@
-import { useMemo, useState } from 'react';
-import { Flame, Shield, Sparkles, Users } from 'lucide-react';
+import { useEffect, useMemo, useState } from 'react';
+import { Flame, Shield, Sparkles, TrendingUp, Users, Zap } from 'lucide-react';
 import {
   TIER_LIST,
   formatInnings,
@@ -8,6 +8,7 @@ import {
   type PitcherBaselines
 } from '../domain';
 import { buildTeamLeaderboard, buildTeamSummary, getTeamDirectory, getTeamYears } from '../team';
+import { loadGameMlInsights, type GameMlInsightsData } from '../math/mathData';
 import { PageHero, Pill } from './Chrome';
 import { DivisionChip, TierBadge } from './Shared';
 import { LineupOptimizerPanel } from './LineupOptimizerPanel';
@@ -39,10 +40,15 @@ export default function TeamView({
 }) {
   const [teamQuery, setTeamQuery] = useState('');
   const [leagueFilter, setLeagueFilter] = useState<'전체 리그' | '북원리그' | '영서리그'>('전체 리그');
-  const [teamSort, setTeamSort] = useState<'ops' | 'era' | 'highTier'>('ops');
+  const [teamSort, setTeamSort] = useState<'elo' | 'ops' | 'era' | 'highTier'>('elo');
   const [teamSubTab, setTeamSubTab] = useState<'roster' | 'lineup'>('roster');
+  const [gameMl, setGameMl] = useState<GameMlInsightsData | null>(null);
   const years = useMemo(() => getTeamYears(batters, pitchers), [batters, pitchers]);
   const activeYear = selectedYear || years[0] || '2026';
+
+  useEffect(() => {
+    loadGameMlInsights().then(setGameMl);
+  }, []);
 
   const directory = useMemo(
     () => getTeamDirectory(batters, pitchers, activeYear, leagueFilter),
@@ -70,6 +76,12 @@ export default function TeamView({
       eraBasis
     });
     rows.sort((a, b) => {
+      if (teamSort === 'elo') {
+        const ea = gameMl?.teamPower?.[a.team]?.elo ?? -1;
+        const eb = gameMl?.teamPower?.[b.team]?.elo ?? -1;
+        if (ea !== eb) return eb - ea;
+        return b.teamOps - a.teamOps;
+      }
       if (teamSort === 'era') {
         if ((a.teamEra == null) !== (b.teamEra == null)) return a.teamEra == null ? 1 : -1;
         return (a.teamEra ?? 999) - (b.teamEra ?? 999);
@@ -80,7 +92,7 @@ export default function TeamView({
       return b.teamOps - a.teamOps;
     });
     return rows;
-  }, [batters, pitchers, batterBaselines, pitcherBaselines, activeYear, eraBasis, teamSort]);
+  }, [batters, pitchers, batterBaselines, pitcherBaselines, activeYear, eraBasis, teamSort, gameMl]);
 
   const teamBoard = useMemo(() => {
     if (leagueFilter === '전체 리그') return allTeamBoard;
@@ -94,6 +106,12 @@ export default function TeamView({
       leagueFilter
     });
     rows.sort((a, b) => {
+      if (teamSort === 'elo') {
+        const ea = gameMl?.teamPower?.[a.team]?.elo ?? -1;
+        const eb = gameMl?.teamPower?.[b.team]?.elo ?? -1;
+        if (ea !== eb) return eb - ea;
+        return b.teamOps - a.teamOps;
+      }
       if (teamSort === 'era') {
         if ((a.teamEra == null) !== (b.teamEra == null)) return a.teamEra == null ? 1 : -1;
         return (a.teamEra ?? 999) - (b.teamEra ?? 999);
@@ -104,7 +122,7 @@ export default function TeamView({
       return b.teamOps - a.teamOps;
     });
     return rows;
-  }, [allTeamBoard, batters, pitchers, batterBaselines, pitcherBaselines, activeYear, eraBasis, leagueFilter, teamSort]);
+  }, [allTeamBoard, batters, pitchers, batterBaselines, pitcherBaselines, activeYear, eraBasis, leagueFilter, teamSort, gameMl]);
 
   const summary = useMemo(
     () =>
@@ -391,6 +409,225 @@ export default function TeamView({
               </div>
             </section>
 
+            {/* 내 팀 전력 진단 & 핵심 스페셜리스트 */}
+            {(() => {
+              const myPwr = gameMl?.teamPower?.[summary.team] || null;
+              const sameDiv = allTeamBoard.filter((r) => r.league === summary.league);
+              const peerPool = sameDiv.length >= 2 ? sameDiv : allTeamBoard;
+              const lgOps =
+                peerPool.length > 0
+                  ? peerPool.reduce((s, r) => s + r.teamOps, 0) / peerPool.length
+                  : summary.teamBatting.ops;
+              const eraRows = peerPool.filter((r) => r.teamEra != null);
+              const lgEra =
+                eraRows.length > 0
+                  ? eraRows.reduce((s, r) => s + (r.teamEra ?? 0), 0) / eraRows.length
+                  : summary.teamPitching.eraSafe;
+
+              const tb = summary.teamBatting;
+              const tp = summary.teamPitching;
+              const kRate = tb.pa > 0 ? tb.so / tb.pa : 0;
+              const bbRate = tb.pa > 0 ? tb.bb / tb.pa : 0;
+              const pitBbPerBasis = tp.outs > 0 ? (tp.bb * 3 * eraBasis) / tp.outs : null;
+
+              const strengths: { title: string; detail: string }[] = [];
+              const remedies: { title: string; detail: string }[] = [];
+
+              if (tb.ops >= lgOps + 0.04) {
+                strengths.push({
+                  title: '리그 평균 상회 화력',
+                  detail: `팀 OPS ${formatRate(tb.ops)} (비교군 평균 ${formatRate(lgOps)} 대비 +${formatRate(tb.ops - lgOps)})`
+                });
+              }
+              if (tb.obp >= 0.41) {
+                strengths.push({
+                  title: '탄탄한 출루·선구안',
+                  detail: `팀 출루율 ${formatRate(tb.obp)} · 볼넷률 ${(bbRate * 100).toFixed(1)}%로 잔루 압박이 뛰어납니다.`
+                });
+              }
+              if ((tb.isop ?? 0) >= 0.145) {
+                strengths.push({
+                  title: '장타 생산력(ISO) 우위',
+                  detail: `순수장타율 ${formatRate(tb.isop)}로 한 번의 안타로 득점권을 여는 힘이 좋습니다.`
+                });
+              }
+              if (tp.eraSafe != null && lgEra != null && tp.eraSafe <= lgEra - 0.35) {
+                strengths.push({
+                  title: '안정적인 마운드 실점 억제',
+                  detail: `팀 ERA ${tp.eraSafe.toFixed(2)} (비교군 평균 ${lgEra.toFixed(2)})로 경기 후반 접전에 강합니다.`
+                });
+              }
+              if (myPwr && myPwr.offSrs >= 0.8) {
+                strengths.push({
+                  title: '득점력 지표(공격 SRS) 상위권',
+                  detail: `상대 전력 보정 공격 SRS +${myPwr.offSrs.toFixed(2)}점/경기 수준의 득점 효율을 보입니다.`
+                });
+              }
+              if (strengths.length === 0) {
+                strengths.push({
+                  title: '팀 밸런스 유지 중',
+                  detail: `타선 OPS ${formatRate(tb.ops)}${tp.eraSafe != null ? ` · 마운드 ERA ${tp.eraSafe.toFixed(2)}` : ''}로 고른 전력 분포를 갖췄습니다.`
+                });
+              }
+
+              if (pitBbPerBasis != null && pitBbPerBasis >= 4.5) {
+                remedies.push({
+                  title: '마운드 볼넷 억제 과제',
+                  detail: `${eraBasis}이닝당 볼넷 ${pitBbPerBasis.toFixed(1)}개 — 초구 스트라이크 비율을 높여 투구 수 절약을 노려보세요.`
+                });
+              }
+              if (kRate >= 0.21) {
+                remedies.push({
+                  title: '타선 삼진 비중 관리',
+                  detail: `팀 삼진율 ${(kRate * 100).toFixed(1)}% — 2스트라이크 이후 인플레이 타구 전환 시 득점 기대치가 오릅니다.`
+                });
+              }
+              if (tb.obp < 0.37) {
+                remedies.push({
+                  title: '테이블세터 출루율 보강',
+                  detail: `팀 출루율 ${formatRate(tb.obp)} — 7이닝 타순 최적화에서 선구안 상위 타자를 1~2번에 전진 배치해 보세요.`
+                });
+              }
+              if (tp.eraSafe != null && lgEra != null && tp.eraSafe > lgEra + 0.5) {
+                remedies.push({
+                  title: '투수 운용·불펜 계투 분산',
+                  detail: `팀 ERA ${tp.eraSafe.toFixed(2)} (평균 ${lgEra.toFixed(2)}) — 피로 누적 전 2~3이닝 단위 계투 전환을 권장합니다.`
+                });
+              }
+              if (summary.pitcherRoster.filter((r: any) => r.stats.outs > 0).length <= 2) {
+                remedies.push({
+                  title: '가용 투수 뎁스 확보 필요',
+                  detail: `등판 이력 투수 ${summary.pitcherRoster.filter((r: any) => r.stats.outs > 0).length}명 — 더블헤더·연전 대비 3번째 이닝 소화 카드 육성이 유리합니다.`
+                });
+              }
+              if (remedies.length === 0) {
+                remedies.push({
+                  title: '타순 시너지 미세 조정',
+                  detail: `뚜렷한 약점 지표가 적습니다. 상단 '7이닝 타순 최적화'에서 경기별 주전 조합을 시뮬레이션해 보세요.`
+                });
+              }
+
+              const qualBat = summary.batterRoster.filter((r: any) => r.stats.pa >= 10);
+              const batPool = qualBat.length > 0 ? qualBat : summary.batterRoster;
+              const obpKing = [...batPool].sort((a, b) => b.stats.obp - a.stats.obp || b.stats.pa - a.stats.pa)[0];
+              const slgKing = [...batPool].sort((a, b) => b.stats.slg - a.stats.slg || b.stats.pa - a.stats.pa)[0];
+              const sbKing = [...summary.batterRoster]
+                .filter((r: any) => (r.stats.sb || 0) > 0)
+                .sort((a, b) => b.stats.sb - a.stats.sb || b.stats.pa - a.stats.pa)[0];
+              const ipKing = [...summary.pitcherRoster]
+                .filter((r: any) => r.stats.outs > 0)
+                .sort((a, b) => b.stats.outs - a.stats.outs)[0];
+
+              const specialists = [
+                obpKing && {
+                  role: '출루왕',
+                  player: obpKing.player,
+                  type: 'BATTER' as const,
+                  metric: `출루율 ${formatRate(obpKing.stats.obp)}`,
+                  sub: `${obpKing.stats.pa}타석`
+                },
+                slgKing && {
+                  role: '장타왕',
+                  player: slgKing.player,
+                  type: 'BATTER' as const,
+                  metric: `장타율 ${formatRate(slgKing.stats.slg)}`,
+                  sub: `${slgKing.stats.hr}홈런 · ${slgKing.stats.d2} 2루타`
+                },
+                sbKing && {
+                  role: '도루왕',
+                  player: sbKing.player,
+                  type: 'BATTER' as const,
+                  metric: `${sbKing.stats.sb}도루`,
+                  sub: `${sbKing.stats.pa}타석`
+                },
+                ipKing && {
+                  role: '이닝이터',
+                  player: ipKing.player,
+                  type: 'PITCHER' as const,
+                  metric: `${formatInnings(ipKing.stats.outs)}이닝`,
+                  sub: ipKing.stats.eraSafe != null ? `ERA ${ipKing.stats.eraSafe.toFixed(2)}` : `${ipKing.stats.g}경기`
+                }
+              ].filter(Boolean) as {
+                role: string;
+                player: any;
+                type: 'BATTER' | 'PITCHER';
+                metric: string;
+                sub: string;
+              }[];
+
+              return (
+                <section className="bg-card border border-line rounded-2xl p-4 sm:p-5 space-y-4">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex items-center gap-2">
+                      <TrendingUp className="w-4 h-4 text-sky-400" />
+                      <h3 className="text-sm font-extrabold text-white">내 팀 전력 진단 &amp; 스페셜리스트</h3>
+                    </div>
+                    {myPwr && (
+                      <div className="flex flex-wrap items-center gap-2 text-xs">
+                        <span className="px-2.5 py-1 rounded-lg bg-sky-500/15 border border-sky-500/30 text-sky-300 font-mono font-bold tabular-nums">
+                          Elo {Math.round(myPwr.elo)}
+                        </span>
+                        <span className="px-2.5 py-1 rounded-lg bg-card-2 border border-line text-ink-2 font-mono tabular-nums">
+                          SRS {myPwr.srs >= 0 ? `+${myPwr.srs.toFixed(2)}` : myPwr.srs.toFixed(2)}
+                        </span>
+                        <span className="px-2.5 py-1 rounded-lg bg-card-2 border border-line text-ink-2 font-mono tabular-nums">
+                          최근5G {myPwr.form5 || '—'}
+                        </span>
+                      </div>
+                    )}
+                  </div>
+
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                    <div className="bg-emerald-500/5 border border-emerald-500/25 rounded-xl p-3.5 space-y-2">
+                      <div className="text-xs font-extrabold text-emerald-300 flex items-center gap-1.5">
+                        <Zap className="w-3.5 h-3.5" /> 팀 강점 포인트
+                      </div>
+                      <ul className="space-y-1.5">
+                        {strengths.slice(0, 2).map((s) => (
+                          <li key={s.title} className="text-xs">
+                            <span className="font-bold text-white">{s.title}</span>
+                            <p className="text-[11px] text-ink-2 mt-0.5 leading-relaxed">{s.detail}</p>
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
+
+                    <div className="bg-amber-500/5 border border-amber-500/25 rounded-xl p-3.5 space-y-2">
+                      <div className="text-xs font-extrabold text-amber-300 flex items-center gap-1.5">
+                        <Shield className="w-3.5 h-3.5" /> 보완 · 전술 권장점
+                      </div>
+                      <ul className="space-y-1.5">
+                        {remedies.slice(0, 2).map((r) => (
+                          <li key={r.title} className="text-xs">
+                            <span className="font-bold text-white">{r.title}</span>
+                            <p className="text-[11px] text-ink-2 mt-0.5 leading-relaxed">{r.detail}</p>
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
+                  </div>
+
+                  {specialists.length > 0 && (
+                    <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5">
+                      {specialists.map((sp) => (
+                        <button
+                          key={sp.role}
+                          type="button"
+                          onClick={() => onOpenPlayer(sp.player.id, sp.type)}
+                          className="text-left bg-canvas/80 hover:bg-card-2 border border-line rounded-xl p-3 transition-colors"
+                        >
+                          <div className="text-[11px] font-bold text-sky-300">{sp.role}</div>
+                          <div className="text-sm font-black text-white truncate mt-0.5">{sp.player.name}</div>
+                          <div className="text-xs font-mono font-bold text-amber-300 tabular-nums mt-1">{sp.metric}</div>
+                          <div className="text-[11px] text-ink-3 font-mono">{sp.sub}</div>
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                </section>
+              );
+            })()}
+
             {/* 타자 / 투수 로스터 */}
             <section className="grid grid-cols-1 lg:grid-cols-2 gap-4 items-start">
               <div className="bg-card rounded-xl overflow-hidden min-w-0">
@@ -487,8 +724,9 @@ export default function TeamView({
                   <h3 className="text-sm font-bold text-white">전체 팀 전력 비교표</h3>
                   <p className="text-[11px] text-ink-3">팀을 클릭하면 위 상세 전력과 로스터가 전환됩니다.</p>
                 </div>
-                <div className="inline-flex bg-canvas p-1 rounded-lg">
+                <div className="inline-flex flex-wrap bg-canvas p-1 rounded-lg gap-0.5">
                   {([
+                    ['elo', 'Elo 파워 순'],
                     ['ops', '팀 OPS 순'],
                     ['era', '팀 ERA 순'],
                     ['highTier', 'S+·S 보유 순']
@@ -512,43 +750,58 @@ export default function TeamView({
                       <th className="py-2 px-1.5 sm:px-3 w-7 sm:w-10">순위</th>
                       <th className="py-2 px-1 sm:px-3">팀</th>
                       <th className="py-2 px-2 hidden sm:table-cell">리그</th>
-                      <th className="py-2 px-1 sm:px-2 text-right"><span className="hidden sm:inline">팀 </span>타율</th>
+                      <th className="py-2 px-1 sm:px-2 text-right">Elo</th>
+                      <th className="py-2 px-2 text-right hidden md:table-cell">SRS</th>
+                      <th className="py-2 px-2 text-center hidden lg:table-cell">최근5G</th>
+                      <th className="py-2 px-1 sm:px-2 text-right hidden sm:table-cell">타율</th>
                       <th className="py-2 px-1 sm:px-2 text-right"><span className="hidden sm:inline">팀 </span>OPS</th>
-                      <th className="py-2 px-2 text-right hidden sm:table-cell">wRC+</th>
+                      <th className="py-2 px-2 text-right hidden lg:table-cell">wRC+</th>
                       <th className="py-2 px-1 sm:px-2 text-right">ERA<span className="hidden sm:inline">({eraBasis}회)</span></th>
                       <th className="py-2 px-1.5 sm:px-3 text-right">S+·S</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-canvas">
-                    {teamBoard.map((row, idx) => (
-                      <tr
-                        key={row.team}
-                        onClick={() => {
-                          onSelectTeam(row.team);
-                          window.scrollTo({ top: 0, behavior: 'smooth' });
-                        }}
-                        className={`hover:bg-white/[0.04] cursor-pointer transition-colors ${
-                          row.team === activeTeam ? 'bg-brand/10' : ''
-                        }`}
-                      >
-                        <td className="py-2.5 px-1.5 sm:px-3 font-mono font-bold text-ink-2 tabular-nums whitespace-nowrap">{idx + 1}</td>
-                        <td className="py-2.5 px-1 sm:px-3 font-semibold text-white">
-                          <span className="block max-w-[78px] sm:max-w-none truncate" title={row.team}>{row.team}</span>
-                        </td>
-                        <td className="py-2.5 px-2 hidden sm:table-cell">
-                          <DivisionChip league={row.league} groupCode={row.leagueGroupCode} />
-                        </td>
-                        <td className="py-2.5 px-1 sm:px-2 text-right font-mono text-white tabular-nums whitespace-nowrap">{formatRate(row.teamAvg)}</td>
-                        <td className="py-2.5 px-1 sm:px-2 text-right font-mono font-bold text-amber-300 tabular-nums whitespace-nowrap">{row.teamOps.toFixed(3)}</td>
-                        <td className="py-2.5 px-2 text-right font-mono text-brand-soft hidden sm:table-cell tabular-nums whitespace-nowrap">
-                          {row.wrcPlus == null ? '—' : Math.round(row.wrcPlus)}
-                        </td>
-                        <td className="py-2.5 px-1 sm:px-2 text-right font-mono text-brand-soft tabular-nums whitespace-nowrap">
-                          {row.teamEra == null ? '—' : row.teamEra.toFixed(2)}
-                        </td>
-                        <td className="py-2.5 px-1.5 sm:px-3 text-right font-mono font-bold text-rose-300 tabular-nums whitespace-nowrap">{row.highTierCount}명</td>
-                      </tr>
-                    ))}
+                    {teamBoard.map((row, idx) => {
+                      const pwr = gameMl?.teamPower?.[row.team] || null;
+                      return (
+                        <tr
+                          key={row.team}
+                          onClick={() => {
+                            onSelectTeam(row.team);
+                            window.scrollTo({ top: 0, behavior: 'smooth' });
+                          }}
+                          className={`hover:bg-white/[0.04] cursor-pointer transition-colors ${
+                            row.team === activeTeam ? 'bg-brand/10' : ''
+                          }`}
+                        >
+                          <td className="py-2.5 px-1.5 sm:px-3 font-mono font-bold text-ink-2 tabular-nums whitespace-nowrap">{idx + 1}</td>
+                          <td className="py-2.5 px-1 sm:px-3 font-semibold text-white">
+                            <span className="block max-w-[78px] sm:max-w-none truncate" title={row.team}>{row.team}</span>
+                          </td>
+                          <td className="py-2.5 px-2 hidden sm:table-cell">
+                            <DivisionChip league={row.league} groupCode={row.leagueGroupCode} />
+                          </td>
+                          <td className="py-2.5 px-1 sm:px-2 text-right font-mono font-bold text-sky-300 tabular-nums whitespace-nowrap">
+                            {pwr ? Math.round(pwr.elo) : '—'}
+                          </td>
+                          <td className="py-2.5 px-2 text-right font-mono text-ink-2 hidden md:table-cell tabular-nums whitespace-nowrap">
+                            {pwr ? (pwr.srs >= 0 ? `+${pwr.srs.toFixed(1)}` : pwr.srs.toFixed(1)) : '—'}
+                          </td>
+                          <td className="py-2.5 px-2 text-center font-mono text-[11px] text-ink-2 hidden lg:table-cell whitespace-nowrap">
+                            {pwr?.form5 || '—'}
+                          </td>
+                          <td className="py-2.5 px-1 sm:px-2 text-right font-mono text-white hidden sm:table-cell tabular-nums whitespace-nowrap">{formatRate(row.teamAvg)}</td>
+                          <td className="py-2.5 px-1 sm:px-2 text-right font-mono font-bold text-amber-300 tabular-nums whitespace-nowrap">{row.teamOps.toFixed(3)}</td>
+                          <td className="py-2.5 px-2 text-right font-mono text-brand-soft hidden lg:table-cell tabular-nums whitespace-nowrap">
+                            {row.wrcPlus == null ? '—' : Math.round(row.wrcPlus)}
+                          </td>
+                          <td className="py-2.5 px-1 sm:px-2 text-right font-mono text-brand-soft tabular-nums whitespace-nowrap">
+                            {row.teamEra == null ? '—' : row.teamEra.toFixed(2)}
+                          </td>
+                          <td className="py-2.5 px-1.5 sm:px-3 text-right font-mono font-bold text-rose-300 tabular-nums whitespace-nowrap">{row.highTierCount}명</td>
+                        </tr>
+                      );
+                    })}
                   </tbody>
                 </table>
               </div>

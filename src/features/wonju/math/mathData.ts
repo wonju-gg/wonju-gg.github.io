@@ -99,6 +99,54 @@ export interface GameMlInsightsData {
     string,
     { g: number; avgNp: number; maxNp: number; avgGsc: number; shortRestPct: number }
   >;
+  conformalOps?: {
+    cv: { n: number; wMAE: number; wRMSE: number; wCRPS: number; cov90: number; q90: number } | null;
+    beatsBaseline: boolean;
+    forecasts: Record<string, { mu: number; lo90: number; hi90: number }>;
+  };
+  winExpectancy?: {
+    validation: {
+      model: string;
+      nStates: number;
+      testStates: number;
+      brier: number;
+      logLoss: number;
+      lrLogLoss: number;
+      gbLogLoss: number;
+    } | null;
+    table: Record<string, Record<string, number>>;
+    comebackTop: {
+      game_idx: number;
+      season: number;
+      date: string;
+      stadium: string;
+      winner: string;
+      loser: string;
+      score: string;
+      worstDeficit: number;
+      worstSpot: string;
+      minWinPct: number;
+    }[];
+  };
+}
+
+export interface StadiumSummary {
+  stadium: string;
+  stadium_norm: string;
+  seasons: string[];
+  games: number;
+  avg_r_per_game: number | null;
+  avg_r_per_7: number | null;
+  h_per_game: number | null;
+  hr_per_game: number | null;
+  d2_per_game: number | null;
+  d3_per_game: number | null;
+  e_per_game: number | null;
+  sb_per_game: number | null;
+  so_per_game: number | null;
+  cold_pct: number | null;
+  extra_pct: number | null;
+  unearned_pct: number | null;
 }
 
 export interface SprayBucket {
@@ -155,6 +203,7 @@ const cache: {
   spray?: Promise<Record<string, Record<string, SprayBucket>> | null>;
   playersMeta?: Promise<Record<string, PlayerBoxMeta> | null>;
   pitcherBip?: Promise<Record<string, Record<string, PitcherBipBucket>> | null>;
+  stadiums?: Promise<Record<string, StadiumSummary> | null>;
 } = {};
 
 async function fetchJsonPath<T>(relPath: string): Promise<T | null> {
@@ -200,6 +249,11 @@ export function loadPlayersMeta(): Promise<Record<string, PlayerBoxMeta> | null>
 export function loadPitcherBipSolo(): Promise<Record<string, Record<string, PitcherBipBucket>> | null> {
   if (!cache.pitcherBip) cache.pitcherBip = fetchJsonPath<Record<string, Record<string, PitcherBipBucket>>>('games/pitcher_bip_solo.json');
   return cache.pitcherBip;
+}
+
+export function loadStadiums(): Promise<Record<string, StadiumSummary> | null> {
+  if (!cache.stadiums) cache.stadiums = fetchJsonPath<Record<string, StadiumSummary>>('games/stadiums.json');
+  return cache.stadiums;
 }
 
 /** Resolve best stratum key (e.g. "2026|37") from season & league metadata */

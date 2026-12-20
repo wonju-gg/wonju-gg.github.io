@@ -1,21 +1,42 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowDown, ArrowUp, GripVertical, Play, RotateCcw, Search, Sparkles, Swords, UserPlus, Users } from 'lucide-react';
+import {
+  ArrowDown,
+  ArrowUp,
+  Calendar,
+  GripVertical,
+  MapPin,
+  Play,
+  RotateCcw,
+  Search,
+  ShieldAlert,
+  Sparkles,
+  Swords,
+  Trophy,
+  UserPlus,
+  Users,
+} from 'lucide-react';
 import {
   buildBatterOutcomeProbs,
   loadGameMlInsights,
   loadMathForecasts,
   loadMathGraph,
   loadMathPriors,
+  loadSpraySummary,
+  loadStadiums,
   resolveStratumKey,
   type GameMlInsightsData,
   type MathForecastsData,
   type MathGraphData,
   type MathPriorsData,
+  type SprayBucket,
+  type StadiumSummary,
 } from '../math/mathData';
 import {
   computeBatterComposite,
   computeBatterStats,
   computeBatterTier,
+  computePitcherStats,
+  formatInnings,
   formatRate,
   matchesLeagueFilter,
   type BatterBaselines,
@@ -90,6 +111,13 @@ export function LineupOptimizerPanel({
   const [graph, setGraph] = useState<MathGraphData | null>(null);
   const [forecasts, setForecasts] = useState<MathForecastsData | null>(null);
   const [gameMl, setGameMl] = useState<GameMlInsightsData | null>(null);
+  const [stadiums, setStadiums] = useState<Record<string, StadiumSummary> | null>(null);
+  const [sprayAll, setSprayAll] = useState<Record<string, Record<string, SprayBucket>> | null>(null);
+  const [selectedStadium, setSelectedStadium] = useState<string>('태장2구장');
+  const [selectedTimeBucket, setSelectedTimeBucket] = useState<'아침' | '낮' | '오후'>('낮');
+  const [weInning, setWeInning] = useState<number>(5);
+  const [weIsBottom, setWeIsBottom] = useState<boolean>(true);
+  const [weDiff, setWeDiff] = useState<number>(0);
   const [slotCount, setSlotCount] = useState<9 | 10>(9);
   const [statWindow, setStatWindow] = useState<'2yr' | '1yr'>('2yr');
   const [lineupIds, setLineupIds] = useState<string[]>([]);
@@ -109,6 +137,15 @@ export function LineupOptimizerPanel({
     loadMathGraph().then((d) => alive && d && setGraph(d));
     loadMathForecasts().then((d) => alive && d && setForecasts(d));
     loadGameMlInsights().then((d) => alive && d && setGameMl(d));
+    loadStadiums().then((d) => {
+      if (!alive || !d) return;
+      setStadiums(d);
+      if (!d['태장2구장']) {
+        const top = Object.values(d).sort((a, b) => b.games - a.games)[0];
+        if (top) setSelectedStadium(top.stadium_norm || top.stadium);
+      }
+    });
+    loadSpraySummary().then((d) => alive && d && setSprayAll(d));
     return () => {
       alive = false;
       workerRef.current?.terminate();
@@ -956,6 +993,403 @@ export function LineupOptimizerPanel({
           )}
         </div>
       </section>
+
+      {/* 상대 스카우팅 리포트 & 구장·시간대 경기 프리뷰 */}
+      <section className="grid grid-cols-1 lg:grid-cols-12 gap-4">
+        {/* 상대 핵심 요주의 선수 & 공략 포인트 */}
+        <div className="lg:col-span-6 bg-card border border-line/80 rounded-xl p-4 space-y-3">
+          <div className="flex items-center justify-between gap-2">
+            <h3 className="text-sm font-bold text-white flex items-center gap-1.5">
+              <ShieldAlert className="w-4 h-4 text-rose-400" />
+              상대 스카우팅 &amp; 공략 포인트
+            </h3>
+            {oppBoardRow && (
+              <span className="text-[11px] font-bold text-rose-300 truncate max-w-[140px]">
+                {oppBoardRow.team}
+              </span>
+            )}
+          </div>
+
+          {oppBoardRow ? (() => {
+            const isCareer = activeYear === 'ALL';
+            const oppBatters = (batters || [])
+              .map((p: any) => {
+                const recs = (p.seasons || []).filter(
+                  (s: any) => s.team === oppBoardRow.team && (isCareer || String(s.year) === activeYear)
+                );
+                if (recs.length === 0) return null;
+                const st = computeBatterStats(recs, batterBaselines);
+                if (!st || st.pa <= 0) return null;
+                return { player: p, stats: st };
+              })
+              .filter(Boolean) as { player: any; stats: any }[];
+
+            oppBatters.sort(
+              (a, b) =>
+                (b.stats.pa >= 8 ? 1 : 0) - (a.stats.pa >= 8 ? 1 : 0) ||
+                b.stats.ops - a.stats.ops ||
+                b.stats.pa - a.stats.pa
+            );
+            const topBat = oppBatters.slice(0, 2);
+
+            const oppPitchers = (pitchers || [])
+              .map((p: any) => {
+                const recs = (p.seasons || []).filter(
+                  (s: any) => s.team === oppBoardRow.team && (isCareer || String(s.year) === activeYear)
+                );
+                if (recs.length === 0) return null;
+                const st = computePitcherStats(recs, eraBasis);
+                if (!st || st.outs <= 0) return null;
+                return { player: p, stats: st };
+              })
+              .filter(Boolean) as { player: any; stats: any }[];
+
+            oppPitchers.sort(
+              (a, b) =>
+                b.stats.outs - a.stats.outs ||
+                (a.stats.eraSafe ?? 99) - (b.stats.eraSafe ?? 99)
+            );
+            const acePitcher = oppPitchers[0] || null;
+            const aceLoad = acePitcher ? gameMl?.pitcherLoad?.[acePitcher.player.id] : null;
+
+            const getSprayTip = (pid: string): string | null => {
+              const bucket = sprayAll?.[pid]?.career || sprayAll?.[pid]?.[activeYear];
+              if (!bucket?.dir) return null;
+              const lf = bucket.dir.LF || 0;
+              const cf = bucket.dir.CF || 0;
+              const rf = bucket.dir.RF || 0;
+              const totalDir = lf + cf + rf;
+              if (totalDir < 5) return null;
+              const lfPct = Math.round((lf / totalDir) * 100);
+              const rfPct = Math.round((rf / totalDir) * 100);
+              if (lfPct >= 52) return `좌익수 방향 ${lfPct}% 집중 · 좌측 시프트 권장`;
+              if (rfPct >= 52) return `우익수 방향 ${rfPct}% 집중 · 우측 갭 대비`;
+              return `고른 스프레이 (좌 ${lfPct}% · 우 ${rfPct}%)`;
+            };
+
+            const tips: string[] = [];
+            if (acePitcher) {
+              const bbRate = acePitcher.stats.outs > 0 ? (acePitcher.stats.bb * 21) / acePitcher.stats.outs : 0;
+              if (bbRate >= 4.2) {
+                tips.push(`상대 에이스 ${acePitcher.player.name} 선수의 ${eraBasis}이닝당 볼넷이 ${bbRate.toFixed(1)}개로 높은 편 — 초구부터 성급한 스윙보다 존 확인 유리`);
+              } else {
+                tips.push(`상대 에이스 ${acePitcher.player.name} (ERA ${acePitcher.stats.eraSafe?.toFixed(2) ?? '—'})의 제구가 안정적 — 1·2구 적극 공략 및 번트/기동력 흔들기 검토`);
+              }
+              if (aceLoad && aceLoad.avgNp >= 75) {
+                tips.push(`평균 투구 수 ${aceLoad.avgNp.toFixed(0)}구로 투구 부담이 큰 유형 — 커트와 공 고르기로 조기 강판 유도`);
+              }
+            }
+            if ((oppBoardRow.teamEra ?? 0) >= 6.0) {
+              tips.push(`상대 팀 ERA ${oppBoardRow.teamEra.toFixed(2)} — 장타 위주 빅이닝 공략 가능`);
+            } else if (oppBoardRow.teamOps >= 0.9) {
+              tips.push(`상대 팀 OPS ${oppBoardRow.teamOps.toFixed(3)} 강타선 — 주자 모으기 전 핵심 타자 1·2번과의 정면 승부 볼배합 집중`);
+            }
+            if (tips.length === 0) {
+              tips.push('타선·마운드 지표가 균형 잡힌 상대입니다. 상위 타선 출루 후 클린업 연결에 초점을 맞추세요.');
+            }
+
+            return (
+              <div className="space-y-3">
+                <div className="space-y-2">
+                  {topBat.map(({ player, stats }) => {
+                    const tip = getSprayTip(player.id);
+                    return (
+                      <button
+                        key={player.id}
+                        type="button"
+                        onClick={() => onOpenPlayer(player.id, 'BATTER')}
+                        className="w-full text-left bg-canvas/75 hover:bg-card-2 border border-line/60 rounded-lg px-3 py-2 transition-colors"
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <div className="flex items-center gap-2 min-w-0">
+                            <span className="text-[11px] px-1.5 py-0.5 rounded bg-rose-500/20 text-rose-300 font-bold">경계 타자</span>
+                            <span className="text-xs font-extrabold text-white truncate">{player.name}</span>
+                          </div>
+                          <span className="text-xs font-mono font-bold text-amber-300 tabular-nums shrink-0">
+                            OPS {stats.ops.toFixed(3)} ({stats.pa}타석)
+                          </span>
+                        </div>
+                        {tip && <p className="text-[11px] text-sky-300 mt-1">{tip}</p>}
+                      </button>
+                    );
+                  })}
+
+                  {acePitcher && (
+                    <button
+                      type="button"
+                      onClick={() => onOpenPlayer(acePitcher.player.id, 'PITCHER')}
+                      className="w-full text-left bg-canvas/75 hover:bg-card-2 border border-line/60 rounded-lg px-3 py-2 transition-colors"
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="flex items-center gap-2 min-w-0">
+                          <span className="text-[11px] px-1.5 py-0.5 rounded bg-indigo-500/20 text-indigo-300 font-bold">주력 투수</span>
+                          <span className="text-xs font-extrabold text-white truncate">{acePitcher.player.name}</span>
+                        </div>
+                        <span className="text-xs font-mono font-bold text-emerald-300 tabular-nums shrink-0">
+                          {formatInnings(acePitcher.stats.outs)}이닝 · ERA {acePitcher.stats.eraSafe?.toFixed(2) ?? '—'}
+                        </span>
+                      </div>
+                      {aceLoad && (
+                        <p className="text-[11px] text-ink-2 mt-1 font-mono">
+                          경기당 평균 {aceLoad.avgNp.toFixed(0)}구 (최대 {aceLoad.maxNp}구) · 단기등판 비율 {aceLoad.shortRestPct.toFixed(0)}%
+                        </p>
+                      )}
+                    </button>
+                  )}
+                </div>
+
+                <div className="bg-amber-500/5 border border-amber-500/25 rounded-lg p-3 space-y-1">
+                  <div className="text-[11px] font-bold text-amber-300">팀 공략 핵심 요약</div>
+                  {tips.slice(0, 3).map((t, i) => (
+                    <p key={i} className="text-[11px] text-ink-2 leading-relaxed">• {t}</p>
+                  ))}
+                </div>
+              </div>
+            );
+          })() : (
+            <p className="text-xs text-ink-3 py-8 text-center">
+              좌측 &lsquo;팀 vs 팀 맞대결 비교&rsquo;에서 상대 팀을 선택하면 상대 핵심 타자·투수 및 타구 시프트 공략법이 자동으로 분석됩니다.
+            </p>
+          )}
+        </div>
+
+        {/* 구장 · 시간대 경기 프리뷰 */}
+        <div className="lg:col-span-6 bg-card border border-line/80 rounded-xl p-4 space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h3 className="text-sm font-bold text-white flex items-center gap-1.5">
+              <MapPin className="w-4 h-4 text-emerald-400" />
+              구장 · 시간대 경기 프리뷰
+            </h3>
+            <span className="text-[11px] text-ink-3">1,459경기 박스스코어 실측 기반</span>
+          </div>
+
+          {(() => {
+            const stadiumList = stadiums
+              ? Object.values(stadiums)
+                  .filter((s) => s.games >= 5)
+                  .sort((a, b) => b.games - a.games)
+              : [];
+            const activeStadium =
+              stadiums?.[selectedStadium] || stadiumList[0] || null;
+            const activeName = activeStadium?.stadium_norm || activeStadium?.stadium || selectedStadium;
+            const parkInfo = gameMl?.parkFactors?.stadiums?.[activeName];
+            const timeInfo = gameMl?.parkFactors?.timeBuckets?.[selectedTimeBucket];
+            const combinedPf =
+              parkInfo && timeInfo
+                ? ((parkInfo.parkFactor / 100) * (timeInfo.runFactor / 100) * 100).toFixed(1)
+                : parkInfo
+                  ? parkInfo.parkFactor.toFixed(1)
+                  : null;
+            const shortRest = gameMl?.restCurve?.find((r) => r.key === 'short');
+            const fullRest = gameMl?.restCurve?.find((r) => r.key === 'full');
+
+            return (
+              <div className="space-y-3">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                  <select
+                    value={activeName}
+                    onChange={(e) => setSelectedStadium(e.target.value)}
+                    className="bg-canvas border border-line rounded-lg px-2.5 py-2 text-xs text-white"
+                  >
+                    {stadiumList.map((s) => (
+                      <option key={s.stadium_norm || s.stadium} value={s.stadium_norm || s.stadium}>
+                        {s.stadium_norm || s.stadium} ({s.games}경기)
+                      </option>
+                    ))}
+                  </select>
+
+                  <div className="inline-flex bg-canvas border border-line rounded-lg p-1 gap-1">
+                    {(['아침', '낮', '오후'] as const).map((tb) => (
+                      <button
+                        key={tb}
+                        type="button"
+                        onClick={() => setSelectedTimeBucket(tb)}
+                        className={`flex-1 py-1 rounded-md text-xs font-bold transition-colors ${
+                          selectedTimeBucket === tb ? 'bg-emerald-500 text-white' : 'text-ink-2 hover:text-white'
+                        }`}
+                      >
+                        {tb}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                {activeStadium ? (
+                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-center">
+                    <div className="bg-canvas/75 rounded-lg p-2.5">
+                      <div className="text-[11px] text-ink-3">7이닝 환산 득점</div>
+                      <div className="text-sm font-black font-mono text-amber-300 tabular-nums mt-0.5">
+                        {activeStadium.avg_r_per_7 != null ? `${activeStadium.avg_r_per_7.toFixed(1)}점` : '—'}
+                      </div>
+                    </div>
+                    <div className="bg-canvas/75 rounded-lg p-2.5">
+                      <div className="text-[11px] text-ink-3">경기당 실책</div>
+                      <div className="text-sm font-black font-mono text-rose-300 tabular-nums mt-0.5">
+                        {activeStadium.e_per_game != null ? `${activeStadium.e_per_game.toFixed(1)}개` : '—'}
+                      </div>
+                    </div>
+                    <div className="bg-canvas/75 rounded-lg p-2.5">
+                      <div className="text-[11px] text-ink-3">콜드게임 비율</div>
+                      <div className="text-sm font-black font-mono text-sky-300 tabular-nums mt-0.5">
+                        {activeStadium.cold_pct != null ? `${activeStadium.cold_pct.toFixed(1)}%` : '—'}
+                      </div>
+                    </div>
+                    <div className="bg-canvas/75 rounded-lg p-2.5">
+                      <div className="text-[11px] text-ink-3">구장·시간 득점지수</div>
+                      <div className="text-sm font-black font-mono text-emerald-300 tabular-nums mt-0.5">
+                        {combinedPf ?? '100.0'}
+                      </div>
+                    </div>
+                  </div>
+                ) : (
+                  <p className="text-xs text-ink-3 py-4 text-center">구장 데이터 로딩 중...</p>
+                )}
+
+                <div className="bg-canvas/75 border border-line/60 rounded-lg p-3 space-y-1.5 text-[11px] text-ink-2">
+                  {activeStadium && (
+                    <p>
+                      <strong className="text-white">{activeName}</strong> ({selectedTimeBucket})은{' '}
+                      {timeInfo ? `${selectedTimeBucket} 평균 득점 ${timeInfo.avgRuns.toFixed(1)}점(지수 ${timeInfo.runFactor.toFixed(1)})` : '표준 환경'}이며,{' '}
+                      경기당 홈런 <span className="font-mono text-white">{activeStadium.hr_per_game?.toFixed(2) ?? '—'}개</span> · 비자책 비율{' '}
+                      <span className="font-mono text-white">{activeStadium.unearned_pct?.toFixed(1) ?? '—'}%</span>입니다.
+                    </p>
+                  )}
+                  {shortRest && fullRest && (
+                    <p className="text-ink-3">
+                      <Calendar className="w-3 h-3 inline mr-1 text-sky-400" />
+                      투수 휴식 참고: 단기(0~2일) 휴식 등판 시 ERA <span className="font-mono text-rose-300">{shortRest.era7.toFixed(2)}</span> vs 7일+ 휴식{' '}
+                      <span className="font-mono text-emerald-300">{fullRest.era7.toFixed(2)}</span>
+                    </p>
+                  )}
+                </div>
+              </div>
+            );
+          })()}
+        </div>
+      </section>
+
+      {/* 원주 7이닝 이닝별 승리 확률(Win Expectancy) & 역전 명경기 */}
+      {gameMl?.winExpectancy && (
+        <section className="bg-card border border-line/80 rounded-xl p-4 space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <Trophy className="w-4 h-4 text-amber-400" />
+              <h3 className="text-sm font-bold text-white">원주 7이닝 상황별 승리 확률 (Win Expectancy)</h3>
+            </div>
+            {gameMl.winExpectancy.validation && (
+              <span className="text-[11px] font-mono text-ink-3">
+                {gameMl.winExpectancy.validation.model} 실증 · 테스트 {gameMl.winExpectancy.validation.testStates.toLocaleString()}구간 (LogLoss{' '}
+                {gameMl.winExpectancy.validation.logLoss.toFixed(3)})
+              </span>
+            )}
+          </div>
+
+          {(() => {
+            const halfIdx = String((weInning - 1) * 2 + (weIsBottom ? 2 : 1));
+            const homeWin = gameMl.winExpectancy.table?.[halfIdx]?.[String(weDiff)] ?? 0.5;
+            const homePct = Math.round(homeWin * 100);
+            const awayPct = 100 - homePct;
+            return (
+              <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-center">
+                <div className="lg:col-span-6 space-y-2.5">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <div className="inline-flex bg-canvas border border-line rounded-lg p-1 gap-0.5">
+                      {[1, 2, 3, 4, 5, 6].map((inn) => (
+                        <button
+                          key={inn}
+                          type="button"
+                          onClick={() => setWeInning(inn)}
+                          className={`px-2 py-1 rounded text-xs font-bold font-mono transition-colors ${
+                            weInning === inn ? 'bg-brand text-white' : 'text-ink-2 hover:text-white'
+                          }`}
+                        >
+                          {inn}회
+                        </button>
+                      ))}
+                    </div>
+                    <div className="inline-flex bg-canvas border border-line rounded-lg p-1 gap-0.5">
+                      <button
+                        type="button"
+                        onClick={() => setWeIsBottom(false)}
+                        className={`px-2.5 py-1 rounded text-xs font-bold transition-colors ${
+                          !weIsBottom ? 'bg-sky-500 text-white' : 'text-ink-2 hover:text-white'
+                        }`}
+                      >
+                        초 종료
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setWeIsBottom(true)}
+                        className={`px-2.5 py-1 rounded text-xs font-bold transition-colors ${
+                          weIsBottom ? 'bg-sky-500 text-white' : 'text-ink-2 hover:text-white'
+                        }`}
+                      >
+                        말 종료
+                      </button>
+                    </div>
+                  </div>
+
+                  <div className="space-y-1">
+                    <div className="flex items-center justify-between text-[11px] text-ink-2">
+                      <span>홈(후공) 기준 점수차</span>
+                      <span className="font-mono font-bold text-white">
+                        {weDiff > 0 ? `홈 +${weDiff}점 리드` : weDiff < 0 ? `원정 +${Math.abs(weDiff)}점 리드` : '동점'}
+                      </span>
+                    </div>
+                    <input
+                      type="range"
+                      min={-6}
+                      max={6}
+                      step={1}
+                      value={weDiff}
+                      onChange={(e) => setWeDiff(Number(e.target.value))}
+                      className="w-full accent-sky-400"
+                    />
+                  </div>
+
+                  <div className="bg-canvas/85 border border-line/70 rounded-lg p-3 space-y-1.5">
+                    <div className="flex items-center justify-between text-xs font-bold">
+                      <span className="text-sky-300 font-mono">홈(후공) {homePct}%</span>
+                      <span className="text-[11px] text-ink-3">
+                        {weInning}회{weIsBottom ? '말' : '초'} 종료 시점
+                      </span>
+                      <span className="text-rose-400 font-mono">원정(선공) {awayPct}%</span>
+                    </div>
+                    <div className="h-3 w-full rounded-full overflow-hidden flex bg-card-2">
+                      <div className="h-full bg-gradient-to-r from-brand to-sky-400 transition-all duration-300" style={{ width: `${homePct}%` }} />
+                      <div className="h-full bg-gradient-to-r from-rose-500 to-amber-500 transition-all duration-300" style={{ width: `${awayPct}%` }} />
+                    </div>
+                  </div>
+                </div>
+
+                <div className="lg:col-span-6 space-y-1.5">
+                  <p className="text-[11px] font-bold text-amber-300">원주 역대 대역전 명경기 TOP 5 (모델 추출)</p>
+                  <div className="space-y-1.5">
+                    {gameMl.winExpectancy.comebackTop.slice(0, 5).map((cb) => (
+                      <div
+                        key={cb.game_idx}
+                        className="flex items-center justify-between gap-2 bg-canvas/75 border border-line/60 rounded-lg px-2.5 py-1.5 text-[11px]"
+                      >
+                        <div className="min-w-0">
+                          <span className="font-bold text-white">{cb.winner}</span>
+                          <span className="text-ink-3"> vs {cb.loser}</span>
+                          <span className="text-ink-3 ml-1.5 font-mono">({cb.date})</span>
+                        </div>
+                        <div className="shrink-0 font-mono text-right">
+                          <span className="text-amber-300 font-bold">{cb.score}</span>
+                          <span className="text-rose-300 ml-1.5">
+                            {cb.worstSpot} -{cb.worstDeficit}점 극복
+                          </span>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              </div>
+            );
+          })()}
+        </section>
+      )}
     </div>
   );
 }

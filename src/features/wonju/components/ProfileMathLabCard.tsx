@@ -248,15 +248,34 @@ export function ProfileMathLabCard({
 
           {batterQ && (
             <div className="bg-canvas/80 border border-line/70 rounded-xl p-3.5 space-y-2.5">
-              <div className="flex items-center justify-between gap-2">
+              <div className="flex flex-wrap items-center justify-between gap-2">
                 <h3 className="text-xs font-extrabold text-white">박스스코어 타구질 · 기대 성적</h3>
-                <span className="text-[11px] font-mono text-ink-3">{batterQ.boxPa}타석 기준</span>
+                <div className="flex flex-wrap items-center gap-2">
+                  {batterQ.luckGap != null && (
+                    <span
+                      className={`text-[11px] font-bold px-2 py-0.5 rounded-full border ${
+                        batterQ.luckGap <= -0.025
+                          ? 'bg-sky-500/15 border-sky-500/35 text-sky-300'
+                          : batterQ.luckGap >= 0.025
+                            ? 'bg-amber-500/15 border-amber-500/35 text-amber-300'
+                            : 'bg-card-2 border-line text-ink-2'
+                      }`}
+                    >
+                      {batterQ.luckGap <= -0.025
+                        ? `타구질 대비 불운 (${batterQ.luckGap.toFixed(3)}) · 반등 기대`
+                        : batterQ.luckGap >= 0.025
+                          ? `정타 대비 고효율 (+${batterQ.luckGap.toFixed(3)}) · 행운 동반`
+                          : `실력·결과 일치 (${batterQ.luckGap >= 0 ? '+' : ''}${batterQ.luckGap.toFixed(3)})`}
+                    </span>
+                  )}
+                  <span className="text-[11px] font-mono text-ink-3">{batterQ.boxPa}타석 기준</span>
+                </div>
               </div>
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-center">
                 <div className="bg-card-2 rounded-lg p-2">
                   <p className="text-[11px] text-ink-3">기대 xwOBA</p>
                   <p className="text-sm font-black font-mono text-amber-300 tabular-nums">{formatRate(batterQ.xwoba)}</p>
-                  <p className="text-[10px] font-mono text-ink-3">실제 {formatRate(batterQ.woba)}</p>
+                  <p className="text-[11px] font-mono text-ink-3">실제 {formatRate(batterQ.woba)}</p>
                 </div>
                 <div className="bg-card-2 rounded-lg p-2">
                   <p className="text-[11px] text-ink-3">기대 xBA</p>
@@ -273,6 +292,22 @@ export function ProfileMathLabCard({
                   </p>
                 </div>
               </div>
+              {gameMl?.conformalOps?.beatsBaseline && gameMl.conformalOps.forecasts?.[playerId] && (() => {
+                const cf = gameMl.conformalOps!.forecasts[playerId];
+                return (
+                  <div className="flex flex-wrap items-center justify-between gap-2 bg-card-2/80 border border-emerald-500/25 rounded-lg px-3 py-2 text-[11px]">
+                    <span className="font-bold text-emerald-300">
+                      다변량 GBDT + Conformal 다음 시즌 OPS 예측
+                    </span>
+                    <span className="font-mono text-white font-bold tabular-nums">
+                      예상 {cf.mu.toFixed(3)}{' '}
+                      <span className="text-ink-3 font-normal">
+                        (90% 구간 {cf.lo90.toFixed(3)} ~ {cf.hi90.toFixed(3)})
+                      </span>
+                    </span>
+                  </div>
+                );
+              })()}
             </div>
           )}
 

@@ -19,6 +19,9 @@ from typing import Any
 import numpy as np
 from scipy.sparse import lil_matrix
 from scipy.sparse.linalg import lsqr
+from scipy.stats import norm
+from sklearn.ensemble import HistGradientBoostingClassifier, HistGradientBoostingRegressor
+from sklearn.linear_model import LogisticRegression
 
 ROOT = Path(__file__).resolve().parents[1]
 OUT_GAMES = ROOT / "data" / "out" / "games"
@@ -90,6 +93,7 @@ def build_team_elo_and_srs(schedule_games: list[dict[str, Any]]) -> dict[str, An
     eval_sq_err: list[float] = []
     eval_logloss: list[float] = []
     eval_acc: list[int] = []
+    pregame_elo_by_gid: dict[int, dict[str, float]] = {}
     cur_yr = None
 
     K = 24.0
@@ -124,6 +128,7 @@ def build_team_elo_and_srs(schedule_games: list[dict[str, Any]]) -> dict[str, An
                 last_season[k] = yr
 
         r1, r2 = elos[k1], elos[k2]
+        pregame_elo_by_gid[int(g["game_idx"])] = {k1: r1, k2: r2}
         p1 = 1.0 / (1.0 + 10.0 ** ((r2 - r1) / 400.0))
         s1 = int(g["team1_score"])
         s2 = int(g["team2_score"])
@@ -181,10 +186,6 @@ def build_team_elo_and_srs(schedule_games: list[dict[str, Any]]) -> dict[str, An
     srs_map: dict[str, dict[str, float]] = {}
 
     if n_clubs >= 4 and len(recent_games) >= 20:
-        # Unknowns: off_i (0..n-1), def_i (n..2n-1), intercept (2n)
-        # Equation per game side:
-        #   score_1 = intercept + off_1 - def_2
-        #   score_2 = intercept + off_2 - def_1
         n_rows = len(recent_games) * 2
         A = lil_matrix((n_rows, 2 * n_clubs + 1), dtype=np.float64)
         b = np.zeros(n_rows, dtype=np.float64)
@@ -253,7 +254,7 @@ def build_team_elo_and_srs(schedule_games: list[dict[str, Any]]) -> dict[str, An
             "naiveLogLoss": 0.6931,
         },
         "teamPower": team_power,
-    }
+    }, pregame_elo_by_gid
 
 
 # ----------------------------------------------------------------------------
@@ -640,6 +641,411 @@ def build_pitcher_fatigue() -> dict[str, Any]:
     }
 
 
+# ----------------------------------------------------------------------------
+# 5. Multivariate HistGradientBoosting + Split Conformal OPS Forecasting
+# ----------------------------------------------------------------------------
+def build_conformal_gbdt_ops(batter_quality: dict[str, Any]) -> dict[str, Any]:
+    priors_path = PUB_MATH / "math_priors.json"
+    seasons_path = PUB_DATA / "batter_seasons.json"
+    if not priors_path.exists() or not seasons_path.exists():
+        return {"cv": None, "beatsBaseline": False, "forecasts": {}}
+
+    priors = json.loads(priors_path.read_text(encoding="utf-8"))
+    strata_eff = (priors.get("translation") or {}).get("batterOpsLmm", {}).get("strataEffects", {})
+    batter_rows = json.loads(seasons_path.read_text(encoding="utf-8"))
+
+    # Collapse per (pid, year)
+    by_py: dict[tuple[str, int], dict[str, float]] = defaultdict(lambda: defaultdict(float))
+    div_by_py: dict[tuple[str, int], str] = {}
+    for r in batter_rows:
+        pa = float(r.get("pa") or 0)
+        if pa <= 0 or r.get("season") is None:
+            continue
+        pid = resolve_pid(r.get("player_id"))
+        if not pid:
+            continue
+        yr = int(r["season"])
+        gc = str(r.get("league_group_code") or "").strip()
+        sk = f"{yr}|{gc}"
+        eff = float(strata_eff.get(sk, 0.0))
+        d = by_py[(pid, yr)]
+        ab = float(r.get("ab") or 0)
+        h = float(r.get("h") or 0)
+        d2 = float(r.get("d2") or 0)
+        d3 = float(r.get("d3") or 0)
+        hr = float(r.get("hr") or 0)
+        bb = float(r.get("bb") or 0)
+        hbp = float(r.get("hbp") or 0)
+        so = float(r.get("so") or 0)
+        sf = float(r.get("sf") or 0)
+        ops_raw = float(r.get("ops") or 0)
+        d["pa"] += pa
+        d["ab"] += ab
+        d["h"] += h
+        d["d2"] += d2
+        d["d3"] += d3
+        d["hr"] += hr
+        d["bb"] += bb
+        d["hbp"] += hbp
+        d["so"] += so
+        d["sf"] += sf
+        d["ops_adj_sum"] += (ops_raw - eff) * pa
+        div_by_py[(pid, yr)] = gc
+
+    by_player: dict[str, list[dict[str, float]]] = defaultdict(list)
+    for (pid, yr), d in by_py.items():
+        pa = d["pa"]
+        ab = d["ab"]
+        obp_den = ab + d["bb"] + d["hbp"] + d["sf"]
+        obp = (d["h"] + d["bb"] + d["hbp"]) / obp_den if obp_den > 0 else 0.0
+        s1 = max(0.0, d["h"] - d["d2"] - d["d3"] - d["hr"])
+        tb = s1 + 2.0 * d["d2"] + 3.0 * d["d3"] + 4.0 * d["hr"]
+        slg = tb / ab if ab > 0 else 0.0
+        avg = d["h"] / ab if ab > 0 else 0.0
+        by_player[pid].append({
+            "year": float(yr),
+            "pa": pa,
+            "ops_adj": d["ops_adj_sum"] / pa,
+            "obp": obp,
+            "slg": slg,
+            "isop": slg - avg,
+            "bb_pct": (d["bb"] + d["hbp"]) / pa,
+            "k_pct": d["so"] / pa,
+            "div": 1.0 if div_by_py.get((pid, yr)) in ("37", "34", "35") else (2.0 if div_by_py.get((pid, yr)) in ("38", "33", "36") else 0.0),
+        })
+
+    for pid in by_player:
+        by_player[pid].sort(key=lambda x: x["year"])
+
+    all_years = sorted({int(row["year"]) for seq in by_player.values() for row in seq})
+    if len(all_years) < 5:
+        return {"cv": None, "beatsBaseline": False, "forecasts": {}}
+    latest_year = all_years[-1]
+    lg_mean = float(np.mean([row["ops_adj"] for seq in by_player.values() for row in seq]))
+
+    def make_features(past: list[dict[str, float]], target_yr: int, pid: str) -> list[float]:
+        last = past[-1]
+        wt_map = {1: 5.0, 2: 4.0, 3: 3.0}
+        num = den = 0.0
+        for row in past:
+            age = target_yr - int(row["year"])
+            if age in wt_map:
+                w = wt_map[age] * row["pa"]
+                num += w * row["ops_adj"]
+                den += w
+        marcel3 = (num + 150.0 * lg_mean) / (den + 150.0) if den > 0 else lg_mean
+        tot_pa = sum(r["pa"] for r in past)
+        car_ops = sum(r["ops_adj"] * r["pa"] for r in past) / max(1.0, tot_pa)
+        bq = batter_quality.get(pid)
+        return [
+            last["ops_adj"],
+            last["obp"],
+            last["slg"],
+            last["isop"],
+            last["bb_pct"],
+            last["k_pct"],
+            last["pa"],
+            marcel3,
+            car_ops,
+            tot_pa,
+            float(len(past)),
+            float(target_yr - int(last["year"])),
+            last["div"],
+            float(bq["xwoba"]) if bq and bq.get("xwoba") is not None else float("nan"),
+            float(bq["ofPct"]) if bq and bq.get("ofPct") is not None else float("nan"),
+        ]
+
+    # Build supervised pairs (pid, target_year, X, y, weight)
+    samples: list[tuple[str, int, list[float], float, float]] = []
+    for pid, seq in by_player.items():
+        if len(seq) < 2:
+            continue
+        for idx in range(1, len(seq)):
+            fut = seq[idx]
+            if fut["pa"] < 20:
+                continue
+            past = seq[:idx]
+            samples.append((pid, int(fut["year"]), make_features(past, int(fut["year"]), pid), fut["ops_adj"], fut["pa"]))
+
+    def eval_crps_norm(y_true: float, mu: float, sd: float) -> float:
+        sd = max(sd, 1e-4)
+        z = (y_true - mu) / sd
+        return float(sd * (z * (2 * norm.cdf(z) - 1) + 2 * norm.pdf(z) - 1 / math.sqrt(math.pi)))
+
+    eval_years = all_years[-2:]
+    cv_yt, cv_yp, cv_wt, cv_lo, cv_hi, cv_sd = [], [], [], [], [], []
+    last_q90 = 0.25
+
+    for ey in eval_years:
+        tr_all = [s for s in samples if s[1] < ey]
+        te = [s for s in samples if s[1] == ey]
+        if len(tr_all) < 100 or not te:
+            continue
+        # Temporal calibration split: hold out latest year in tr_all for split conformal quantile
+        cal_yr = max(s[1] for s in tr_all)
+        tr = [s for s in tr_all if s[1] < cal_yr]
+        cal = [s for s in tr_all if s[1] == cal_yr]
+        if len(tr) < 80 or len(cal) < 30:
+            cut = int(len(tr_all) * 0.8)
+            tr, cal = tr_all[:cut], tr_all[cut:]
+
+        X_tr = np.array([s[2] for s in tr], dtype=np.float64)
+        y_tr = np.array([s[3] for s in tr], dtype=np.float64)
+        w_tr = np.sqrt(np.array([s[4] for s in tr], dtype=np.float64))
+
+        model = HistGradientBoostingRegressor(
+            max_depth=3, min_samples_leaf=25, l2_regularization=2.5,
+            learning_rate=0.05, max_iter=180, random_state=42,
+        )
+        model.fit(X_tr, y_tr, sample_weight=w_tr)
+
+        X_cal = np.array([s[2] for s in cal], dtype=np.float64)
+        y_cal = np.array([s[3] for s in cal], dtype=np.float64)
+        cal_res = np.abs(y_cal - model.predict(X_cal))
+        q90 = float(np.quantile(cal_res, 0.90))
+        last_q90 = q90
+
+        # Refit on full tr_all for test prediction (preserving calibrated conformal quantile)
+        model_full = HistGradientBoostingRegressor(
+            max_depth=3, min_samples_leaf=25, l2_regularization=2.5,
+            learning_rate=0.05, max_iter=180, random_state=42,
+        )
+        X_full = np.array([s[2] for s in tr_all], dtype=np.float64)
+        y_full = np.array([s[3] for s in tr_all], dtype=np.float64)
+        w_full = np.sqrt(np.array([s[4] for s in tr_all], dtype=np.float64))
+        model_full.fit(X_full, y_full, sample_weight=w_full)
+
+        X_te = np.array([s[2] for s in te], dtype=np.float64)
+        preds = model_full.predict(X_te)
+        sd_est = q90 / 1.645
+        for s, p in zip(te, preds):
+            cv_yt.append(s[3])
+            cv_yp.append(float(p))
+            cv_wt.append(s[4])
+            cv_lo.append(float(p) - q90)
+            cv_hi.append(float(p) + q90)
+            cv_sd.append(sd_est)
+
+    cv_summary = None
+    beats_baseline = False
+    if cv_yt:
+        yt = np.array(cv_yt)
+        yp = np.array(cv_yp)
+        wt = np.array(cv_wt)
+        lo = np.array(cv_lo)
+        hi = np.array(cv_hi)
+        mae = float(np.average(np.abs(yt - yp), weights=wt))
+        rmse = float(math.sqrt(np.average((yt - yp) ** 2, weights=wt)))
+        crps = float(np.average([eval_crps_norm(a, b, s) for a, b, s in zip(yt, yp, cv_sd)], weights=wt))
+        cov90 = float(np.mean((yt >= lo) & (yt <= hi)))
+        cv_summary = {
+            "n": len(cv_yt),
+            "wMAE": round(mae, 4),
+            "wRMSE": round(rmse, 4),
+            "wCRPS": round(crps, 4),
+            "cov90": round(cov90, 3),
+            "q90": round(last_q90, 3),
+        }
+        mf_path = PUB_MATH / "math_forecasts.json"
+        if mf_path.exists():
+            mf = json.loads(mf_path.read_text(encoding="utf-8"))
+            base_cv = (mf.get("ops") or {}).get("cv") or {}
+            best_base_mae = min(
+                v["wMAE"] for k, v in base_cv.items() if k in ("kalman", "marcel") and "wMAE" in v
+            )
+            beats_baseline = mae < best_base_mae
+
+    # Fit final model on ALL samples to forecast target_year + 1 for recently active batters
+    forecasts_out: dict[str, Any] = {}
+    if len(samples) >= 100:
+        X_all = np.array([s[2] for s in samples], dtype=np.float64)
+        y_all = np.array([s[3] for s in samples], dtype=np.float64)
+        w_all = np.sqrt(np.array([s[4] for s in samples], dtype=np.float64))
+        final_model = HistGradientBoostingRegressor(
+            max_depth=3, min_samples_leaf=25, l2_regularization=2.5,
+            learning_rate=0.05, max_iter=180, random_state=42,
+        )
+        final_model.fit(X_all, y_all, sample_weight=w_all)
+
+        active_pids, active_X = [], []
+        for pid, seq in by_player.items():
+            if latest_year - int(seq[-1]["year"]) > 2:
+                continue
+            active_pids.append(pid)
+            active_X.append(make_features(seq, latest_year + 1, pid))
+        if active_X:
+            preds_final = final_model.predict(np.array(active_X, dtype=np.float64))
+            for pid, p in zip(active_pids, preds_final):
+                mu = float(p)
+                forecasts_out[pid] = {
+                    "mu": round(mu, 3),
+                    "lo90": round(max(0.2, mu - last_q90), 3),
+                    "hi90": round(min(2.2, mu + last_q90), 3),
+                }
+
+    return {
+        "cv": cv_summary,
+        "beatsBaseline": beats_baseline,
+        "forecasts": forecasts_out,
+    }
+
+
+# ----------------------------------------------------------------------------
+# 6. Wonju 7-Inning Win Expectancy (Linescore States + Elo) & Comeback Top 5
+# ----------------------------------------------------------------------------
+def build_win_expectancy(
+    games_lookup: dict[int, dict[str, Any]],
+    pregame_elo_by_gid: dict[int, dict[str, float]],
+) -> dict[str, Any]:
+    states: list[tuple[int, int, float, float, int]] = []  # (season, half, diff_home, elo_diff_scaled, home_win)
+    game_states_meta: list[tuple[dict[str, Any], list[tuple[int, int, float]]]] = []
+
+    for gid, g in sorted(games_lookup.items()):
+        if g.get("is_forfeit_candidate"):
+            continue
+        away_r = g.get("away_score")
+        home_r = g.get("home_score")
+        away_inn = g.get("away_inn") or []
+        home_inn = g.get("home_inn") or []
+        if away_r is None or home_r is None or away_r == home_r or len(away_inn) < 2:
+            continue
+        home_win = 1 if int(home_r) > int(away_r) else 0
+        yr = int(g.get("season") or 0)
+
+        elo_map = pregame_elo_by_gid.get(gid) or {}
+        ak = norm_club_key(g.get("away_club_id"), g.get("away_name"))
+        hk = norm_club_key(g.get("home_club_id"), g.get("home_name"))
+        elo_a = elo_map.get(ak, 1500.0)
+        elo_h = elo_map.get(hk, 1500.0)
+        elo_scaled = (elo_h - elo_a) / 400.0
+
+        cum_a = 0
+        cum_h = 0
+        n_inn = min(7, len(away_inn), len(home_inn))
+        per_game_pts: list[tuple[int, int, float]] = []
+        for i in range(n_inn):
+            ar = away_inn[i]
+            if ar is None:
+                break
+            cum_a += int(ar)
+            h_top = i * 2 + 1
+            if i < n_inn - 1 or home_inn[i] is not None:
+                diff = cum_h - cum_a
+                states.append((yr, h_top, diff, elo_scaled, home_win))
+                per_game_pts.append((h_top, diff, elo_scaled))
+
+            hr = home_inn[i]
+            if hr is None or i >= n_inn - 1:
+                break
+            cum_h += int(hr)
+            h_bot = i * 2 + 2
+            diff = cum_h - cum_a
+            states.append((yr, h_bot, diff, elo_scaled, home_win))
+            per_game_pts.append((h_bot, diff, elo_scaled))
+
+        if per_game_pts:
+            game_states_meta.append((g, per_game_pts))
+
+    if len(states) < 200:
+        return {"validation": None, "table": {}, "comebackTop": []}
+
+    # Temporal split: <= 2011 train, >= 2020 test
+    tr = [s for s in states if s[0] <= 2011]
+    te = [s for s in states if s[0] >= 2020]
+    if len(tr) < 100 or len(te) < 100:
+        cut = int(len(states) * 0.7)
+        tr, te = states[:cut], states[cut:]
+
+    def feat(rows: list[tuple[int, int, float, float, int]]) -> tuple[np.ndarray, np.ndarray]:
+        X = np.array(
+            [[r[1], r[2], r[1] * r[2], r[3], 1.0 if r[1] % 2 == 1 else 0.0] for r in rows],
+            dtype=np.float64,
+        )
+        y = np.array([r[4] for r in rows], dtype=np.int64)
+        return X, y
+
+    X_tr, y_tr = feat(tr)
+    X_te, y_te = feat(te)
+
+    lr = LogisticRegression(C=0.5, max_iter=500)
+    lr.fit(X_tr, y_tr)
+    p_lr = np.clip(lr.predict_proba(X_te)[:, 1], 1e-6, 1 - 1e-6)
+    ll_lr = float(-np.mean(y_te * np.log(p_lr) + (1 - y_te) * np.log(1 - p_lr)))
+    br_lr = float(np.mean((p_lr - y_te) ** 2))
+
+    gb = HistGradientBoostingClassifier(max_depth=3, min_samples_leaf=45, l2_regularization=2.0, random_state=42)
+    gb.fit(X_tr, y_tr)
+    p_gb = np.clip(gb.predict_proba(X_te)[:, 1], 1e-6, 1 - 1e-6)
+    ll_gb = float(-np.mean(y_te * np.log(p_gb) + (1 - y_te) * np.log(1 - p_gb)))
+    br_gb = float(np.mean((p_gb - y_te) ** 2))
+
+    use_gb = ll_gb < ll_lr
+    X_all, y_all = feat(states)
+    final_clf = (
+        HistGradientBoostingClassifier(max_depth=3, min_samples_leaf=45, l2_regularization=2.0, random_state=42)
+        if use_gb
+        else LogisticRegression(C=0.5, max_iter=500)
+    )
+    final_clf.fit(X_all, y_all)
+
+    # Compact WE table for halves 1..12 and diff -6..+6 (neutral Elo=0)
+    table: dict[str, dict[str, float]] = {}
+    for h in range(1, 13):
+        grid_X = np.array(
+            [[h, d, h * d, 0.0, 1.0 if h % 2 == 1 else 0.0] for d in range(-6, 7)],
+            dtype=np.float64,
+        )
+        probs = final_clf.predict_proba(grid_X)[:, 1]
+        table[str(h)] = {str(d): round(float(p), 3) for d, p in zip(range(-6, 7), probs)}
+
+    # Top 5 lowest mid-game Win Expectancy comebacks in boxscore history
+    comebacks = []
+    for g, pts in game_states_meta:
+        home_won = int(g["home_score"]) > int(g["away_score"])
+        grid_X = np.array(
+            [[h, d, h * d, e, 1.0 if h % 2 == 1 else 0.0] for h, d, e in pts],
+            dtype=np.float64,
+        )
+        probs_home = final_clf.predict_proba(grid_X)[:, 1]
+        winner_probs = probs_home if home_won else (1.0 - probs_home)
+        winner_diffs = [d if home_won else -d for _, d, _ in pts]
+        min_idx = int(np.argmin(winner_probs))
+        min_wp = float(winner_probs[min_idx])
+        worst_diff = int(winner_diffs[min_idx])
+        worst_half = int(pts[min_idx][0])
+        if worst_diff <= -2:
+            inn_num = (worst_half + 1) // 2
+            tb = "초" if worst_half % 2 == 1 else "말"
+            comebacks.append({
+                "game_idx": int(g["game_idx"]),
+                "season": int(g["season"]),
+                "date": g.get("game_date") or g.get("date_mmdd"),
+                "stadium": g.get("stadium_norm") or g.get("stadium") or "",
+                "winner": g["home_name"] if home_won else g["away_name"],
+                "loser": g["away_name"] if home_won else g["home_name"],
+                "score": f"{g['home_score']}:{g['away_score']}" if home_won else f"{g['away_score']}:{g['home_score']}",
+                "worstDeficit": abs(worst_diff),
+                "worstSpot": f"{inn_num}회{tb}",
+                "minWinPct": round(min_wp * 100.0, 1),
+            })
+
+    comebacks.sort(key=lambda x: (x["minWinPct"], -x["worstDeficit"]))
+
+    return {
+        "validation": {
+            "model": "HistGB" if use_gb else "Logistic",
+            "nStates": len(states),
+            "testStates": len(te),
+            "brier": round(br_gb if use_gb else br_lr, 4),
+            "logLoss": round(ll_gb if use_gb else ll_lr, 4),
+            "lrLogLoss": round(ll_lr, 4),
+            "gbLogLoss": round(ll_gb, 4),
+        },
+        "table": table,
+        "comebackTop": comebacks[:5],
+    }
+
+
 def main() -> int:
     sched_path = OUT_GAMES / "schedule_games.json"
     if not sched_path.exists():
@@ -651,10 +1057,12 @@ def main() -> int:
         for g in json.loads(fp.read_text(encoding="utf-8")):
             games_lookup[int(g["game_idx"])] = g
 
-    elo_res = build_team_elo_and_srs(schedule_games)
+    elo_res, pregame_elo_by_gid = build_team_elo_and_srs(schedule_games)
     park_res = build_park_and_time_factors(schedule_games)
     xwoba_res = build_batted_ball_xwoba(games_lookup)
     fatigue_res = build_pitcher_fatigue()
+    conformal_res = build_conformal_gbdt_ops(xwoba_res["batterQuality"])
+    we_res = build_win_expectancy(games_lookup, pregame_elo_by_gid)
 
     payload = {
         "meta": {
@@ -665,6 +1073,8 @@ def main() -> int:
         "parkFactors": park_res,
         **xwoba_res,
         **fatigue_res,
+        "conformalOps": conformal_res,
+        "winExpectancy": we_res,
     }
 
     OUT_MATH.mkdir(parents=True, exist_ok=True)
@@ -679,13 +1089,11 @@ def main() -> int:
     gz_size = len(gzip.compress(compact.encode("utf-8")))
     print(f"Elo Validation: {payload['eloValidation']}")
     print(f"xwOBA CV: {payload['xwobaCv']}")
-    print(f"Rest Curve: {payload['restCurve']}")
-    print(f"Prev Pitch Load: {payload['prevPitchLoad']}")
-    print(f"Top 5 Park Factors: {list(payload['parkFactors']['stadiums'].items())[:5]}")
-    print(f"Time Factors: {payload['parkFactors']['timeBuckets']}")
+    print(f"Conformal GBDT OPS CV: {conformal_res['cv']}, beatsBaseline={conformal_res['beatsBaseline']}")
+    print(f"Win Expectancy Validation: {we_res['validation']}")
+    print(f"Top Comebacks: {we_res['comebackTop']}")
     print(
-        f"Saved game_ml_insights.json: raw={len(compact)/1024:.1f}KB, gzip={gz_size/1024:.1f}KB, "
-        f"teams={len(payload['teamPower'])}, batters={len(payload['batterQuality'])}, pitchers={len(payload['pitcherLoad'])}"
+        f"Saved game_ml_insights.json: raw={len(compact)/1024:.1f}KB, gzip={gz_size/1024:.1f}KB"
     )
     return 0
 

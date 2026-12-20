@@ -68,8 +68,8 @@ export type LeaderboardViewProps = {
   topHighlights: { topBatters: any[]; topPitchers: any[] };
   dashboardTop4?: {
     season: string;
-    batters: Record<'ALL' | '북원' | '영서', any[]>;
-    pitchers: Record<'ALL' | '북원' | '영서', any[]>;
+    batters: Record<'북원' | '영서', any[]>;
+    pitchers: Record<'북원' | '영서', any[]>;
   };
   leaderboardRows: any[];
   pagedRows: any[];
@@ -120,12 +120,11 @@ export default function LeaderboardView({
   setPage,
   openPlayerProfile
 }: LeaderboardViewProps) {
-  const [batterTopTab, setBatterTopTab] = useState<'ALL' | '북원' | '영서'>('ALL');
-  const [pitcherTopTab, setPitcherTopTab] = useState<'ALL' | '북원' | '영서'>('ALL');
+  const [batterTopTab, setBatterTopTab] = useState<'북원' | '영서'>('북원');
+  const [pitcherTopTab, setPitcherTopTab] = useState<'북원' | '영서'>('북원');
   const [mobileFiltersOpen, setMobileFiltersOpen] = useState(false);
 
   const topTabs = [
-    { id: 'ALL', label: '전체(보정)' },
     { id: '북원', label: '북원' },
     { id: '영서', label: '영서' }
   ];
@@ -133,6 +132,27 @@ export default function LeaderboardView({
   const topBatterRows = dashboardTop4?.batters?.[batterTopTab] ?? topHighlights.topBatters.slice(0, 4);
   const topPitcherRows = dashboardTop4?.pitchers?.[pitcherTopTab] ?? topHighlights.topPitchers.slice(0, 4);
   const topSeasonLabel = dashboardTop4?.season || '2026';
+
+  const duplicateNames = (() => {
+    const counts = new Map<string, number>();
+    for (const row of leaderboardRows) {
+      const n = row?.player?.name;
+      if (n) counts.set(n, (counts.get(n) || 0) + 1);
+    }
+    const dups = new Set<string>();
+    for (const [n, c] of counts) {
+      if (c > 1) dups.add(n);
+    }
+    return dups;
+  })();
+
+  const getPlayerSpanLabel = (player: any) => {
+    const years = (player?.seasons || []).map((s: any) => Number(s.year)).filter((y: number) => Number.isFinite(y));
+    if (years.length === 0) return '';
+    const minY = String(Math.min(...years)).slice(-2);
+    const maxY = String(Math.max(...years)).slice(-2);
+    return minY === maxY ? `'${minY}` : `'${minY}~'${maxY}`;
+  };
 
   return (
           <>
@@ -196,18 +216,18 @@ export default function LeaderboardView({
 
               <TopListCard
                 title={`${topSeasonLabel} 타자 TOP 4`}
-                badge="20-80 · 규정 충족"
-                valueLabel="티어 · 20-80"
+                badge="100점 · 규정 충족"
+                valueLabel="티어 · 100점"
                 tabs={topTabs}
                 activeTab={batterTopTab}
-                onTabChange={(id) => setBatterTopTab(id as 'ALL' | '북원' | '영서')}
+                onTabChange={(id) => setBatterTopTab(id as '북원' | '영서')}
                 onOpenGuide={() => setShowTierGuide(true)}
                 onOpen={openPlayerProfile}
                 rows={topBatterRows.map((r: any) => ({
                   player: r.player,
                   team: r.team,
                   tier: r.tier,
-                  value: `${r.scout2080 ?? Math.round(r.tierScore)}/80`,
+                  value: `${(r.score100 ?? r.tierScore).toFixed(1)}점`,
                   subValue: `OPS ${r.stats.ops.toFixed(3)}`,
                   note: r.league
                 }))}
@@ -216,18 +236,18 @@ export default function LeaderboardView({
               {pitchers.length > 0 && (
                 <TopListCard
                   title={`${topSeasonLabel} 투수 TOP 4`}
-                  badge="20-80 · 규정 충족"
-                  valueLabel="티어 · 20-80"
+                  badge="100점 · 규정 충족"
+                  valueLabel="티어 · 100점"
                   tabs={topTabs}
                   activeTab={pitcherTopTab}
-                  onTabChange={(id) => setPitcherTopTab(id as 'ALL' | '북원' | '영서')}
+                  onTabChange={(id) => setPitcherTopTab(id as '북원' | '영서')}
                   onOpenGuide={() => setShowTierGuide(true)}
                   onOpen={openPlayerProfile}
                   rows={topPitcherRows.map((r: any) => ({
                     player: r.player,
                     team: r.team,
                     tier: r.tier,
-                    value: `${r.scout2080 ?? Math.round(r.tierScore)}/80`,
+                    value: `${(r.score100 ?? r.tierScore).toFixed(1)}점`,
                     subValue: `ERA ${r.stats.era.toFixed(2)}`,
                     note: r.league
                   }))}
@@ -616,6 +636,14 @@ export default function LeaderboardView({
                                   <span className="font-bold text-white group-hover:text-brand-soft transition-colors">
                                     {player.name}
                                   </span>
+                                  {duplicateNames.has(player.name) && (
+                                    <span
+                                      title="동명이인/분리 기록 구분용 활동 기간"
+                                      className="text-[11px] font-mono px-1.5 py-0.5 rounded bg-slate-700/80 text-slate-300"
+                                    >
+                                      {getPlayerSpanLabel(player)}
+                                    </span>
+                                  )}
                                   {player.backNumber != null && (
                                     <span className="text-[11px] font-mono text-ink-3">#{player.backNumber}</span>
                                   )}

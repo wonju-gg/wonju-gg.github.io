@@ -15,6 +15,8 @@ import {
   computePitcherTier,
   computePkmnStatBars,
   matchesLeagueFilter,
+  rankLeagueTop4Batters,
+  rankLeagueTop4Pitchers,
   resolvePlayerId
 } from './domain';
 import { LEAGUE_FILTER_OPTIONS } from './constants';
@@ -290,7 +292,7 @@ export function useWonjuPage() {
     setPositionTab(nextPos);
     setLeagueFilter('전체 리그');
     setTierFilter('ALL');
-    setSortConfig(nextPos === 'BATTER' ? { key: 'ops', dir: 'desc' } : { key: 'era', dir: 'asc' });
+    setSortConfig(nextPos === 'BATTER' ? { key: 'ops', dir: 'desc' } : { key: 'eraSafe', dir: 'asc' });
   };
 
   const handleCompareTypeChange = (nextType: 'BATTER' | 'PITCHER') => {
@@ -503,17 +505,14 @@ export function useWonjuPage() {
     };
   }, [batters, pitchers, baselines, pitcherBaselines, period, eraBasis]);
 
-  // 2026 현 시즌 기준 대시보드 TOP 4 (규정 충족자 중 20-80 종합점수 순 · 전체(보정)/북원/영서)
+  // 2026 현 시즌 기준 대시보드 TOP 4 (북원/영서 리그 분리 · 규정 충족자 중 리그 내 Z-score + 소표본 보정 100점 순)
   const dashboardTop4 = useMemo(() => {
     const targetYear = seasonOptions.find((s) => s !== 'ALL') || '2026';
 
-    const buildBatters = (fam: 'ALL' | '북원' | '영서') =>
-      batters
+    const buildBatters = (fam: '북원' | '영서') => {
+      const qualified = batters
         .map((p) => {
-          let recs = p.seasons.filter((s: any) => String(s.year) === targetYear);
-          if (fam !== 'ALL') {
-            recs = recs.filter((s: any) => matchesLeagueFilter(s, `${fam}리그`));
-          }
+          const recs = p.seasons.filter((s: any) => String(s.year) === targetYear && matchesLeagueFilter(s, `${fam}리그`));
           if (recs.length === 0) return null;
           const stats = computeBatterStats(recs, baselines);
           const tier = computeBatterTier(stats, false);
@@ -530,17 +529,14 @@ export function useWonjuPage() {
             leagueGroupCode: recs[0].leagueGroupCode
           };
         })
-        .filter(Boolean)
-        .sort((a: any, b: any) => b.scout2080 - a.scout2080 || b.tierScore - a.tierScore || b.stats.ops - a.stats.ops)
-        .slice(0, 4);
+        .filter(Boolean) as any[];
+      return rankLeagueTop4Batters(qualified);
+    };
 
-    const buildPitchers = (fam: 'ALL' | '북원' | '영서') =>
-      pitchers
+    const buildPitchers = (fam: '북원' | '영서') => {
+      const qualified = pitchers
         .map((p) => {
-          let recs = p.seasons.filter((s: any) => String(s.year) === targetYear);
-          if (fam !== 'ALL') {
-            recs = recs.filter((s: any) => matchesLeagueFilter(s, `${fam}리그`));
-          }
+          const recs = p.seasons.filter((s: any) => String(s.year) === targetYear && matchesLeagueFilter(s, `${fam}리그`));
           if (recs.length === 0) return null;
           const stats = computePitcherStats(recs, eraBasis, pitcherBaselines);
           const tier = computePitcherTier(stats, false, eraBasis);
@@ -557,19 +553,17 @@ export function useWonjuPage() {
             leagueGroupCode: recs[0].leagueGroupCode
           };
         })
-        .filter(Boolean)
-        .sort((a: any, b: any) => b.scout2080 - a.scout2080 || b.tierScore - a.tierScore || a.stats.era - b.stats.era)
-        .slice(0, 4);
+        .filter(Boolean) as any[];
+      return rankLeagueTop4Pitchers(qualified, eraBasis);
+    };
 
     return {
       season: targetYear,
       batters: {
-        ALL: buildBatters('ALL'),
         북원: buildBatters('북원'),
         영서: buildBatters('영서')
       },
       pitchers: {
-        ALL: buildPitchers('ALL'),
         북원: buildPitchers('북원'),
         영서: buildPitchers('영서')
       }
@@ -583,10 +577,34 @@ export function useWonjuPage() {
       }
       const lowerIsBetter =
         key === 'era' ||
+        key === 'eraSafe' ||
         key === 'whip' ||
+        key === 'whipSafe' ||
         key === 'bb9' ||
+        key === 'bb9Safe' ||
         key === 'name' ||
-        (positionTab === 'PITCHER' && ['l', 'er', 'r', 'h', 'bb', 'wp', 'fip', 'eraMinus', 'pPerIp', 'pPerBf', 'baa', 'pBabip'].includes(key));
+        (positionTab === 'PITCHER' &&
+          [
+            'l',
+            'er',
+            'r',
+            'h',
+            'hr',
+            'bb',
+            'hbp',
+            'wp',
+            'wpTotal',
+            'wpPerBasis',
+            'fip',
+            'eraMinus',
+            'pPerIp',
+            'pPerBf',
+            'oba',
+            'baa',
+            'pBabip',
+            'babipAgainst',
+            'unearnedRatio'
+          ].includes(key));
       return { key, dir: lowerIsBetter ? 'asc' : 'desc' };
     });
   };

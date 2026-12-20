@@ -583,6 +583,9 @@ export function TierGuideModal({ open, onClose }: { open: boolean; onClose: () =
               미국 MLB·대학·고교 아마추어 스카우팅(Perfect Game 등)에서 쓰는 <strong className="text-white">20–80 스케일</strong>과{' '}
               <strong className="text-white">100점 만점 종합 점수</strong>를 원주시 사회인야구(타고투저 환경)에 맞춰 적용했습니다.
             </p>
+            <p className="text-[11px] text-amber-200/90 bg-amber-500/10 border border-amber-400/25 rounded-lg px-3 py-2 leading-relaxed">
+              • <strong className="text-amber-300">2026 TOP 4 기준</strong>: 북원·영서 리그를 분리해(이중 출전 합산 제외) 각 리그 규정 충족자 평균 대비 표준화(Z-score) + 소표본 보정 <strong className="text-white">100점 점수</strong> 순으로 선정합니다.
+            </p>
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 pt-1">
               <div className="bg-card rounded-lg p-2.5 text-center">
                 <p className="text-[11px] text-ink-3">75–80</p>

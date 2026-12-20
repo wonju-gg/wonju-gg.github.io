@@ -888,7 +888,11 @@ export function compareWithTieBreakers(a: any, b: any, key: string, dir: string)
     return (b.stats.ops ?? -b.stats.era) - (a.stats.ops ?? -a.stats.era);
   }
   if (key === 'name') {
-    return a.player.name.localeCompare(b.player.name, 'ko') * mult;
+    const nameDiff = a.player.name.localeCompare(b.player.name, 'ko') * mult;
+    if (nameDiff !== 0) return nameDiff;
+    const volDiff = (b.stats.pa ?? b.stats.outs ?? 0) - (a.stats.pa ?? a.stats.outs ?? 0);
+    if (volDiff !== 0) return volDiff;
+    return String(a.player.id).localeCompare(String(b.player.id));
   }
 
   const rawA = a.stats[key];
@@ -910,4 +914,101 @@ export function compareWithTieBreakers(a: any, b: any, key: string, dir: string)
     }
   }
   return (b.stats.pa ?? b.stats.outs ?? 0) - (a.stats.pa ?? a.stats.outs ?? 0);
+}
+
+function meanAndSd(values: number[]) {
+  if (values.length === 0) return { mean: 0, sd: 1 };
+  const mean = values.reduce((a, b) => a + b, 0) / values.length;
+  const variance = values.reduce((a, b) => a + (b - mean) ** 2, 0) / values.length;
+  return { mean, sd: Math.sqrt(variance) || 1 };
+}
+
+function zWinsor(val: number, stat: { mean: number; sd: number }, invert = false) {
+  const raw = invert ? (stat.mean - val) / stat.sd : (val - stat.mean) / stat.sd;
+  return Math.max(-3, Math.min(3.5, raw));
+}
+
+function logistic100(zAdj: number) {
+  return Math.round((100 / (1 + Math.exp(-(0.75 * zAdj + 0.2)))) * 10) / 10;
+}
+
+export function rankLeagueTop4Batters<T extends { stats: any }>(rows: T[]) {
+  if (rows.length === 0) return [] as Array<T & { score100: number }>;
+  const feats = rows.map((r) => ({
+    ops: r.stats.ops || 0,
+    avg: r.stats.avg || 0,
+    isop: r.stats.isop ?? Math.max(0, (r.stats.slg || 0) - (r.stats.avg || 0)),
+    bbk: r.stats.bbk || 0,
+    rbiG: (r.stats.rbi || 0) / Math.max(1, r.stats.g || 1),
+    sbG: (r.stats.sb || 0) / Math.max(1, r.stats.g || 1)
+  }));
+  const st = {
+    ops: meanAndSd(feats.map((f) => f.ops)),
+    avg: meanAndSd(feats.map((f) => f.avg)),
+    isop: meanAndSd(feats.map((f) => f.isop)),
+    bbk: meanAndSd(feats.map((f) => f.bbk)),
+    rbiG: meanAndSd(feats.map((f) => f.rbiG)),
+    sbG: meanAndSd(feats.map((f) => f.sbG))
+  };
+  const w = TIER_RULES.batter.weights;
+  const k = TIER_RULES.batter.shrinkageK.season;
+
+  return rows
+    .map((r, idx) => {
+      const f = feats[idx];
+      const zRaw =
+        w.ops * zWinsor(f.ops, st.ops) +
+        w.avg * zWinsor(f.avg, st.avg) +
+        w.isop * zWinsor(f.isop, st.isop) +
+        w.eye * zWinsor(f.bbk, st.bbk) +
+        w.rbiPerG * zWinsor(f.rbiG, st.rbiG) +
+        w.sbPerG * zWinsor(f.sbG, st.sbG);
+      const rel = (r.stats.pa || 0) / ((r.stats.pa || 0) + k);
+      const score100 = logistic100(rel * zRaw);
+      return { ...r, score100 };
+    })
+    .sort((a, b) => b.score100 - a.score100 || b.stats.ops - a.stats.ops)
+    .slice(0, 4);
+}
+
+export function rankLeagueTop4Pitchers<T extends { stats: any }>(rows: T[], eraBasis = 7) {
+  if (rows.length === 0) return [] as Array<T & { score100: number }>;
+  const feats = rows.map((r) => {
+    const era7 = eraBasis === 7 ? r.stats.era : (r.stats.era * 7) / eraBasis;
+    return {
+      era7: era7 ?? 99,
+      whip: r.stats.whip ?? 99,
+      k9: r.stats.k9 ?? 0,
+      bb9: r.stats.bb9 ?? 99,
+      outsPerG: (r.stats.outs || 0) / Math.max(1, r.stats.g || 1),
+      winImpact: (r.stats.winPct ?? 0.5) + ((r.stats.sv || 0) + (r.stats.hld || 0)) * 0.08
+    };
+  });
+  const st = {
+    era7: meanAndSd(feats.map((f) => f.era7)),
+    whip: meanAndSd(feats.map((f) => f.whip)),
+    k9: meanAndSd(feats.map((f) => f.k9)),
+    bb9: meanAndSd(feats.map((f) => f.bb9)),
+    outsPerG: meanAndSd(feats.map((f) => f.outsPerG)),
+    winImpact: meanAndSd(feats.map((f) => f.winImpact))
+  };
+  const wt = TIER_RULES.pitcher.weights;
+  const k = TIER_RULES.pitcher.shrinkageK.season;
+
+  return rows
+    .map((r, idx) => {
+      const f = feats[idx];
+      const zRaw =
+        wt.era * zWinsor(f.era7, st.era7, true) +
+        wt.whip * zWinsor(f.whip, st.whip, true) +
+        wt.k9 * zWinsor(f.k9, st.k9) +
+        wt.bb9 * zWinsor(f.bb9, st.bb9, true) +
+        wt.stamina * zWinsor(f.outsPerG, st.outsPerG) +
+        wt.winImpact * zWinsor(f.winImpact, st.winImpact);
+      const rel = (r.stats.outs || 0) / ((r.stats.outs || 0) + k);
+      const score100 = logistic100(rel * zRaw);
+      return { ...r, score100 };
+    })
+    .sort((a, b) => b.score100 - a.score100 || a.stats.era - b.stats.era)
+    .slice(0, 4);
 }

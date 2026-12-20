@@ -21,13 +21,23 @@ export const GAME_RULE_SUMMARY = {
   qualifiedMultiplier: LEAGUE_RULES.gameRules.qualifiedMultiplier
 };
 
+const W_THRESHOLDS = {
+  'S+': 78,
+  S: 71,
+  'A+': 64,
+  A: 57,
+  'B+': 50,
+  B: 43
+};
+
 export const TIER_RULE_SUMMARY = {
   batter: {
     ...TIER_RULES.batter.qualification,
-    thresholds: TIER_RULES.batter.tierThresholds
+    thresholds: W_THRESHOLDS
   },
   pitcher: {
     ...TIER_RULES.pitcher.qualification,
-    ...TIER_RULES.pitcher.tierThresholds
+    basisInnings: TIER_RULES.pitcher.tierThresholds.basisInnings,
+    ...W_THRESHOLDS
   }
 };

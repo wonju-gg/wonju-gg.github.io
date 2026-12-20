@@ -404,15 +404,14 @@ export function useWonjuPage() {
             ? computeBatterStats(targetRecords, baselines)
             : computePitcherStats(targetRecords, eraBasis, pitcherBaselines);
 
-        const isQualifiedCareer = isCareer && leagueFilter === '전체 리그';
         const composite =
           positionTab === 'BATTER'
-            ? computeBatterComposite(stats, isQualifiedCareer)
-            : computePitcherComposite(stats, isQualifiedCareer, eraBasis);
+            ? computeBatterComposite(stats, isCareer)
+            : computePitcherComposite(stats, isCareer, eraBasis);
         const tier =
           positionTab === 'BATTER'
-            ? computeBatterTier(stats, isQualifiedCareer)
-            : computePitcherTier(stats, isQualifiedCareer, eraBasis);
+            ? computeBatterTier(stats, isCareer)
+            : computePitcherTier(stats, isCareer, eraBasis);
 
         return {
           player,

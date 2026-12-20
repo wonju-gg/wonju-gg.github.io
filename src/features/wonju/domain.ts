@@ -358,8 +358,11 @@ export function computeBatterStats(records: any[], baselines?: BatterBaselines) 
   }
 
   const hasOfficial = records.length > 0 && records.every((r) => r.requiredPa != null);
-  const requiredPa = hasOfficial ? records.reduce((acc, r) => acc + r.requiredPa, 0) : null;
-  const officialQualified = requiredPa != null ? sum.pa >= requiredPa : null;
+  const maxRequiredPa = hasOfficial ? Math.max(...records.map((r) => Number(r.requiredPa) || 0)) : null;
+  const requiredPa = records.length === 1 && hasOfficial ? records[0].requiredPa : maxRequiredPa;
+  const officialQualified = hasOfficial
+    ? records.some((r) => r.officialQualified === true) || (maxRequiredPa != null && sum.pa >= maxRequiredPa)
+    : null;
 
   return { ...sum, tb, avg, obp, slg, ops, bbk, isop, babip, woba, wrcPlus, requiredPa, officialQualified };
 }
@@ -589,6 +592,13 @@ export function computePitcherStats(records: any[], eraBasis = 7, baselines?: Pi
     }
   }
 
+  const hasOfficial = records.length > 0 && records.every((r) => r.requiredOuts != null);
+  const maxRequiredOuts = hasOfficial ? Math.max(...records.map((r) => Number(r.requiredOuts) || 0)) : null;
+  const requiredOuts = records.length === 1 && hasOfficial ? records[0].requiredOuts : maxRequiredOuts;
+  const officialQualified = hasOfficial
+    ? records.some((r) => r.officialQualified === true) || (maxRequiredOuts != null && sum.outs >= maxRequiredOuts)
+    : null;
+
   return {
     ...sum,
     ipDisplay: formatInnings(sum.outs),
@@ -615,6 +625,8 @@ export function computePitcherStats(records: any[], eraBasis = 7, baselines?: Pi
     wpPerBasis,
     fip,
     eraMinus,
+    requiredOuts,
+    officialQualified,
     npTotal: hasNp ? npTotal : null,
     bfTotal: hasBf ? bfTotal : null,
     abTotal: hasAb ? abTotal : null,
@@ -625,6 +637,15 @@ export function computePitcherStats(records: any[], eraBasis = 7, baselines?: Pi
 
 export type TierGrade = 'S+' | 'S' | 'A+' | 'A' | 'B+' | 'B' | 'C' | 'UNRANKED';
 export const TIER_LIST = ['S+', 'S', 'A+', 'A', 'B+', 'B', 'C'] as const;
+
+export const W_SCORE_THRESHOLDS: Record<Exclude<TierGrade, 'C' | 'UNRANKED'>, number> = {
+  'S+': 78,
+  S: 71,
+  'A+': 64,
+  A: 57,
+  'B+': 50,
+  B: 43
+};
 
 export const TIER_META: Record<
   TierGrade,
@@ -638,147 +659,210 @@ export const TIER_META: Record<
   },
   S: {
     title: '마스터 · 리그 간판',
-    badge: '상위 10%',
+    badge: '상위 8%',
     desc: '팀의 승패를 가르는 특급 핵심 전력',
-    scoutRange: '67–74'
+    scoutRange: '69–74'
   },
   'A+': {
     title: '다이아 · 올스타',
-    badge: '상위 22%',
+    badge: '상위 18%',
     desc: '어느 팀에 가도 중심 타선·선발 에이스급',
-    scoutRange: '61–66'
+    scoutRange: '63–68'
   },
   A: {
     title: '플래티넘 · 핵심 주전',
-    badge: '상위 40%',
+    badge: '상위 32%',
     desc: '리그 평균을 확실히 웃도는 믿음직한 주전',
-    scoutRange: '55–60'
+    scoutRange: '56–62'
   },
   'B+': {
     title: '골드 · 탄탄 주전',
-    badge: '상위 60%',
+    badge: '상위 50%',
     desc: '꾸준히 제 몫을 해내는 리그 평균 이상 전력',
-    scoutRange: '50–54'
+    scoutRange: '50–55'
   },
   B: {
     title: '실버 · 실전 전력',
-    badge: '상위 80%',
+    badge: '상위 72%',
     desc: '기복만 줄이면 상위권 도약이 가능한 전력',
     scoutRange: '44–49'
   },
   C: {
     title: '브론즈 · 육성 유망',
-    badge: '하위 20%',
+    badge: '하위 28%',
     desc: '출전 경험을 쌓으며 반등을 노리는 단계',
     scoutRange: '20–43'
   },
   UNRANKED: {
     title: '표본 수집중',
     badge: '규정 미달',
-    desc: '시즌·통산 최소 표본 충족 후 티어가 부여됩니다',
+    desc: '시즌 공식 규정(정식경기×2) 또는 통산 기준 충족 후 티어가 부여됩니다',
     scoutRange: '—'
   }
 };
+
+// 원주시 사회인야구(2008~2026) 실측 규정 충족자 분포 기반 W-Score 100 기준선
+const WONJU_BATTER_POP = {
+  season: { ops: [1.066, 0.297], avg: [0.401, 0.114], isop: [0.167, 0.127], bbk: [2.177, 2.359], rbiG: [0.874, 0.413], sbG: [0.754, 0.452] },
+  career: { ops: [0.976, 0.238], avg: [0.366, 0.093], isop: [0.137, 0.092], bbk: [1.468, 1.42], rbiG: [0.708, 0.306], sbG: [0.652, 0.361] }
+} as const;
+
+const WONJU_PITCHER_POP = {
+  season: { era7: [7.739, 3.35], fip7: [5.437, 1.153], whip: [2.361, 0.652], k9: [7.363, 2.687], bb9: [5.414, 2.888], outsG: [10.771, 2.019], winImp: [0.591, 0.259] },
+  career: { era7: [9.869, 4.182], fip7: [6.309, 1.617], whip: [2.79, 0.806], k9: [7.216, 2.445], bb9: [8.069, 4.69], outsG: [7.926, 2.025], winImp: [0.531, 0.268] }
+} as const;
 
 function clampScore(v: number, lo = 10, hi = 99) {
   return Math.max(lo, Math.min(hi, v));
 }
 
-function to2080(score: number, avgAnchor: number, slope: number) {
-  return Math.round(Math.max(20, Math.min(80, 50 + (score - avgAnchor) * slope)));
+function zWinsorPop(val: number, pair: readonly [number, number], invert = false) {
+  const [mean, sd] = pair;
+  const raw = invert ? (mean - val) / sd : (val - mean) / sd;
+  return Math.max(-3, Math.min(3.5, raw));
+}
+
+function wLogistic100(zAdj: number) {
+  return Math.round((100 / (1 + Math.exp(-1.05 * zAdj))) * 10) / 10;
+}
+
+function to2080(wScore: number) {
+  return Math.round(Math.max(20, Math.min(80, 50 + (wScore - 50) * 0.9)));
+}
+
+function zToToolScore(z: number) {
+  return clampScore(50 + z * 15, 5, 99);
+}
+
+function gradeFromWScore(score: number): TierGrade {
+  if (score >= W_SCORE_THRESHOLDS['S+']) return 'S+';
+  if (score >= W_SCORE_THRESHOLDS.S) return 'S';
+  if (score >= W_SCORE_THRESHOLDS['A+']) return 'A+';
+  if (score >= W_SCORE_THRESHOLDS.A) return 'A';
+  if (score >= W_SCORE_THRESHOLDS['B+']) return 'B+';
+  if (score >= W_SCORE_THRESHOLDS.B) return 'B';
+  return 'C';
 }
 
 export function computeBatterComposite(stats: any, isCareer: boolean) {
+  const pop = isCareer ? WONJU_BATTER_POP.career : WONJU_BATTER_POP.season;
   const isop = stats.isop ?? Math.max(0, (stats.slg || 0) - (stats.avg || 0));
-  const sOps = clampScore(((stats.ops - 0.85) / 0.55) * 35 + 55);
-  const sAvg = clampScore(((stats.avg - 0.31) / 0.2) * 35 + 55);
-  const sIso = clampScore(((isop - 0.1) / 0.22) * 35 + 55);
-  const sEye = clampScore(((stats.bbk - 0.8) / 1.2) * 30 + 55);
-  const sRbi = clampScore((((stats.rbi / Math.max(1, stats.g)) - 0.6) / 0.9) * 35 + 55);
-  const sSb = clampScore((((stats.sb / Math.max(1, stats.g)) - 0.25) / 0.75) * 35 + 55);
+  const zOps = zWinsorPop(stats.ops || 0, pop.ops);
+  const zAvg = zWinsorPop(stats.avg || 0, pop.avg);
+  const zIso = zWinsorPop(isop, pop.isop);
+  const zEye = zWinsorPop(Math.min(6, stats.bbk || 0), pop.bbk);
+  const zRbi = zWinsorPop((stats.rbi || 0) / Math.max(1, stats.g || 1), pop.rbiG);
+  const zSb = zWinsorPop((stats.sb || 0) / Math.max(1, stats.g || 1), pop.sbG);
 
   const w = TIER_RULES.batter.weights;
-  const raw =
-    w.ops * sOps +
-    w.avg * sAvg +
-    w.isop * sIso +
-    w.eye * sEye +
-    w.rbiPerG * sRbi +
-    w.sbPerG * sSb;
+  const zRaw =
+    w.ops * zOps +
+    w.avg * zAvg +
+    w.isop * zIso +
+    w.eye * zEye +
+    w.rbiPerG * zRbi +
+    w.sbPerG * zSb;
 
   const k = isCareer ? TIER_RULES.batter.shrinkageK.career : TIER_RULES.batter.shrinkageK.season;
-  const reliability = stats.pa / (stats.pa + k);
-  const score = Math.round((reliability * raw + (1 - reliability) * 50) * 10) / 10;
-  const scout2080 = to2080(score, 57, 0.9);
+  const pa = stats.pa || 0;
+  const reliability = pa > 0 ? pa / (pa + k) : 0;
+  const score = wLogistic100(reliability * zRaw);
+  const scout2080 = to2080(score);
   return {
     score,
     scout2080,
     reliability: Math.round(reliability * 100),
-    tools: { sOps, sAvg, sIso, sEye, sRbi, sSb }
+    tools: {
+      sOps: zToToolScore(zOps),
+      sAvg: zToToolScore(zAvg),
+      sIso: zToToolScore(zIso),
+      sEye: zToToolScore(zEye),
+      sRbi: zToToolScore(zRbi),
+      sSb: zToToolScore(zSb)
+    }
   };
 }
 
 export function computePitcherComposite(stats: any, isCareer: boolean, eraBasis = 7) {
-  const era7 = eraBasis === 7 ? stats.era : (stats.era * 7) / eraBasis;
-  const sEra = clampScore(55 + ((6.8 - era7) / 4.2) * 35);
-  const sWhip = clampScore(55 + ((2.15 - stats.whip) / 0.95) * 35);
-  const sK9 = clampScore(55 + ((stats.k9 - 6.0) / 6.0) * 35);
-  const sBb9 = clampScore(55 + ((5.5 - stats.bb9) / 3.5) * 30);
-  const outsPerG = stats.outs / Math.max(1, stats.g);
-  const sStam = clampScore(55 + ((outsPerG - 7.5) / 6.5) * 30);
-  const sWin = clampScore(50 + (stats.winPct - 0.5) * 35 + Math.min(20, (stats.sv + stats.hld) * 3));
+  const pop = isCareer ? WONJU_PITCHER_POP.career : WONJU_PITCHER_POP.season;
+  const outs = stats.outs || 0;
+  const ip = outs / 3;
+  const era7 = outs > 0 ? (eraBasis === 7 ? stats.era : (stats.era * 7) / eraBasis) : pop.era7[0];
+  const fip7 =
+    outs > 0
+      ? stats.fip != null
+        ? eraBasis === 7
+          ? stats.fip
+          : (stats.fip * 7) / eraBasis
+        : ((13 * (stats.hr || 0) + 3 * ((stats.bb || 0) - (stats.ibb || 0) + (stats.hbp || 0)) - 2 * (stats.so || 0)) / Math.max(0.1, ip)) *
+            (7 / 9) +
+          4.5
+      : pop.fip7[0];
+  const whip = outs > 0 ? stats.whip : pop.whip[0];
+  const k9 = outs > 0 ? stats.k9 : pop.k9[0];
+  const bb9 = outs > 0 ? stats.bb9 : pop.bb9[0];
+  const outsPerG = outs > 0 ? outs / Math.max(1, stats.g || 1) : pop.outsG[0];
+  const winImp = outs > 0 ? (stats.winPct ?? 0.5) + ((stats.sv || 0) + (stats.hld || 0)) * 0.08 : pop.winImp[0];
 
-  const w = TIER_RULES.pitcher.weights;
-  const raw =
-    w.era * sEra +
-    w.whip * sWhip +
-    w.k9 * sK9 +
-    w.bb9 * sBb9 +
-    w.stamina * sStam +
-    w.winImpact * sWin;
+  const zEra = zWinsorPop(era7, pop.era7, true);
+  const zFip = zWinsorPop(fip7, pop.fip7, true);
+  const zWhip = zWinsorPop(whip, pop.whip, true);
+  const zK9 = zWinsorPop(k9, pop.k9);
+  const zBb9 = zWinsorPop(bb9, pop.bb9, true);
+  const zStam = zWinsorPop(outsPerG, pop.outsG);
+  const zWin = zWinsorPop(winImp, pop.winImp);
+
+  // 수비 실책 비중이 높은 사회인야구 특성을 반영해 ERA(25%) + FIP(15%) 분할 반영
+  const zRaw =
+    0.25 * zEra +
+    0.15 * zFip +
+    0.25 * zWhip +
+    0.15 * zK9 +
+    0.10 * zBb9 +
+    0.05 * zStam +
+    0.05 * zWin;
 
   const k = isCareer ? TIER_RULES.pitcher.shrinkageK.career : TIER_RULES.pitcher.shrinkageK.season;
-  const reliability = stats.outs / (stats.outs + k);
-  const score = Math.round((reliability * raw + (1 - reliability) * 50) * 10) / 10;
-  const scout2080 = to2080(score, 40, 0.75);
+  const reliability = outs > 0 ? outs / (outs + k) : 0;
+  const score = wLogistic100(reliability * zRaw);
+  const scout2080 = to2080(score);
   return {
     score,
     scout2080,
     reliability: Math.round(reliability * 100),
-    tools: { sEra, sWhip, sK9, sBb9, sStam, sWin }
+    tools: {
+      sEra: zToToolScore(zEra),
+      sWhip: zToToolScore(zWhip),
+      sK9: zToToolScore(zK9),
+      sBb9: zToToolScore(zBb9),
+      sStam: zToToolScore(zStam),
+      sWin: zToToolScore(zWin)
+    }
   };
 }
 
+export function isBatterQualified(stats: any, isCareer: boolean): boolean {
+  if (isCareer) return (stats.pa || 0) >= TIER_RULES.batter.qualification.minPaCareer;
+  if (stats.officialQualified != null) return stats.officialQualified === true;
+  return (stats.pa || 0) >= TIER_RULES.batter.qualification.minPaSeason;
+}
+
+export function isPitcherQualified(stats: any, isCareer: boolean): boolean {
+  if (isCareer) return (stats.outs || 0) >= TIER_RULES.pitcher.qualification.minOutsCareer;
+  if (stats.officialQualified != null) return stats.officialQualified === true;
+  return (stats.outs || 0) >= TIER_RULES.pitcher.qualification.minOutsSeason;
+}
+
 export function computeBatterTier(stats: any, isCareer: boolean): TierGrade {
-  const minPa = isCareer
-    ? TIER_RULES.batter.qualification.minPaCareer
-    : TIER_RULES.batter.qualification.minPaSeason;
-  if (stats.pa < minPa) return 'UNRANKED';
+  if (!isBatterQualified(stats, isCareer)) return 'UNRANKED';
   const { score } = computeBatterComposite(stats, isCareer);
-  const t = TIER_RULES.batter.tierThresholds as Record<string, number>;
-  if (score >= t['S+']) return 'S+';
-  if (score >= t.S) return 'S';
-  if (score >= t['A+']) return 'A+';
-  if (score >= t.A) return 'A';
-  if (score >= t['B+']) return 'B+';
-  if (score >= t.B) return 'B';
-  return 'C';
+  return gradeFromWScore(score);
 }
 
 export function computePitcherTier(stats: any, isCareer: boolean, eraBasis = 7): TierGrade {
-  const minOuts = isCareer
-    ? TIER_RULES.pitcher.qualification.minOutsCareer
-    : TIER_RULES.pitcher.qualification.minOutsSeason;
-  if (stats.outs < minOuts) return 'UNRANKED';
+  if (!isPitcherQualified(stats, isCareer)) return 'UNRANKED';
   const { score } = computePitcherComposite(stats, isCareer, eraBasis);
-  const t = TIER_RULES.pitcher.tierThresholds as Record<string, number>;
-  if (score >= t['S+']) return 'S+';
-  if (score >= t.S) return 'S';
-  if (score >= t['A+']) return 'A+';
-  if (score >= t.A) return 'A';
-  if (score >= t['B+']) return 'B+';
-  if (score >= t.B) return 'B';
-  return 'C';
+  return gradeFromWScore(score);
 }
 
 // 포켓몬 타입 배지 감성의 자동 플레이 스타일 라벨
@@ -916,99 +1000,22 @@ export function compareWithTieBreakers(a: any, b: any, key: string, dir: string)
   return (b.stats.pa ?? b.stats.outs ?? 0) - (a.stats.pa ?? a.stats.outs ?? 0);
 }
 
-function meanAndSd(values: number[]) {
-  if (values.length === 0) return { mean: 0, sd: 1 };
-  const mean = values.reduce((a, b) => a + b, 0) / values.length;
-  const variance = values.reduce((a, b) => a + (b - mean) ** 2, 0) / values.length;
-  return { mean, sd: Math.sqrt(variance) || 1 };
-}
-
-function zWinsor(val: number, stat: { mean: number; sd: number }, invert = false) {
-  const raw = invert ? (stat.mean - val) / stat.sd : (val - stat.mean) / stat.sd;
-  return Math.max(-3, Math.min(3.5, raw));
-}
-
-function logistic100(zAdj: number) {
-  return Math.round((100 / (1 + Math.exp(-(0.75 * zAdj + 0.2)))) * 10) / 10;
-}
-
-export function rankLeagueTop4Batters<T extends { stats: any }>(rows: T[]) {
-  if (rows.length === 0) return [] as Array<T & { score100: number }>;
-  const feats = rows.map((r) => ({
-    ops: r.stats.ops || 0,
-    avg: r.stats.avg || 0,
-    isop: r.stats.isop ?? Math.max(0, (r.stats.slg || 0) - (r.stats.avg || 0)),
-    bbk: r.stats.bbk || 0,
-    rbiG: (r.stats.rbi || 0) / Math.max(1, r.stats.g || 1),
-    sbG: (r.stats.sb || 0) / Math.max(1, r.stats.g || 1)
-  }));
-  const st = {
-    ops: meanAndSd(feats.map((f) => f.ops)),
-    avg: meanAndSd(feats.map((f) => f.avg)),
-    isop: meanAndSd(feats.map((f) => f.isop)),
-    bbk: meanAndSd(feats.map((f) => f.bbk)),
-    rbiG: meanAndSd(feats.map((f) => f.rbiG)),
-    sbG: meanAndSd(feats.map((f) => f.sbG))
-  };
-  const w = TIER_RULES.batter.weights;
-  const k = TIER_RULES.batter.shrinkageK.season;
-
+export function rankLeagueTop4Batters<T extends { stats: any; tierScore?: number }>(rows: T[]) {
   return rows
-    .map((r, idx) => {
-      const f = feats[idx];
-      const zRaw =
-        w.ops * zWinsor(f.ops, st.ops) +
-        w.avg * zWinsor(f.avg, st.avg) +
-        w.isop * zWinsor(f.isop, st.isop) +
-        w.eye * zWinsor(f.bbk, st.bbk) +
-        w.rbiPerG * zWinsor(f.rbiG, st.rbiG) +
-        w.sbPerG * zWinsor(f.sbG, st.sbG);
-      const rel = (r.stats.pa || 0) / ((r.stats.pa || 0) + k);
-      const score100 = logistic100(rel * zRaw);
-      return { ...r, score100 };
-    })
-    .sort((a, b) => b.score100 - a.score100 || b.stats.ops - a.stats.ops)
+    .map((r) => ({
+      ...r,
+      score100: r.tierScore ?? computeBatterComposite(r.stats, false).score
+    }))
+    .sort((a, b) => b.score100 - a.score100 || b.stats.ops - a.stats.ops || b.stats.pa - a.stats.pa)
     .slice(0, 4);
 }
 
-export function rankLeagueTop4Pitchers<T extends { stats: any }>(rows: T[], eraBasis = 7) {
-  if (rows.length === 0) return [] as Array<T & { score100: number }>;
-  const feats = rows.map((r) => {
-    const era7 = eraBasis === 7 ? r.stats.era : (r.stats.era * 7) / eraBasis;
-    return {
-      era7: era7 ?? 99,
-      whip: r.stats.whip ?? 99,
-      k9: r.stats.k9 ?? 0,
-      bb9: r.stats.bb9 ?? 99,
-      outsPerG: (r.stats.outs || 0) / Math.max(1, r.stats.g || 1),
-      winImpact: (r.stats.winPct ?? 0.5) + ((r.stats.sv || 0) + (r.stats.hld || 0)) * 0.08
-    };
-  });
-  const st = {
-    era7: meanAndSd(feats.map((f) => f.era7)),
-    whip: meanAndSd(feats.map((f) => f.whip)),
-    k9: meanAndSd(feats.map((f) => f.k9)),
-    bb9: meanAndSd(feats.map((f) => f.bb9)),
-    outsPerG: meanAndSd(feats.map((f) => f.outsPerG)),
-    winImpact: meanAndSd(feats.map((f) => f.winImpact))
-  };
-  const wt = TIER_RULES.pitcher.weights;
-  const k = TIER_RULES.pitcher.shrinkageK.season;
-
+export function rankLeagueTop4Pitchers<T extends { stats: any; tierScore?: number }>(rows: T[], eraBasis = 7) {
   return rows
-    .map((r, idx) => {
-      const f = feats[idx];
-      const zRaw =
-        wt.era * zWinsor(f.era7, st.era7, true) +
-        wt.whip * zWinsor(f.whip, st.whip, true) +
-        wt.k9 * zWinsor(f.k9, st.k9) +
-        wt.bb9 * zWinsor(f.bb9, st.bb9, true) +
-        wt.stamina * zWinsor(f.outsPerG, st.outsPerG) +
-        wt.winImpact * zWinsor(f.winImpact, st.winImpact);
-      const rel = (r.stats.outs || 0) / ((r.stats.outs || 0) + k);
-      const score100 = logistic100(rel * zRaw);
-      return { ...r, score100 };
-    })
-    .sort((a, b) => b.score100 - a.score100 || a.stats.era - b.stats.era)
+    .map((r) => ({
+      ...r,
+      score100: r.tierScore ?? computePitcherComposite(r.stats, false, eraBasis).score
+    }))
+    .sort((a, b) => b.score100 - a.score100 || a.stats.era - b.stats.era || b.stats.outs - a.stats.outs)
     .slice(0, 4);
 }

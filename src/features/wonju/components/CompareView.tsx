@@ -42,6 +42,10 @@ export default function CompareView({
   const [crossMode, setCrossMode] = useState(false);
   const [matchBatterId, setMatchBatterId] = useState('');
   const [matchPitcherId, setMatchPitcherId] = useState('');
+  const [convDir, setConvDir] = useState<'Y2B' | 'B2Y'>('Y2B');
+  const [convOps, setConvOps] = useState('1.200');
+  const [convAvg, setConvAvg] = useState('0.400');
+  const [convEra, setConvEra] = useState('5.00');
 
   const matchBatter = useMemo(
     () => batters.find((p) => p.id === matchBatterId) || batters[0] || null,
@@ -361,6 +365,138 @@ export default function CompareView({
               )}
               </>
               )}
+
+              {/* 북원(2부) ↔ 영서(3부) 리그 성적 환산기 */}
+              {(() => {
+                const dc = mlInsights?.divisionConversion;
+                const opsRatio = dc?.batter?.opsRatioBukwonOverYeongseo ?? 0.931;
+                const avgDiff = dc?.batter?.avgDiffBukwonMinusYeongseo ?? -0.027;
+                const eraRatio = dc?.pitcher?.eraRatioBukwonOverYeongseo ?? 1.041;
+                const bPairs = dc?.batter?.pairCount ?? 458;
+                const pPairs = dc?.pitcher?.pairCount ?? 124;
+
+                const opsIn = Math.max(0, Number(convOps) || 0);
+                const avgIn = Math.max(0, Math.min(1, Number(convAvg) || 0));
+                const eraIn = Math.max(0, Number(convEra) || 0);
+
+                const opsOut = convDir === 'Y2B' ? opsIn * opsRatio : opsIn / opsRatio;
+                const avgOut = Math.max(0, Math.min(1, convDir === 'Y2B' ? avgIn + avgDiff : avgIn - avgDiff));
+                const eraOut = convDir === 'Y2B' ? eraIn * eraRatio : eraIn / eraRatio;
+
+                return (
+                  <section className="bg-card rounded-xl p-4 sm:p-5 space-y-3 border border-line/70">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div>
+                        <h2 className="text-sm sm:text-base font-black text-white">북원(2부) ↔ 영서(3부) 리그 성적 환산기</h2>
+                        <p className="text-[11px] text-ink-2">
+                          양 리그 이중 출전자 실측 비교(타자 {bPairs}쌍 · 투수 {pPairs}쌍) 기반 2부·3부 수준 보정
+                        </p>
+                      </div>
+                      <div className="inline-flex bg-canvas p-1 rounded-lg">
+                        <button
+                          type="button"
+                          onClick={() => setConvDir('Y2B')}
+                          className={`px-3 py-1 rounded-md text-xs font-bold transition-colors ${
+                            convDir === 'Y2B' ? 'bg-brand text-white' : 'text-ink-2 hover:text-white'
+                          }`}
+                        >
+                          영서(3부) → 북원(2부)
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setConvDir('B2Y')}
+                          className={`px-3 py-1 rounded-md text-xs font-bold transition-colors ${
+                            convDir === 'B2Y' ? 'bg-emerald-500 text-canvas' : 'text-ink-2 hover:text-white'
+                          }`}
+                        >
+                          북원(2부) → 영서(3부)
+                        </button>
+                      </div>
+                    </div>
+
+                    <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+                      <div className="bg-canvas rounded-xl p-3 border border-line/60 flex items-center justify-between gap-3">
+                        <label className="min-w-0">
+                          <span className="block text-[11px] text-ink-3 mb-1">{convDir === 'Y2B' ? '영서 OPS' : '북원 OPS'}</span>
+                          <input
+                            type="number"
+                            step="0.01"
+                            min="0"
+                            max="4"
+                            value={convOps}
+                            onChange={(e) => setConvOps(e.target.value)}
+                            className="w-24 bg-card border border-line rounded px-2 py-1 text-sm font-mono font-bold text-white outline-none focus:border-brand"
+                          />
+                        </label>
+                        <div className="text-right">
+                          <span className="block text-[11px] text-brand-soft">{convDir === 'Y2B' ? '북원 환산' : '영서 환산'}</span>
+                          <span className="text-lg font-black font-mono text-white tabular-nums">{opsOut.toFixed(3)}</span>
+                        </div>
+                      </div>
+
+                      <div className="bg-canvas rounded-xl p-3 border border-line/60 flex items-center justify-between gap-3">
+                        <label className="min-w-0">
+                          <span className="block text-[11px] text-ink-3 mb-1">{convDir === 'Y2B' ? '영서 타율' : '북원 타율'}</span>
+                          <input
+                            type="number"
+                            step="0.005"
+                            min="0"
+                            max="1"
+                            value={convAvg}
+                            onChange={(e) => setConvAvg(e.target.value)}
+                            className="w-24 bg-card border border-line rounded px-2 py-1 text-sm font-mono font-bold text-white outline-none focus:border-brand"
+                          />
+                        </label>
+                        <div className="text-right">
+                          <span className="block text-[11px] text-brand-soft">{convDir === 'Y2B' ? '북원 환산' : '영서 환산'}</span>
+                          <span className="text-lg font-black font-mono text-white tabular-nums">{formatRate(avgOut)}</span>
+                        </div>
+                      </div>
+
+                      <div className="bg-canvas rounded-xl p-3 border border-line/60 flex items-center justify-between gap-3">
+                        <label className="min-w-0">
+                          <span className="block text-[11px] text-ink-3 mb-1">{convDir === 'Y2B' ? '영서 ERA(7회)' : '북원 ERA(7회)'}</span>
+                          <input
+                            type="number"
+                            step="0.1"
+                            min="0"
+                            max="30"
+                            value={convEra}
+                            onChange={(e) => setConvEra(e.target.value)}
+                            className="w-24 bg-card border border-line rounded px-2 py-1 text-sm font-mono font-bold text-white outline-none focus:border-brand"
+                          />
+                        </label>
+                        <div className="text-right">
+                          <span className="block text-[11px] text-emerald-300">{convDir === 'Y2B' ? '북원 환산' : '영서 환산'}</span>
+                          <span className="text-lg font-black font-mono text-white tabular-nums">{eraOut.toFixed(2)}</span>
+                        </div>
+                      </div>
+                    </div>
+
+                    {compareData?.a && (
+                      <div className="flex flex-wrap items-center justify-between gap-2 pt-1 text-[11px] text-ink-3">
+                        <span>
+                          참고 계수: 북원/영서 OPS ×{opsRatio.toFixed(3)} · 타율 {avgDiff >= 0 ? `+${avgDiff.toFixed(3)}` : avgDiff.toFixed(3)} · ERA ×{eraRatio.toFixed(3)}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            if (compareType === 'BATTER') {
+                              setConvOps(compareData.a.stats.ops.toFixed(3));
+                              setConvAvg(compareData.a.stats.avg.toFixed(3));
+                            } else {
+                              setConvEra(compareData.a.stats.era.toFixed(2));
+                            }
+                          }}
+                          className="text-brand-soft hover:underline font-bold"
+                        >
+                          선수 A({compareData.a.player.name}) 기록으로 채우기 →
+                        </button>
+                      </div>
+                    )}
+                  </section>
+                );
+              })()}
             </div>
   );
 }

@@ -511,37 +511,46 @@ export function PlayerSearchSelect({
 
 export function TierGuideModal({ open, onClose }: { open: boolean; onClose: () => void }) {
   const [role, setRole] = useState<'BATTER' | 'PITCHER'>('BATTER');
+  const [totalGames, setTotalGames] = useState(16);
+  const [forfeitGames, setForfeitGames] = useState(0);
   if (!open) return null;
 
   const bt = TIER_RULE_SUMMARY.batter.thresholds as Record<string, number>;
   const pt = TIER_RULE_SUMMARY.pitcher as Record<string, number>;
 
+  const safeTotal = Math.max(1, Math.min(40, Number(totalGames) || 0));
+  const safeForfeit = Math.max(0, Math.min(safeTotal - 1, Number(forfeitGames) || 0));
+  const officialGames = safeTotal - safeForfeit;
+  const reqPa = officialGames * (LEAGUE_RULES.gameRules.qualifiedMultiplier || 2);
+  const reqIp = officialGames * (LEAGUE_RULES.gameRules.qualifiedMultiplier || 2);
+  const minPitchAppearances = Math.floor(officialGames * (LEAGUE_RULES.gameRules.eraMinAppearanceRatio || 0.5));
+
   const batterWeights = [
-    { name: '출루+장타 (OPS)', weight: '35%', avg: '.850', desc: '살아나가는 능력과 장타력을 합친 타격 핵심' },
-    { name: '타율 (AVG)', weight: '20%', avg: '.310', desc: '안타를 만들어내는 정교한 컨택 능력' },
-    { name: '순장타율 (IsoP)', weight: '15%', avg: '.100', desc: '단타를 뺀 순수 장타력 (장타율 − 타율)' },
-    { name: '볼삼비 (BB/K)', weight: '15%', avg: '0.80', desc: '삼진 1개당 볼넷 비율 (선구안·눈야구)' },
-    { name: '경기당 타점 (RBI/G)', weight: '7.5%', avg: '0.60', desc: '주자를 홈으로 불러들이는 해결사 능력' },
-    { name: '경기당 도루 (SB/G)', weight: '7.5%', avg: '0.25', desc: '베이스를 훔쳐 득점권을 만드는 주루력' }
+    { name: '출루+장타 (OPS)', weight: '35%', avg: '시즌 1.066 · 통산 .976', desc: '살아나가는 능력과 장타력을 합친 타격 핵심' },
+    { name: '타율 (AVG)', weight: '20%', avg: '시즌 .401 · 통산 .366', desc: '안타를 만들어내는 정교한 컨택 능력' },
+    { name: '순장타율 (IsoP)', weight: '15%', avg: '시즌 .167 · 통산 .137', desc: '단타를 뺀 순수 장타력 (장타율 − 타율)' },
+    { name: '볼삼비 (BB/K)', weight: '15%', avg: '시즌 2.18 · 통산 1.47', desc: '삼진 1개당 볼넷 비율 (선구안·눈야구)' },
+    { name: '경기당 타점 (RBI/G)', weight: '7.5%', avg: '시즌 0.87 · 통산 0.71', desc: '주자를 홈으로 불러들이는 해결사 능력' },
+    { name: '경기당 도루 (SB/G)', weight: '7.5%', avg: '시즌 0.75 · 통산 0.65', desc: '베이스를 훔쳐 득점권을 만드는 주루력' }
   ];
 
   const pitcherWeights = [
-    { name: '평균자책 (ERA·7회)', weight: '35%', avg: '6.80', desc: '7이닝 기준 내주는 자책점 (낮을수록 우수)' },
-    { name: '이닝당 주자 (WHIP)', weight: '25%', avg: '2.15', desc: '이닝당 안타+볼넷 허용 억제력' },
-    { name: '9이닝 삼진 (K/9)', weight: '20%', avg: '6.0', desc: '타자를 압도해 삼진으로 돌려세우는 구위' },
-    { name: '9이닝 볼넷 (BB/9)', weight: '10%', avg: '5.5', desc: '볼넷을 줄이는 제구 안정감 (낮을수록 우수)' },
-    { name: '경기당 이닝', weight: '5%', avg: '2.1이닝', desc: '선발·긴 이닝을 버텨주는 체력' },
-    { name: '승률 · 세이브/홀드', weight: '5%', avg: '.500', desc: '팀 승리와 마무리에 직접 기여한 비중' }
+    { name: '평균자책 (ERA·7회)', weight: '25%', avg: '시즌 7.74 · 통산 9.87', desc: '7이닝 기준 자책점 (낮을수록 우수)' },
+    { name: '이닝당 주자 (WHIP)', weight: '25%', avg: '시즌 2.36 · 통산 2.79', desc: '이닝당 안타+볼넷 허용 억제력' },
+    { name: '수비무관 자책 (FIP)', weight: '15%', avg: '시즌 5.44 · 통산 6.31', desc: '야수 실책 운을 덜어낸 삼진·볼넷·피홈런 투구 본질' },
+    { name: '9이닝 삼진 (K/9)', weight: '15%', avg: '시즌 7.36 · 통산 7.22', desc: '타자를 압도해 삼진으로 돌려세우는 구위' },
+    { name: '9이닝 볼넷 (BB/9)', weight: '10%', avg: '시즌 5.41 · 통산 8.07', desc: '볼넷을 줄이는 제구 안정감 (낮을수록 우수)' },
+    { name: '이닝 소화 · 승기여', weight: '10%', avg: '시즌 3.6이닝/경기', desc: '경기당 투구 이닝(5%) + 승률·세이브·홀드(5%)' }
   ];
 
   const tierRows = [
-    { tier: 'S+' as TierGrade, bCut: `${bt['S+']}점+`, pCut: `${pt['S+']}점+`, cls: 'text-rose-300' },
-    { tier: 'S' as TierGrade, bCut: `${bt.S}점+`, pCut: `${pt.S}점+`, cls: 'text-amber-300' },
-    { tier: 'A+' as TierGrade, bCut: `${bt['A+']}점+`, pCut: `${pt['A+']}점+`, cls: 'text-cyan-300' },
-    { tier: 'A' as TierGrade, bCut: `${bt.A}점+`, pCut: `${pt.A}점+`, cls: 'text-brand-soft' },
-    { tier: 'B+' as TierGrade, bCut: `${bt['B+']}점+`, pCut: `${pt['B+']}점+`, cls: 'text-emerald-300' },
-    { tier: 'B' as TierGrade, bCut: `${bt.B}점+`, pCut: `${pt.B}점+`, cls: 'text-teal-300' },
-    { tier: 'C' as TierGrade, bCut: `${bt.B}점 미만`, pCut: `${pt.B}점 미만`, cls: 'text-slate-300' }
+    { tier: 'S+' as TierGrade, cut: `${bt['S+']}점+`, cls: 'text-rose-300' },
+    { tier: 'S' as TierGrade, cut: `${bt.S}점+`, cls: 'text-amber-300' },
+    { tier: 'A+' as TierGrade, cut: `${bt['A+']}점+`, cls: 'text-cyan-300' },
+    { tier: 'A' as TierGrade, cut: `${bt.A}점+`, cls: 'text-brand-soft' },
+    { tier: 'B+' as TierGrade, cut: `${bt['B+']}점+`, cls: 'text-emerald-300' },
+    { tier: 'B' as TierGrade, cut: `${bt.B}점+`, cls: 'text-teal-300' },
+    { tier: 'C' as TierGrade, cut: `${bt.B}점 미만`, cls: 'text-slate-300' }
   ];
 
   return (
@@ -559,8 +568,8 @@ export function TierGuideModal({ open, onClose }: { open: boolean; onClose: () =
               <Award className="w-4 h-4 text-coral" />
             </div>
             <div>
-              <h2 className="text-base font-black text-white">티어 · 미국 아마추어식 20–80 점수 기준</h2>
-              <p className="text-[11px] text-slate-400">원주시 사회인야구 실제 데이터 분포에 맞춰 보정한 7티어 종합 점수표</p>
+              <h2 className="text-base font-black text-white">원주시 사회인야구 W-Score 100 · 20–80 점수표 & 규정</h2>
+              <p className="text-[11px] text-slate-400">2008~2026 원주 실측 분포(시즌/통산)와 WBSA 공식 규정 기반 통일 평가 기준</p>
             </div>
           </div>
           <button
@@ -573,47 +582,47 @@ export function TierGuideModal({ open, onClose }: { open: boolean; onClose: () =
         </div>
 
         <div className="p-5 overflow-y-auto space-y-5 text-xs">
-          {/* 1. 미국 아마추어 20-80 스카우팅 + 표본 보정 */}
-          <div className="bg-canvas rounded-xl p-4 border border-line/70 space-y-2">
+          {/* 1. W-Score 100 & 20-80 */}
+          <div className="bg-canvas rounded-xl p-4 border border-line/70 space-y-2.5">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <h3 className="text-sm font-extrabold text-white">1. 어떻게 점수를 매기나요? (20–80 스카우팅 & 표본 보정)</h3>
-              <span className="text-[11px] font-bold px-2 py-0.5 rounded bg-brand/20 text-brand-soft">50 = 리그 평균</span>
+              <h3 className="text-sm font-extrabold text-white">1. W-Score 100 &amp; 20–80 스카우팅 기준</h3>
+              <span className="text-[11px] font-bold px-2 py-0.5 rounded bg-brand/20 text-brand-soft">타자·투수 공통 평균 = 50.0점</span>
             </div>
             <p className="text-ink-2 leading-relaxed">
-              미국 MLB·대학·고교 아마추어 스카우팅(Perfect Game 등)에서 쓰는 <strong className="text-white">20–80 스케일</strong>과{' '}
-              <strong className="text-white">100점 만점 종합 점수</strong>를 원주시 사회인야구(타고투저 환경)에 맞춰 적용했습니다.
+              원주시 18시즌 실측 규정 충족자 분포(Z-score)를 바탕으로, 타자와 투수 모두 <strong className="text-white">원주 리그 평균 = 50.0점</strong>이 되도록
+              표준화한 뒤 소표본 수축을 거쳐 <strong className="text-white">W-Score(0–100점)</strong> 및 <strong className="text-white">20–80 스케일</strong>을 산출합니다.
             </p>
             <p className="text-[11px] text-amber-200/90 bg-amber-500/10 border border-amber-400/25 rounded-lg px-3 py-2 leading-relaxed">
-              • <strong className="text-amber-300">2026 TOP 4 기준</strong>: 북원·영서 리그를 분리해(이중 출전 합산 제외) 각 리그 규정 충족자 평균 대비 표준화(Z-score) + 소표본 보정 <strong className="text-white">100점 점수</strong> 순으로 선정합니다.
+              • <strong className="text-amber-300">통합 기준 개정 안내</strong>: 시즌·통산(ALL)·프로필·대시보드 TOP 4 모두 동일한 W-Score 100과
+              WBSA 공식 규정(정식경기 × 2)으로 통일되었습니다. 2026 TOP 4는 <strong className="text-white">북원(2부) · 영서(3부)</strong>를 분리해 이중 출전 합산 없이 선정합니다.
             </p>
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 pt-1">
               <div className="bg-card rounded-lg p-2.5 text-center">
-                <p className="text-[11px] text-ink-3">75–80</p>
-                <p className="font-black text-rose-300">S+ 초월 엘리트</p>
+                <p className="text-[11px] text-ink-3">75–80 (78점+)</p>
+                <p className="font-black text-rose-300">S+ 초월 레전드</p>
               </div>
               <div className="bg-card rounded-lg p-2.5 text-center">
-                <p className="text-[11px] text-ink-3">61–74</p>
+                <p className="text-[11px] text-ink-3">63–74 (64점+)</p>
                 <p className="font-black text-amber-300">S ~ A+ 올스타</p>
               </div>
               <div className="bg-card rounded-lg p-2.5 text-center">
-                <p className="text-[11px] text-ink-3">50–60</p>
+                <p className="text-[11px] text-ink-3">50–62 (50점+)</p>
                 <p className="font-black text-emerald-300">B+ ~ A 주전급</p>
               </div>
               <div className="bg-card rounded-lg p-2.5 text-center">
-                <p className="text-[11px] text-ink-3">20–49</p>
+                <p className="text-[11px] text-ink-3">20–49 (50점 미만)</p>
                 <p className="font-black text-slate-300">B ~ C 육성형</p>
               </div>
             </div>
             <p className="text-[11px] text-ink-3 leading-relaxed pt-1">
-              • <strong className="text-slate-300">반짝 성적 거품 방지(표본 보정)</strong>: 타석·이닝이 적을수록 평균(50점) 쪽으로 당겨 계산합니다.
-              규정 최소 표본만 턱걸이한 선수보다 <strong className="text-slate-200">많은 경기 꾸준히 활약한 선수</strong>가 높은 티어를 받습니다.
+              • <strong className="text-slate-300">반짝 성적 거품 방지(표본 수축)</strong>: 타자 PA/(PA+25·통산 60), 투수 아웃/(아웃+36·통산 90)으로 표본이 적을수록 평균(50.0점)으로 수축합니다.
             </p>
           </div>
 
           {/* 2. 항목별 배점표 */}
           <div className="space-y-2.5">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <h3 className="text-sm font-extrabold text-white">2. 항목별 배점 합산 (100점 만점)</h3>
+              <h3 className="text-sm font-extrabold text-white">2. 항목별 가중치 &amp; 원주 실측 기준선</h3>
               <div className="inline-flex bg-canvas p-1 rounded-lg shrink-0">
                 <button
                   onClick={() => setRole('BATTER')}
@@ -621,7 +630,7 @@ export function TierGuideModal({ open, onClose }: { open: boolean; onClose: () =
                     role === 'BATTER' ? 'bg-amber-400 text-canvas' : 'text-ink-2 hover:text-white'
                   }`}
                 >
-                  타자 배점
+                  타자 기준표
                 </button>
                 <button
                   onClick={() => setRole('PITCHER')}
@@ -629,7 +638,7 @@ export function TierGuideModal({ open, onClose }: { open: boolean; onClose: () =
                     role === 'PITCHER' ? 'bg-emerald-400 text-canvas' : 'text-ink-2 hover:text-white'
                   }`}
                 >
-                  투수 배점
+                  투수 기준표
                 </button>
               </div>
             </div>
@@ -640,7 +649,7 @@ export function TierGuideModal({ open, onClose }: { open: boolean; onClose: () =
                   <div className="min-w-0">
                     <div className="font-bold text-white">{item.name}</div>
                     <p className="text-[11px] text-ink-2 mt-0.5">{item.desc}</p>
-                    <p className="text-[11px] text-ink-3 mt-1">원주 평균 기준: <span className="font-mono text-slate-300">{item.avg}</span></p>
+                    <p className="text-[11px] text-ink-3 mt-1">원주 평균: <span className="font-mono text-slate-300">{item.avg}</span></p>
                   </div>
                   <span className="shrink-0 px-2 py-0.5 rounded-md bg-brand/20 text-brand-soft font-mono font-black">
                     {item.weight}
@@ -653,20 +662,19 @@ export function TierGuideModal({ open, onClose }: { open: boolean; onClose: () =
           {/* 3. 7티어 커트라인 표 */}
           <div className="space-y-2">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <h3 className="text-sm font-extrabold text-white">3. 7단계 티어 커트라인 & 등급 설명</h3>
+              <h3 className="text-sm font-extrabold text-white">3. 7단계 통일 티어 커트라인 (타자·투수 공통)</h3>
               <span className="text-[11px] text-ink-3">
-                규정 미달(타자 시즌 {TIER_RULE_SUMMARY.batter.minPaSeason}타석·통산 {TIER_RULE_SUMMARY.batter.minPaCareer}타석 / 투수 시즌 {formatInnings(TIER_RULE_SUMMARY.pitcher.minOutsSeason)}·통산 {formatInnings(TIER_RULE_SUMMARY.pitcher.minOutsCareer)}이닝 미만) = 미달
+                시즌 = 정식경기×2 충족(폴백 {TIER_RULE_SUMMARY.batter.minPaSeason}PA/{formatInnings(TIER_RULE_SUMMARY.pitcher.minOutsSeason)}IP) · 통산 = {TIER_RULE_SUMMARY.batter.minPaCareer}PA/{formatInnings(TIER_RULE_SUMMARY.pitcher.minOutsCareer)}IP
               </span>
             </div>
             <p className="sm:hidden text-[11px] text-ink-3 text-right">좌우로 스크롤하여 전체 표를 확인하세요</p>
             <div className="overflow-x-auto rounded-xl border border-line/70 bg-canvas">
-              <table className="w-full min-w-[580px] text-left border-collapse">
+              <table className="w-full min-w-[540px] text-left border-collapse">
                 <thead>
                   <tr className="bg-black/30 text-[11px] text-ink-2 border-b border-line/70 whitespace-nowrap">
                     <th className="py-2 px-3">티어</th>
                     <th className="py-2 px-3">등급 · 비율</th>
-                    <th className="py-2 px-3 text-right">타자 점수</th>
-                    <th className="py-2 px-3 text-right">투수 점수</th>
+                    <th className="py-2 px-3 text-right">W-Score (타자·투수)</th>
                     <th className="py-2 px-3 text-right">20–80 스케일</th>
                     <th className="py-2 px-3 min-w-[180px]">한줄 코멘트</th>
                   </tr>
@@ -681,8 +689,7 @@ export function TierGuideModal({ open, onClose }: { open: boolean; onClose: () =
                           <span className={`font-bold ${row.cls}`}>{m.title}</span>
                           <span className="ml-1.5 text-[11px] text-ink-3">{m.badge}</span>
                         </td>
-                        <td className="py-2.5 px-3 text-right font-mono text-white tabular-nums whitespace-nowrap">{row.bCut}</td>
-                        <td className="py-2.5 px-3 text-right font-mono text-white tabular-nums whitespace-nowrap">{row.pCut}</td>
+                        <td className="py-2.5 px-3 text-right font-mono text-white tabular-nums whitespace-nowrap">{row.cut}</td>
                         <td className="py-2.5 px-3 text-right font-mono text-brand-soft tabular-nums whitespace-nowrap">{m.scoutRange}</td>
                         <td className="py-2.5 px-3 text-ink-2 min-w-[180px]">{m.desc}</td>
                       </tr>
@@ -691,6 +698,55 @@ export function TierGuideModal({ open, onClose }: { open: boolean; onClose: () =
                 </tbody>
               </table>
             </div>
+          </div>
+
+          {/* 4. 우리 팀 WBSA 공식 규정타석·규정이닝 계산기 */}
+          <div className="bg-canvas rounded-xl p-4 border border-line/70 space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h3 className="text-sm font-extrabold text-white">4. 우리 팀 WBSA 공식 규정타석·규정이닝 계산기</h3>
+              <span className="text-[11px] text-ink-3">정식경기 = 총경기 − 몰수경기 · 7이닝 기본({pt.basisInnings}회)</span>
+            </div>
+            <div className="grid grid-cols-2 sm:grid-cols-5 gap-2.5 items-center">
+              <label className="bg-card rounded-lg p-2.5 border border-line/70">
+                <span className="block text-[11px] text-ink-3 mb-1">팀 총경기</span>
+                <input
+                  type="number"
+                  min={1}
+                  max={40}
+                  value={totalGames}
+                  onChange={(e) => setTotalGames(Number(e.target.value))}
+                  className="w-full bg-canvas border border-line rounded px-2 py-1 text-sm font-mono font-bold text-white outline-none focus:border-brand"
+                />
+              </label>
+              <label className="bg-card rounded-lg p-2.5 border border-line/70">
+                <span className="block text-[11px] text-ink-3 mb-1">몰수경기</span>
+                <input
+                  type="number"
+                  min={0}
+                  max={Math.max(0, safeTotal - 1)}
+                  value={forfeitGames}
+                  onChange={(e) => setForfeitGames(Number(e.target.value))}
+                  className="w-full bg-canvas border border-line rounded px-2 py-1 text-sm font-mono font-bold text-white outline-none focus:border-brand"
+                />
+              </label>
+              <div className="bg-card rounded-lg p-2.5 text-center border border-line/60">
+                <p className="text-[11px] text-ink-3">정식경기</p>
+                <p className="text-base font-black text-white font-mono tabular-nums mt-0.5">{officialGames}경기</p>
+              </div>
+              <div className="bg-card rounded-lg p-2.5 text-center border border-amber-400/25">
+                <p className="text-[11px] text-amber-200">타자 규정타석</p>
+                <p className="text-base font-black text-amber-300 font-mono tabular-nums mt-0.5">{reqPa} 타석</p>
+              </div>
+              <div className="bg-card rounded-lg p-2.5 text-center border border-emerald-400/25 col-span-2 sm:col-span-1">
+                <p className="text-[11px] text-emerald-200">투수 규정 / 등판</p>
+                <p className="text-sm font-black text-emerald-300 font-mono tabular-nums mt-0.5">
+                  {reqIp}이닝 · {minPitchAppearances}G+
+                </p>
+              </div>
+            </div>
+            <p className="text-[11px] text-ink-3">
+              • 방어율상 자격은 규정이닝(<strong className="text-slate-300">{reqIp}.0이닝</strong>) 충족과 동시에 정식경기의 1/2 이상(<strong className="text-slate-300">{minPitchAppearances}경기 이상</strong>, 소수점 버림) 투수 등판 시 인정됩니다.
+            </p>
           </div>
         </div>
       </div>

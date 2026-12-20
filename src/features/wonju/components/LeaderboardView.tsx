@@ -216,8 +216,8 @@ export default function LeaderboardView({
 
               <TopListCard
                 title={`${topSeasonLabel} 타자 TOP 4`}
-                badge="100점 · 규정 충족"
-                valueLabel="티어 · 100점"
+                badge="W-Score · 공식규정"
+                valueLabel="티어 · W-Score"
                 tabs={topTabs}
                 activeTab={batterTopTab}
                 onTabChange={(id) => setBatterTopTab(id as '북원' | '영서')}
@@ -236,8 +236,8 @@ export default function LeaderboardView({
               {pitchers.length > 0 && (
                 <TopListCard
                   title={`${topSeasonLabel} 투수 TOP 4`}
-                  badge="100점 · 규정 충족"
-                  valueLabel="티어 · 100점"
+                  badge="W-Score · 공식규정"
+                  valueLabel="티어 · W-Score"
                   tabs={topTabs}
                   activeTab={pitcherTopTab}
                   onTabChange={(id) => setPitcherTopTab(id as '북원' | '영서')}

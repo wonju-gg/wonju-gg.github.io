@@ -1,6 +1,7 @@
-import { useMemo, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { ChevronDown, Info } from 'lucide-react';
 import { formatInnings, formatRate, type BatterBaselines, type PitcherBaselines } from '../domain';
+import { loadMathPriors, type MathPriorsData } from '../math/mathData';
 import {
   CAREER_PITCHER_MIN_OUTS,
   CAREER_RATE_MIN_PA,
@@ -406,6 +407,66 @@ export default function RecordsView({
   const [yearChoice, setYearChoice] = useState('');
   const [family, setFamily] = useState<RecordFamily>('북원');
   const [limit, setLimit] = useState(20);
+  const [envOpen, setEnvOpen] = useState(false);
+  const [mathPriors, setMathPriors] = useState<MathPriorsData | null>(null);
+
+  useEffect(() => {
+    if (!envOpen || mathPriors) return;
+    let alive = true;
+    loadMathPriors().then((data) => {
+      if (alive && data) setMathPriors(data);
+    });
+    return () => {
+      alive = false;
+    };
+  }, [envOpen, mathPriors]);
+
+  const envTimeline = useMemo(() => {
+    const byYear = new Map<string, { year: string; bwR7?: number; ysR7?: number; bwRoe?: number; ysRoe?: number; bwWoba?: number; ysWoba?: number; bwEra?: number; ysEra?: number }>();
+    for (const [key, b] of baselines) {
+      const [y, fam] = key.split('|');
+      if (!y || (fam !== '북원' && fam !== '영서')) continue;
+      const cur = byYear.get(y) || { year: y };
+      if (fam === '북원') cur.bwWoba = b.lgWoba;
+      else cur.ysWoba = b.lgWoba;
+      byYear.set(y, cur);
+    }
+    for (const [key, p] of pitcherBaselines) {
+      const [y, grp] = key.split('|');
+      const fam = grp === '37' || grp === '북원' ? '북원' : grp === '38' || grp === '영서' ? '영서' : null;
+      if (!y || !fam) continue;
+      const cur = byYear.get(y) || { year: y };
+      if (fam === '북원') cur.bwEra = p.avgEra7;
+      else cur.ysEra = p.avgEra7;
+      byYear.set(y, cur);
+    }
+    if (mathPriors?.markov) {
+      const bwCodes = new Set<string>();
+      const ysCodes = new Set<string>();
+      for (const p of batters) {
+        for (const s of p.seasons) {
+          if (!s.leagueGroupCode) continue;
+          if (String(s.league || '').includes('북원')) bwCodes.add(`${s.year}|${s.leagueGroupCode}`);
+          if (String(s.league || '').includes('영서')) ysCodes.add(`${s.year}|${s.leagueGroupCode}`);
+        }
+      }
+      for (const [k, m] of Object.entries(mathPriors.markov)) {
+        const [y, code] = k.split('|');
+        const cur = byYear.get(y) || { year: y };
+        const isBw = bwCodes.has(k) || code === '37';
+        const isYs = ysCodes.has(k) || code === '38';
+        if (isBw && !cur.bwR7) {
+          cur.bwR7 = m.actualR7;
+          cur.bwRoe = m.pRoe;
+        } else if (isYs && !cur.ysR7) {
+          cur.ysR7 = m.actualR7;
+          cur.ysRoe = m.pRoe;
+        }
+        byYear.set(y, cur);
+      }
+    }
+    return [...byYear.values()].sort((a, b) => Number(b.year) - Number(a.year));
+  }, [baselines, pitcherBaselines, batters, mathPriors]);
 
   const category = RECORD_CATEGORIES.find((c) => c.key === categoryKey) || RECORD_CATEGORIES[0];
   const pitcherCategory = PITCHER_RECORD_CATEGORIES.find((c) => c.key === pitcherCatKey) || PITCHER_RECORD_CATEGORIES[0];
@@ -476,6 +537,60 @@ export default function RecordsView({
       </PageHero>
 
       <main className="flex-1 max-w-[1240px] w-full mx-auto px-4 py-6 space-y-4">
+        {/* 18시즌 타고투저 · 득점 환경 연대기 */}
+        <section className="bg-card rounded-xl border border-line/70 overflow-hidden">
+          <button
+            type="button"
+            onClick={() => setEnvOpen((v) => !v)}
+            className="w-full px-4 py-3 flex items-center justify-between gap-2 text-left hover:bg-white/[0.03] transition-colors"
+          >
+            <div>
+              <span className="text-xs sm:text-sm font-black text-white">원주 18시즌 득점 환경 연대기 (북원 2부 vs 영서 3부)</span>
+              <span className="ml-2 text-[11px] text-ink-3 hidden sm:inline">연도별 7이닝 경기당 득점 · 실책 출루율 · 평균자책 비교</span>
+            </div>
+            <span className="inline-flex items-center gap-1 text-xs font-bold text-brand-soft shrink-0">
+              {envOpen ? '접기' : '펼쳐보기'}
+              <ChevronDown className={`w-4 h-4 transition-transform ${envOpen ? 'rotate-180' : ''}`} />
+            </span>
+          </button>
+
+          {envOpen && (
+            <div className="px-4 pb-4 pt-2 border-t border-line/70 space-y-3">
+              <p className="text-[11px] text-ink-2">
+                시대별 타고투저 변화를 비교해 보세요 (2010 시즌 원천 기록 미수록). 7이닝 기대득점과 실책 출루율은 마르코프 체인 보정치 기준입니다.
+              </p>
+              <div className="overflow-x-auto rounded-lg border border-line/60 bg-canvas max-h-80">
+                <table className="w-full min-w-[620px] text-xs text-left border-collapse">
+                  <thead className="sticky top-0 bg-card-2 text-[11px] text-ink-2 border-b border-line/70">
+                    <tr>
+                      <th className="py-2 px-3">시즌</th>
+                      <th className="py-2 px-3 text-right">북원 7이닝 R</th>
+                      <th className="py-2 px-3 text-right">영서 7이닝 R</th>
+                      <th className="py-2 px-3 text-right">북원 실책출루</th>
+                      <th className="py-2 px-3 text-right">영서 실책출루</th>
+                      <th className="py-2 px-3 text-right">북원 평균 ERA(7)</th>
+                      <th className="py-2 px-3 text-right">영서 평균 ERA(7)</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-line/50 font-mono tabular-nums">
+                    {envTimeline.map((row) => (
+                      <tr key={row.year} className="hover:bg-white/[0.03]">
+                        <td className="py-1.5 px-3 font-bold text-white">{row.year}</td>
+                        <td className="py-1.5 px-3 text-right text-brand-soft">{row.bwR7 != null ? row.bwR7.toFixed(2) : '—'}</td>
+                        <td className="py-1.5 px-3 text-right text-emerald-300">{row.ysR7 != null ? row.ysR7.toFixed(2) : '—'}</td>
+                        <td className="py-1.5 px-3 text-right text-slate-300">{row.bwRoe != null ? `${(row.bwRoe * 100).toFixed(1)}%` : '—'}</td>
+                        <td className="py-1.5 px-3 text-right text-slate-300">{row.ysRoe != null ? `${(row.ysRoe * 100).toFixed(1)}%` : '—'}</td>
+                        <td className="py-1.5 px-3 text-right text-slate-200">{row.bwEra != null ? row.bwEra.toFixed(2) : '—'}</td>
+                        <td className="py-1.5 px-3 text-right text-slate-200">{row.ysEra != null ? row.ysEra.toFixed(2) : '—'}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          )}
+        </section>
+
         {/* 컨트롤 */}
         <section className="bg-card rounded-xl p-4 space-y-3">
           <div className="flex flex-col md:flex-row md:items-center gap-3 flex-wrap">

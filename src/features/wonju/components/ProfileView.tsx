@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
-import { ArrowLeft, Check, Hash, Link2, Search, Sparkles, Swords, TrendingUp, Trophy } from 'lucide-react';
-import { copyShareUrl } from '../shareCard';
-import { TIER_META, type TierGrade, computePkmnStatBars, formatRate, getDexBarColor, getDexValueColor, type BatterBaselines, type PitcherBaselines } from '../domain';
+import { ArrowLeft, Check, Download, Hash, Link2, Search, Sparkles, Swords, TrendingUp, Trophy } from 'lucide-react';
+import { copyShareUrl, downloadProfileShareCard } from '../shareCard';
+import { TIER_META, type TierGrade, computeArchetype, computePkmnStatBars, formatRate, getDexBarColor, getDexValueColor, type BatterBaselines, type PitcherBaselines } from '../domain';
 import { getPlayerTitleAwards } from '../records';
 import { TopListCard } from './Chrome';
 import { ArchetypeChip, DivisionChip, PlayerSearchSelect, TeamBadge, TierBadge } from './Shared';
@@ -183,6 +183,42 @@ export default function ProfileView({
                 >
                   <Swords className="w-3.5 h-3.5" />
                   1:1 비교
+                </button>
+                <button
+                  onClick={() => {
+                    const s = profileData.activeStats;
+                    const arch = computeArchetype(selectedPlayer.type, s);
+                    downloadProfileShareCard({
+                      name: selectedPlayer.name,
+                      backNumber: selectedPlayer.backNumber,
+                      type: selectedPlayer.type,
+                      periodLabel: profilePeriod === 'ALL' ? '역대 통산' : `${profilePeriod} 시즌`,
+                      team: selectedPlayer.seasons[0]?.team || '소속 미상',
+                      league: selectedPlayer.seasons[0]?.league || '원주 리그',
+                      tier: profileData.tier,
+                      wScore: profileData.tierScore,
+                      scout2080: profileData.scout2080,
+                      archetype: arch.label,
+                      metrics:
+                        selectedPlayer.type === 'BATTER'
+                          ? [
+                              { label: '타율 (AVG)', value: formatRate(s.avg) },
+                              { label: '출루+장타 (OPS)', value: s.ops.toFixed(3) },
+                              { label: '안타 / 타석', value: `${s.h}/${s.pa}` },
+                              { label: '홈런 / 타점', value: `${s.hr}HR·${s.rbi}` }
+                            ]
+                          : [
+                              { label: `평균자책(${eraBasis}회)`, value: s.era.toFixed(2) },
+                              { label: 'WHIP', value: s.whip.toFixed(2) },
+                              { label: '소화 이닝', value: `${s.ipDisplay}이닝` },
+                              { label: '탈삼진 / 승', value: `${s.so}K·${s.w}승` }
+                            ]
+                    });
+                  }}
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-amber-400/15 hover:bg-amber-400/25 border border-amber-400/40 text-xs font-bold text-amber-200 transition-colors"
+                >
+                  <Download className="w-3.5 h-3.5 text-amber-300" />
+                  기록 카드 저장
                 </button>
                 <button
                   onClick={handleCopy}

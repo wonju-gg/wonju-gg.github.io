@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowDown, ArrowUp, GripVertical, Play, RotateCcw, Sparkles, Swords, Users } from 'lucide-react';
+import { ArrowDown, ArrowUp, GripVertical, Play, RotateCcw, Search, Sparkles, Swords, UserPlus, Users } from 'lucide-react';
 import {
   buildBatterOutcomeProbs,
   loadMathForecasts,
@@ -10,7 +10,14 @@ import {
   type MathGraphData,
   type MathPriorsData,
 } from '../math/mathData';
-import { formatRate, matchesLeagueFilter } from '../domain';
+import {
+  computeBatterComposite,
+  computeBatterStats,
+  computeBatterTier,
+  formatRate,
+  matchesLeagueFilter,
+  type BatterBaselines,
+} from '../domain';
 import { TierBadge } from './Shared';
 
 interface LineupResult {
@@ -21,12 +28,46 @@ interface LineupResult {
   history: number[];
 }
 
+const TIER_RANK: Record<string, number> = {
+  'S+': 8,
+  S: 7,
+  'A+': 6,
+  A: 5,
+  'B+': 4,
+  B: 3,
+  C: 2,
+  UNRANKED: 1,
+};
+
+function scaleBatterRec(r: any, w: number) {
+  return {
+    ...r,
+    g: (r.g || 0) * w,
+    pa: (r.pa || 0) * w,
+    ab: (r.ab || 0) * w,
+    h: (r.h || 0) * w,
+    d2: (r.d2 || 0) * w,
+    d3: (r.d3 || 0) * w,
+    hr: (r.hr || 0) * w,
+    rbi: (r.rbi || 0) * w,
+    r: (r.r || 0) * w,
+    bb: (r.bb || 0) * w,
+    hbp: (r.hbp || 0) * w,
+    so: (r.so || 0) * w,
+    sb: (r.sb || 0) * w,
+    cs: (r.cs || 0) * w,
+    sf: (r.sf || 0) * w,
+    ibb: (r.ibb || 0) * w,
+  };
+}
+
 export function LineupOptimizerPanel({
   summary,
   teamBoard,
   allTeamBoard,
   batters = [],
   pitchers = [],
+  batterBaselines,
   activeYear,
   leagueFilter = '전체 리그',
   eraBasis,
@@ -37,6 +78,7 @@ export function LineupOptimizerPanel({
   allTeamBoard?: any[];
   batters?: any[];
   pitchers?: any[];
+  batterBaselines?: BatterBaselines;
   activeYear: string;
   leagueFilter?: string;
   eraBasis: number;
@@ -46,7 +88,11 @@ export function LineupOptimizerPanel({
   const [graph, setGraph] = useState<MathGraphData | null>(null);
   const [forecasts, setForecasts] = useState<MathForecastsData | null>(null);
   const [slotCount, setSlotCount] = useState<9 | 10>(9);
+  const [statWindow, setStatWindow] = useState<'2yr' | '1yr'>('2yr');
   const [lineupIds, setLineupIds] = useState<string[]>([]);
+  const [targetSlot, setTargetSlot] = useState<number>(8);
+  const [rosterSearch, setRosterSearch] = useState('');
+  const [benchOnly, setBenchOnly] = useState(false);
   const [dragIdx, setDragIdx] = useState<number | null>(null);
   const [running, setRunning] = useState(false);
   const [result, setResult] = useState<LineupResult | null>(null);
@@ -84,14 +130,115 @@ export function LineupOptimizerPanel({
     return map;
   }, [batters, pitchers]);
 
-  // Initialize 9 or 10 batter lineup from team's top batters by PA/OPS
-  const roster = summary?.batterRoster || [];
+  // Build either single-season or time-decay 2-season weighted roster (curr x1.0 + prev x0.6)
+  const roster = useMemo(() => {
+    const baseRoster = (summary?.batterRoster || []).map((r: any) => ({
+      ...r,
+      currPa: r.stats.pa || 0,
+      prevPa: 0,
+      rawPa: r.stats.pa || 0,
+      rawSb: r.stats.sb || 0,
+      isPrevOnly: false,
+    }));
+
+    if (activeYear === 'ALL' || statWindow === '1yr' || !summary?.team || batters.length === 0) {
+      return baseRoster;
+    }
+
+    const prevYear = String(Number(activeYear) - 1);
+    const rows: any[] = [];
+    for (const player of batters) {
+      const currRecs = player.seasons.filter(
+        (s: any) => s.team === summary.team && String(s.year) === activeYear && matchesLeagueFilter(s, leagueFilter),
+      );
+      const prevRecs = player.seasons.filter(
+        (s: any) => s.team === summary.team && String(s.year) === prevYear && matchesLeagueFilter(s, leagueFilter),
+      );
+      if (currRecs.length === 0 && prevRecs.length === 0) continue;
+
+      const weightedRecs = [
+        ...currRecs.map((r: any) => scaleBatterRec(r, 1.0)),
+        ...prevRecs.map((r: any) => scaleBatterRec(r, 0.6)),
+      ];
+      const stats = computeBatterStats(weightedRecs, batterBaselines);
+      const tier = computeBatterTier(stats, false);
+      const comp = computeBatterComposite(stats, false);
+      const currPa = currRecs.reduce((s: number, r: any) => s + (r.pa || 0), 0);
+      const prevPa = prevRecs.reduce((s: number, r: any) => s + (r.pa || 0), 0);
+      const rawSb =
+        currRecs.reduce((s: number, r: any) => s + (r.sb || 0), 0) +
+        prevRecs.reduce((s: number, r: any) => s + (r.sb || 0), 0);
+
+      rows.push({
+        player,
+        stats,
+        tier,
+        tierScore: comp.score,
+        scout2080: comp.scout2080,
+        currPa,
+        prevPa,
+        rawPa: currPa + prevPa,
+        rawSb,
+        isPrevOnly: currPa === 0 && prevPa > 0,
+      });
+    }
+
+    rows.sort(
+      (a, b) =>
+        (a.isPrevOnly ? 1 : 0) - (b.isPrevOnly ? 1 : 0) ||
+        (TIER_RANK[b.tier] || 0) - (TIER_RANK[a.tier] || 0) ||
+        b.tierScore - a.tierScore ||
+        b.stats.ops - a.stats.ops ||
+        b.rawPa - a.rawPa,
+    );
+
+    return rows.length > 0 ? rows : baseRoster;
+  }, [activeYear, batterBaselines, batters, leagueFilter, statWindow, summary?.batterRoster, summary?.team]);
+
+  const rosterMap = useMemo(() => {
+    const m = new Map<string, any>();
+    for (const r of roster) m.set(r.player.id, r);
+    return m;
+  }, [roster]);
+
+  // Reset lineup when team/year/slotCount changes; preserve custom selections when toggling 1yr<->2yr
+  const prevCtxRef = useRef('');
   useEffect(() => {
-    const sorted = [...roster].sort((a: any, b: any) => b.stats.pa - a.stats.pa || b.stats.ops - a.stats.ops);
+    const ctxKey = `${summary?.team || ''}::${activeYear}::${slotCount}`;
+    const ctxChanged = prevCtxRef.current !== ctxKey;
+    prevCtxRef.current = ctxKey;
+
+    const sorted = [...roster].sort(
+      (a: any, b: any) =>
+        (a.isPrevOnly ? 1 : 0) - (b.isPrevOnly ? 1 : 0) ||
+        b.stats.pa - a.stats.pa ||
+        b.stats.ops - a.stats.ops,
+    );
     const count = Math.min(slotCount, sorted.length);
-    setLineupIds(sorted.slice(0, count).map((r: any) => r.player.id));
+
+    if (ctxChanged || lineupIds.length === 0) {
+      setLineupIds(sorted.slice(0, count).map((r: any) => r.player.id));
+      setTargetSlot(Math.max(0, count - 1));
+      setResult(null);
+      return;
+    }
+
+    const kept = lineupIds.filter((id) => rosterMap.has(id)).slice(0, count);
+    if (kept.length < count) {
+      const used = new Set(kept);
+      for (const r of sorted) {
+        if (!used.has(r.player.id)) {
+          kept.push(r.player.id);
+          used.add(r.player.id);
+          if (kept.length >= count) break;
+        }
+      }
+    }
+    setLineupIds(kept);
+    setTargetSlot((prev) => Math.min(Math.max(0, kept.length - 1), prev));
     setResult(null);
-  }, [summary?.team, activeYear, slotCount, roster.length]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [summary?.team, activeYear, slotCount, roster]);
 
   const boardPool = allTeamBoard && allTeamBoard.length > 0 ? allTeamBoard : teamBoard;
   const oppCandidates = useMemo(
@@ -99,9 +246,9 @@ export function LineupOptimizerPanel({
       boardPool.filter(
         (t) =>
           t.team !== summary?.team &&
-          (oppLeague === '전체 리그' || matchesLeagueFilter({ league: t.league, leagueGroupCode: t.leagueGroupCode }, oppLeague))
+          (oppLeague === '전체 리그' || matchesLeagueFilter({ league: t.league, leagueGroupCode: t.leagueGroupCode }, oppLeague)),
       ),
-    [boardPool, oppLeague, summary?.team]
+    [boardPool, oppLeague, summary?.team],
   );
 
   useEffect(() => {
@@ -110,16 +257,27 @@ export function LineupOptimizerPanel({
     }
   }, [oppCandidates, opponentTeam]);
 
-  const rosterMap = useMemo(() => {
-    const m = new Map<string, any>();
-    for (const r of roster) m.set(r.player.id, r);
-    return m;
-  }, [roster]);
-
   const lineupRows = useMemo(
     () => lineupIds.map((id) => rosterMap.get(id)).filter(Boolean),
     [lineupIds, rosterMap],
   );
+
+  const lineupIndexMap = useMemo(() => {
+    const m = new Map<string, number>();
+    lineupIds.forEach((id, i) => m.set(id, i));
+    return m;
+  }, [lineupIds]);
+
+  const filteredRoster = useMemo(() => {
+    const q = rosterSearch.trim().toLowerCase();
+    return roster.filter((r: any) => {
+      if (benchOnly && lineupIndexMap.has(r.player.id)) return false;
+      if (!q) return true;
+      const name = String(r.player.name || '').toLowerCase();
+      const bn = r.player.backNumber != null ? String(r.player.backNumber) : '';
+      return name.includes(q) || bn.includes(q);
+    });
+  }, [benchOnly, lineupIndexMap, roster, rosterSearch]);
 
   const stratumKey = useMemo(
     () =>
@@ -144,7 +302,7 @@ export function LineupOptimizerPanel({
   };
 
   const replaceSlot = (idx: number, newId: string) => {
-    if (!newId) return;
+    if (!newId || idx < 0 || idx >= lineupIds.length) return;
     const next = [...lineupIds];
     const existingIdx = next.indexOf(newId);
     if (existingIdx >= 0 && existingIdx !== idx) {
@@ -222,12 +380,30 @@ export function LineupOptimizerPanel({
     }
   };
 
-  // Team continuity & opponent summary
+  // Team continuity & diversified oneClubTop (1 representative per club, current team prioritized)
   const teamContinuity = useMemo(() => {
     if (!graph || !summary?.team) return null;
     const entry = Object.values(graph.continuity).find((c) => c.team === summary.team);
     return entry || null;
   }, [graph, summary?.team]);
+
+  const diversifiedOneClub = useMemo(() => {
+    if (!graph?.oneClubTop) return [];
+    const byClub = new Map<string, typeof graph.oneClubTop[number]>();
+    for (const oc of graph.oneClubTop) {
+      const clubKey = oc.club || oc.team || oc.id;
+      if (!byClub.has(clubKey)) byClub.set(clubKey, oc);
+    }
+    const list = [...byClub.values()];
+    if (summary?.team) {
+      list.sort((a, b) => {
+        const aCur = a.team === summary.team ? 0 : 1;
+        const bCur = b.team === summary.team ? 0 : 1;
+        return aCur - bCur || b.seasons - a.seasons;
+      });
+    }
+    return list.slice(0, 6);
+  }, [graph?.oneClubTop, summary?.team]);
 
   const myBoardRow = useMemo(() => boardPool.find((t) => t.team === summary?.team) || null, [boardPool, summary?.team]);
   const oppBoardRow = useMemo(() => oppCandidates.find((t) => t.team === opponentTeam) || null, [oppCandidates, opponentTeam]);
@@ -236,6 +412,8 @@ export function LineupOptimizerPanel({
   const history = result?.history || [];
   const histMin = history.length ? Math.min(...history) - 0.02 : 0;
   const histMax = history.length ? Math.max(...history) + 0.02 : 1;
+
+  const benchCount = Math.max(0, roster.length - lineupIds.length);
 
   return (
     <div className="space-y-5">
@@ -248,11 +426,33 @@ export function LineupOptimizerPanel({
               7이닝 순환 마르코프 타순 최적화 ({summary?.team})
             </h2>
             <p className="text-[11px] text-ink-3 mt-0.5">
-              개인별 Empirical Bayes 도루·주루 확률과 Kalman 예측치를 반영해 Multi-start 2-opt로 기대 득점을 탐색합니다.
+              {activeYear === 'ALL' || statWindow === '1yr'
+                ? '선택 시즌 기록과 Empirical Bayes·Kalman 예측치를 반영해 기대 득점을 탐색합니다.'
+                : `${activeYear}(×1.0) + ${Number(activeYear) - 1}(×0.6) 최근 2시즌 가중 성적으로 시즌 초반 소표본 왜곡을 방지합니다.`}
             </p>
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
+            {activeYear !== 'ALL' && (
+              <div className="inline-flex bg-canvas p-1 rounded-lg">
+                {([
+                  ['2yr', '최근 2시즌 가중'],
+                  ['1yr', `${activeYear}만`],
+                ] as const).map(([mode, lbl]) => (
+                  <button
+                    key={mode}
+                    type="button"
+                    onClick={() => setStatWindow(mode)}
+                    className={`px-2.5 py-1 rounded-md text-xs font-bold whitespace-nowrap transition-colors ${
+                      statWindow === mode ? 'bg-emerald-500 text-canvas' : 'text-ink-2 hover:text-white'
+                    }`}
+                  >
+                    {lbl}
+                  </button>
+                ))}
+              </div>
+            )}
+
             <div className="inline-flex bg-canvas p-1 rounded-lg">
               {([9, 10] as const).map((n) => (
                 <button
@@ -278,6 +478,108 @@ export function LineupOptimizerPanel({
           </div>
         </div>
 
+        {/* 전체 로스터 검색 & 원클릭 타순 투입 UI */}
+        <div className="bg-canvas/80 border border-line/70 rounded-xl p-3.5 space-y-2.5">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <UserPlus className="w-4 h-4 text-emerald-400 shrink-0" />
+              <span className="text-xs font-extrabold text-white">
+                팀 타자 로스터에서 선수 찾아 넣기 ({roster.length}명)
+              </span>
+            </div>
+            <span className="text-[11px] font-bold text-amber-300 bg-amber-500/10 border border-amber-400/30 px-2 py-0.5 rounded-md">
+              투입 대상: {targetSlot + 1}번 타순 ({lineupRows[targetSlot]?.player.name || '선택'})
+            </span>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            <div className="relative flex-1 min-w-[180px]">
+              <Search className="w-3.5 h-3.5 text-ink-3 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+              <input
+                type="text"
+                value={rosterSearch}
+                onChange={(e) => setRosterSearch(e.target.value)}
+                placeholder="선수 이름 또는 등번호 검색 (예: 유대종)..."
+                className="w-full h-9 pl-8 pr-3 rounded-lg bg-card text-xs text-white placeholder:text-ink-3 border border-line/70 outline-none focus:border-brand"
+              />
+            </div>
+
+            <div className="inline-flex bg-card p-1 rounded-lg border border-line/60">
+              <button
+                type="button"
+                onClick={() => setBenchOnly(false)}
+                className={`px-2.5 py-1 rounded text-[11px] font-bold whitespace-nowrap ${
+                  !benchOnly ? 'bg-brand text-white' : 'text-ink-2 hover:text-white'
+                }`}
+              >
+                전체 {roster.length}명
+              </button>
+              <button
+                type="button"
+                onClick={() => setBenchOnly(true)}
+                className={`px-2.5 py-1 rounded text-[11px] font-bold whitespace-nowrap ${
+                  benchOnly ? 'bg-brand text-white' : 'text-ink-2 hover:text-white'
+                }`}
+              >
+                대기 선수 {benchCount}명
+              </button>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-1.5 max-h-48 overflow-y-auto pr-1">
+            {filteredRoster.length === 0 ? (
+              <p className="col-span-full py-4 text-center text-xs text-ink-3">검색 조건에 맞는 선수가 없습니다.</p>
+            ) : (
+              filteredRoster.map((cand: any) => {
+                const inIdx = lineupIndexMap.get(cand.player.id);
+                const isStarter = inIdx !== undefined;
+                const isTarget = inIdx === targetSlot;
+                return (
+                  <button
+                    key={cand.player.id}
+                    type="button"
+                    onClick={() => replaceSlot(targetSlot, cand.player.id)}
+                    className={`flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg border text-left transition-colors ${
+                      isTarget
+                        ? 'bg-amber-500/15 border-amber-400/50'
+                        : isStarter
+                        ? 'bg-brand/10 border-brand/35 hover:border-brand'
+                        : 'bg-card border-line/60 hover:border-emerald-400/60 hover:bg-emerald-500/10'
+                    }`}
+                  >
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-1.5">
+                        <span className="text-xs font-bold text-white truncate">{cand.player.name}</span>
+                        <TierBadge tier={cand.tier} size="sm" />
+                        {cand.isPrevOnly && (
+                          <span className="px-1 py-0.5 rounded bg-slate-700 text-[10px] font-bold text-slate-200 whitespace-nowrap">
+                            직전시즌
+                          </span>
+                        )}
+                      </div>
+                      <p className="text-[11px] font-mono text-ink-3 tabular-nums">
+                        OPS {cand.stats.ops.toFixed(3)} ·{' '}
+                        {activeYear !== 'ALL' && statWindow === '2yr' && cand.prevPa > 0
+                          ? `${cand.currPa}+${cand.prevPa}타석`
+                          : `${cand.rawPa}타석`}
+                      </p>
+                    </div>
+                    <span
+                      className={`shrink-0 px-2 py-0.5 rounded text-[11px] font-bold whitespace-nowrap ${
+                        isStarter
+                          ? 'bg-brand/25 text-brand-soft'
+                          : 'bg-emerald-500/20 text-emerald-300'
+                      }`}
+                    >
+                      {isStarter ? `${inIdx + 1}번 주전` : `+ ${targetSlot + 1}번 투입`}
+                    </span>
+                  </button>
+                );
+              })
+            )}
+          </div>
+        </div>
+
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
           {/* 좌측: 드래그·드롭 타순 목록 */}
           <div className="lg:col-span-7 space-y-1.5">
@@ -286,6 +588,7 @@ export function LineupOptimizerPanel({
             ) : (
               lineupRows.map((row: any, idx: number) => {
                 const isBestMoved = result && result.bestOrder[idx] !== idx;
+                const isTarget = idx === targetSlot;
                 return (
                   <div
                     key={`${row.player.id}-${idx}`}
@@ -299,6 +602,8 @@ export function LineupOptimizerPanel({
                     className={`flex items-center gap-2 px-2.5 py-2 rounded-lg border transition-colors ${
                       dragIdx === idx
                         ? 'bg-brand/15 border-brand'
+                        : isTarget
+                        ? 'bg-amber-500/10 border-amber-400/50'
                         : 'bg-canvas/85 border-line/70 hover:border-line'
                     }`}
                   >
@@ -324,11 +629,25 @@ export function LineupOptimizerPanel({
                         <TierBadge tier={row.tier} size="sm" />
                       </div>
                       <p className="text-[11px] font-mono text-ink-3 tabular-nums">
-                        타율 {formatRate(row.stats.avg)} · 출루 {formatRate(row.stats.obp)} · 장타 {formatRate(row.stats.slg)} · {row.stats.pa}타석 · {row.stats.sb}도루
+                        타율 {formatRate(row.stats.avg)} · 출루 {formatRate(row.stats.obp)} · 장타 {formatRate(row.stats.slg)} ·{' '}
+                        {activeYear !== 'ALL' && statWindow === '2yr' && row.prevPa > 0
+                          ? `${row.currPa}+${row.prevPa}타석`
+                          : `${row.rawPa}타석`} · {row.rawSb}도루
                       </p>
                     </div>
 
                     <div className="flex items-center gap-1 shrink-0">
+                      <button
+                        type="button"
+                        onClick={() => setTargetSlot(idx)}
+                        className={`px-2 py-1 rounded text-[11px] font-bold whitespace-nowrap transition-colors ${
+                          isTarget
+                            ? 'bg-amber-400 text-canvas'
+                            : 'bg-card-2 text-ink-2 hover:text-white'
+                        }`}
+                      >
+                        {isTarget ? '교체중' : '교체'}
+                      </button>
                       <button
                         type="button"
                         onClick={() => moveSlot(idx, idx - 1)}
@@ -394,7 +713,6 @@ export function LineupOptimizerPanel({
                     </div>
                   </div>
 
-                  {/* 수렴 곡선 SVG */}
                   {history.length >= 2 && (
                     <div className="space-y-1">
                       <p className="text-[11px] text-ink-3">Multi-start 2-opt 최적화 수렴 곡선</p>
@@ -415,7 +733,6 @@ export function LineupOptimizerPanel({
                     </div>
                   )}
 
-                  {/* 추천 순서 미리보기 */}
                   <div className="space-y-1">
                     <p className="text-[11px] text-ink-3">추천 타순 미리보기</p>
                     <div className="flex flex-wrap gap-1">
@@ -436,7 +753,7 @@ export function LineupOptimizerPanel({
                 </>
               ) : (
                 <p className="text-xs text-ink-3 py-3">
-                  상단의 <strong className="text-slate-200">최적 타순 탐색</strong>을 누르면 24상태 7이닝 순환 마르코프 체인으로 기대 득점을 계산합니다.
+                  위 로스터에서 원하는 선수를 타순에 넣은 뒤 <strong className="text-slate-200">최적 타순 탐색</strong>을 누르면 24상태 7이닝 마르코프 체인으로 기대 득점을 계산합니다.
                 </p>
               )}
 
@@ -490,7 +807,7 @@ export function LineupOptimizerPanel({
                 {([
                   ['북원리그', '북원'],
                   ['영서리그', '영서'],
-                  ['전체 리그', '전체']
+                  ['전체 리그', '전체'],
                 ] as const).map(([val, lbl]) => (
                   <button
                     key={val}
@@ -587,11 +904,11 @@ export function LineupOptimizerPanel({
             <p className="text-xs text-ink-3">해당 팀의 연속 시즌 기록이 2년 미만입니다.</p>
           )}
 
-          {graph && graph.oneClubTop.length > 0 && (
+          {diversifiedOneClub.length > 0 && (
             <div className="pt-2 border-t border-line/60 space-y-1.5">
-              <p className="text-[11px] font-bold text-slate-300">원주 리그 대표 원클럽맨 (단일 구단 최다 시즌)</p>
+              <p className="text-[11px] font-bold text-slate-300">원주 리그 대표 원클럽맨 (구단별 단일팀 최다 시즌)</p>
               <div className="flex flex-wrap gap-1.5">
-                {graph.oneClubTop.slice(0, 6).map((oc) => (
+                {diversifiedOneClub.map((oc) => (
                   <button
                     key={oc.id}
                     onClick={() => onOpenPlayer(oc.id, 'BATTER')}

@@ -239,3 +239,262 @@ export function jsDistance(p: number[], q: number[]): number {
   }
   return Math.sqrt(Math.max(0, 0.5 * (kl1 + kl2)));
 }
+
+// ============================================================================
+// Deterministic Dirichlet Posterior Simulation (wOBA / OPS / Cross Matchup)
+// ============================================================================
+
+export function hashSeed(input: string): number {
+  let h = 2166136261 >>> 0;
+  for (let i = 0; i < input.length; i++) {
+    h ^= input.charCodeAt(i);
+    h = Math.imul(h, 16777619);
+  }
+  return h >>> 0;
+}
+
+export function mulberry32(seed: number): () => number {
+  let a = seed >>> 0;
+  return () => {
+    a |= 0;
+    a = (a + 0x6d2b79f5) | 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+/** Marsaglia & Tsang (2000) exact Gamma(shape, scale=1) sampler */
+export function sampleGamma1(shape: number, rand: () => number): number {
+  if (shape <= 0) return 0;
+  if (shape < 1) {
+    const u = Math.max(1e-12, rand());
+    return sampleGamma1(shape + 1, rand) * Math.pow(u, 1 / shape);
+  }
+  const d = shape - 1 / 3;
+  const c = 1 / Math.sqrt(9 * d);
+  for (;;) {
+    const u1 = Math.max(1e-12, rand());
+    const u2 = rand();
+    const z = Math.sqrt(-2 * Math.log(u1)) * Math.cos(2 * Math.PI * u2);
+    const v = Math.pow(1 + c * z, 3);
+    if (v <= 0) continue;
+    const u = rand();
+    if (u < 1 - 0.0331 * z * z * z * z) return d * v;
+    if (Math.log(Math.max(1e-12, u)) < 0.5 * z * z + d * (1 - v + Math.log(v))) return d * v;
+  }
+}
+
+export function sampleDirichlet(alpha: number[], rand: () => number): number[] {
+  const out = new Array<number>(alpha.length);
+  let sum = 0;
+  for (let i = 0; i < alpha.length; i++) {
+    const g = sampleGamma1(Math.max(1e-3, alpha[i]), rand);
+    out[i] = g;
+    sum += g;
+  }
+  const inv = 1 / Math.max(sum, 1e-12);
+  for (let i = 0; i < out.length; i++) out[i] *= inv;
+  return out;
+}
+
+export function outcomeProbsToMetrics(
+  p: number[],
+  wobaWeights: { BB_HBP: number; '1B': number; '2B': number; '3B': number; HR: number },
+): { avg: number; obp: number; slg: number; ops: number; woba: number } {
+  const [p1b, p2b, p3b, phr, pbb] = p;
+  const hitP = p1b + p2b + p3b + phr;
+  const obp = hitP + pbb;
+  const abFrac = Math.max(0.08, 1 - pbb);
+  const avg = hitP / abFrac;
+  const slg = (p1b + 2 * p2b + 3 * p3b + 4 * phr) / abFrac;
+  const ops = obp + slg;
+  const woba =
+    wobaWeights['1B'] * p1b +
+    wobaWeights['2B'] * p2b +
+    wobaWeights['3B'] * p3b +
+    wobaWeights.HR * phr +
+    wobaWeights.BB_HBP * pbb;
+  return { avg, obp, slg, ops, woba };
+}
+
+function buildKdeCurve(
+  samples: Float64Array,
+  minX: number,
+  maxX: number,
+  sd: number,
+  steps = 90,
+): { x: number; y: number }[] {
+  const n = samples.length;
+  const bw = Math.max(0.004, 1.06 * Math.max(sd, 0.005) * Math.pow(n, -0.2));
+  const invNorm = 1 / (n * bw * Math.sqrt(2 * Math.PI));
+  const pts: { x: number; y: number }[] = [];
+  for (let i = 0; i <= steps; i++) {
+    const x = minX + ((maxX - minX) * i) / steps;
+    let acc = 0;
+    for (let j = 0; j < n; j++) {
+      const z = (x - samples[j]) / bw;
+      if (z > -4 && z < 4) acc += Math.exp(-0.5 * z * z);
+    }
+    pts.push({ x, y: acc * invNorm });
+  }
+  return pts;
+}
+
+export function compareBatterDirichletWithRope(params: {
+  alphaA: number[];
+  alphaB: number[];
+  metric: 'woba' | 'ops';
+  wobaWeights: { BB_HBP: number; '1B': number; '2B': number; '3B': number; HR: number };
+  rope: number;
+  shiftA?: number;
+  shiftB?: number;
+  seedKey: string;
+  nSamples?: number;
+}): {
+  pAWin: number;
+  pTie: number;
+  pBWin: number;
+  meanA: number;
+  meanB: number;
+  sdA: number;
+  sdB: number;
+  ci90A: [number, number];
+  ci90B: [number, number];
+  minX: number;
+  maxX: number;
+  curveA: { x: number; y: number }[];
+  curveB: { x: number; y: number }[];
+} {
+  const {
+    alphaA,
+    alphaB,
+    metric,
+    wobaWeights,
+    rope,
+    shiftA = 0,
+    shiftB = 0,
+    seedKey,
+    nSamples = 2500,
+  } = params;
+  const rand = mulberry32(hashSeed(seedKey));
+  const valsA = new Float64Array(nSamples);
+  const valsB = new Float64Array(nSamples);
+  let winsA = 0;
+  let winsB = 0;
+  let sumA = 0;
+  let sumB = 0;
+
+  for (let i = 0; i < nSamples; i++) {
+    const pA = sampleDirichlet(alphaA, rand);
+    const pB = sampleDirichlet(alphaB, rand);
+    const mA = outcomeProbsToMetrics(pA, wobaWeights);
+    const mB = outcomeProbsToMetrics(pB, wobaWeights);
+    const vA = Math.max(0.05, mA[metric] + shiftA);
+    const vB = Math.max(0.05, mB[metric] + shiftB);
+    valsA[i] = vA;
+    valsB[i] = vB;
+    sumA += vA;
+    sumB += vB;
+    if (vA > vB + rope) winsA++;
+    else if (vB > vA + rope) winsB++;
+  }
+
+  const meanA = sumA / nSamples;
+  const meanB = sumB / nSamples;
+  let varA = 0;
+  let varB = 0;
+  for (let i = 0; i < nSamples; i++) {
+    varA += (valsA[i] - meanA) ** 2;
+    varB += (valsB[i] - meanB) ** 2;
+  }
+  const sdA = Math.sqrt(varA / nSamples);
+  const sdB = Math.sqrt(varB / nSamples);
+
+  const sortedA = Float64Array.from(valsA).sort();
+  const sortedB = Float64Array.from(valsB).sort();
+  const q = (arr: Float64Array, p: number) => arr[Math.min(arr.length - 1, Math.max(0, Math.floor(p * (arr.length - 1))))];
+  const ci90A: [number, number] = [q(sortedA, 0.05), q(sortedA, 0.95)];
+  const ci90B: [number, number] = [q(sortedB, 0.05), q(sortedB, 0.95)];
+
+  const minX = Math.max(0.05, Math.min(meanA - 3.4 * sdA, meanB - 3.4 * sdB));
+  const maxX = Math.min(metric === 'ops' ? 2.2 : 1.0, Math.max(meanA + 3.4 * sdA, meanB + 3.4 * sdB));
+
+  const curveA = buildKdeCurve(valsA, minX, maxX, sdA, 90);
+  const curveB = buildKdeCurve(valsB, minX, maxX, sdB, 90);
+
+  const pAWin = winsA / nSamples;
+  const pBWin = winsB / nSamples;
+  const pTie = Math.max(0, 1 - pAWin - pBWin);
+
+  return { pAWin, pTie, pBWin, meanA, meanB, sdA, sdB, ci90A, ci90B, minX, maxX, curveA, curveB };
+}
+
+export function simulateBayesianCrossMatchup(params: {
+  batterAlpha: number[];
+  pitcherAlpha5: number[];
+  leagueProbs: number[];
+  l4OnBaseShift?: number;
+  seedKey: string;
+  nSamples?: number;
+}): {
+  avgCi90: [number, number];
+  obpCi90: [number, number];
+  slgCi90: [number, number];
+  opsCi90: [number, number];
+  batterEdgeProb: number;
+} {
+  const { batterAlpha, pitcherAlpha5, leagueProbs, l4OnBaseShift = 0, seedKey, nSamples = 2000 } = params;
+  const rand = mulberry32(hashSeed(seedKey));
+  const lgNonHr = Math.max(1e-6, leagueProbs[0] + leagueProbs[1] + leagueProbs[2]);
+  const r1 = leagueProbs[0] / lgNonHr;
+  const r2 = leagueProbs[1] / lgNonHr;
+  const r3 = leagueProbs[2] / lgNonHr;
+
+  const avgs = new Float64Array(nSamples);
+  const obps = new Float64Array(nSamples);
+  const slgs = new Float64Array(nSamples);
+  const opss = new Float64Array(nSamples);
+  let obTotal = 0;
+
+  for (let i = 0; i < nSamples; i++) {
+    let bP = sampleDirichlet(batterAlpha, rand);
+    if (Math.abs(l4OnBaseShift) > 1e-4) {
+      const onBase = bP[0] + bP[1] + bP[2] + bP[3] + bP[4];
+      const outs = bP[5] + bP[6];
+      const targetOB = Math.min(0.75, Math.max(0.12, onBase + l4OnBaseShift));
+      const scaleOB = targetOB / Math.max(onBase, 1e-6);
+      const scaleOut = (1 - targetOB) / Math.max(outs, 1e-6);
+      bP = [bP[0] * scaleOB, bP[1] * scaleOB, bP[2] * scaleOB, bP[3] * scaleOB, bP[4] * scaleOB, bP[5] * scaleOut, bP[6] * scaleOut];
+    }
+    const p5 = sampleDirichlet(pitcherAlpha5, rand);
+    const pP = [p5[0] * r1, p5[0] * r2, p5[0] * r3, p5[1], p5[2], p5[3], p5[4]];
+    const m = oddsRatioMatchup(bP, pP, leagueProbs);
+    const [p1b, p2b, p3b, phr, pbb] = m;
+    const hitP = p1b + p2b + p3b + phr;
+    const obp = hitP + pbb;
+    const abFrac = Math.max(0.1, 1 - pbb);
+    const avg = hitP / abFrac;
+    const slg = (p1b + 2 * p2b + 3 * p3b + 4 * phr) / abFrac;
+    avgs[i] = avg;
+    obps[i] = obp;
+    slgs[i] = slg;
+    opss[i] = obp + slg;
+    obTotal += obp;
+  }
+
+  avgs.sort();
+  obps.sort();
+  slgs.sort();
+  opss.sort();
+  const q = (arr: Float64Array, p: number): number =>
+    arr[Math.min(arr.length - 1, Math.max(0, Math.floor(p * (arr.length - 1))))];
+
+  return {
+    avgCi90: [q(avgs, 0.05), q(avgs, 0.95)],
+    obpCi90: [q(obps, 0.05), q(obps, 0.95)],
+    slgCi90: [q(slgs, 0.05), q(slgs, 0.95)],
+    opsCi90: [q(opss, 0.05), q(opss, 0.95)],
+    batterEdgeProb: obTotal / nSamples,
+  };
+}

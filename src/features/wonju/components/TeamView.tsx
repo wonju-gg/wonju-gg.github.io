@@ -259,6 +259,7 @@ export default function TeamView({
             allTeamBoard={allTeamBoard}
             batters={batters}
             pitchers={pitchers}
+            batterBaselines={batterBaselines}
             activeYear={activeYear}
             leagueFilter={leagueFilter}
             eraBasis={eraBasis}

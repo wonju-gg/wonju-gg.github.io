@@ -1,21 +1,52 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Activity, ArrowLeftRight, Sparkles } from 'lucide-react';
 import {
+  compareBatterDirichletWithRope,
   compareBetaWithRope,
   compareGammaWithRope,
   jsDistance,
   oddsRatioMatchup,
   sampleBetaCurve,
   sampleGammaCurve,
+  simulateBayesianCrossMatchup,
 } from '../math/bayesianCompare';
 import {
   buildBatterOutcomeProbs,
   buildPitcherOutcomeProbs,
+  loadMathForecasts,
   loadMathPriors,
   resolveStratumKey,
+  type MathForecastsData,
   type MathPriorsData,
 } from '../math/mathData';
 import { computeBatterStats, computePitcherStats, formatRate } from '../domain';
+
+const DEFAULT_WOBA_WEIGHTS = { BB_HBP: 0.72, '1B': 0.89, '2B': 1.27, '3B': 1.62, HR: 2.1 };
+
+function pickSeasonForPeriod(seasons: any[] | undefined, period: string) {
+  if (!seasons || seasons.length === 0) return null;
+  if (period !== 'ALL') {
+    const found = seasons.find((s) => String(s.year) === period);
+    if (found) return found;
+  }
+  return seasons[0];
+}
+
+function buildBatterDirichletAlpha(stats: any, dirAlpha?: number[]): number[] {
+  const alpha = dirAlpha && dirAlpha.length === 7 ? dirAlpha : [14, 3.5, 0.7, 1.5, 9, 11, 20];
+  const s1 = Math.max(0, (stats.h || 0) - (stats.d2 || 0) - (stats.d3 || 0) - (stats.hr || 0));
+  const bipOut = Math.max(0, (stats.ab || 0) - (stats.h || 0) - (stats.so || 0) + (stats.sf || 0));
+  const raw = [s1, stats.d2 || 0, stats.d3 || 0, stats.hr || 0, (stats.bb || 0) + (stats.hbp || 0), stats.so || 0, bipOut];
+  return raw.map((v, i) => Math.max(0.05, v + alpha[i]));
+}
+
+function buildPitcherDirichletAlpha5(stats: any, pitcherAlpha?: number[]): number[] {
+  const pAlpha = pitcherAlpha && pitcherAlpha.length === 5 ? pitcherAlpha : [16, 1.5, 11, 11, 20];
+  const nonHrH = Math.max(0, (stats.h || 0) - (stats.hr || 0));
+  const bipOut = Math.max(0, (stats.outs || 0) - (stats.so || 0));
+  const raw5 = [nonHrH, stats.hr || 0, (stats.bb || 0) + (stats.hbp || 0), stats.so || 0, bipOut];
+  return raw5.map((v, i) => Math.max(0.05, v + pAlpha[i]));
+}
 
 interface SameRolePanelProps {
   compareType: 'BATTER' | 'PITCHER';
@@ -24,6 +55,8 @@ interface SameRolePanelProps {
   statsA: any;
   statsB: any;
   period: string;
+  eraBasis?: number;
+  mlInsights?: any;
 }
 
 export function BayesianSameRolePanel({
@@ -33,9 +66,13 @@ export function BayesianSameRolePanel({
   statsA,
   statsB,
   period,
+  eraBasis = 7,
+  mlInsights,
 }: SameRolePanelProps) {
   const [priors, setPriors] = useState<MathPriorsData | null>(null);
-  const [batterMetric, setBatterMetric] = useState<'obp' | 'avg'>('obp');
+  const [forecasts, setForecasts] = useState<MathForecastsData | null>(null);
+  const [batterMetric, setBatterMetric] = useState<'obp' | 'avg' | 'woba' | 'ops'>('obp');
+  const [pitcherMetric, setPitcherMetric] = useState<'era' | 'fip' | 'whip'>('era');
   const [applyL4, setApplyL4] = useState(false);
 
   useEffect(() => {
@@ -43,24 +80,98 @@ export function BayesianSameRolePanel({
     loadMathPriors().then((d) => {
       if (alive && d) setPriors(d);
     });
+    loadMathForecasts().then((d) => {
+      if (alive && d) setForecasts(d);
+    });
     return () => {
       alive = false;
     };
   }, []);
 
   const analysis = useMemo(() => {
-    const sA = playerA?.seasons?.[0];
-    const sB = playerB?.seasons?.[0];
+    const sA = pickSeasonForPeriod(playerA?.seasons, period);
+    const sB = pickSeasonForPeriod(playerB?.seasons, period);
     const skA = resolveStratumKey(priors, sA ? { ...sA, year: period === 'ALL' ? sA.year : period } : null);
     const skB = resolveStratumKey(priors, sB ? { ...sB, year: period === 'ALL' ? sB.year : period } : null);
     const lmmEff = priors?.translation?.batterOpsLmm?.strataEffects || {};
     const effA = lmmEff[skA] ?? 0;
     const effB = lmmEff[skB] ?? 0;
-    const diffStrata = skA !== skB && Math.abs(effA - effB) > 0.005;
+    const divA = skA.endsWith('|37') ? '37' : skA.endsWith('|38') ? '38' : '';
+    const divB = skB.endsWith('|37') ? '37' : skB.endsWith('|38') ? '38' : '';
+    const diffStrata = skA !== skB && (Math.abs(effA - effB) > 0.005 || (Boolean(divA) && Boolean(divB) && divA !== divB));
 
     if (compareType === 'BATTER') {
       const priorA = priors?.batterPriors?.[skA];
       const priorB = priors?.batterPriors?.[skB];
+      const probsA = buildBatterOutcomeProbs(statsA, priorA?.dirAlpha);
+      const probsB = buildBatterOutcomeProbs(statsB, priorB?.dirAlpha);
+      const jsd = jsDistance(probsA, probsB);
+      const jsdPct = Math.min(100, Math.round((jsd / Math.sqrt(Math.LN2)) * 100));
+
+      const obpN_A = Math.max(0, (statsA.ab || 0) + (statsA.bb || 0) + (statsA.hbp || 0) + (statsA.sf || 0));
+      const obpX_A = Math.max(0, (statsA.h || 0) + (statsA.bb || 0) + (statsA.hbp || 0));
+      const obpN_B = Math.max(0, (statsB.ab || 0) + (statsB.bb || 0) + (statsB.hbp || 0) + (statsB.sf || 0));
+      const obpX_B = Math.max(0, (statsB.h || 0) + (statsB.bb || 0) + (statsB.hbp || 0));
+
+      if (batterMetric === 'woba' || batterMetric === 'ops') {
+        const wobaW = priors?.markov?.[skA]?.wobaWeights || priors?.markov?.[skB]?.wobaWeights || DEFAULT_WOBA_WEIGHTS;
+        const alphaA = buildBatterDirichletAlpha(statsA, priorA?.dirAlpha);
+        const alphaB = buildBatterDirichletAlpha(statsB, priorB?.dirAlpha);
+        const rope = batterMetric === 'woba' ? 0.015 : 0.03;
+        const scale = batterMetric === 'ops' ? 1.0 : 0.43;
+        const sim = compareBatterDirichletWithRope({
+          alphaA,
+          alphaB,
+          metric: batterMetric,
+          wobaWeights: wobaW,
+          rope,
+          shiftA: applyL4 ? -effA * scale : 0,
+          shiftB: applyL4 ? -effB * scale : 0,
+          seedKey: `${playerA.id}:${playerB.id}:${period}:${batterMetric}:${applyL4 ? 1 : 0}`,
+        });
+
+        const [a0Obp, b0Obp] = priorA?.obpBeta || [18, 24];
+        const bfRes = compareBetaWithRope(a0Obp + obpX_A, b0Obp + Math.max(0, obpN_A - obpX_A), a0Obp + obpX_B, b0Obp + Math.max(0, obpN_B - obpX_B), 0.02, 120, {
+          xA: obpX_A,
+          nA: obpN_A,
+          xB: obpX_B,
+          nB: obpN_B,
+          a0: a0Obp,
+          b0: b0Obp,
+        });
+
+        return {
+          mode: 'BATTER' as const,
+          modelLabel: 'Dirichlet-Multinomial (Monte Carlo 2,500회)',
+          label: batterMetric === 'woba' ? '원주 7이닝 wOBA' : '출루+장타 (OPS)',
+          ropeLabel: `±${rope.toFixed(3)}`,
+          diffStrata,
+          effDelta: effA - effB,
+          cmp: {
+            pAWin: sim.pAWin,
+            pTie: sim.pTie,
+            pBWin: sim.pBWin,
+            logBF10: bfRes.logBF10,
+            bfLabel: bfRes.bfLabel,
+            bfTone: bfRes.bfTone,
+          },
+          meanA: sim.meanA,
+          meanB: sim.meanB,
+          ci90A: sim.ci90A,
+          ci90B: sim.ci90B,
+          nA: statsA.pa || obpN_A,
+          nB: statsB.pa || obpN_B,
+          unit: '타석',
+          minX: sim.minX,
+          maxX: sim.maxX,
+          curveA: sim.curveA,
+          curveB: sim.curveB,
+          formatVal: (v: number) => (batterMetric === 'ops' ? v.toFixed(3) : formatRate(v)),
+          jsd,
+          jsdPct,
+        };
+      }
+
       const [a0, b0] = batterMetric === 'obp'
         ? (priorA?.obpBeta || [18, 24])
         : (priorA?.avgBeta || [15, 32]);
@@ -68,21 +179,11 @@ export function BayesianSameRolePanel({
         ? (priorB?.obpBeta || [18, 24])
         : (priorB?.avgBeta || [15, 32]);
 
-      const nA = batterMetric === 'obp'
-        ? Math.max(0, statsA.ab + statsA.bb + statsA.hbp + (statsA.sf || 0))
-        : Math.max(0, statsA.ab);
-      const rawXA = batterMetric === 'obp'
-        ? Math.max(0, statsA.h + statsA.bb + statsA.hbp)
-        : Math.max(0, statsA.h);
+      const nA = batterMetric === 'obp' ? obpN_A : Math.max(0, statsA.ab || 0);
+      const rawXA = batterMetric === 'obp' ? obpX_A : Math.max(0, statsA.h || 0);
+      const nB = batterMetric === 'obp' ? obpN_B : Math.max(0, statsB.ab || 0);
+      const rawXB = batterMetric === 'obp' ? obpX_B : Math.max(0, statsB.h || 0);
 
-      const nB = batterMetric === 'obp'
-        ? Math.max(0, statsB.ab + statsB.bb + statsB.hbp + (statsB.sf || 0))
-        : Math.max(0, statsB.ab);
-      const rawXB = batterMetric === 'obp'
-        ? Math.max(0, statsB.h + statsB.bb + statsB.hbp)
-        : Math.max(0, statsB.h);
-
-      // Optional L4 stratum translation (project onto ref stratum using ~0.42 OPS->OBP/AVG scaling)
       const scaleFactor = batterMetric === 'obp' ? 0.42 : 0.36;
       const adjRateA = applyL4 && nA > 0 ? Math.min(0.95, Math.max(0.02, rawXA / nA - effA * scaleFactor)) : (nA > 0 ? rawXA / nA : 0);
       const adjRateB = applyL4 && nB > 0 ? Math.min(0.95, Math.max(0.02, rawXB / nB - effB * scaleFactor)) : (nB > 0 ? rawXB / nB : 0);
@@ -114,13 +215,9 @@ export function BayesianSameRolePanel({
       const curveA = sampleBetaCurve(postAA, postBA, minX, maxX, 90);
       const curveB = sampleBetaCurve(postAB, postBB, minX, maxX, 90);
 
-      const probsA = buildBatterOutcomeProbs(statsA, priorA?.dirAlpha);
-      const probsB = buildBatterOutcomeProbs(statsB, priorB?.dirAlpha);
-      const jsd = jsDistance(probsA, probsB);
-      const jsdPct = Math.min(100, Math.round((jsd / Math.sqrt(Math.LN2)) * 100));
-
       return {
         mode: 'BATTER' as const,
+        modelLabel: 'Beta-Binomial 사후분포',
         label: batterMetric === 'obp' ? '출루율 (OBP)' : '타율 (AVG)',
         ropeLabel: `±${rope.toFixed(3)}`,
         diffStrata,
@@ -128,6 +225,8 @@ export function BayesianSameRolePanel({
         cmp,
         meanA,
         meanB,
+        ci90A: [Math.max(0, meanA - 1.645 * sdA), Math.min(1, meanA + 1.645 * sdA)] as [number, number],
+        ci90B: [Math.max(0, meanB - 1.645 * sdB), Math.min(1, meanB + 1.645 * sdB)] as [number, number],
         nA,
         nB,
         unit: batterMetric === 'obp' ? '타석' : '타수',
@@ -138,24 +237,104 @@ export function BayesianSameRolePanel({
         formatVal: (v: number) => formatRate(v),
         jsd,
         jsdPct,
-        probsA,
-        probsB,
       };
     }
 
-    // Pitcher Gamma-Poisson (7-inning ERA)
+    // Pitcher Gamma-Poisson (ERA7 / FIP7 / WHIP)
     const pPriorA = priors?.pitcherPriors?.[skA];
     const pPriorB = priors?.pitcherPriors?.[skB];
+    const eraRatio = mlInsights?.divisionConversion?.pitcher?.eraRatioBukwonOverYeongseo ?? 1.041;
+    const multA = applyL4 && divA === '38' ? eraRatio : 1;
+    const multB = applyL4 && divB === '38' ? eraRatio : 1;
+
+    const lgPiA = priors?.batterPriors?.[skA]?.pi;
+    const lgPiB = priors?.batterPriors?.[skB]?.pi || lgPiA;
+    const probsA = buildPitcherOutcomeProbs(statsA, pPriorA?.dirAlpha, lgPiA);
+    const probsB = buildPitcherOutcomeProbs(statsB, pPriorB?.dirAlpha, lgPiB);
+    const jsd = jsDistance(probsA, probsB);
+    const jsdPct = Math.min(100, Math.round((jsd / Math.sqrt(Math.LN2)) * 100));
+
+    if (pitcherMetric === 'whip') {
+      const a0 = 14.0;
+      const b0 = 8.0;
+      const eA = Math.max(0, (statsA.outs || 0) / 3.0);
+      const eB = Math.max(0, (statsB.outs || 0) / 3.0);
+      const rawYA = Math.max(0, (statsA.h || 0) + (statsA.bb || 0));
+      const rawYB = Math.max(0, (statsB.h || 0) + (statsB.bb || 0));
+      const yA = rawYA * Math.sqrt(multA);
+      const yB = rawYB * Math.sqrt(multB);
+      const postAA = a0 + yA;
+      const postBA = b0 + eA;
+      const postAB = a0 + yB;
+      const postBB = b0 + eB;
+      const rope = 0.15;
+      const cmp = compareGammaWithRope(postAA, postBA, postAB, postBB, rope, true, { yA, eA, yB, eB, a0, b0 });
+      const meanA = postAA / postBA;
+      const sdA = Math.sqrt(postAA) / postBA;
+      const meanB = postAB / postBB;
+      const sdB = Math.sqrt(postAB) / postBB;
+      const minX = Math.max(0.2, Math.min(meanA - 3.2 * sdA, meanB - 3.2 * sdB));
+      const maxX = Math.min(6, Math.max(meanA + 3.4 * sdA, meanB + 3.4 * sdB, 2.5));
+      return {
+        mode: 'PITCHER' as const,
+        modelLabel: 'Gamma-Poisson 사후분포 (수비·운 분리 WHIP)',
+        label: '이닝당 출루허용 (WHIP)',
+        ropeLabel: `±${rope.toFixed(2)}`,
+        diffStrata,
+        effDelta: 0,
+        cmp,
+        meanA,
+        meanB,
+        ci90A: [Math.max(0, meanA - 1.645 * sdA), meanA + 1.645 * sdA] as [number, number],
+        ci90B: [Math.max(0, meanB - 1.645 * sdB), meanB + 1.645 * sdB] as [number, number],
+        nA: Math.round(((statsA.outs || 0) / 3) * 10) / 10,
+        nB: Math.round(((statsB.outs || 0) / 3) * 10) / 10,
+        unit: '이닝',
+        minX,
+        maxX,
+        curveA: sampleGammaCurve(postAA, postBA, minX, maxX, 90),
+        curveB: sampleGammaCurve(postAB, postBB, minX, maxX, 90),
+        formatVal: (v: number) => v.toFixed(2),
+        jsd,
+        jsdPct,
+      };
+    }
+
     const [a0, b0] = pPriorA?.er7Gamma || [5.2, 0.85];
     const [a0B, b0B] = pPriorB?.er7Gamma || [5.2, 0.85];
-    const eA = Math.max(0, statsA.outs / 21.0);
-    const eB = Math.max(0, statsB.outs / 21.0);
-    const yA = Math.max(0, statsA.er);
-    const yB = Math.max(0, statsB.er);
+    const eA = Math.max(0, (statsA.outs || 0) / 21.0);
+    const eB = Math.max(0, (statsB.outs || 0) / 21.0);
+    const ipA = Math.max(0, (statsA.outs || 0) / 3.0);
+    const ipB = Math.max(0, (statsB.outs || 0) / 3.0);
+
+    const rawY_A = pitcherMetric === 'fip'
+      ? (() => {
+          const fip7 = statsA.fip != null
+            ? (statsA.fip * 7) / Math.max(1, eraBasis)
+            : ipA > 0
+            ? ((13 * (statsA.hr || 0) + 3 * ((statsA.bb || 0) - (statsA.ibb || 0) + (statsA.hbp || 0)) - 2 * (statsA.so || 0)) / ipA) * (7 / 9) + 3.2
+            : a0 / b0;
+          return Math.max(0, fip7 * eA);
+        })()
+      : Math.max(0, statsA.er || 0);
+
+    const rawY_B = pitcherMetric === 'fip'
+      ? (() => {
+          const fip7 = statsB.fip != null
+            ? (statsB.fip * 7) / Math.max(1, eraBasis)
+            : ipB > 0
+            ? ((13 * (statsB.hr || 0) + 3 * ((statsB.bb || 0) - (statsB.ibb || 0) + (statsB.hbp || 0)) - 2 * (statsB.so || 0)) / ipB) * (7 / 9) + 3.2
+            : a0B / b0B;
+          return Math.max(0, fip7 * eB);
+        })()
+      : Math.max(0, statsB.er || 0);
+
+    const yA = rawY_A * multA;
+    const yB = rawY_B * multB;
     const postAA = a0 + yA;
     const postBA = b0 + eA;
-    const postAB = a0B + yB;
-    const postBB = b0B + eB;
+    const postAB = (applyL4 ? a0 : a0B) + yB;
+    const postBB = (applyL4 ? b0 : b0B) + eB;
 
     const rope = 0.5;
     const cmp = compareGammaWithRope(postAA, postBA, postAB, postBB, rope, true, {
@@ -175,23 +354,20 @@ export function BayesianSameRolePanel({
     const curveA = sampleGammaCurve(postAA, postBA, minX, maxX, 90);
     const curveB = sampleGammaCurve(postAB, postBB, minX, maxX, 90);
 
-    const lgPi = priors?.batterPriors?.[skA]?.pi;
-    const probsA = buildPitcherOutcomeProbs(statsA, pPriorA?.dirAlpha, lgPi);
-    const probsB = buildPitcherOutcomeProbs(statsB, pPriorB?.dirAlpha, lgPi);
-    const jsd = jsDistance(probsA, probsB);
-    const jsdPct = Math.min(100, Math.round((jsd / Math.sqrt(Math.LN2)) * 100));
-
     return {
       mode: 'PITCHER' as const,
-      label: '평균자책점 (7이닝 기준)',
+      modelLabel: pitcherMetric === 'fip' ? 'Gamma-Poisson 수비무관 FIP(7이닝)' : 'Gamma-Poisson 사후분포',
+      label: pitcherMetric === 'fip' ? '수비무관 평균자책점 FIP (7이닝)' : '평균자책점 ERA (7이닝)',
       ropeLabel: `±${rope.toFixed(2)}`,
-      diffStrata: false,
+      diffStrata,
       effDelta: 0,
       cmp,
       meanA,
       meanB,
-      nA: Math.round((statsA.outs / 3) * 10) / 10,
-      nB: Math.round((statsB.outs / 3) * 10) / 10,
+      ci90A: [Math.max(0, meanA - 1.645 * sdA), meanA + 1.645 * sdA] as [number, number],
+      ci90B: [Math.max(0, meanB - 1.645 * sdB), meanB + 1.645 * sdB] as [number, number],
+      nA: Math.round(((statsA.outs || 0) / 3) * 10) / 10,
+      nB: Math.round(((statsB.outs || 0) / 3) * 10) / 10,
       unit: '이닝',
       minX,
       maxX,
@@ -200,10 +376,21 @@ export function BayesianSameRolePanel({
       formatVal: (v: number) => v.toFixed(2),
       jsd,
       jsdPct,
-      probsA,
-      probsB,
     };
-  }, [applyL4, batterMetric, compareType, period, playerA, playerB, priors, statsA, statsB]);
+  }, [applyL4, batterMetric, compareType, eraBasis, mlInsights, period, pitcherMetric, playerA, playerB, priors, statsA, statsB]);
+
+  const mlContext = useMemo(() => {
+    if (compareType === 'BATTER') {
+      const fcA = forecasts?.ops?.forecasts?.[playerA?.id];
+      const fcB = forecasts?.ops?.forecasts?.[playerB?.id];
+      const xA = mlInsights?.batterExpected?.[playerA?.id];
+      const xB = mlInsights?.batterExpected?.[playerB?.id];
+      return { fcA, fcB, xA, xB, model: forecasts?.ops?.selectedModel || 'kalman' };
+    }
+    const pXA = mlInsights?.pitcherExpected?.[playerA?.id];
+    const pXB = mlInsights?.pitcherExpected?.[playerB?.id];
+    return { pXA, pXB };
+  }, [compareType, forecasts, mlInsights, playerA?.id, playerB?.id]);
 
   // Build SVG paths for overlapping density curves
   const svgW = 560;
@@ -253,19 +440,21 @@ export function BayesianSameRolePanel({
             <Sparkles className="w-4 h-4 text-brand-soft" />
           </div>
           <div className="min-w-0">
-            <h2 className="text-sm sm:text-base font-black text-white">베이지안 확률 판정 & 분포 비교</h2>
+            <h2 className="text-sm sm:text-base font-black text-white">베이지안 확률 판정 & ML 분포 비교</h2>
             <p className="text-[11px] text-ink-3">
-              {compareType === 'BATTER' ? 'Beta-Binomial' : 'Gamma-Poisson'} 사후분포 · ROPE {analysis.ropeLabel}
+              {analysis.modelLabel} · ROPE {analysis.ropeLabel}
             </p>
           </div>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          {compareType === 'BATTER' && (
+          {compareType === 'BATTER' ? (
             <div className="inline-flex bg-canvas p-1 rounded-lg">
               {([
                 ['obp', '출루율'],
                 ['avg', '타율'],
+                ['woba', 'wOBA'],
+                ['ops', 'OPS'],
               ] as const).map(([k, lbl]) => (
                 <button
                   key={k}
@@ -278,9 +467,27 @@ export function BayesianSameRolePanel({
                 </button>
               ))}
             </div>
+          ) : (
+            <div className="inline-flex bg-canvas p-1 rounded-lg">
+              {([
+                ['era', 'ERA(7회)'],
+                ['fip', 'FIP(7회)'],
+                ['whip', 'WHIP'],
+              ] as const).map(([k, lbl]) => (
+                <button
+                  key={k}
+                  onClick={() => setPitcherMetric(k)}
+                  className={`px-2.5 py-1 rounded-md text-xs font-bold whitespace-nowrap transition-colors ${
+                    pitcherMetric === k ? 'bg-brand text-white' : 'text-ink-2 hover:text-white'
+                  }`}
+                >
+                  {lbl}
+                </button>
+              ))}
+            </div>
           )}
 
-          {compareType === 'BATTER' && analysis.diffStrata && (
+          {analysis.diffStrata && (
             <label className="inline-flex items-center gap-1.5 bg-canvas px-2.5 py-1.5 rounded-lg cursor-pointer select-none border border-line/70">
               <input
                 type="checkbox"
@@ -347,11 +554,11 @@ export function BayesianSameRolePanel({
           <div className="flex flex-wrap items-center gap-3 font-mono">
             <span className="inline-flex items-center gap-1.5 text-brand-soft">
               <span className="w-2.5 h-2.5 rounded-full bg-brand inline-block" />
-              {playerA.name} {analysis.formatVal(analysis.meanA)} ({analysis.nA}{analysis.unit})
+              {playerA.name} {analysis.formatVal(analysis.meanA)} [{analysis.formatVal(analysis.ci90A[0])}~{analysis.formatVal(analysis.ci90A[1])}] ({analysis.nA}{analysis.unit})
             </span>
             <span className="inline-flex items-center gap-1.5 text-rose-400">
               <span className="w-2.5 h-2.5 rounded-full bg-rose-500 inline-block" />
-              {playerB.name} {analysis.formatVal(analysis.meanB)} ({analysis.nB}{analysis.unit})
+              {playerB.name} {analysis.formatVal(analysis.meanB)} [{analysis.formatVal(analysis.ci90B[0])}~{analysis.formatVal(analysis.ci90B[1])}] ({analysis.nB}{analysis.unit})
             </span>
           </div>
         </div>
@@ -368,7 +575,6 @@ export function BayesianSameRolePanel({
             </linearGradient>
           </defs>
 
-          {/* Baseline */}
           <line
             x1={padX}
             y1={padTop + plotH}
@@ -378,15 +584,12 @@ export function BayesianSameRolePanel({
             strokeWidth="1"
           />
 
-          {/* Areas */}
           <path d={toAreaPath(analysis.curveA)} fill="url(#bayesianFillA)" />
           <path d={toAreaPath(analysis.curveB)} fill="url(#bayesianFillB)" />
 
-          {/* Strokes */}
           <path d={toStrokePath(analysis.curveA)} fill="none" stroke="#8ab0ff" strokeWidth="2.2" />
           <path d={toStrokePath(analysis.curveB)} fill="none" stroke="#fb7185" strokeWidth="2.2" />
 
-          {/* Mean markers */}
           <line
             x1={mapX(analysis.meanA)}
             y1={padTop}
@@ -406,7 +609,6 @@ export function BayesianSameRolePanel({
             strokeDasharray="3 3"
           />
 
-          {/* X-axis ticks */}
           {ticks.map((t, idx) => (
             <text
               key={idx}
@@ -423,9 +625,51 @@ export function BayesianSameRolePanel({
         </svg>
 
         <p className="text-[11px] text-ink-3">
-          표본({analysis.unit})이 적으면 곡선이 넓게 퍼져 불확실성이 크고, 많을수록 뾰족하게 모입니다.
+          대괄호 `[하한~상한]`은 90% 사후 신용구간입니다. 표본({analysis.unit})이 적으면 곡선이 넓게 퍼지고, 많을수록 뾰족하게 모입니다.
         </p>
       </div>
+
+      {/* ML 기대 성적 & Kalman 추세 참고 */}
+      {compareType === 'BATTER' && (mlContext.fcA || mlContext.fcB || mlContext.xA || mlContext.xB) && (
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+          {[
+            { name: playerA.name, fc: mlContext.fcA, x: mlContext.xA, cls: 'border-brand/35 text-brand-soft' },
+            { name: playerB.name, fc: mlContext.fcB, x: mlContext.xB, cls: 'border-rose-500/35 text-rose-400' },
+          ].map((item, idx) => (
+            <div key={idx} className={`bg-canvas/70 border rounded-xl px-3.5 py-2.5 flex items-center justify-between gap-2 text-[11px] ${item.cls}`}>
+              <span className="font-bold truncate">{item.name} ML 전망</span>
+              <div className="flex flex-wrap items-center justify-end gap-2 font-mono text-slate-200">
+                {item.fc && (
+                  <span>
+                    {mlContext.model === 'marcel' ? 'Marcel' : 'Kalman'} OPS <strong>{item.fc.mu.toFixed(3)}</strong> (±{(1.645 * item.fc.sd).toFixed(3)})
+                  </span>
+                )}
+                {item.x && (
+                  <span className="text-amber-300">
+                    xOPS {item.x.ops.toFixed(3)} · xAVG {formatRate(item.x.avg)}
+                  </span>
+                )}
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+
+      {compareType === 'PITCHER' && (mlContext.pXA || mlContext.pXB) && (
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+          {[
+            { name: playerA.name, px: mlContext.pXA, cls: 'border-brand/35 text-brand-soft' },
+            { name: playerB.name, px: mlContext.pXB, cls: 'border-rose-500/35 text-rose-400' },
+          ].map((item, idx) => (
+            <div key={idx} className={`bg-canvas/70 border rounded-xl px-3.5 py-2.5 flex items-center justify-between gap-2 text-[11px] ${item.cls}`}>
+              <span className="font-bold truncate">{item.name} ML 기대 ERA</span>
+              <span className="font-mono text-amber-300 font-bold">
+                {item.px ? `기대 ERA(7회) ${item.px.era7.toFixed(2)}` : '데이터 없음'}
+              </span>
+            </div>
+          ))}
+        </div>
+      )}
 
       {/* ③ 하단 JSD 플레이 분포 거리 */}
       <div className="bg-canvas/70 border border-line/60 rounded-xl p-3.5 space-y-2">
@@ -454,12 +698,13 @@ export function BayesianSameRolePanel({
 }
 
 // ============================================================================
-// 타자 vs 투수 크로스 매치업 (Tango Odds-Ratio 1타석 휠 + 100타석 예상 스탯)
+// 타자 vs 투수 크로스 매치업 (Tango Odds-Ratio + Dirichlet 90% 신용구간)
 // ============================================================================
 interface CrossMatchupPanelProps {
   batter: any;
   pitcher: any;
   period: string;
+  mlInsights?: any;
 }
 
 const WHEEL_META = [
@@ -472,14 +717,18 @@ const WHEEL_META = [
   { key: 'OUT', label: '범타 아웃', color: '#64748b' },
 ];
 
-export function CrossMatchupPanel({ batter, pitcher, period }: CrossMatchupPanelProps) {
+export function CrossMatchupPanel({ batter, pitcher, period, mlInsights }: CrossMatchupPanelProps) {
   const [priors, setPriors] = useState<MathPriorsData | null>(null);
+  const [forecasts, setForecasts] = useState<MathForecastsData | null>(null);
   const [applyL4, setApplyL4] = useState(true);
 
   useEffect(() => {
     let alive = true;
     loadMathPriors().then((d) => {
       if (alive && d) setPriors(d);
+    });
+    loadMathForecasts().then((d) => {
+      if (alive && d) setForecasts(d);
     });
     return () => {
       alive = false;
@@ -489,11 +738,16 @@ export function CrossMatchupPanel({ batter, pitcher, period }: CrossMatchupPanel
   const sim = useMemo(() => {
     const bSeasons = period === 'ALL' ? batter.seasons : batter.seasons.filter((s: any) => String(s.year) === period);
     const pSeasons = period === 'ALL' ? pitcher.seasons : pitcher.seasons.filter((s: any) => String(s.year) === period);
+    const bFallback = period !== 'ALL' && bSeasons.length === 0;
+    const pFallback = period !== 'ALL' && pSeasons.length === 0;
+
     const bStats = computeBatterStats(bSeasons.length > 0 ? bSeasons : batter.seasons);
     const pStats = computePitcherStats(pSeasons.length > 0 ? pSeasons : pitcher.seasons);
 
-    const skB = resolveStratumKey(priors, batter.seasons[0]);
-    const skP = resolveStratumKey(priors, pitcher.seasons[0]);
+    const sB = pickSeasonForPeriod(batter.seasons, bFallback ? 'ALL' : period);
+    const sP = pickSeasonForPeriod(pitcher.seasons, pFallback ? 'ALL' : period);
+    const skB = resolveStratumKey(priors, sB);
+    const skP = resolveStratumKey(priors, sP);
     const bPrior = priors?.batterPriors?.[skB];
     const pPrior = priors?.pitcherPriors?.[skP];
     const lgPi = bPrior?.pi || [0.22, 0.055, 0.012, 0.025, 0.148, 0.175, 0.365];
@@ -501,13 +755,12 @@ export function CrossMatchupPanel({ batter, pitcher, period }: CrossMatchupPanel
     let bProbs = buildBatterOutcomeProbs(bStats, bPrior?.dirAlpha);
     const pProbs = buildPitcherOutcomeProbs(pStats, pPrior?.dirAlpha, lgPi);
 
-    // Optional L4 cross-division translation: shift batter hit/BB vs out odds if batter & pitcher differ in stratum
     const lmmEff = priors?.translation?.batterOpsLmm?.strataEffects || {};
     const deltaEff = (lmmEff[skP] ?? 0) - (lmmEff[skB] ?? 0);
     const diffStrata = skB !== skP && Math.abs(deltaEff) > 0.005;
-    if (applyL4 && diffStrata) {
-      // Shift hit+walk mass gently by deltaEff * 0.25 (e.g. -0.07 OPS -> ~ -1.8% on-base)
-      const shift = Math.max(-0.08, Math.min(0.08, deltaEff * 0.25));
+    const shift = applyL4 && diffStrata ? Math.max(-0.08, Math.min(0.08, deltaEff * 0.25)) : 0;
+
+    if (Math.abs(shift) > 1e-4) {
       const onBase = bProbs[0] + bProbs[1] + bProbs[2] + bProbs[3] + bProbs[4];
       const outs = bProbs[5] + bProbs[6];
       const targetOB = Math.min(0.75, Math.max(0.12, onBase + shift));
@@ -534,12 +787,25 @@ export function CrossMatchupPanel({ batter, pitcher, period }: CrossMatchupPanel
     const ops = obp + slg;
     const jsd = jsDistance(bProbs, pProbs);
 
+    const bAlpha = buildBatterDirichletAlpha(bStats, bPrior?.dirAlpha);
+    const pAlpha5 = buildPitcherDirichletAlpha5(pStats, pPrior?.dirAlpha);
+    const mc = simulateBayesianCrossMatchup({
+      batterAlpha: bAlpha,
+      pitcherAlpha5: pAlpha5,
+      leagueProbs: lgPi,
+      l4OnBaseShift: shift,
+      seedKey: `${batter.id}:${pitcher.id}:${period}:${applyL4 ? 1 : 0}`,
+    });
+
     return {
       matchup,
-      bProbs,
-      pProbs,
+      bFallback,
+      pFallback,
       diffStrata,
       deltaEff,
+      bPa: bStats.pa || 0,
+      pIp: Math.round(((pStats.outs || 0) / 3) * 10) / 10,
+      mc,
       proj100: {
         avg,
         obp,
@@ -553,6 +819,13 @@ export function CrossMatchupPanel({ batter, pitcher, period }: CrossMatchupPanel
       jsd,
     };
   }, [applyL4, batter, period, pitcher, priors]);
+
+  const bForecast = forecasts?.ops?.forecasts?.[batter?.id];
+  const bExpected = mlInsights?.batterExpected?.[batter?.id];
+  const pExpected = mlInsights?.pitcherExpected?.[pitcher?.id];
+
+  const onBasePct = Math.round(sim.proj100.obp * 100);
+  const outPct = Math.max(0, 100 - onBasePct);
 
   // SVG Donut wheel geometry
   const radius = 58;
@@ -570,7 +843,9 @@ export function CrossMatchupPanel({ batter, pitcher, period }: CrossMatchupPanel
             <h2 className="text-sm sm:text-base font-black text-white">
               가상 투타 맞대결 — {batter.name} vs {pitcher.name}
             </h2>
-            <p className="text-[11px] text-ink-3">Tango (2007) Odds-Ratio 기반 1타석 결과 확률 & 100타석 시뮬레이션</p>
+            <p className="text-[11px] text-ink-3">
+              Dirichlet 사후 불확실성 × Tango Odds-Ratio 시뮬레이션 (타자 {sim.bPa}타석 vs 투수 {sim.pIp}이닝)
+            </p>
           </div>
         </div>
 
@@ -587,6 +862,28 @@ export function CrossMatchupPanel({ batter, pitcher, period }: CrossMatchupPanel
             </span>
           </label>
         )}
+      </div>
+
+      {(sim.bFallback || sim.pFallback) && (
+        <div className="bg-amber-500/10 border border-amber-400/30 rounded-lg px-3 py-2 text-[11px] text-amber-200">
+          선택한 {period} 시즌 기록이 없는 선수({sim.bFallback ? batter.name : ''}{sim.bFallback && sim.pFallback ? ', ' : ''}{sim.pFallback ? pitcher.name : ''})는 <strong>역대 통산</strong> 기록으로 자동 대체되었습니다.
+        </div>
+      )}
+
+      {/* 타자 출루 vs 투수 아웃 승률 바 */}
+      <div className="space-y-1.5">
+        <div className="flex items-center justify-between text-xs font-bold">
+          <span className="text-brand-soft">
+            {batter.name} 출루(안타+볼넷·사구) <span className="font-mono text-sm font-black">{onBasePct}%</span>
+          </span>
+          <span className="text-rose-400">
+            {pitcher.name} 아웃 처리(삼진+범타) <span className="font-mono text-sm font-black">{outPct}%</span>
+          </span>
+        </div>
+        <div className="h-3.5 w-full rounded-full overflow-hidden flex bg-canvas border border-line/70">
+          <div className="h-full bg-gradient-to-r from-brand to-emerald-400 transition-all duration-500" style={{ width: `${onBasePct}%` }} />
+          <div className="h-full bg-gradient-to-r from-rose-500 to-amber-500 transition-all duration-500" style={{ width: `${outPct}%` }} />
+        </div>
       </div>
 
       <div className="grid grid-cols-1 md:grid-cols-12 gap-5 items-center">
@@ -639,25 +936,40 @@ export function CrossMatchupPanel({ batter, pitcher, period }: CrossMatchupPanel
           </div>
         </div>
 
-        {/* 100타석 예상 스탯 */}
+        {/* 100타석 예상 스탯 + 90% 신용구간 */}
         <div className="md:col-span-7 space-y-3">
-          <h3 className="text-xs font-extrabold text-ink-2">100타석 맞대결 기대 성적 (타자 기준)</h3>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h3 className="text-xs font-extrabold text-ink-2">100타석 맞대결 기대 성적 (90% 신뢰구간)</h3>
+            <span className="text-[11px] text-ink-3 font-mono">Monte Carlo 2,000회</span>
+          </div>
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
             <div className="bg-canvas/85 border border-line/70 rounded-xl p-3">
               <p className="text-[11px] text-ink-3">예상 타율</p>
               <p className="text-lg font-black font-mono text-white tabular-nums">{formatRate(sim.proj100.avg)}</p>
+              <p className="text-[10px] font-mono text-ink-3 tabular-nums">
+                [{formatRate(sim.mc.avgCi90[0])}~{formatRate(sim.mc.avgCi90[1])}]
+              </p>
             </div>
             <div className="bg-canvas/85 border border-line/70 rounded-xl p-3">
               <p className="text-[11px] text-ink-3">예상 출루율</p>
               <p className="text-lg font-black font-mono text-emerald-300 tabular-nums">{formatRate(sim.proj100.obp)}</p>
+              <p className="text-[10px] font-mono text-ink-3 tabular-nums">
+                [{formatRate(sim.mc.obpCi90[0])}~{formatRate(sim.mc.obpCi90[1])}]
+              </p>
             </div>
             <div className="bg-canvas/85 border border-line/70 rounded-xl p-3">
               <p className="text-[11px] text-ink-3">예상 장타율</p>
               <p className="text-lg font-black font-mono text-sky-300 tabular-nums">{formatRate(sim.proj100.slg)}</p>
+              <p className="text-[10px] font-mono text-ink-3 tabular-nums">
+                [{formatRate(sim.mc.slgCi90[0])}~{formatRate(sim.mc.slgCi90[1])}]
+              </p>
             </div>
             <div className="bg-canvas/85 border border-line/70 rounded-xl p-3">
               <p className="text-[11px] text-ink-3">예상 OPS</p>
               <p className="text-lg font-black font-mono text-amber-300 tabular-nums">{sim.proj100.ops.toFixed(3)}</p>
+              <p className="text-[10px] font-mono text-ink-3 tabular-nums">
+                [{sim.mc.opsCi90[0].toFixed(3)}~{sim.mc.opsCi90[1].toFixed(3)}]
+              </p>
             </div>
           </div>
 
@@ -680,9 +992,28 @@ export function CrossMatchupPanel({ batter, pitcher, period }: CrossMatchupPanel
             </div>
           </div>
 
+          {(bForecast || bExpected || pExpected) && (
+            <div className="flex flex-wrap gap-2 text-[11px] font-mono">
+              {bForecast && (
+                <span className="px-2.5 py-1 rounded-lg bg-brand/10 border border-brand/30 text-brand-soft">
+                  타자 Kalman OPS {bForecast.mu.toFixed(3)}
+                </span>
+              )}
+              {bExpected && (
+                <span className="px-2.5 py-1 rounded-lg bg-amber-500/10 border border-amber-400/30 text-amber-200">
+                  타자 xOPS {bExpected.ops.toFixed(3)}
+                </span>
+              )}
+              {pExpected && (
+                <span className="px-2.5 py-1 rounded-lg bg-rose-500/10 border border-rose-400/30 text-rose-300">
+                  투수 기대 ERA(7회) {pExpected.era7.toFixed(2)}
+                </span>
+              )}
+            </div>
+          )}
+
           <p className="text-[11px] text-ink-3 leading-relaxed">
-            투수가 리그 평균일 때 타자의 원래 확률을 정확히 보존하는 Odds-Ratio 공식을 적용했습니다.
-            표본이 적은 선수는 소속 리그 사전분포(Dirichlet-Multinomial)로 자동 수축됩니다.
+            투수가 리그 평균일 때 타자의 원래 확률을 보존하는 Odds-Ratio 공식을 사용하며, 표본이 적은 선수는 소속 리그 사전분포로 수축되어 90% 신뢰구간이 넓게 표시됩니다.
           </p>
         </div>
       </div>

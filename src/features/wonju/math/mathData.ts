@@ -101,16 +101,65 @@ export interface GameMlInsightsData {
   >;
 }
 
+export interface SprayBucket {
+  pa: number;
+  dir: Record<string, number>;
+  zone: Record<string, number>;
+  hit_dir: Record<string, number>;
+  out_dir: Record<string, number>;
+  xbh_dir: Record<string, number>;
+  hr_dir: Record<string, number>;
+  bb_type: Record<string, number>;
+  out: Record<string, number>;
+  events: Record<string, number>;
+  ow: number;
+  lh: number;
+  ifh: number;
+  bnt: number;
+  foul: number;
+}
+
+export interface PitcherBipBucket {
+  games: number;
+  bf: number;
+  dir: Record<string, number>;
+  bb_type: Record<string, number>;
+  out: Record<string, number>;
+}
+
+export interface PlayerBoxMeta {
+  name: string;
+  names_seen: string[];
+  clubs_by_season: Record<string, string[]>;
+  back_nums_by_season: Record<string, string[]>;
+  pos_starts: Record<string, number>;
+  pos_all: Record<string, number>;
+  slots: Record<string, number>;
+  g_bat: number;
+  g_pit: number;
+  gs_pit: number;
+  gr_pit: number;
+  cg_pit: number;
+  sho_pit: number;
+  mvp_count: number;
+  is_two_way: boolean;
+  first_date: string | null;
+  last_date: string | null;
+}
+
 const cache: {
   priors?: Promise<MathPriorsData | null>;
   forecasts?: Promise<MathForecastsData | null>;
   graph?: Promise<MathGraphData | null>;
   gameMl?: Promise<GameMlInsightsData | null>;
+  spray?: Promise<Record<string, Record<string, SprayBucket>> | null>;
+  playersMeta?: Promise<Record<string, PlayerBoxMeta> | null>;
+  pitcherBip?: Promise<Record<string, Record<string, PitcherBipBucket>> | null>;
 } = {};
 
-async function fetchMathJson<T>(fileName: string): Promise<T | null> {
+async function fetchJsonPath<T>(relPath: string): Promise<T | null> {
   try {
-    const res = await fetch(`${import.meta.env.BASE_URL}data/math/${fileName}`);
+    const res = await fetch(`${import.meta.env.BASE_URL}data/${relPath}`);
     if (!res.ok) return null;
     return (await res.json()) as T;
   } catch {
@@ -119,23 +168,38 @@ async function fetchMathJson<T>(fileName: string): Promise<T | null> {
 }
 
 export function loadMathPriors(): Promise<MathPriorsData | null> {
-  if (!cache.priors) cache.priors = fetchMathJson<MathPriorsData>('math_priors.json');
+  if (!cache.priors) cache.priors = fetchJsonPath<MathPriorsData>('math/math_priors.json');
   return cache.priors;
 }
 
 export function loadMathForecasts(): Promise<MathForecastsData | null> {
-  if (!cache.forecasts) cache.forecasts = fetchMathJson<MathForecastsData>('math_forecasts.json');
+  if (!cache.forecasts) cache.forecasts = fetchJsonPath<MathForecastsData>('math/math_forecasts.json');
   return cache.forecasts;
 }
 
 export function loadMathGraph(): Promise<MathGraphData | null> {
-  if (!cache.graph) cache.graph = fetchMathJson<MathGraphData>('math_graph.json');
+  if (!cache.graph) cache.graph = fetchJsonPath<MathGraphData>('math/math_graph.json');
   return cache.graph;
 }
 
 export function loadGameMlInsights(): Promise<GameMlInsightsData | null> {
-  if (!cache.gameMl) cache.gameMl = fetchMathJson<GameMlInsightsData>('game_ml_insights.json');
+  if (!cache.gameMl) cache.gameMl = fetchJsonPath<GameMlInsightsData>('math/game_ml_insights.json');
   return cache.gameMl;
+}
+
+export function loadSpraySummary(): Promise<Record<string, Record<string, SprayBucket>> | null> {
+  if (!cache.spray) cache.spray = fetchJsonPath<Record<string, Record<string, SprayBucket>>>('games/spray_summary.json');
+  return cache.spray;
+}
+
+export function loadPlayersMeta(): Promise<Record<string, PlayerBoxMeta> | null> {
+  if (!cache.playersMeta) cache.playersMeta = fetchJsonPath<Record<string, PlayerBoxMeta>>('games/players_meta.json');
+  return cache.playersMeta;
+}
+
+export function loadPitcherBipSolo(): Promise<Record<string, Record<string, PitcherBipBucket>> | null> {
+  if (!cache.pitcherBip) cache.pitcherBip = fetchJsonPath<Record<string, Record<string, PitcherBipBucket>>>('games/pitcher_bip_solo.json');
+  return cache.pitcherBip;
 }
 
 /** Resolve best stratum key (e.g. "2026|37") from season & league metadata */

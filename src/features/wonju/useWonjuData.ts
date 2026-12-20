@@ -14,47 +14,85 @@ export function useWonjuData() {
     pitchers: MOCK_PITCHERS
   });
   const [dataStatus, setDataStatus] = useState<WonjuDataStatus>('loading');
+  const [archiveLoaded, setArchiveLoaded] = useState(false);
   const [lastUpdated, setLastUpdated] = useState<string | null>(null);
   const [mlInsights, setMlInsights] = useState<any>(null);
 
   useEffect(() => {
     const controller = new AbortController();
 
-    const fetchJson = async (fileName: string) => {
+    const fetchJson = async (fileName: string, cacheMode: RequestCache = 'default') => {
       const response = await fetch(`${import.meta.env.BASE_URL}data/${fileName}`, {
         signal: controller.signal,
-        cache: 'no-store'
+        cache: cacheMode
       });
       if (!response.ok) throw new Error(`${fileName} request failed: ${response.status}`);
       return response.json();
     };
 
-    Promise.all([
-      fetchJson('meta.json'),
-      fetchJson('batter_seasons.json'),
-      fetchJson('pitcher_seasons.json')
-    ])
-      .then(([meta, batterRecords, pitcherRecords]) => {
-        if (meta?.leagueId !== 146 || !Array.isArray(batterRecords) || !Array.isArray(pitcherRecords)) {
-          throw new Error('공개 데이터 JSON 형식이 올바르지 않습니다.');
+    (async () => {
+      try {
+        const meta = await fetchJson('meta.json', 'no-store');
+        if (meta?.leagueId !== 146) {
+          throw new Error('공개 데이터 meta.json 형식이 올바르지 않습니다.');
+        }
+        setLastUpdated(meta.lastUpdated || null);
+        const ver = encodeURIComponent(String(meta.lastUpdated || '1'));
+
+        try {
+          const recent = await fetchJson(`web/seasons_recent.json?v=${ver}`);
+          if (!Array.isArray(recent?.b) || !Array.isArray(recent?.p)) {
+            throw new Error('Invalid recent bundle');
+          }
+          const recentBatters = groupBatterSeasons(recent.b);
+          const recentPitchers = groupPitcherSeasons(recent.p);
+          setPlayerData({ batters: recentBatters, pitchers: recentPitchers });
+          setDataStatus(recentBatters.length === 0 && recentPitchers.length === 0 ? 'empty' : 'live');
+
+          // Immediately stream historical archive + ML insights in background
+          fetchJson(`ml_insights.json?v=${ver}`).then(setMlInsights).catch(() => {});
+          fetchJson(`web/seasons_archive.json?v=${ver}`)
+            .then((arc) => {
+              if (!Array.isArray(arc?.b) || !Array.isArray(arc?.p)) {
+                setArchiveLoaded(true);
+                return;
+              }
+              const allBatters = groupBatterSeasons([...recent.b, ...arc.b]);
+              const allPitchers = groupPitcherSeasons([...recent.p, ...arc.p]);
+              setPlayerData({ batters: allBatters, pitchers: allPitchers });
+              setArchiveLoaded(true);
+            })
+            .catch(() => setArchiveLoaded(true));
+          return;
+        } catch (recentErr: any) {
+          if (recentErr?.name === 'AbortError') throw recentErr;
         }
 
-        setLastUpdated(meta.lastUpdated || null);
+        // Legacy fallback: load full season files directly
+        const [batterRecords, pitcherRecords] = await Promise.all([
+          fetchJson(`batter_seasons.json?v=${ver}`),
+          fetchJson(`pitcher_seasons.json?v=${ver}`)
+        ]);
+        if (!Array.isArray(batterRecords) || !Array.isArray(pitcherRecords)) {
+          throw new Error('공개 데이터 JSON 형식이 올바르지 않습니다.');
+        }
         const batters = groupBatterSeasons(batterRecords);
         const pitchers = groupPitcherSeasons(pitcherRecords);
         setPlayerData({ batters, pitchers });
+        setArchiveLoaded(true);
         setDataStatus(batters.length === 0 && pitchers.length === 0 ? 'empty' : 'live');
-        fetchJson('ml_insights.json').then(setMlInsights).catch(() => {});
-      })
-      .catch((error) => {
-        if (error.name !== 'AbortError') {
+        fetchJson(`ml_insights.json?v=${ver}`).then(setMlInsights).catch(() => {});
+      } catch (error: any) {
+        if (error?.name !== 'AbortError') {
           console.warn('공개 데이터를 불러오지 못해 예시 데이터를 사용합니다.', error);
+          setArchiveLoaded(true);
           setDataStatus('fallback');
         }
-      });
+      }
+    })();
 
     return () => controller.abort();
   }, []);
 
-  return { ...playerData, dataStatus, lastUpdated, mlInsights };
+  return { ...playerData, dataStatus, archiveLoaded, lastUpdated, mlInsights };
 }

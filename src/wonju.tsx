@@ -23,6 +23,7 @@ export default function App() {
     batters,
     pitchers,
     dataStatus,
+    archiveLoaded,
     lastUpdated,
     allPlayers,
     seasonOptions,
@@ -161,6 +162,9 @@ export default function App() {
           <Pill tone="brand">{period === 'ALL' ? `통산 (${seasonSpanLabel})` : `${period} 시즌`}</Pill>
           <Pill tone="neutral">북원 2부</Pill>
           <Pill tone="neutral">영서 3부</Pill>
+          {dataStatus === 'live' && !archiveLoaded && (
+            <Pill tone="emerald">과거 시즌(2008~2024) 동기화 중...</Pill>
+          )}
           {featuredSearchChips.length > 0 && (
             <div className="w-full pt-2 flex flex-wrap items-center gap-1.5">
               <span className="text-[11px] font-bold text-amber-300 mr-0.5 whitespace-nowrap">추천 검색</span>

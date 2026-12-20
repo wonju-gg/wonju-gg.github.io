@@ -1,11 +1,29 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { ArrowLeft, Check, Download, Hash, Link2, Search, Sparkles, Swords, TrendingUp, Trophy } from 'lucide-react';
 import { copyShareUrl, downloadProfileShareCard } from '../shareCard';
 import { TIER_META, type TierGrade, computeArchetype, computePkmnStatBars, formatRate, getDexBarColor, getDexValueColor, type BatterBaselines, type PitcherBaselines } from '../domain';
 import { getPlayerTitleAwards } from '../records';
+import { loadPlayersMeta, type PlayerBoxMeta } from '../math/mathData';
 import { TopListCard } from './Chrome';
 import { ArchetypeChip, DivisionChip, PlayerSearchSelect, TeamBadge, TierBadge } from './Shared';
 import { ProfileMathLabCard } from './ProfileMathLabCard';
+import { SprayChartCard } from './SprayChartCard';
+
+const POS_LABEL_MAP: Record<string, string> = {
+  투: '투수',
+  포: '포수',
+  一: '1루수',
+  일: '1루수',
+  二: '2루수',
+  이: '2루수',
+  三: '3루수',
+  삼: '3루수',
+  유: '유격수',
+  좌: '좌익수',
+  중: '중견수',
+  우: '우익수',
+  지: '지명타자',
+};
 
 export type ProfileViewProps = {
   allPlayers: any[];
@@ -57,6 +75,36 @@ export default function ProfileView({
   pitcherBaselines
 }: ProfileViewProps) {
   const [copied, setCopied] = useState(false);
+  const [playersMetaMap, setPlayersMetaMap] = useState<Record<string, PlayerBoxMeta> | null>(null);
+
+  useEffect(() => {
+    if (!selectedPlayer) return;
+    let alive = true;
+    loadPlayersMeta().then((d) => alive && d && setPlayersMetaMap(d));
+    return () => {
+      alive = false;
+    };
+  }, [selectedPlayer?.id]);
+
+  const boxMeta = useMemo(() => {
+    if (!selectedPlayer || !playersMetaMap) return null;
+    const pm = playersMetaMap[selectedPlayer.id];
+    if (!pm) return null;
+    const posEntries = Object.entries(pm.pos_starts || pm.pos_all || {}).sort((a, b) => b[1] - a[1]);
+    const mainPos = posEntries[0] ? `${POS_LABEL_MAP[posEntries[0][0]] || posEntries[0][0]} (${posEntries[0][1]}선발)` : null;
+    const subPos = posEntries[1] ? `${POS_LABEL_MAP[posEntries[1][0]] || posEntries[1][0]}(${posEntries[1][1]})` : null;
+    const starterSlots = Object.entries(pm.slots || {})
+      .filter(([s]) => Number(s) >= 1 && Number(s) <= 10)
+      .sort((a, b) => b[1] - a[1]);
+    const mainSlot = starterSlots[0] ? `주 ${starterSlots[0][0]}번타자` : null;
+    return {
+      mainPos,
+      subPos,
+      mainSlot,
+      mvpCount: pm.mvp_count || 0,
+      isTwoWay: pm.is_two_way,
+    };
+  }, [playersMetaMap, selectedPlayer]);
 
   const titleAwards = useMemo(() => {
     if (!selectedPlayer) return [];
@@ -288,6 +336,26 @@ export default function ProfileView({
                       <span className="text-slate-300 font-semibold">
                         활동 {profileData.uniqueYears.length}시즌 ({profileData.uniqueYears[profileData.uniqueYears.length - 1]}–{profileData.uniqueYears[0]})
                       </span>
+                      {boxMeta?.mainPos && (
+                        <span className="px-2 py-0.5 rounded-md bg-emerald-500/15 border border-emerald-400/35 text-[11px] font-bold text-emerald-300 whitespace-nowrap">
+                          주포지션 {boxMeta.mainPos}{boxMeta.subPos ? ` · ${boxMeta.subPos}` : ''}
+                        </span>
+                      )}
+                      {boxMeta?.mainSlot && (
+                        <span className="px-2 py-0.5 rounded-md bg-sky-500/15 border border-sky-400/35 text-[11px] font-bold text-sky-200 whitespace-nowrap">
+                          {boxMeta.mainSlot}
+                        </span>
+                      )}
+                      {boxMeta?.isTwoWay && (
+                        <span className="px-2 py-0.5 rounded-md bg-violet-500/15 border border-violet-400/35 text-[11px] font-bold text-violet-200 whitespace-nowrap">
+                          투타 겸업
+                        </span>
+                      )}
+                      {boxMeta && boxMeta.mvpCount > 0 && (
+                        <span className="px-2 py-0.5 rounded-md bg-amber-500/15 border border-amber-400/35 text-[11px] font-bold text-amber-200 whitespace-nowrap">
+                          경기 MVP {boxMeta.mvpCount}회
+                        </span>
+                      )}
                     </div>
 
                     <div className="mt-3 flex flex-wrap items-center gap-1.5">
@@ -526,6 +594,14 @@ export default function ProfileView({
               </div>
             </section>
 
+
+            {/* 박스스코어 타구 방향 스프레이 차트 & 수비 시프트 제안 */}
+            <SprayChartCard
+              playerId={selectedPlayer.id}
+              playerName={selectedPlayer.name}
+              playerType={selectedPlayer.type}
+              period={profilePeriod}
+            />
 
             {/* Math Lab 고급 카드: Kalman 추세 밴드 · GMM 성향 · BH-FDR MIP · DTW 레전드 */}
             <ProfileMathLabCard

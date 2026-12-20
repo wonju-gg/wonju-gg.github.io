@@ -1,9 +1,12 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Award, Compass, Sparkles, TrendingUp } from 'lucide-react';
 import {
+  loadGameMlInsights,
   loadMathForecasts,
+  type GameMlInsightsData,
   type MathForecastsData,
 } from '../math/mathData';
+import { formatRate } from '../domain';
 
 interface ProfileMathLabCardProps {
   playerId: string;
@@ -19,10 +22,12 @@ export function ProfileMathLabCard({
   onOpenPlayer,
 }: ProfileMathLabCardProps) {
   const [forecasts, setForecasts] = useState<MathForecastsData | null>(null);
+  const [gameMl, setGameMl] = useState<GameMlInsightsData | null>(null);
 
   useEffect(() => {
     let alive = true;
     loadMathForecasts().then((d) => alive && d && setForecasts(d));
+    loadGameMlInsights().then((d) => alive && d && setGameMl(d));
     return () => {
       alive = false;
     };
@@ -37,8 +42,10 @@ export function ProfileMathLabCard({
   const fc = playerType === 'BATTER' ? forecasts?.ops?.forecasts?.[playerId] : null;
   const mip = playerType === 'BATTER' ? forecasts?.mipPassed?.[playerId] : null;
   const dtwList = playerType === 'BATTER' ? forecasts?.dtwLegends?.[playerId] : null;
+  const batterQ = playerType === 'BATTER' ? gameMl?.batterQuality?.[playerId] : null;
+  const pitcherL = playerType === 'PITCHER' ? gameMl?.pitcherLoad?.[playerId] : null;
 
-  if (!fc && !mip && (!dtwList || dtwList.length === 0)) {
+  if (!fc && !mip && !batterQ && !pitcherL && (!dtwList || dtwList.length === 0)) {
     return null;
   }
 
@@ -105,7 +112,7 @@ export function ProfileMathLabCard({
           </div>
           <div>
             <h2 className="text-sm sm:text-base font-black text-white">Math Lab 고급 스카우팅 분석</h2>
-            <p className="text-[11px] text-ink-3">Kalman 기량 추세 · GMM 소프트 성향 · 통계 검증 MIP · DTW 레전드 매칭</p>
+            <p className="text-[11px] text-ink-3">Kalman 기량 추세 · 타구질 xwOBA · 통계 검증 MIP · 투구부하 · DTW 레전드</p>
           </div>
         </div>
 
@@ -235,6 +242,63 @@ export function ProfileMathLabCard({
                     </button>
                   );
                 })}
+              </div>
+            </div>
+          )}
+
+          {batterQ && (
+            <div className="bg-canvas/80 border border-line/70 rounded-xl p-3.5 space-y-2.5">
+              <div className="flex items-center justify-between gap-2">
+                <h3 className="text-xs font-extrabold text-white">박스스코어 타구질 · 기대 성적</h3>
+                <span className="text-[11px] font-mono text-ink-3">{batterQ.boxPa}타석 기준</span>
+              </div>
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-center">
+                <div className="bg-card-2 rounded-lg p-2">
+                  <p className="text-[11px] text-ink-3">기대 xwOBA</p>
+                  <p className="text-sm font-black font-mono text-amber-300 tabular-nums">{formatRate(batterQ.xwoba)}</p>
+                  <p className="text-[10px] font-mono text-ink-3">실제 {formatRate(batterQ.woba)}</p>
+                </div>
+                <div className="bg-card-2 rounded-lg p-2">
+                  <p className="text-[11px] text-ink-3">기대 xBA</p>
+                  <p className="text-sm font-black font-mono text-white tabular-nums">{formatRate(batterQ.xba)}</p>
+                </div>
+                <div className="bg-card-2 rounded-lg p-2">
+                  <p className="text-[11px] text-ink-3">외야 타구율</p>
+                  <p className="text-sm font-black font-mono text-sky-300 tabular-nums">{batterQ.ofPct}%</p>
+                </div>
+                <div className="bg-card-2 rounded-lg p-2">
+                  <p className="text-[11px] text-ink-3">최근 5G OPS</p>
+                  <p className="text-sm font-black font-mono text-emerald-300 tabular-nums">
+                    {batterQ.ewma5Ops != null ? batterQ.ewma5Ops.toFixed(3) : '—'}
+                  </p>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {pitcherL && (
+            <div className="bg-canvas/80 border border-line/70 rounded-xl p-3.5 space-y-2.5">
+              <div className="flex items-center justify-between gap-2">
+                <h3 className="text-xs font-extrabold text-white">박스스코어 투구 부하 · 경기 지배력</h3>
+                <span className="text-[11px] font-mono text-ink-3">{pitcherL.g}경기 등판 기준</span>
+              </div>
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-center">
+                <div className="bg-card-2 rounded-lg p-2">
+                  <p className="text-[11px] text-ink-3">평균 투구수</p>
+                  <p className="text-sm font-black font-mono text-white tabular-nums">{pitcherL.avgNp}구</p>
+                </div>
+                <div className="bg-card-2 rounded-lg p-2">
+                  <p className="text-[11px] text-ink-3">최다 투구수</p>
+                  <p className="text-sm font-black font-mono text-amber-300 tabular-nums">{pitcherL.maxNp}구</p>
+                </div>
+                <div className="bg-card-2 rounded-lg p-2">
+                  <p className="text-[11px] text-ink-3">평균 게임스코어</p>
+                  <p className="text-sm font-black font-mono text-brand-soft tabular-nums">{pitcherL.avgGsc}점</p>
+                </div>
+                <div className="bg-card-2 rounded-lg p-2">
+                  <p className="text-[11px] text-ink-3">단축휴식 등판</p>
+                  <p className="text-sm font-black font-mono text-rose-300 tabular-nums">{pitcherL.shortRestPct}%</p>
+                </div>
               </div>
             </div>
           )}

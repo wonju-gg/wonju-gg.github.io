@@ -2,10 +2,12 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowDown, ArrowUp, GripVertical, Play, RotateCcw, Search, Sparkles, Swords, UserPlus, Users } from 'lucide-react';
 import {
   buildBatterOutcomeProbs,
+  loadGameMlInsights,
   loadMathForecasts,
   loadMathGraph,
   loadMathPriors,
   resolveStratumKey,
+  type GameMlInsightsData,
   type MathForecastsData,
   type MathGraphData,
   type MathPriorsData,
@@ -87,6 +89,7 @@ export function LineupOptimizerPanel({
   const [priors, setPriors] = useState<MathPriorsData | null>(null);
   const [graph, setGraph] = useState<MathGraphData | null>(null);
   const [forecasts, setForecasts] = useState<MathForecastsData | null>(null);
+  const [gameMl, setGameMl] = useState<GameMlInsightsData | null>(null);
   const [slotCount, setSlotCount] = useState<9 | 10>(9);
   const [statWindow, setStatWindow] = useState<'2yr' | '1yr'>('2yr');
   const [lineupIds, setLineupIds] = useState<string[]>([]);
@@ -105,6 +108,7 @@ export function LineupOptimizerPanel({
     loadMathPriors().then((d) => alive && d && setPriors(d));
     loadMathGraph().then((d) => alive && d && setGraph(d));
     loadMathForecasts().then((d) => alive && d && setForecasts(d));
+    loadGameMlInsights().then((d) => alive && d && setGameMl(d));
     return () => {
       alive = false;
       workerRef.current?.terminate();
@@ -836,41 +840,69 @@ export function LineupOptimizerPanel({
             </div>
           </div>
 
-          {myBoardRow && oppBoardRow ? (
-            <div className="space-y-2.5">
-              <div className="flex items-center justify-between text-xs font-extrabold border-b border-line/60 pb-2">
-                <span className="text-brand-soft truncate max-w-[44%]">{myBoardRow.team}</span>
-                <span className="text-ink-3">VS</span>
-                <span className="text-rose-400 truncate max-w-[44%] text-right">{oppBoardRow.team}</span>
-              </div>
-              {[
-                { label: '팀 타율', a: myBoardRow.teamAvg, b: oppBoardRow.teamAvg, fmt: formatRate, lower: false },
-                { label: '팀 OPS', a: myBoardRow.teamOps, b: oppBoardRow.teamOps, fmt: (v: number) => v.toFixed(3), lower: false },
-                {
-                  label: `팀 ERA(${eraBasis}회)`,
-                  a: myBoardRow.teamEra ?? 99,
-                  b: oppBoardRow.teamEra ?? 99,
-                  fmt: (v: number) => (v >= 90 ? '—' : v.toFixed(2)),
-                  lower: true,
-                },
-                { label: 'S+·S 보유', a: myBoardRow.highTierCount, b: oppBoardRow.highTierCount, fmt: (v: number) => `${v}명`, lower: false },
-              ].map((m) => {
-                const aWin = m.lower ? m.a < m.b : m.a > m.b;
-                const bWin = m.lower ? m.b < m.a : m.b > m.a;
-                return (
-                  <div key={m.label} className="grid grid-cols-3 items-center text-xs bg-canvas/70 rounded-lg px-3 py-2">
-                    <span className={`font-mono font-black tabular-nums ${aWin ? 'text-brand-soft' : 'text-ink-3'}`}>
-                      {m.fmt(m.a)}
-                    </span>
-                    <span className="text-center text-[11px] text-ink-2 font-semibold">{m.label}</span>
-                    <span className={`font-mono font-black text-right tabular-nums ${bWin ? 'text-rose-400' : 'text-ink-3'}`}>
-                      {m.fmt(m.b)}
-                    </span>
+          {myBoardRow && oppBoardRow ? (() => {
+            const myPwr = gameMl?.teamPower?.[myBoardRow.team];
+            const oppPwr = gameMl?.teamPower?.[oppBoardRow.team];
+            const eloWinA = myPwr && oppPwr ? Math.round((1 / (1 + Math.pow(10, (oppPwr.elo - myPwr.elo) / 400))) * 100) : null;
+            const eloWinB = eloWinA != null ? Math.max(0, 100 - eloWinA) : null;
+
+            return (
+              <div className="space-y-2.5">
+                <div className="flex items-center justify-between text-xs font-extrabold border-b border-line/60 pb-2">
+                  <span className="text-brand-soft truncate max-w-[44%]">{myBoardRow.team}</span>
+                  <span className="text-ink-3">VS</span>
+                  <span className="text-rose-400 truncate max-w-[44%] text-right">{oppBoardRow.team}</span>
+                </div>
+
+                {eloWinA != null && eloWinB != null && (
+                  <div className="bg-canvas/85 border border-line/60 rounded-lg p-2.5 space-y-1.5">
+                    <div className="flex items-center justify-between text-[11px] font-bold">
+                      <span className="text-brand-soft font-mono">예상 승률 {eloWinA}%</span>
+                      <span className="text-ink-3">2008~2026 Elo (적중률 {gameMl?.eloValidation?.accuracy ?? 74.3}%)</span>
+                      <span className="text-rose-400 font-mono">{eloWinB}%</span>
+                    </div>
+                    <div className="h-2.5 w-full rounded-full overflow-hidden flex bg-card-2">
+                      <div className="h-full bg-gradient-to-r from-brand to-sky-400 transition-all duration-500" style={{ width: `${eloWinA}%` }} />
+                      <div className="h-full bg-gradient-to-r from-rose-500 to-amber-500 transition-all duration-500" style={{ width: `${eloWinB}%` }} />
+                    </div>
                   </div>
-                );
-              })}
-            </div>
-          ) : (
+                )}
+
+                {[
+                  ...(myPwr && oppPwr
+                    ? [
+                        { label: 'Elo 레이팅', a: myPwr.elo, b: oppPwr.elo, fmt: (v: number) => `${Math.round(v)}`, lower: false },
+                        { label: '전력 보정 득실(SRS)', a: myPwr.srs, b: oppPwr.srs, fmt: (v: number) => (v >= 0 ? `+${v.toFixed(1)}` : v.toFixed(1)), lower: false },
+                      ]
+                    : []),
+                  { label: '팀 타율', a: myBoardRow.teamAvg, b: oppBoardRow.teamAvg, fmt: formatRate, lower: false },
+                  { label: '팀 OPS', a: myBoardRow.teamOps, b: oppBoardRow.teamOps, fmt: (v: number) => v.toFixed(3), lower: false },
+                  {
+                    label: `팀 ERA(${eraBasis}회)`,
+                    a: myBoardRow.teamEra ?? 99,
+                    b: oppBoardRow.teamEra ?? 99,
+                    fmt: (v: number) => (v >= 90 ? '—' : v.toFixed(2)),
+                    lower: true,
+                  },
+                  { label: 'S+·S 보유', a: myBoardRow.highTierCount, b: oppBoardRow.highTierCount, fmt: (v: number) => `${v}명`, lower: false },
+                ].map((m) => {
+                  const aWin = m.lower ? m.a < m.b : m.a > m.b;
+                  const bWin = m.lower ? m.b < m.a : m.b > m.a;
+                  return (
+                    <div key={m.label} className="grid grid-cols-3 items-center text-xs bg-canvas/70 rounded-lg px-3 py-2">
+                      <span className={`font-mono font-black tabular-nums ${aWin ? 'text-brand-soft' : 'text-ink-3'}`}>
+                        {m.fmt(m.a)}
+                      </span>
+                      <span className="text-center text-[11px] text-ink-2 font-semibold">{m.label}</span>
+                      <span className={`font-mono font-black text-right tabular-nums ${bWin ? 'text-rose-400' : 'text-ink-3'}`}>
+                        {m.fmt(m.b)}
+                      </span>
+                    </div>
+                  );
+                })}
+              </div>
+            );
+          })() : (
             <p className="text-xs text-ink-3 py-6 text-center">비교할 상대 팀을 선택해 주세요.</p>
           )}
         </div>

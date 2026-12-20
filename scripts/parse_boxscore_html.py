@@ -130,12 +130,14 @@ def decode_html(raw: bytes) -> str:
     return raw.decode("utf-8", errors="replace")
 
 
-def write_json_pair(name: str, payload: Any, out_only: bool = False) -> None:
+def write_json_pair(name: str, payload: Any, out_only: bool = False, compact_out: bool = False) -> None:
     OUT_DIR.mkdir(parents=True, exist_ok=True)
-    (OUT_DIR / name).write_text(
-        json.dumps(payload, ensure_ascii=False, indent=2) + "\n",
-        encoding="utf-8",
+    out_text = (
+        json.dumps(payload, ensure_ascii=False, separators=(",", ":"))
+        if compact_out
+        else json.dumps(payload, ensure_ascii=False, indent=2) + "\n"
     )
+    (OUT_DIR / name).write_text(out_text, encoding="utf-8")
     if not out_only:
         PUB_DIR.mkdir(parents=True, exist_ok=True)
         (PUB_DIR / name).write_text(
@@ -1359,6 +1361,7 @@ def resolve_club_and_season(
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--limit", type=int, default=0, help="테스트용 최대 파싱 경기 수(0=전체)")
+    parser.add_argument("--include-public-raw", action="store_true", help="public/data/games에도 거대 경기별 상세 JSON(game_bat/game_pit/games) 출력")
     args = parser.parse_args()
 
     sources = discover_sources()
@@ -1898,13 +1901,18 @@ def main() -> int:
             prev_np = r.get("np")
             prev_outs = r.get("outs")
 
-    # 연도별 상세 JSON 저장
+    # 연도별 상세 JSON 저장 (기본: 오프라인 학습용 data/out/games에만 경량 compact 저장, public은 요약 파일만 배포)
+    if not args.include_public_raw and PUB_DIR.exists():
+        for pattern in ("games_*.json", "game_bat_*.json", "game_pit_*.json"):
+            for old_fp in PUB_DIR.glob(pattern):
+                old_fp.unlink()
+
     seasons_sorted = sorted(games_by_year.keys())
     for yk in seasons_sorted:
         games_by_year[yk].sort(key=lambda x: (x.get("game_date") or x.get("date_mmdd") or "", x.get("time") or "", x["game_idx"]))
-        write_json_pair(f"games_{yk}.json", games_by_year[yk])
-        write_json_pair(f"game_bat_{yk}.json", bat_by_year[yk])
-        write_json_pair(f"game_pit_{yk}.json", pit_by_year[yk])
+        write_json_pair(f"games_{yk}.json", games_by_year[yk], out_only=not args.include_public_raw, compact_out=True)
+        write_json_pair(f"game_bat_{yk}.json", bat_by_year[yk], out_only=not args.include_public_raw, compact_out=True)
+        write_json_pair(f"game_pit_{yk}.json", pit_by_year[yk], out_only=not args.include_public_raw, compact_out=True)
 
     # clubs.json (동명 구단 club_idx 재등록 추적용 same_name_club_ids 포함)
     name_to_cids: dict[str, list[str]] = defaultdict(list)

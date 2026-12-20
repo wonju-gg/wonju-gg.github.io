@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-19T09:35:28Z",
+  "generated_at": "2026-12-20T12:20:06Z",
   "pa_tuple_schema": [
     "inning",
     "outcome",
@@ -15,25 +15,32 @@
     "2008",
     "2009",
     "2010",
+    "2011",
+    "2020",
+    "2021",
     "2026"
   ],
   "has_unknown_season": false,
-  "total_games": 410,
+  "total_games": 1459,
   "game_counts": {
     "2008": 119,
     "2009": 132,
-    "2010": 149,
-    "2026": 10
+    "2010": 231,
+    "2011": 279,
+    "2020": 441,
+    "2021": 16,
+    "2026": 241
   },
   "league_counts": {
-    "북원": 403,
-    "영서": 7
+    "북원": 992,
+    "원주시 야구연합회 (2011 토요리그)": 120,
+    "영서": 347
   },
   "stage_counts": {},
-  "stadium_count": 12,
-  "club_count": 42,
-  "player_count": 863,
-  "pa_token_coverage_pct": 100.0,
+  "stadium_count": 13,
+  "club_count": 68,
+  "player_count": 1970,
+  "pa_token_coverage_pct": 99.99,
   "field_availability_by_year": {
     "2008": {
       "games": 119,
@@ -70,53 +77,294 @@
       "has_linescore_heb": 7
     },
     "2010": {
-      "games": 149,
-      "has_time": 149,
-      "has_stadium": 149,
-      "has_linescore": 149,
-      "has_game_sum": 149,
-      "has_batting": 147,
-      "has_pitching": 147,
-      "has_positions": 147,
-      "has_pa_tokens": 147,
-      "has_season_avg_snap": 147,
-      "has_pit_np": 147,
-      "has_pit_er": 147,
-      "has_pit_bf": 147,
-      "has_pit_season_era_snap": 147,
+      "games": 231,
+      "has_time": 231,
+      "has_stadium": 231,
+      "has_linescore": 231,
+      "has_game_sum": 231,
+      "has_batting": 229,
+      "has_pitching": 229,
+      "has_positions": 229,
+      "has_pa_tokens": 229,
+      "has_season_avg_snap": 229,
+      "has_pit_np": 229,
+      "has_pit_er": 229,
+      "has_pit_bf": 229,
+      "has_pit_season_era_snap": 229,
       "has_linescore_heb": 2
     },
+    "2011": {
+      "games": 279,
+      "has_time": 279,
+      "has_stadium": 279,
+      "has_linescore": 279,
+      "has_game_sum": 279,
+      "has_batting": 270,
+      "has_pitching": 270,
+      "has_positions": 270,
+      "has_pa_tokens": 270,
+      "has_season_avg_snap": 270,
+      "has_pit_np": 270,
+      "has_pit_er": 270,
+      "has_pit_bf": 270,
+      "has_pit_season_era_snap": 270,
+      "has_linescore_heb": 9
+    },
+    "2020": {
+      "games": 441,
+      "has_time": 441,
+      "has_stadium": 441,
+      "has_linescore": 441,
+      "has_linescore_heb": 441,
+      "has_game_sum": 441,
+      "has_batting": 441,
+      "has_pitching": 441,
+      "has_positions": 441,
+      "has_pa_tokens": 441,
+      "has_season_avg_snap": 441,
+      "has_pit_np": 441,
+      "has_pit_er": 441,
+      "has_pit_bf": 441,
+      "has_pit_season_era_snap": 426
+    },
+    "2021": {
+      "games": 16,
+      "has_time": 16,
+      "has_stadium": 16,
+      "has_linescore": 16,
+      "has_linescore_heb": 16,
+      "has_game_sum": 16,
+      "has_batting": 16,
+      "has_pitching": 16,
+      "has_positions": 16,
+      "has_pa_tokens": 16,
+      "has_season_avg_snap": 16,
+      "has_pit_np": 16,
+      "has_pit_er": 16,
+      "has_pit_bf": 16,
+      "has_pit_season_era_snap": 16
+    },
     "2026": {
-      "games": 10,
-      "has_time": 10,
-      "has_stadium": 10,
-      "has_linescore": 10,
-      "has_linescore_heb": 10,
-      "has_game_sum": 10,
-      "has_batting": 10,
-      "has_pitching": 10,
-      "has_positions": 10,
-      "has_pa_tokens": 10,
-      "has_season_avg_snap": 10,
-      "has_pit_np": 10,
-      "has_pit_er": 10,
-      "has_pit_bf": 10,
-      "has_pit_season_era_snap": 10
+      "games": 241,
+      "has_time": 241,
+      "has_stadium": 241,
+      "has_linescore": 240,
+      "has_linescore_heb": 241,
+      "has_game_sum": 241,
+      "has_batting": 223,
+      "has_pitching": 223,
+      "has_positions": 216,
+      "has_pa_tokens": 222,
+      "has_season_avg_snap": 223,
+      "has_pit_np": 223,
+      "has_pit_er": 223,
+      "has_pit_bf": 223,
+      "has_pit_season_era_snap": 222
     }
   },
-  "total_pa_parsed": 25283,
-  "unknown_pa_tokens_top80": [],
-  "club_dt_emblem_mismatch_count": 410,
+  "total_pa_parsed": 89013,
+  "unknown_pa_tokens_top80": [
+    [
+      "부정타격",
+      3
+    ],
+    [
+      "타자타구",
+      2
+    ],
+    [
+      "인우월2",
+      1
+    ],
+    [
+      "인좌월2,도루",
+      1
+    ],
+    [
+      "인좌중2",
+      1
+    ],
+    [
+      "인좌월2",
+      1
+    ],
+    [
+      "인우월2,도루",
+      1
+    ]
+  ],
+  "club_dt_emblem_mismatch_count": 1459,
   "club_player_vote_fallback_count": 0,
   "club_player_vote_fallback_sample": [],
-  "linescore_heb_blank_legacy_count": 770,
+  "linescore_heb_blank_legacy_count": 1474,
   "unverified_season_count": 0,
   "ab_h_mismatch_count": 0,
   "ab_h_mismatch_sample": [],
-  "pa_ab_mismatch_count": 0,
-  "pa_ab_mismatch_sample": [],
-  "sum_mismatch_count": 0,
-  "sum_mismatch_sample": [],
+  "pa_ab_mismatch_count": 10,
+  "pa_ab_mismatch_sample": [
+    {
+      "game_idx": 1224513,
+      "season": 2020,
+      "side": "away",
+      "name": "임영길",
+      "ab": 3,
+      "d_ab": 2,
+      "h": 0,
+      "d_h": 0,
+      "raws": [
+        "3플",
+        "부정타격",
+        "우플"
+      ]
+    },
+    {
+      "game_idx": 1258211,
+      "season": 2020,
+      "side": "away",
+      "name": "김갑곤",
+      "ab": 2,
+      "d_ab": 1,
+      "h": 0,
+      "d_h": 0,
+      "raws": [
+        "삼진",
+        "타자타구"
+      ]
+    },
+    {
+      "game_idx": 1706041,
+      "season": 2026,
+      "side": "home",
+      "name": "유서진",
+      "ab": 2,
+      "d_ab": 1,
+      "h": 2,
+      "d_h": 1,
+      "raws": [
+        "사구,도루",
+        "우전안,도루",
+        "인우월2"
+      ]
+    },
+    {
+      "game_idx": 1708912,
+      "season": 2026,
+      "side": "home",
+      "name": "김성민",
+      "ab": 4,
+      "d_ab": 3,
+      "h": 2,
+      "d_h": 1,
+      "raws": [
+        "유내안,주자아웃",
+        "중플",
+        "3땅병살",
+        "인좌월2,도루"
+      ]
+    },
+    {
+      "game_idx": 1708920,
+      "season": 2026,
+      "side": "home",
+      "name": "정의병",
+      "ab": 3,
+      "d_ab": 2,
+      "h": 1,
+      "d_h": 1,
+      "raws": [
+        "1땅",
+        "4구,도루",
+        "좌안,도루",
+        "부정타격"
+      ]
+    },
+    {
+      "game_idx": 1710349,
+      "season": 2026,
+      "side": "home",
+      "name": "강동하",
+      "ab": 2,
+      "d_ab": 1,
+      "h": 1,
+      "d_h": 1,
+      "raws": [
+        "좌월2",
+        "부정타격"
+      ]
+    },
+    {
+      "game_idx": 1712395,
+      "season": 2026,
+      "side": "away",
+      "name": "박준선",
+      "ab": 1,
+      "d_ab": 0,
+      "h": 0,
+      "d_h": 0,
+      "raws": [
+        "타자타구",
+        "4구"
+      ]
+    },
+    {
+      "game_idx": 1712713,
+      "season": 2026,
+      "side": "away",
+      "name": "최성혁",
+      "ab": 4,
+      "d_ab": 3,
+      "h": 2,
+      "d_h": 1,
+      "raws": [
+        "유땅",
+        "인좌중2",
+        "우안",
+        "2플"
+      ]
+    },
+    {
+      "game_idx": 1719065,
+      "season": 2026,
+      "side": "home",
+      "name": "이도경",
+      "ab": 4,
+      "d_ab": 3,
+      "h": 2,
+      "d_h": 1,
+      "raws": [
+        "좌월2",
+        "인좌월2",
+        "유실[E6-3]",
+        "좌플"
+      ]
+    },
+    {
+      "game_idx": 1719675,
+      "season": 2026,
+      "side": "away",
+      "name": "박민상",
+      "ab": 4,
+      "d_ab": 3,
+      "h": 3,
+      "d_h": 2,
+      "raws": [
+        "좌안",
+        "중플",
+        "우월3,주자아웃",
+        "인우월2,도루"
+      ]
+    }
+  ],
+  "sum_mismatch_count": 1,
+  "sum_mismatch_sample": [
+    {
+      "game_idx": 1710376,
+      "side": "both",
+      "check": "game_sum_hr",
+      "a": 2,
+      "b": 3
+    }
+  ],
   "parse_error_count": 0,
   "parse_errors_sample": []
 }

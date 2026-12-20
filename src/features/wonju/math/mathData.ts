@@ -58,10 +58,54 @@ export interface MathGraphData {
   oneClubTop: { id: string; seasons: number; club: string; team?: string }[];
 }
 
+export interface GameMlInsightsData {
+  meta: { scheduleGames: number; boxscoreGames: number };
+  eloValidation: {
+    gamesEvaluated: number;
+    accuracy: number | null;
+    brier: number | null;
+    logLoss: number | null;
+    naiveBrier: number;
+    naiveLogLoss: number;
+  };
+  teamPower: Record<
+    string,
+    {
+      club: string;
+      div: string;
+      elo: number;
+      srs: number;
+      offSrs: number;
+      defSrs: number;
+      g: number;
+      w: number;
+      l: number;
+      t: number;
+      lastSeason: number;
+      form5: string;
+    }
+  >;
+  parkFactors: {
+    stadiums: Record<string, { games: number; avgRuns: number; parkFactor: number }>;
+    timeBuckets: Record<string, { games: number; avgRuns: number; runFactor: number }>;
+  };
+  xwobaCv: { nObs: number; rawWobaWmae: number | null; xwobaWmae: number | null; improved: boolean };
+  batterQuality: Record<
+    string,
+    { xwoba: number; woba: number; xba: number; luckGap: number; ofPct: number; ewma5Ops: number | null; boxPa: number }
+  >;
+  restCurve: { key: string; label: string; g: number; era7: number; bbPct: number; kPct: number; avgNp: number }[];
+  pitcherLoad: Record<
+    string,
+    { g: number; avgNp: number; maxNp: number; avgGsc: number; shortRestPct: number }
+  >;
+}
+
 const cache: {
   priors?: Promise<MathPriorsData | null>;
   forecasts?: Promise<MathForecastsData | null>;
   graph?: Promise<MathGraphData | null>;
+  gameMl?: Promise<GameMlInsightsData | null>;
 } = {};
 
 async function fetchMathJson<T>(fileName: string): Promise<T | null> {
@@ -87,6 +131,11 @@ export function loadMathForecasts(): Promise<MathForecastsData | null> {
 export function loadMathGraph(): Promise<MathGraphData | null> {
   if (!cache.graph) cache.graph = fetchMathJson<MathGraphData>('math_graph.json');
   return cache.graph;
+}
+
+export function loadGameMlInsights(): Promise<GameMlInsightsData | null> {
+  if (!cache.gameMl) cache.gameMl = fetchMathJson<GameMlInsightsData>('game_ml_insights.json');
+  return cache.gameMl;
 }
 
 /** Resolve best stratum key (e.g. "2026|37") from season & league metadata */

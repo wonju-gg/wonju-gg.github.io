@@ -331,7 +331,54 @@ export function SprayChartCard({ playerId, playerName, playerType, period }: Spr
     }
 
     const batterExtra = playerType === 'BATTER' ? (sc as SprayBucket) : null;
-    const dots = generateFieldDots(sc.bips, `${playerId}-${selectedScope}`);
+    let effectiveBips = sc.bips;
+    if (!effectiveBips || Object.keys(effectiveBips).length === 0) {
+      const fbBips: Record<string, number> = {};
+      const outMap = sc.out || {};
+      const hitDir = batterExtra?.hit_dir || dir;
+      const outDir = batterExtra?.out_dir || dir;
+      const xbhDir = batterExtra?.xbh_dir || hitDir;
+      const hrDir = batterExtra?.hr_dir || xbhDir;
+
+      const distribute = (ocKey: string, total: number, prefDir: Record<string, number>, fallbackZone: string) => {
+        if (total <= 0) return;
+        const keys = Object.keys(prefDir).filter((k) => (prefDir[k] || 0) > 0);
+        if (keys.length === 0) {
+          fbBips[`${ocKey}:${fallbackZone}`] = (fbBips[`${ocKey}:${fallbackZone}`] || 0) + total;
+          return;
+        }
+        const sumW = keys.reduce((s, k) => s + (prefDir[k] || 0), 0);
+        let rem = total;
+        keys.forEach((k, idx) => {
+          const share = idx === keys.length - 1 ? rem : Math.round((total * (prefDir[k] || 0)) / Math.max(1, sumW));
+          const take = Math.max(0, Math.min(rem, share));
+          if (take > 0) fbBips[`${ocKey}:${k}`] = (fbBips[`${ocKey}:${k}`] || 0) + take;
+          rem -= take;
+        });
+      };
+
+      const hrTot = outMap.HR || 0;
+      const hrOtf = batterExtra?.hr_otf ?? 0;
+      const hrG = batterExtra?.hr_g ?? Math.max(0, hrTot - hrOtf);
+      distribute('HR_OTF', hrOtf, hrDir, 'CF');
+      distribute('HR_G', hrG, hrDir, 'CF');
+      distribute('3B', outMap['3B'] || 0, xbhDir, 'RC');
+      distribute('2B', outMap['2B'] || 0, xbhDir, 'LC');
+      distribute('1B', outMap['1B'] || 0, hitDir, 'IF');
+      const outTot =
+        (outMap.GB || 0) +
+        (outMap.LD || 0) +
+        (outMap.FB || 0) +
+        (outMap.PU || 0) +
+        (outMap.SF || 0) +
+        (outMap.ROE || 0) +
+        (outMap.FC || 0) +
+        (outMap.DP || 0);
+      distribute('OUT', outTot, outDir, 'IF');
+      effectiveBips = fbBips;
+    }
+
+    const dots = generateFieldDots(effectiveBips, `${playerId}-${selectedScope}`);
     const countsByOutcome: Record<BipOutcome, number> = {
       '1B': 0,
       '2B': 0,
@@ -340,11 +387,9 @@ export function SprayChartCard({ playerId, playerName, playerType, period }: Spr
       HR_G: 0,
       OUT: 0,
     };
-    if (sc.bips) {
-      for (const [k, cnt] of Object.entries(sc.bips)) {
-        const oc = k.split(':')[0] as BipOutcome;
-        if (oc in countsByOutcome) countsByOutcome[oc] += cnt;
-      }
+    for (const [k, cnt] of Object.entries(effectiveBips)) {
+      const oc = k.split(':')[0] as BipOutcome;
+      if (oc in countsByOutcome) countsByOutcome[oc] += cnt;
     }
     const totalHits =
       countsByOutcome['1B'] +

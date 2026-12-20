@@ -92,7 +92,18 @@ export interface GameMlInsightsData {
   xwobaCv: { nObs: number; rawWobaWmae: number | null; xwobaWmae: number | null; improved: boolean };
   batterQuality: Record<
     string,
-    { xwoba: number; woba: number; xba: number; luckGap: number; ofPct: number; ewma5Ops: number | null; boxPa: number }
+    {
+      xwoba: number;
+      woba: number;
+      xba: number;
+      xslg?: number;
+      luckGap: number;
+      luckZ?: number;
+      ofPct: number;
+      xwobaPct?: number;
+      ewma5Ops: number | null;
+      boxPa: number;
+    }
   >;
   restCurve: { key: string; label: string; g: number; era7: number; bbPct: number; kPct: number; avgNp: number }[];
   pitcherLoad: Record<
@@ -100,9 +111,41 @@ export interface GameMlInsightsData {
     { g: number; avgNp: number; maxNp: number; avgGsc: number; shortRestPct: number }
   >;
   conformalOps?: {
-    cv: { n: number; wMAE: number; wRMSE: number; wCRPS: number; cov90: number; q90: number } | null;
+    cv: {
+      n: number;
+      wMAE: number;
+      wRMSE: number;
+      wCRPS: number;
+      cov90: number;
+      avgWidth90?: number;
+      intervalMethod?: string;
+      cqrCov90?: number;
+      cqrWidth90?: number;
+      scaledCov90?: number;
+      scaledWidth90?: number;
+      q90?: number;
+    } | null;
+    cvComponents?: Record<string, { wMAE: number; wRMSE: number }>;
     beatsBaseline: boolean;
-    forecasts: Record<string, { mu: number; lo90: number; hi90: number }>;
+    forecasts: Record<
+      string,
+      {
+        targetYear?: number;
+        div?: string;
+        mu: number;
+        lo90: number;
+        hi90: number;
+        avg?: number;
+        obp?: number;
+        slg?: number;
+        iso?: number;
+        bbPct?: number;
+        kPct?: number;
+        pctRank?: number;
+        confTier?: 'high' | 'mid' | 'low';
+        exp50?: { ab: number; h: number; hr: number; tb: number; bb: number; so: number };
+      }
+    >;
   };
   winExpectancy?: {
     validation: {
@@ -212,9 +255,12 @@ const cache: {
   stadiums?: Promise<Record<string, StadiumSummary> | null>;
 } = {};
 
+const DATA_CACHE_TAG = '20261220_02';
+
 async function fetchJsonPath<T>(relPath: string): Promise<T | null> {
   try {
-    const res = await fetch(`${import.meta.env.BASE_URL}data/${relPath}`);
+    const sep = relPath.includes('?') ? '&' : '?';
+    const res = await fetch(`${import.meta.env.BASE_URL}data/${relPath}${sep}v=${DATA_CACHE_TAG}`);
     if (!res.ok) return null;
     return (await res.json()) as T;
   } catch {

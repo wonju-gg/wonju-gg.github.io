@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Award, Compass, Sparkles, TrendingUp } from 'lucide-react';
+import { Award, Compass, Sparkles, Target, TrendingUp } from 'lucide-react';
 import {
   loadGameMlInsights,
   loadMathForecasts,
@@ -40,34 +40,51 @@ export function ProfileMathLabCard({
   }, [batters]);
 
   const fc = playerType === 'BATTER' ? forecasts?.ops?.forecasts?.[playerId] : null;
+  const cf = playerType === 'BATTER' ? gameMl?.conformalOps?.forecasts?.[playerId] : null;
+  const useUnifiedCf = Boolean(gameMl?.conformalOps?.beatsBaseline && cf);
   const mip = playerType === 'BATTER' ? forecasts?.mipPassed?.[playerId] : null;
   const dtwList = playerType === 'BATTER' ? forecasts?.dtwLegends?.[playerId] : null;
   const batterQ = playerType === 'BATTER' ? gameMl?.batterQuality?.[playerId] : null;
   const pitcherL = playerType === 'PITCHER' ? gameMl?.pitcherLoad?.[playerId] : null;
 
-  if (!fc && !mip && !batterQ && !pitcherL && (!dtwList || dtwList.length === 0)) {
+  if (!fc && !cf && !mip && !batterQ && !pitcherL && (!dtwList || dtwList.length === 0)) {
     return null;
   }
 
-  // Kalman 5-season band + next season forecast points
+  // Unified next-season (2027) target & band points
   const trendPts = fc?.trend || [];
-  const nextYear = trendPts.length > 0 ? trendPts[trendPts.length - 1][0] + 1 : 2027;
-  const allBandPts = fc
-    ? [
-        ...trendPts.map((t) => ({
-          year: t[0],
-          mu: t[1],
-          sd: t[2],
-          raw: t.length >= 4 ? t[3] : null,
-          isNext: false,
-        })),
-        { year: nextYear, mu: fc.mu, sd: fc.sd, raw: null, isNext: true },
-      ]
-    : [];
+  const nextYear = cf?.targetYear || (trendPts.length > 0 ? trendPts[trendPts.length - 1][0] + 1 : 2027);
+  const nextMu = useUnifiedCf && cf ? cf.mu : fc?.mu ?? null;
+  const nextLo =
+    useUnifiedCf && cf
+      ? cf.lo90
+      : fc
+        ? Math.max(0.2, fc.mu - 1.645 * fc.sd)
+        : null;
+  const nextHi =
+    useUnifiedCf && cf
+      ? cf.hi90
+      : fc
+        ? Math.min(2.2, fc.mu + 1.645 * fc.sd)
+        : null;
 
-  // SVG coordinates for Kalman band
+  const allBandPts = [
+    ...trendPts.map((t) => ({
+      year: t[0],
+      mu: t[1],
+      lo: t[1] - 1.645 * t[2],
+      hi: t[1] + 1.645 * t[2],
+      raw: t.length >= 4 ? t[3] : null,
+      isNext: false,
+    })),
+    ...(nextMu != null && nextLo != null && nextHi != null
+      ? [{ year: nextYear, mu: nextMu, lo: nextLo, hi: nextHi, raw: null, isNext: true }]
+      : []),
+  ];
+
+  // SVG coordinates for OU-Kalman + 2027 Conformal band
   const svgW = 460;
-  const svgH = 155;
+  const svgH = 160;
   const padL = 38;
   const padR = 18;
   const padT = 16;
@@ -76,12 +93,13 @@ export function ProfileMathLabCard({
   const plotH = svgH - padT - padB;
 
   const valsForScale = allBandPts.flatMap((p) => [
-    p.mu - 1.645 * p.sd,
-    p.mu + 1.645 * p.sd,
+    p.lo,
+    p.hi,
+    p.mu,
     ...(p.raw != null ? [p.raw] : []),
   ]);
   const minVal = valsForScale.length ? Math.max(0.2, Math.min(...valsForScale) - 0.06) : 0.5;
-  const maxVal = valsForScale.length ? Math.min(2.2, Math.max(...valsForScale) + 0.06) : 1.3;
+  const maxVal = valsForScale.length ? Math.min(2.3, Math.max(...valsForScale) + 0.06) : 1.3;
 
   const mapX = (i: number) =>
     allBandPts.length <= 1 ? padL + plotW / 2 : padL + (i / (allBandPts.length - 1)) * plotW;
@@ -90,18 +108,25 @@ export function ProfileMathLabCard({
   const bandPolygon =
     allBandPts.length >= 2
       ? [
-          ...allBandPts.map((p, i) => `${mapX(i).toFixed(1)},${mapY(p.mu + 1.645 * p.sd).toFixed(1)}`),
+          ...allBandPts.map((p, i) => `${mapX(i).toFixed(1)},${mapY(p.hi).toFixed(1)}`),
           ...[...allBandPts]
             .reverse()
             .map((p, idx) => {
               const i = allBandPts.length - 1 - idx;
-              return `${mapX(i).toFixed(1)},${mapY(p.mu - 1.645 * p.sd).toFixed(1)}`;
+              return `${mapX(i).toFixed(1)},${mapY(p.lo).toFixed(1)}`;
             }),
         ].join(' ')
       : '';
 
-  const selectedModel = forecasts?.ops?.selectedModel || 'kalman';
-  const cov90 = forecasts?.ops?.cv?.[selectedModel]?.cov90;
+  const cvMain = gameMl?.conformalOps?.cv;
+  const cvKalman = forecasts?.ops?.cv?.kalman;
+
+  const confBadge =
+    cf?.confTier === 'high'
+      ? { text: '표본 충분 · 신뢰도 높음', cls: 'bg-emerald-500/15 border-emerald-500/35 text-emerald-300' }
+      : cf?.confTier === 'mid'
+        ? { text: '표본 보통', cls: 'bg-sky-500/15 border-sky-500/35 text-sky-300' }
+        : { text: '소표본 · 변동폭 주의', cls: 'bg-amber-500/15 border-amber-500/35 text-amber-300' };
 
   return (
     <section className="bg-card border border-line/80 rounded-xl p-4 sm:p-5 space-y-5">
@@ -112,7 +137,9 @@ export function ProfileMathLabCard({
           </div>
           <div>
             <h2 className="text-sm sm:text-base font-black text-white">Math Lab 고급 스카우팅 분석</h2>
-            <p className="text-[11px] text-ink-3">Kalman 기량 추세 · 타구질 xwOBA · 통계 검증 MIP · 투구부하 · DTW 레전드</p>
+            <p className="text-[11px] text-ink-3">
+              2027 컴포넌트 예측(CQR) · OU-Kalman 추세 · Ridge 타구질 xwOBA · 통계 검증 MIP · DTW 레전드
+            </p>
           </div>
         </div>
 
@@ -128,23 +155,112 @@ export function ProfileMathLabCard({
         )}
       </div>
 
+      {/* 0. 통합 2027 시즌 AI 스카우팅 예상 성적표 */}
+      {useUnifiedCf && cf && (
+        <div className="bg-gradient-to-br from-brand/10 via-canvas/90 to-emerald-500/10 border border-brand/35 rounded-xl p-4 space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="inline-flex items-center gap-1.5 text-sm font-black text-white">
+                <Target className="w-4 h-4 text-amber-400" />
+                {cf.targetYear || 2027} 시즌 AI 예상 성적표
+              </span>
+              {cf.div && (
+                <span className="text-[11px] px-2 py-0.5 rounded-md bg-card-2 border border-line text-ink-2 font-bold">
+                  {cf.div} 기준
+                </span>
+              )}
+              {cf.pctRank != null && (
+                <span className="text-[11px] px-2 py-0.5 rounded-md bg-amber-500/15 border border-amber-400/35 text-amber-300 font-bold tabular-nums">
+                  {cf.div || '리그'} 상위 {Math.max(1, Math.round(100 - cf.pctRank))}%
+                </span>
+              )}
+            </div>
+            <span className={`text-[11px] px-2.5 py-0.5 rounded-full border font-bold ${confBadge.cls}`}>
+              {confBadge.text}
+            </span>
+          </div>
+
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+            <div className="bg-canvas/85 border border-line/60 rounded-lg p-3 text-center">
+              <p className="text-[11px] text-ink-3">예상 타율 (AVG)</p>
+              <p className="text-lg sm:text-xl font-black font-mono text-white tabular-nums mt-0.5">
+                {cf.avg != null ? formatRate(cf.avg) : '—'}
+              </p>
+              {cf.kPct != null && (
+                <p className="text-[11px] font-mono text-ink-3 mt-0.5">예상 삼진율 {cf.kPct.toFixed(1)}%</p>
+              )}
+            </div>
+            <div className="bg-canvas/85 border border-line/60 rounded-lg p-3 text-center">
+              <p className="text-[11px] text-ink-3">예상 출루율 (OBP)</p>
+              <p className="text-lg sm:text-xl font-black font-mono text-brand-soft tabular-nums mt-0.5">
+                {cf.obp != null ? formatRate(cf.obp) : '—'}
+              </p>
+              {cf.bbPct != null && (
+                <p className="text-[11px] font-mono text-ink-3 mt-0.5">볼넷·사구율 {cf.bbPct.toFixed(1)}%</p>
+              )}
+            </div>
+            <div className="bg-canvas/85 border border-line/60 rounded-lg p-3 text-center">
+              <p className="text-[11px] text-ink-3">예상 장타율 (SLG)</p>
+              <p className="text-lg sm:text-xl font-black font-mono text-emerald-300 tabular-nums mt-0.5">
+                {cf.slg != null ? formatRate(cf.slg) : '—'}
+              </p>
+              {cf.iso != null && (
+                <p className="text-[11px] font-mono text-ink-3 mt-0.5">순수장타 {formatRate(cf.iso)}</p>
+              )}
+            </div>
+            <div className="bg-canvas/85 border border-amber-400/35 rounded-lg p-3 text-center">
+              <p className="text-[11px] text-amber-200 font-semibold">예상 OPS (90% CQR)</p>
+              <p className="text-lg sm:text-xl font-black font-mono text-amber-300 tabular-nums mt-0.5">
+                {cf.mu.toFixed(3)}
+              </p>
+              <p className="text-[11px] font-mono text-ink-3 mt-0.5 tabular-nums">
+                {cf.lo90.toFixed(3)} ~ {cf.hi90.toFixed(3)}
+              </p>
+            </div>
+          </div>
+
+          {cf.exp50 && (
+            <div className="flex flex-wrap items-center justify-between gap-2 bg-canvas/75 border border-line/60 rounded-lg px-3 py-2 text-xs">
+              <span className="font-bold text-slate-200">50타석(1시즌 기준) 기대 성적</span>
+              <div className="flex flex-wrap items-center gap-x-3 gap-y-1 font-mono tabular-nums text-[11px] sm:text-xs">
+                <span className="text-ink-2">타수 <strong className="text-white">{cf.exp50.ab}</strong></span>
+                <span className="text-ink-2">안타 <strong className="text-amber-300">{cf.exp50.h}</strong></span>
+                <span className="text-ink-2">총루타 <strong className="text-sky-300">{cf.exp50.tb}</strong></span>
+                <span className="text-ink-2">홈런 <strong className="text-rose-300">{cf.exp50.hr}</strong></span>
+                <span className="text-ink-2">볼넷·사구 <strong className="text-emerald-300">{cf.exp50.bb}</strong></span>
+                <span className="text-ink-2">삼진 <strong className="text-slate-300">{cf.exp50.so}</strong></span>
+              </div>
+            </div>
+          )}
+
+          {cvMain && (
+            <p className="text-[11px] text-ink-3 leading-relaxed">
+              ※ 검증 기준(n={cvMain.n}): 다변량 컴포넌트 GBDT(wMAE {cvMain.wMAE.toFixed(3)})가{' '}
+              {cvKalman ? `OU-Kalman(${cvKalman.wMAE.toFixed(3)})` : '단변량 기준선'} 대비 오차를 줄였으며,{' '}
+              {(cvMain.intervalMethod || 'cqr').toUpperCase()} 적응형 90% 구간 실측 커버리지는{' '}
+              <span className="font-mono text-white">{(cvMain.cov90 * 100).toFixed(1)}%</span>입니다.
+            </p>
+          )}
+        </div>
+      )}
+
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
-        {/* 1. Kalman Smoothed 5시즌 기량 추세 밴드 (90% 구간) */}
-        {fc && allBandPts.length >= 2 && (
+        {/* 1. OU-Kalman Smoothed 기량 추세 + 2027 통합 예측 밴드 */}
+        {allBandPts.length >= 2 && (
           <div className="lg:col-span-7 bg-canvas/80 border border-line/70 rounded-xl p-3.5 sm:p-4 space-y-2">
             <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
               <span className="font-extrabold text-white inline-flex items-center gap-1.5">
                 <TrendingUp className="w-3.5 h-3.5 text-cyan-400" />
-                Kalman 기량 추세 & 90% 신뢰 밴드 (리그 보정 OPS)
+                OU-Kalman 기량 추세 &amp; {nextYear} 예측 밴드
               </span>
-              <span className="text-[11px] font-mono text-cyan-300">
-                {nextYear} 예측 {fc.mu.toFixed(3)} (±{(1.645 * fc.sd).toFixed(3)}) · {selectedModel.toUpperCase()}
-                {cov90 != null && ` · CV cov90 ${(cov90 * 100).toFixed(1)}%`}
-              </span>
+              {nextMu != null && nextLo != null && nextHi != null && (
+                <span className="text-[11px] font-mono text-cyan-300 tabular-nums">
+                  {nextYear} 예상 {nextMu.toFixed(3)} ({nextLo.toFixed(3)} ~ {nextHi.toFixed(3)})
+                </span>
+              )}
             </div>
 
             <svg viewBox={`0 0 ${svgW} ${svgH}`} className="w-full h-36 sm:h-44 overflow-visible">
-              {/* Y-axis ticks */}
               {[0, 0.5, 1].map((t) => {
                 const v = minVal + t * (maxVal - minVal);
                 const y = mapY(v);
@@ -158,10 +274,8 @@ export function ProfileMathLabCard({
                 );
               })}
 
-              {/* 90% credible band polygon */}
               {bandPolygon && <polygon points={bandPolygon} fill="rgba(56, 189, 248, 0.16)" />}
 
-              {/* Kalman smoothed trend line */}
               <polyline
                 fill="none"
                 stroke="#38bdf8"
@@ -171,7 +285,6 @@ export function ProfileMathLabCard({
                   .join(' ')}
               />
 
-              {/* Points + labels */}
               {allBandPts.map((p, i) => {
                 const cx = mapX(i);
                 const cy = mapY(p.mu);
@@ -185,12 +298,12 @@ export function ProfileMathLabCard({
                     <circle
                       cx={cx}
                       cy={cy}
-                      r={p.isNext ? 4.8 : 3.8}
+                      r={p.isNext ? 5.0 : 3.8}
                       fill={p.isNext ? '#fbbf24' : '#38bdf8'}
                       stroke="#131418"
                       strokeWidth="1.5"
                     >
-                      <title>{`${p.year} 추정 기량: ${p.mu.toFixed(3)}`}</title>
+                      <title>{`${p.year} ${p.isNext ? 'AI 예상 OPS' : '잠재 기량'}: ${p.mu.toFixed(3)} (90% ${p.lo.toFixed(3)}~${p.hi.toFixed(3)})`}</title>
                     </circle>
                     <text x={cx} y={svgH - 6} textAnchor="middle" fill={p.isNext ? '#fbbf24' : '#9e9eb1'} fontSize="10" fontWeight={p.isNext ? 'bold' : 'normal'}>
                       {p.isNext ? `${String(p.year).slice(2)}예측` : `${String(p.year).slice(2)}년`}
@@ -202,18 +315,18 @@ export function ProfileMathLabCard({
 
             <div className="flex flex-wrap items-center gap-3 text-[11px] text-ink-3">
               <span className="inline-flex items-center gap-1">
-                <span className="w-2.5 h-2.5 rounded-full bg-sky-400 inline-block" /> Kalman 잠재 기량
+                <span className="w-2.5 h-2.5 rounded-full bg-sky-400 inline-block" /> OU-Kalman 잠재 기량
               </span>
               <span className="inline-flex items-center gap-1">
-                <span className="w-2.5 h-2.5 rounded-full bg-amber-400 inline-block" /> 시즌 관측치 / 다음 시즌 예측
+                <span className="w-2.5 h-2.5 rounded-full bg-amber-400 inline-block" /> 시즌 관측치 / {nextYear} AI 예측
               </span>
               <span>음영: 90% 신뢰 구간</span>
             </div>
           </div>
         )}
 
-        {/* 2. DTW 닮은 성장 곡선 레전드 */}
-        <div className={`${fc && allBandPts.length >= 2 ? 'lg:col-span-5' : 'lg:col-span-12'} space-y-3`}>
+        {/* 2. DTW 레전드 + Ridge 타구질 / 투구부하 */}
+        <div className={`${allBandPts.length >= 2 ? 'lg:col-span-5' : 'lg:col-span-12'} space-y-3`}>
           {dtwList && dtwList.length > 0 && (
             <div className="bg-canvas/80 border border-line/70 rounded-xl p-3.5 space-y-2">
               <h3 className="text-xs font-extrabold text-white flex items-center gap-1.5">
@@ -249,28 +362,37 @@ export function ProfileMathLabCard({
           {batterQ && (
             <div className="bg-canvas/80 border border-line/70 rounded-xl p-3.5 space-y-2.5">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <h3 className="text-xs font-extrabold text-white">박스스코어 타구질 · 기대 성적</h3>
-                <div className="flex flex-wrap items-center gap-2">
-                  {batterQ.luckGap != null && (
-                    <span
-                      className={`text-[11px] font-bold px-2 py-0.5 rounded-full border ${
-                        batterQ.luckGap <= -0.025
-                          ? 'bg-sky-500/15 border-sky-500/35 text-sky-300'
-                          : batterQ.luckGap >= 0.025
-                            ? 'bg-amber-500/15 border-amber-500/35 text-amber-300'
-                            : 'bg-card-2 border-line text-ink-2'
-                      }`}
-                    >
-                      {batterQ.luckGap <= -0.025
-                        ? `타구질 대비 불운 (${batterQ.luckGap.toFixed(3)}) · 반등 기대`
-                        : batterQ.luckGap >= 0.025
-                          ? `정타 대비 고효율 (+${batterQ.luckGap.toFixed(3)}) · 행운 동반`
-                          : `실력·결과 일치 (${batterQ.luckGap >= 0 ? '+' : ''}${batterQ.luckGap.toFixed(3)})`}
+                <div className="flex items-center gap-2">
+                  <h3 className="text-xs font-extrabold text-white">박스스코어 타구질 · 기대 성적 (Ridge)</h3>
+                  {batterQ.xwobaPct != null && (
+                    <span className="text-[11px] px-2 py-0.5 rounded bg-amber-500/15 text-amber-300 font-bold tabular-nums">
+                      상위 {Math.max(1, Math.round(100 - batterQ.xwobaPct))}%
                     </span>
                   )}
-                  <span className="text-[11px] font-mono text-ink-3">{batterQ.boxPa}타석 기준</span>
                 </div>
+                <span className="text-[11px] font-mono text-ink-3">{batterQ.boxPa}타석 실측</span>
               </div>
+
+              {batterQ.luckGap != null && (
+                <div>
+                  <span
+                    className={`inline-block text-[11px] font-bold px-2.5 py-0.5 rounded-full border ${
+                      (batterQ.luckZ ?? 0) <= -0.9 || batterQ.luckGap <= -0.025
+                        ? 'bg-sky-500/15 border-sky-500/35 text-sky-300'
+                        : (batterQ.luckZ ?? 0) >= 0.9 || batterQ.luckGap >= 0.025
+                          ? 'bg-amber-500/15 border-amber-500/35 text-amber-300'
+                          : 'bg-card-2 border-line text-ink-2'
+                    }`}
+                  >
+                    {(batterQ.luckZ ?? 0) <= -0.9 || batterQ.luckGap <= -0.025
+                      ? `타구질 대비 불운 (Δ${batterQ.luckGap.toFixed(3)}${batterQ.luckZ != null ? `, z=${batterQ.luckZ.toFixed(1)}` : ''}) · 반등 기대`
+                      : (batterQ.luckZ ?? 0) >= 0.9 || batterQ.luckGap >= 0.025
+                        ? `정타 대비 고효율 (Δ+${batterQ.luckGap.toFixed(3)}${batterQ.luckZ != null ? `, z=+${batterQ.luckZ.toFixed(1)}` : ''}) · 행운 동반`
+                        : `실력·결과 일치 (Δ${batterQ.luckGap >= 0 ? '+' : ''}${batterQ.luckGap.toFixed(3)}${batterQ.luckZ != null ? `, z=${batterQ.luckZ >= 0 ? '+' : ''}${batterQ.luckZ.toFixed(1)}` : ''})`}
+                  </span>
+                </div>
+              )}
+
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-center">
                 <div className="bg-card-2 rounded-lg p-2">
                   <p className="text-[11px] text-ink-3">기대 xwOBA</p>
@@ -280,6 +402,9 @@ export function ProfileMathLabCard({
                 <div className="bg-card-2 rounded-lg p-2">
                   <p className="text-[11px] text-ink-3">기대 xBA</p>
                   <p className="text-sm font-black font-mono text-white tabular-nums">{formatRate(batterQ.xba)}</p>
+                  {batterQ.xslg != null && (
+                    <p className="text-[11px] font-mono text-ink-3">xSLG {formatRate(batterQ.xslg)}</p>
+                  )}
                 </div>
                 <div className="bg-card-2 rounded-lg p-2">
                   <p className="text-[11px] text-ink-3">외야 타구율</p>
@@ -292,22 +417,6 @@ export function ProfileMathLabCard({
                   </p>
                 </div>
               </div>
-              {gameMl?.conformalOps?.beatsBaseline && gameMl.conformalOps.forecasts?.[playerId] && (() => {
-                const cf = gameMl.conformalOps!.forecasts[playerId];
-                return (
-                  <div className="flex flex-wrap items-center justify-between gap-2 bg-card-2/80 border border-emerald-500/25 rounded-lg px-3 py-2 text-[11px]">
-                    <span className="font-bold text-emerald-300">
-                      다변량 GBDT + Conformal 다음 시즌 OPS 예측
-                    </span>
-                    <span className="font-mono text-white font-bold tabular-nums">
-                      예상 {cf.mu.toFixed(3)}{' '}
-                      <span className="text-ink-3 font-normal">
-                        (90% 구간 {cf.lo90.toFixed(3)} ~ {cf.hi90.toFixed(3)})
-                      </span>
-                    </span>
-                  </div>
-                );
-              })()}
             </div>
           )}
 

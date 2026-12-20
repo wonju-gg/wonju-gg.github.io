@@ -3881,15 +3881,15 @@
     {
       "from": "3217",
       "fromTeam": "청춘야구단A",
-      "to": "8544",
-      "toTeam": "원주베스트야구단",
+      "to": "12430",
+      "toTeam": "원주OB야구단",
       "count": 11
     },
     {
       "from": "3217",
       "fromTeam": "청춘야구단A",
-      "to": "12430",
-      "toTeam": "원주OB야구단",
+      "to": "8544",
+      "toTeam": "원주베스트야구단",
       "count": 11
     },
     {
@@ -4278,15 +4278,15 @@
       "count": 6
     },
     {
-      "from": "23762",
-      "fromTeam": "쓰리고",
+      "from": "19215",
+      "fromTeam": "명성S 야구단",
       "to": "2557",
       "toTeam": "원주 라피즈",
       "count": 6
     },
     {
-      "from": "19215",
-      "fromTeam": "명성S 야구단",
+      "from": "23762",
+      "fromTeam": "쓰리고",
       "to": "2557",
       "toTeam": "원주 라피즈",
       "count": 6
@@ -4355,17 +4355,17 @@
       "count": 6
     },
     {
-      "from": "30585",
-      "fromTeam": "원주엘리트베이스볼아카데미",
-      "to": "37461",
-      "toTeam": "원주다저스",
-      "count": 6
-    },
-    {
       "from": "7990",
       "fromTeam": "강원 풀베이스",
       "to": "30585",
       "toTeam": "원주엘리트베이스볼아카데미",
+      "count": 6
+    },
+    {
+      "from": "30585",
+      "fromTeam": "원주엘리트베이스볼아카데미",
+      "to": "37461",
+      "toTeam": "원주다저스",
       "count": 6
     },
     {
@@ -4425,6 +4425,13 @@
       "count": 6
     },
     {
+      "from": "2361",
+      "fromTeam": "원주자이언츠",
+      "to": "37461",
+      "toTeam": "원주다저스",
+      "count": 6
+    },
+    {
       "from": "22316",
       "fromTeam": "외인구단",
       "to": "35150",
@@ -4436,13 +4443,6 @@
       "fromTeam": "태풍",
       "to": "39005",
       "toTeam": "라인업(LINE-UP)",
-      "count": 6
-    },
-    {
-      "from": "2361",
-      "fromTeam": "원주자이언츠",
-      "to": "37461",
-      "toTeam": "원주다저스",
       "count": 6
     },
     {
@@ -4490,15 +4490,15 @@
     {
       "from": "2557",
       "fromTeam": "원주 라피즈",
-      "to": "23762",
-      "toTeam": "쓰리고",
+      "to": "19215",
+      "toTeam": "명성S 야구단",
       "count": 5
     },
     {
       "from": "2557",
       "fromTeam": "원주 라피즈",
-      "to": "19215",
-      "toTeam": "명성S 야구단",
+      "to": "23762",
+      "toTeam": "쓰리고",
       "count": 5
     },
     {
@@ -4537,13 +4537,6 @@
       "count": 5
     },
     {
-      "from": "37216",
-      "fromTeam": "원주 가디언즈",
-      "to": "2361",
-      "toTeam": "원주자이언츠",
-      "count": 5
-    },
-    {
       "from": "14602",
       "fromTeam": "스트라이크",
       "to": "2361",
@@ -4555,6 +4548,13 @@
       "fromTeam": "원주자이언츠",
       "to": "14602",
       "toTeam": "스트라이크",
+      "count": 5
+    },
+    {
+      "from": "37216",
+      "fromTeam": "원주 가디언즈",
+      "to": "2361",
+      "toTeam": "원주자이언츠",
       "count": 5
     },
     {
@@ -4810,17 +4810,17 @@
       "count": 4
     },
     {
-      "from": "32791",
-      "fromTeam": "BIG WAVES",
-      "to": "8202",
-      "toTeam": "원주 드림스",
-      "count": 4
-    },
-    {
       "from": "39005",
       "fromTeam": "라인업(LINE-UP)",
       "to": "39876",
       "toTeam": "노블레스",
+      "count": 4
+    },
+    {
+      "from": "32791",
+      "fromTeam": "BIG WAVES",
+      "to": "8202",
+      "toTeam": "원주 드림스",
       "count": 4
     },
     {
@@ -4964,6 +4964,13 @@
       "count": 3
     },
     {
+      "from": "3217",
+      "fromTeam": "청춘야구단A",
+      "to": "11751",
+      "toTeam": "원주ACE야구단",
+      "count": 3
+    },
+    {
       "from": "16776",
       "fromTeam": "싹쓰리 야구단",
       "to": "26465",
@@ -4978,10 +4985,10 @@
       "count": 3
     },
     {
-      "from": "3217",
-      "fromTeam": "청춘야구단A",
-      "to": "11751",
-      "toTeam": "원주ACE야구단",
+      "from": "39005",
+      "fromTeam": "라인업(LINE-UP)",
+      "to": "2361",
+      "toTeam": "원주자이언츠",
       "count": 3
     },
     {
@@ -5010,13 +5017,6 @@
       "fromTeam": "원주치우천황야구단",
       "to": "8091",
       "toTeam": "ROTC 다이아몬즈",
-      "count": 3
-    },
-    {
-      "from": "39005",
-      "fromTeam": "라인업(LINE-UP)",
-      "to": "2361",
-      "toTeam": "원주자이언츠",
       "count": 3
     },
     {
@@ -5111,17 +5111,17 @@
       "count": 3
     },
     {
-      "from": "3505",
-      "fromTeam": "원주 블루몬스터",
-      "to": "18999",
-      "toTeam": "원주원예농협 PIONEERS 야구단",
-      "count": 3
-    },
-    {
       "from": "8091",
       "fromTeam": "ROTC 다이아몬즈",
       "to": "3505",
       "toTeam": "원주 블루몬스터",
+      "count": 3
+    },
+    {
+      "from": "3505",
+      "fromTeam": "원주 블루몬스터",
+      "to": "18999",
+      "toTeam": "원주원예농협 PIONEERS 야구단",
       "count": 3
     },
     {
@@ -5136,20 +5136,6 @@
       "fromTeam": "명성S 야구단",
       "to": "3217",
       "toTeam": "청춘야구단A",
-      "count": 3
-    },
-    {
-      "from": "7990",
-      "fromTeam": "강원 풀베이스",
-      "to": "7711",
-      "toTeam": "원주치우천황야구단",
-      "count": 3
-    },
-    {
-      "from": "7711",
-      "fromTeam": "원주치우천황야구단",
-      "to": "7990",
-      "toTeam": "강원 풀베이스",
       "count": 3
     },
     {
@@ -5174,6 +5160,27 @@
       "count": 3
     },
     {
+      "from": "7990",
+      "fromTeam": "강원 풀베이스",
+      "to": "7711",
+      "toTeam": "원주치우천황야구단",
+      "count": 3
+    },
+    {
+      "from": "7711",
+      "fromTeam": "원주치우천황야구단",
+      "to": "7990",
+      "toTeam": "강원 풀베이스",
+      "count": 3
+    },
+    {
+      "from": "11259",
+      "fromTeam": "원주인디언스",
+      "to": "15263",
+      "toTeam": "레전드",
+      "count": 3
+    },
+    {
       "from": "3895",
       "fromTeam": "원주시청 에인절스",
       "to": "30585",
@@ -5188,13 +5195,6 @@
       "count": 3
     },
     {
-      "from": "11259",
-      "fromTeam": "원주인디언스",
-      "to": "15263",
-      "toTeam": "레전드",
-      "count": 3
-    },
-    {
       "from": "7711",
       "fromTeam": "원주치우천황야구단",
       "to": "13462",
@@ -5202,17 +5202,17 @@
       "count": 3
     },
     {
-      "from": "11061",
-      "fromTeam": "원주프렌즈",
-      "to": "14225",
-      "toTeam": "원주파이터스",
-      "count": 3
-    },
-    {
       "from": "14225",
       "fromTeam": "원주파이터스",
       "to": "7711",
       "toTeam": "원주치우천황야구단",
+      "count": 3
+    },
+    {
+      "from": "11061",
+      "fromTeam": "원주프렌즈",
+      "to": "14225",
+      "toTeam": "원주파이터스",
       "count": 3
     },
     {
@@ -5293,6 +5293,13 @@
       "count": 3
     },
     {
+      "from": "42133",
+      "fromTeam": "원주크레인스",
+      "to": "1435",
+      "toTeam": "명성 야구단",
+      "count": 3
+    },
+    {
       "from": "11061",
       "fromTeam": "원주프렌즈",
       "to": "15263",
@@ -5304,13 +5311,6 @@
       "fromTeam": "원주크레인스",
       "to": "24005",
       "toTeam": "만앤휴멜코리아",
-      "count": 3
-    },
-    {
-      "from": "42133",
-      "fromTeam": "원주크레인스",
-      "to": "1435",
-      "toTeam": "명성 야구단",
       "count": 3
     },
     {
@@ -5470,6 +5470,12 @@
   ],
   "oneClubTop": [
     {
+      "id": "75DEEE4FAF3BDD4AA0B0E318B4F4F2A5",
+      "seasons": 18,
+      "club": "3290",
+      "team": "평창쉬리야구단"
+    },
+    {
       "id": "AC631D7D6E9B268FA75BE862816E7652",
       "seasons": 18,
       "club": "3290",
@@ -5482,7 +5488,7 @@
       "team": "평창쉬리야구단"
     },
     {
-      "id": "75DEEE4FAF3BDD4AA0B0E318B4F4F2A5",
+      "id": "D416F370FE4FD0D8CF5634E5B545719E",
       "seasons": 18,
       "club": "3290",
       "team": "평창쉬리야구단"
@@ -5494,13 +5500,7 @@
       "team": "평창쉬리야구단"
     },
     {
-      "id": "D416F370FE4FD0D8CF5634E5B545719E",
-      "seasons": 18,
-      "club": "3290",
-      "team": "평창쉬리야구단"
-    },
-    {
-      "id": "3ED18818BFC4D7569E876A27DB46825A",
+      "id": "EFD394DCDF013E85F7E6262ED2E5DBC3",
       "seasons": 18,
       "club": "2557",
       "team": "원주 라피즈"
@@ -5512,7 +5512,7 @@
       "team": "원주 라피즈"
     },
     {
-      "id": "EFD394DCDF013E85F7E6262ED2E5DBC3",
+      "id": "3ED18818BFC4D7569E876A27DB46825A",
       "seasons": 18,
       "club": "2557",
       "team": "원주 라피즈"
@@ -5560,7 +5560,13 @@
       "team": "평창쉬리야구단"
     },
     {
-      "id": "D2609A8ECE24A29DB31C04D77CF05031",
+      "id": "284937BD59874FF5BF77DD30FCF793D3",
+      "seasons": 15,
+      "club": "8091",
+      "team": "ROTC 다이아몬즈"
+    },
+    {
+      "id": "DF90D8EAE686360FBB2CC0F3707D200E",
       "seasons": 15,
       "club": "8091",
       "team": "ROTC 다이아몬즈"
@@ -5572,19 +5578,13 @@
       "team": "ROTC 다이아몬즈"
     },
     {
-      "id": "284937BD59874FF5BF77DD30FCF793D3",
-      "seasons": 15,
-      "club": "8091",
-      "team": "ROTC 다이아몬즈"
-    },
-    {
       "id": "527140220D0FCA9CA6C2B62801D25E24",
       "seasons": 15,
       "club": "8091",
       "team": "ROTC 다이아몬즈"
     },
     {
-      "id": "DF90D8EAE686360FBB2CC0F3707D200E",
+      "id": "D2609A8ECE24A29DB31C04D77CF05031",
       "seasons": 15,
       "club": "8091",
       "team": "ROTC 다이아몬즈"
@@ -5602,25 +5602,25 @@
       "team": "한샘트윈스"
     },
     {
-      "id": "DEB197667C62D10D4A4BB2FF886D7EF0",
-      "seasons": 14,
-      "club": "3895",
-      "team": "원주시청 에인절스"
-    },
-    {
       "id": "15A3339C176A980049CDAE4EE8190DE4",
       "seasons": 14,
       "club": "3895",
       "team": "원주시청 에인절스"
     },
     {
-      "id": "7DD623DA7F0606D3D4D8459813BC4999",
+      "id": "DEB197667C62D10D4A4BB2FF886D7EF0",
+      "seasons": 14,
+      "club": "3895",
+      "team": "원주시청 에인절스"
+    },
+    {
+      "id": "4D56729230CA5494531F0538FC3AE06D",
       "seasons": 14,
       "club": "3290",
       "team": "평창쉬리야구단"
     },
     {
-      "id": "4D56729230CA5494531F0538FC3AE06D",
+      "id": "7DD623DA7F0606D3D4D8459813BC4999",
       "seasons": 14,
       "club": "3290",
       "team": "평창쉬리야구단"
@@ -5662,13 +5662,13 @@
       "team": "평창쉬리야구단"
     },
     {
-      "id": "C764191A96EF23D169431A0A38D36410",
+      "id": "DF78DA207B7E660ACF136C3024B410B6",
       "seasons": 13,
       "club": "3895",
       "team": "원주시청 에인절스"
     },
     {
-      "id": "DF78DA207B7E660ACF136C3024B410B6",
+      "id": "C764191A96EF23D169431A0A38D36410",
       "seasons": 13,
       "club": "3895",
       "team": "원주시청 에인절스"
@@ -5704,12 +5704,6 @@
       "team": "싹쓰리 야구단"
     },
     {
-      "id": "DDEB3C772A0A56663F74A4FDD0849431",
-      "seasons": 12,
-      "club": "16776",
-      "team": "싹쓰리 야구단"
-    },
-    {
       "id": "C1FCB58F3304C8781AEE87988F837FB9",
       "seasons": 12,
       "club": "16776",
@@ -5717,6 +5711,12 @@
     },
     {
       "id": "03YG4NQXQ2OPKSRTUJAM5EFI8TLO9S7A",
+      "seasons": 12,
+      "club": "16776",
+      "team": "싹쓰리 야구단"
+    },
+    {
+      "id": "DDEB3C772A0A56663F74A4FDD0849431",
       "seasons": 12,
       "club": "16776",
       "team": "싹쓰리 야구단"
@@ -5740,25 +5740,7 @@
       "team": "WOLVES"
     },
     {
-      "id": "74431204B28380FD14A206CA0EBD89CE",
-      "seasons": 11,
-      "club": "7718",
-      "team": "오크밸리 허슬러스"
-    },
-    {
-      "id": "C8679E7F993D554A2B8977D684503B72",
-      "seasons": 11,
-      "club": "7718",
-      "team": "오크밸리 허슬러스"
-    },
-    {
       "id": "BA991CE6DCC43EBCDBBDB04D587EF433",
-      "seasons": 11,
-      "club": "7718",
-      "team": "오크밸리 허슬러스"
-    },
-    {
-      "id": "1E120FD99241D3800EEBAB9488384E97",
       "seasons": 11,
       "club": "7718",
       "team": "오크밸리 허슬러스"
@@ -5770,7 +5752,25 @@
       "team": "오크밸리 허슬러스"
     },
     {
+      "id": "74431204B28380FD14A206CA0EBD89CE",
+      "seasons": 11,
+      "club": "7718",
+      "team": "오크밸리 허슬러스"
+    },
+    {
+      "id": "1E120FD99241D3800EEBAB9488384E97",
+      "seasons": 11,
+      "club": "7718",
+      "team": "오크밸리 허슬러스"
+    },
+    {
       "id": "32D1BD1E4B56F4EDAD6D7347A20FC725",
+      "seasons": 11,
+      "club": "7718",
+      "team": "오크밸리 허슬러스"
+    },
+    {
+      "id": "C8679E7F993D554A2B8977D684503B72",
       "seasons": 11,
       "club": "7718",
       "team": "오크밸리 허슬러스"
@@ -5800,13 +5800,13 @@
       "team": "한샘트윈스"
     },
     {
-      "id": "BAE460E5FAAB719AF2AF15723E857D06",
+      "id": "ACD4B1F0A1D4EF1BA02338BD7AD0B5E6",
       "seasons": 10,
       "club": "3290",
       "team": "평창쉬리야구단"
     },
     {
-      "id": "ACD4B1F0A1D4EF1BA02338BD7AD0B5E6",
+      "id": "BAE460E5FAAB719AF2AF15723E857D06",
       "seasons": 10,
       "club": "3290",
       "team": "평창쉬리야구단"
@@ -5854,13 +5854,13 @@
       "team": "평창쉬리야구단"
     },
     {
-      "id": "E0D850744BA0B5ED58E6F25C994F34B0",
+      "id": "38DCB4E487E7C1E8216C9888EB778D44",
       "seasons": 10,
       "club": "3290",
       "team": "평창쉬리야구단"
     },
     {
-      "id": "38DCB4E487E7C1E8216C9888EB778D44",
+      "id": "E0D850744BA0B5ED58E6F25C994F34B0",
       "seasons": 10,
       "club": "3290",
       "team": "평창쉬리야구단"
@@ -5878,13 +5878,13 @@
       "team": "원주자이언츠"
     },
     {
-      "id": "GBWIY4TWBOSZME7QSXJU3CMDYGI8L0AZ",
+      "id": "J3EOKGYNUWU8V7ZOIEQMBBQ65H19FHNV",
       "seasons": 10,
       "club": "24005",
       "team": "만앤휴멜코리아"
     },
     {
-      "id": "J3EOKGYNUWU8V7ZOIEQMBBQ65H19FHNV",
+      "id": "A6ZYEHRFLI79XBJPCZKR4QMKW8PS2A5C",
       "seasons": 10,
       "club": "24005",
       "team": "만앤휴멜코리아"
@@ -5896,7 +5896,7 @@
       "team": "만앤휴멜코리아"
     },
     {
-      "id": "A6ZYEHRFLI79XBJPCZKR4QMKW8PS2A5C",
+      "id": "GBWIY4TWBOSZME7QSXJU3CMDYGI8L0AZ",
       "seasons": 10,
       "club": "24005",
       "team": "만앤휴멜코리아"
@@ -6040,13 +6040,13 @@
       "team": "강원 풀베이스"
     },
     {
-      "id": "4558BAF9B877F1EB2B5C2BD7A4DD63DA",
+      "id": "CP4BWZ63GNS9A8RQITKF1YVJOEMH2DL7",
       "seasons": 9,
       "club": "8091",
       "team": "ROTC 다이아몬즈"
     },
     {
-      "id": "CP4BWZ63GNS9A8RQITKF1YVJOEMH2DL7",
+      "id": "4558BAF9B877F1EB2B5C2BD7A4DD63DA",
       "seasons": 9,
       "club": "8091",
       "team": "ROTC 다이아몬즈"
@@ -6058,13 +6058,13 @@
       "team": "ROTC 다이아몬즈"
     },
     {
-      "id": "6B091410525C95AD360285BFA7DEEE29",
+      "id": "C9749DB8196DB15497B29C358874F5DC",
       "seasons": 9,
       "club": "12335",
       "team": "머스틴스"
     },
     {
-      "id": "D4G4BJBJQ2E000000854FV",
+      "id": "CDC7EB6752A5CC14CBD5D982DF2B346C",
       "seasons": 9,
       "club": "12335",
       "team": "머스틴스"

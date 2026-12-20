@@ -21,7 +21,7 @@ from scipy.sparse import lil_matrix
 from scipy.sparse.linalg import lsqr
 from scipy.stats import norm
 from sklearn.ensemble import HistGradientBoostingClassifier, HistGradientBoostingRegressor
-from sklearn.linear_model import LogisticRegression
+from sklearn.linear_model import LogisticRegression, Ridge
 
 ROOT = Path(__file__).resolve().parents[1]
 OUT_GAMES = ROOT / "data" / "out" / "games"
@@ -356,12 +356,17 @@ def build_batted_ball_xwoba(
             bip = max(0.0, ab - so - hr + sf)
             bip_total += bip
             bip_hits_non_hr += (s1 + d2 + d3)
+            bip_tb_non_hr = s1 + 2.0 * d2 + 3.0 * d3
             bip_woba_non_hr += (
                 WOBA_W["1B"] * s1 + WOBA_W["2B"] * d2 + WOBA_W["3B"] * d3 + 0.04 * roe
             )
 
     lg_babip_non_hr = (bip_hits_non_hr / bip_total) if bip_total > 0 else 0.36
     lg_bip_woba = (bip_woba_non_hr / bip_total) if bip_total > 0 else 0.38
+    lg_bip_tb = sum(
+        float(r.get("s1") or 0) + 2.0 * float(r.get("d2") or 0) + 3.0 * float(r.get("d3") or 0)
+        for _, r in all_rows
+    ) / max(1.0, bip_total)
 
     # Accumulate player contact features
     for yr, r in all_rows:
@@ -419,13 +424,54 @@ def build_batted_ball_xwoba(
         gmeta = games_lookup.get(int(r["game_idx"]))
         gdate = (gmeta.get("game_date") if gmeta else None) or f"{yr}-00-00"
         if pa > 0:
-            ubb = max(0.0, bb - ibb)
-            den_w = ab + ubb + hbp + sf
             obp_g = (h + bb + hbp) / max(1.0, ab + bb + hbp + sf)
             slg_g = (s1 + 2 * d2 + 3 * d3 + 4 * hr) / max(1.0, ab) if ab > 0 else 0.0
             game_logs[pid].append((gdate, obp_g + slg_g, int(pa)))
 
-    def calc_xwoba(d: dict[str, float]) -> dict[str, float] | None:
+    def contact_vec(d: dict[str, float]) -> tuple[list[float], float, float] | None:
+        ab = d["ab"]
+        bip = max(0.0, ab - d["so"] - d["hr"] + d["sf"])
+        if bip <= 0:
+            return None
+        dir_tot = d["of_dir"] + d["if_dir"]
+        of_rate = (d["of_dir"] + 6.0 * 0.45) / (dir_tot + 6.0)
+        pu_rate = (d["pu"] + 4.0 * 0.09) / (bip + 4.0)
+        ld_rate = (d["ld"] + 4.0 * 0.05) / (bip + 4.0)
+        fb_rate = (d["fb"] + 4.0 * 0.25) / (bip + 4.0)
+        ifh_rate = (d["ifh"] + 4.0 * 0.05) / (bip + 4.0)
+        hard_xbh = (d["d2"] + d["d3"] + d["ow"] + d["lh"] + 3.0 * 0.14) / (bip + 3.0)
+        return [of_rate, ld_rate, fb_rate, pu_rate, ifh_rate, hard_xbh], bip, of_rate
+
+    def fit_contact_models(max_train_yr: str | None = None):
+        X_c, y_w_c, y_b_c, y_t_c, w_c = [], [], [], [], []
+        for (pid, yr), d_prev in by_player_season.items():
+            if max_train_yr is not None and yr > max_train_yr:
+                continue
+            if d_prev["pa"] < 12:
+                continue
+            cv = contact_vec(d_prev)
+            if cv is None:
+                continue
+            ab = d_prev["ab"]
+            bip = max(1.0, ab - d_prev["so"] - d_prev["hr"] + d_prev["sf"])
+            bip_woba = (WOBA_W["1B"] * d_prev["s1"] + WOBA_W["2B"] * d_prev["d2"] + WOBA_W["3B"] * d_prev["d3"]) / bip
+            bip_babip = (d_prev["s1"] + d_prev["d2"] + d_prev["d3"]) / bip
+            bip_tb = (d_prev["s1"] + 2.0 * d_prev["d2"] + 3.0 * d_prev["d3"]) / bip
+            X_c.append(cv[0])
+            y_w_c.append(bip_woba)
+            y_b_c.append(bip_babip)
+            y_t_c.append(bip_tb)
+            w_c.append(min(bip, 60.0))
+        if len(X_c) < 40:
+            return None
+        Xa = np.array(X_c, dtype=np.float64)
+        wa = np.array(w_c, dtype=np.float64)
+        m_w = Ridge(alpha=25.0).fit(Xa, np.array(y_w_c), sample_weight=wa)
+        m_b = Ridge(alpha=25.0).fit(Xa, np.array(y_b_c), sample_weight=wa)
+        m_t = Ridge(alpha=25.0).fit(Xa, np.array(y_t_c), sample_weight=wa)
+        return m_w, m_b, m_t
+
+    def calc_xwoba(d: dict[str, float], models=None) -> dict[str, float] | None:
         ab = d["ab"]
         ubb = max(0.0, d["bb"] - d["ibb"])
         den = ab + ubb + d["hbp"] + d["sf"]
@@ -439,25 +485,25 @@ def build_batted_ball_xwoba(
             + WOBA_W["HR"] * d["hr"]
         ) / den
 
-        bip = max(0.0, ab - d["so"] - d["hr"] + d["sf"])
-        if bip <= 0:
+        cv = contact_vec(d)
+        if cv is None:
             return None
+        feat, bip, of_rate = cv
 
-        # Contact-quality adjustment on non-HR BIP:
-        # 1) Remove ROE luck (ROE adds base hit illusion; true expected BIP excludes ROE boost)
-        # 2) Empirical-Bayes regress BABIP toward league + contact quality (OF ratio, LD+OW+LH, minus PU penalty)
-        dir_tot = d["of_dir"] + d["if_dir"]
-        of_rate = (d["of_dir"] + 6.0 * 0.45) / (dir_tot + 6.0)
-        pu_rate = (d["pu"] + 4.0 * 0.09) / (bip + 4.0)
-        hard_xbh = (d["d2"] + d["d3"] + d["ow"] + d["lh"] + 3.0 * 0.14) / (bip + 3.0)
-        contact_adj = 0.08 * (of_rate - 0.45) + 0.35 * (hard_xbh - 0.14) - 0.18 * (pu_rate - 0.09)
+        if models is not None:
+            m_w, m_b, m_t = models
+            x_arr = np.array([feat], dtype=np.float64)
+            prior_bip_woba = float(np.clip(m_w.predict(x_arr)[0], 0.15, 0.70))
+            prior_babip = float(np.clip(m_b.predict(x_arr)[0], 0.15, 0.60))
+            prior_tb = float(np.clip(m_t.predict(x_arr)[0], 0.15, 0.90))
+        else:
+            prior_bip_woba = lg_bip_woba
+            prior_babip = lg_babip_non_hr
+            prior_tb = lg_bip_tb
 
-        raw_bip_woba = (
-            WOBA_W["1B"] * d["s1"] + WOBA_W["2B"] * d["d2"] + WOBA_W["3B"] * d["d3"]
-        ) / bip
-        # Shrink BIP wOBA with prior weight 45 BIPs around contact-adjusted league BIP wOBA
+        raw_bip_woba = (WOBA_W["1B"] * d["s1"] + WOBA_W["2B"] * d["d2"] + WOBA_W["3B"] * d["d3"]) / bip
         PRIOR_BIP = 45.0
-        exp_bip_woba = (bip * raw_bip_woba + PRIOR_BIP * (lg_bip_woba + contact_adj)) / (bip + PRIOR_BIP)
+        exp_bip_woba = (bip * raw_bip_woba + PRIOR_BIP * prior_bip_woba) / (bip + PRIOR_BIP)
 
         xwoba = (
             WOBA_W["BB_HBP"] * (ubb + d["hbp"])
@@ -466,32 +512,43 @@ def build_batted_ball_xwoba(
         ) / den
 
         raw_babip = (d["s1"] + d["d2"] + d["d3"]) / bip
-        exp_babip = (bip * raw_babip + PRIOR_BIP * (lg_babip_non_hr + contact_adj * 0.6)) / (bip + PRIOR_BIP)
+        exp_babip = (bip * raw_babip + PRIOR_BIP * prior_babip) / (bip + PRIOR_BIP)
         xba = (d["hr"] + bip * exp_babip) / max(1.0, ab)
+
+        raw_tb_bip = (d["s1"] + 2.0 * d["d2"] + 3.0 * d["d3"]) / bip
+        exp_tb_bip = (bip * raw_tb_bip + PRIOR_BIP * prior_tb) / (bip + PRIOR_BIP)
+        xslg = (4.0 * d["hr"] + bip * exp_tb_bip) / max(1.0, ab)
+
+        gap_woba = actual_woba - xwoba
+        se_woba = 0.34 / math.sqrt(max(1.0, den))
+        luck_z = gap_woba / se_woba
 
         return {
             "pa": int(d["pa"]),
             "woba": round(actual_woba, 3),
             "xwoba": round(xwoba, 3),
             "xba": round(xba, 3),
+            "xslg": round(xslg, 3),
             "ofPct": round(of_rate * 100.0, 1),
-            "luckGap": round(actual_woba - xwoba, 3),
+            "luckGap": round(gap_woba, 3),
+            "luckZ": round(luck_z, 2),
         }
 
-    # Rolling-origin CV on consecutive boxscore seasons: 2008->2009, 2009->2010, 2010->2011, 2020->2021
+    # Strictly causal rolling-origin CV on consecutive boxscore seasons
     pairs = [("2008", "2009"), ("2009", "2010"), ("2010", "2011"), ("2020", "2021")]
     err_raw: list[float] = []
     err_xwoba: list[float] = []
     weights_cv: list[float] = []
     for y_prev, y_next in pairs:
+        fold_models = fit_contact_models(max_train_yr=y_prev)
         for (pid, yr), d_prev in by_player_season.items():
             if yr != y_prev or d_prev["pa"] < 12:
                 continue
             d_next = by_player_season.get((pid, y_next))
             if not d_next or d_next["pa"] < 15:
                 continue
-            prev_m = calc_xwoba(d_prev)
-            next_m = calc_xwoba(d_next)
+            prev_m = calc_xwoba(d_prev, fold_models)
+            next_m = calc_xwoba(d_next, fold_models)
             if not prev_m or not next_m:
                 continue
             err_raw.append(abs(prev_m["woba"] - next_m["woba"]))
@@ -501,14 +558,13 @@ def build_batted_ball_xwoba(
     raw_wmae = float(np.average(err_raw, weights=weights_cv)) if err_raw else None
     xwoba_wmae = float(np.average(err_xwoba, weights=weights_cv)) if err_xwoba else None
 
-    # Per-player compact export (career boxscore + 2026 recent EWMA form)
+    full_contact_models = fit_contact_models(max_train_yr=None)
     latest_box_yr = max(yr for _, yr in by_player_season.keys())
     player_quality: dict[str, Any] = {}
     for pid, d in by_player_career.items():
-        m_car = calc_xwoba(d)
+        m_car = calc_xwoba(d, full_contact_models)
         if not m_car or m_car["pa"] < 10:
             continue
-        # Recent 5-game EWMA OPS
         logs = sorted(game_logs.get(pid, []), key=lambda x: x[0])[-5:]
         ewma_ops = None
         if logs:
@@ -519,16 +575,29 @@ def build_batted_ball_xwoba(
                 den += w
             ewma_ops = round(num / max(1e-6, den), 3)
 
-        m_lat = calc_xwoba(by_player_season[(pid, latest_box_yr)]) if (pid, latest_box_yr) in by_player_season else None
+        m_lat = calc_xwoba(by_player_season[(pid, latest_box_yr)], full_contact_models) if (pid, latest_box_yr) in by_player_season else None
+        chosen = m_lat or m_car
         player_quality[pid] = {
-            "xwoba": (m_lat or m_car)["xwoba"],
-            "woba": (m_lat or m_car)["woba"],
-            "xba": (m_lat or m_car)["xba"],
-            "luckGap": (m_lat or m_car)["luckGap"],
-            "ofPct": (m_lat or m_car)["ofPct"],
+            "xwoba": chosen["xwoba"],
+            "woba": chosen["woba"],
+            "xba": chosen["xba"],
+            "xslg": chosen["xslg"],
+            "luckGap": chosen["luckGap"],
+            "luckZ": chosen["luckZ"],
+            "ofPct": chosen["ofPct"],
             "ewma5Ops": ewma_ops,
             "boxPa": m_car["pa"],
         }
+
+    # Add league-wide percentile rank for xwOBA among boxscore batters
+    if player_quality:
+        all_xw = sorted(v["xwoba"] for v in player_quality.values() if v.get("xwoba") is not None)
+        n_xw = max(1, len(all_xw) - 1)
+        for v in player_quality.values():
+            xw = v.get("xwoba")
+            if xw is not None and all_xw:
+                idx = int(np.searchsorted(all_xw, xw, side="right")) - 1
+                v["xwobaPct"] = round(max(0.0, min(100.0, (idx / n_xw) * 100.0)), 0)
 
     return {
         "xwobaCv": {
@@ -642,7 +711,7 @@ def build_pitcher_fatigue() -> dict[str, Any]:
 
 
 # ----------------------------------------------------------------------------
-# 5. Multivariate HistGradientBoosting + Split Conformal OPS Forecasting
+# 5. 2026-Trend Multivariate GBDT + Heteroscedastic Conformal + 2027 Components
 # ----------------------------------------------------------------------------
 def build_conformal_gbdt_ops(batter_quality: dict[str, Any]) -> dict[str, Any]:
     priors_path = PUB_MATH / "math_priors.json"
@@ -654,9 +723,30 @@ def build_conformal_gbdt_ops(batter_quality: dict[str, Any]) -> dict[str, Any]:
     strata_eff = (priors.get("translation") or {}).get("batterOpsLmm", {}).get("strataEffects", {})
     batter_rows = json.loads(seasons_path.read_text(encoding="utf-8"))
 
+    mf_path = PUB_MATH / "math_forecasts.json"
+    mf_data = json.loads(mf_path.read_text(encoding="utf-8")) if mf_path.exists() else {}
+    k_params = ((mf_data.get("ops") or {}).get("params") or {})
+    q_kal = float(k_params.get("q", 0.002))
+    sig_kal = float(k_params.get("sigmaObs", 1.4))
+    th_kal = float(k_params.get("theta", 0.04))
+
+    hr_split_map: dict[tuple[str, str, str], tuple[int, int]] = {}
+    hb_path = OUT_GAMES / "hr_breakdown.json"
+    if hb_path.exists():
+        for k_s, v_s in json.loads(hb_path.read_text(encoding="utf-8")).items():
+            parts = k_s.split("|", 2)
+            if len(parts) == 3:
+                rpid = resolve_pid(parts[0])
+                cur = hr_split_map.get((rpid, parts[1], parts[2]), (0, 0))
+                hr_split_map[(rpid, parts[1], parts[2])] = (
+                    cur[0] + int(v_s.get("otf") or 0),
+                    cur[1] + int(v_s.get("g") or 0),
+                )
+
     # Collapse per (pid, year)
     by_py: dict[tuple[str, int], dict[str, float]] = defaultdict(lambda: defaultdict(float))
     div_by_py: dict[tuple[str, int], str] = {}
+    eff_by_py: dict[tuple[str, int], float] = {}
     for r in batter_rows:
         pa = float(r.get("pa") or 0)
         if pa <= 0 or r.get("season") is None:
@@ -690,7 +780,18 @@ def build_conformal_gbdt_ops(batter_quality: dict[str, Any]) -> dict[str, Any]:
         d["so"] += so
         d["sf"] += sf
         d["ops_adj_sum"] += (ops_raw - eff) * pa
+        d["ops_raw_sum"] += ops_raw * pa
         div_by_py[(pid, yr)] = gc
+        eff_by_py[(pid, yr)] = eff
+
+        lg_name = str(r.get("league_name") or "")
+        fam = "북원" if "북원" in lg_name else ("영서" if "영서" in lg_name else lg_name)
+        if (pid, str(yr), fam) in hr_split_map:
+            otf_c, g_c = hr_split_map[(pid, str(yr), fam)]
+            if otf_c + g_c == int(hr):
+                d["hr_otf"] += float(otf_c)
+                d["hr_g"] += float(g_c)
+                d["hr_split_pa"] += pa
 
     by_player: dict[str, list[dict[str, float]]] = defaultdict(list)
     for (pid, yr), d in by_py.items():
@@ -702,16 +803,25 @@ def build_conformal_gbdt_ops(batter_quality: dict[str, Any]) -> dict[str, Any]:
         tb = s1 + 2.0 * d["d2"] + 3.0 * d["d3"] + 4.0 * d["hr"]
         slg = tb / ab if ab > 0 else 0.0
         avg = d["h"] / ab if ab > 0 else 0.0
+        gc = div_by_py.get((pid, yr), "")
         by_player[pid].append({
             "year": float(yr),
             "pa": pa,
+            "ab": ab,
+            "h": d["h"],
+            "hr": d["hr"],
             "ops_adj": d["ops_adj_sum"] / pa,
+            "ops_raw": d["ops_raw_sum"] / pa,
+            "eff": eff_by_py.get((pid, yr), 0.0),
+            "avg": avg,
             "obp": obp,
             "slg": slg,
             "isop": slg - avg,
             "bb_pct": (d["bb"] + d["hbp"]) / pa,
             "k_pct": d["so"] / pa,
-            "div": 1.0 if div_by_py.get((pid, yr)) in ("37", "34", "35") else (2.0 if div_by_py.get((pid, yr)) in ("38", "33", "36") else 0.0),
+            "hr_otf_rate": (d["hr_otf"] / d["hr_split_pa"]) if d["hr_split_pa"] > 0 else float("nan"),
+            "hr_g_rate": (d["hr_g"] / d["hr_split_pa"]) if d["hr_split_pa"] > 0 else float("nan"),
+            "div": 1.0 if gc in ("37", "34", "35") else (2.0 if gc in ("38", "33", "36") else 0.0),
         })
 
     for pid in by_player:
@@ -723,40 +833,98 @@ def build_conformal_gbdt_ops(batter_quality: dict[str, Any]) -> dict[str, Any]:
     latest_year = all_years[-1]
     lg_mean = float(np.mean([row["ops_adj"] for seq in by_player.values() for row in seq]))
 
+    def causal_ou_kalman(past: list[dict[str, float]], target_yr: int) -> tuple[float, float]:
+        m_f = lg_mean
+        p_f = 0.025
+        for t, r in enumerate(past):
+            if t == 0:
+                mp, pp = lg_mean, 0.025
+            else:
+                gap = max(1, int(r["year"] - past[t - 1]["year"]))
+                phi = math.exp(-th_kal * gap) if th_kal > 0.0 else 1.0
+                mp = phi * m_f + (1.0 - phi) * lg_mean
+                pvar = (q_kal / max(2.0 * th_kal, 1e-6)) * (1.0 - phi ** 2) if th_kal > 0.0 else q_kal * gap
+                pp = (phi ** 2) * p_f + pvar
+            r_t = (sig_kal ** 2) / max(float(r["pa"]), 1.0)
+            k_t = pp / (pp + r_t)
+            m_f = mp + k_t * (r["ops_adj"] - mp)
+            p_f = (1.0 - k_t) * pp
+        gap_f = max(1, target_yr - int(past[-1]["year"]))
+        phi_f = math.exp(-th_kal * gap_f) if th_kal > 0.0 else 1.0
+        mu_f = phi_f * m_f + (1.0 - phi_f) * lg_mean
+        pvar_f = (q_kal / max(2.0 * th_kal, 1e-6)) * (1.0 - phi_f ** 2) if th_kal > 0.0 else q_kal * gap_f
+        sd_f = math.sqrt((phi_f ** 2) * p_f + pvar_f)
+        return mu_f, sd_f
+
     def make_features(past: list[dict[str, float]], target_yr: int, pid: str) -> list[float]:
         last = past[-1]
+        prev = past[-2] if len(past) >= 2 else None
         wt_map = {1: 5.0, 2: 4.0, 3: 3.0}
-        num = den = 0.0
+        m_keys = ("ops_adj", "avg", "obp", "slg", "bb_pct", "k_pct")
+        m_num = {k: 0.0 for k in m_keys}
+        den = 0.0
         for row in past:
             age = target_yr - int(row["year"])
             if age in wt_map:
                 w = wt_map[age] * row["pa"]
-                num += w * row["ops_adj"]
+                for k in m_keys:
+                    m_num[k] += w * row[k]
                 den += w
-        marcel3 = (num + 150.0 * lg_mean) / (den + 150.0) if den > 0 else lg_mean
+        marcel_ops = (m_num["ops_adj"] + 150.0 * lg_mean) / (den + 150.0) if den > 0 else lg_mean
+        marcel_avg = (m_num["avg"] + 90.0 * 0.28) / (den + 90.0) if den > 0 else 0.28
+        marcel_obp = (m_num["obp"] + 110.0 * 0.38) / (den + 110.0) if den > 0 else 0.38
+        marcel_slg = (m_num["slg"] + 120.0 * 0.38) / (den + 120.0) if den > 0 else 0.38
+        marcel_bb = (m_num["bb_pct"] + 60.0 * 0.13) / (den + 60.0) if den > 0 else 0.13
+        marcel_k = (m_num["k_pct"] + 60.0 * 0.18) / (den + 60.0) if den > 0 else 0.18
+
         tot_pa = sum(r["pa"] for r in past)
         car_ops = sum(r["ops_adj"] * r["pa"] for r in past) / max(1.0, tot_pa)
+        kal_mu, kal_sd = causal_ou_kalman(past, target_yr)
+        d_ops = (last["ops_adj"] - prev["ops_adj"]) if prev else 0.0
+        d_bb = (last["bb_pct"] - prev["bb_pct"]) if prev else 0.0
+        d_k = (last["k_pct"] - prev["k_pct"]) if prev else 0.0
+
         bq = batter_quality.get(pid)
         return [
+            kal_mu,
+            kal_sd,
             last["ops_adj"],
+            last["avg"],
             last["obp"],
             last["slg"],
             last["isop"],
             last["bb_pct"],
             last["k_pct"],
             last["pa"],
-            marcel3,
+            marcel_ops,
+            marcel_avg,
+            marcel_obp,
+            marcel_slg,
+            marcel_bb,
+            marcel_k,
             car_ops,
             tot_pa,
             float(len(past)),
             float(target_yr - int(last["year"])),
+            d_ops,
+            d_bb,
+            d_k,
             last["div"],
             float(bq["xwoba"]) if bq and bq.get("xwoba") is not None else float("nan"),
+            float(bq["xba"]) if bq and bq.get("xba") is not None else float("nan"),
+            float(bq["xslg"]) if bq and bq.get("xslg") is not None else float("nan"),
             float(bq["ofPct"]) if bq and bq.get("ofPct") is not None else float("nan"),
+            last["hr_otf_rate"],
+            last["hr_g_rate"],
         ]
 
-    # Build supervised pairs (pid, target_year, X, y, weight)
-    samples: list[tuple[str, int, list[float], float, float]] = []
+    def scale_proxy(past: list[dict[str, float]], target_yr: int) -> float:
+        last_pa = max(8.0, float(past[-1]["pa"]))
+        gap = min(3.0, float(max(1, target_yr - int(past[-1]["year"]))))
+        return math.sqrt(22.0 / last_pa + 0.35 + 0.10 * gap)
+
+    # Supervised pairs: (pid, target_year, X, y_dict, pa, scale_s)
+    samples: list[tuple[str, int, list[float], dict[str, float], float, float]] = []
     for pid, seq in by_player.items():
         if len(seq) < 2:
             continue
@@ -765,23 +933,50 @@ def build_conformal_gbdt_ops(batter_quality: dict[str, Any]) -> dict[str, Any]:
             if fut["pa"] < 20:
                 continue
             past = seq[:idx]
-            samples.append((pid, int(fut["year"]), make_features(past, int(fut["year"]), pid), fut["ops_adj"], fut["pa"]))
+            ty = int(fut["year"])
+            y_d = {
+                "ops_adj": fut["ops_adj"],
+                "avg": fut["avg"],
+                "obp": fut["obp"],
+                "slg": fut["slg"],
+                "bb_pct": fut["bb_pct"],
+                "k_pct": fut["k_pct"],
+            }
+            samples.append((pid, ty, make_features(past, ty, pid), y_d, fut["pa"], scale_proxy(past, ty)))
 
     def eval_crps_norm(y_true: float, mu: float, sd: float) -> float:
         sd = max(sd, 1e-4)
         z = (y_true - mu) / sd
         return float(sd * (z * (2 * norm.cdf(z) - 1) + 2 * norm.pdf(z) - 1 / math.sqrt(math.pi)))
 
+    def make_gbdt(loss: str = "squared_error", quantile: float | None = None):
+        kw: dict[str, Any] = {
+            "loss": loss,
+            "max_depth": 3,
+            "min_samples_leaf": 25,
+            "l2_regularization": 3.0,
+            "learning_rate": 0.04,
+            "max_iter": 200,
+            "random_state": 42,
+        }
+        if quantile is not None:
+            kw["quantile"] = quantile
+        return HistGradientBoostingRegressor(**kw)
+
     eval_years = all_years[-2:]
-    cv_yt, cv_yp, cv_wt, cv_lo, cv_hi, cv_sd = [], [], [], [], [], []
-    last_q90 = 0.25
+    cv_yt, cv_yp, cv_wt = [], [], []
+    cv_lo_sc, cv_hi_sc, cv_sd_sc = [], [], []
+    cv_lo_cq, cv_hi_cq, cv_sd_cq = [], [], []
+    comp_cv_err: dict[str, list[tuple[float, float, float]]] = defaultdict(list)
+
+    last_q_scaled = 0.35
+    last_q_cqr = 0.04
 
     for ey in eval_years:
         tr_all = [s for s in samples if s[1] < ey]
         te = [s for s in samples if s[1] == ey]
         if len(tr_all) < 100 or not te:
             continue
-        # Temporal calibration split: hold out latest year in tr_all for split conformal quantile
         cal_yr = max(s[1] for s in tr_all)
         tr = [s for s in tr_all if s[1] < cal_yr]
         cal = [s for s in tr_all if s[1] == cal_yr]
@@ -790,101 +985,234 @@ def build_conformal_gbdt_ops(batter_quality: dict[str, Any]) -> dict[str, Any]:
             tr, cal = tr_all[:cut], tr_all[cut:]
 
         X_tr = np.array([s[2] for s in tr], dtype=np.float64)
-        y_tr = np.array([s[3] for s in tr], dtype=np.float64)
+        y_tr = np.array([s[3]["ops_adj"] for s in tr], dtype=np.float64)
         w_tr = np.sqrt(np.array([s[4] for s in tr], dtype=np.float64))
 
-        model = HistGradientBoostingRegressor(
-            max_depth=3, min_samples_leaf=25, l2_regularization=2.5,
-            learning_rate=0.05, max_iter=180, random_state=42,
-        )
-        model.fit(X_tr, y_tr, sample_weight=w_tr)
+        m_pt = make_gbdt("squared_error").fit(X_tr, y_tr, sample_weight=w_tr)
+        m_lo = make_gbdt("quantile", 0.05).fit(X_tr, y_tr, sample_weight=w_tr)
+        m_hi = make_gbdt("quantile", 0.95).fit(X_tr, y_tr, sample_weight=w_tr)
 
         X_cal = np.array([s[2] for s in cal], dtype=np.float64)
-        y_cal = np.array([s[3] for s in cal], dtype=np.float64)
-        cal_res = np.abs(y_cal - model.predict(X_cal))
-        q90 = float(np.quantile(cal_res, 0.90))
-        last_q90 = q90
+        y_cal = np.array([s[3]["ops_adj"] for s in cal], dtype=np.float64)
+        s_cal = np.array([s[5] for s in cal], dtype=np.float64)
 
-        # Refit on full tr_all for test prediction (preserving calibrated conformal quantile)
-        model_full = HistGradientBoostingRegressor(
-            max_depth=3, min_samples_leaf=25, l2_regularization=2.5,
-            learning_rate=0.05, max_iter=180, random_state=42,
-        )
+        # 1) PA/gap-scaled nonconformity score (heteroscedastic split conformal)
+        norm_res = np.abs(y_cal - m_pt.predict(X_cal)) / np.maximum(s_cal, 1e-4)
+        n_c = len(norm_res)
+        lvl_c = min(0.99, math.ceil((n_c + 1) * 0.90) / n_c)
+        q_scaled = float(np.quantile(norm_res, lvl_c))
+        last_q_scaled = q_scaled
+
+        # 2) CQR score (Romano et al., 2019)
+        cq_lo_cal = m_lo.predict(X_cal)
+        cq_hi_cal = m_hi.predict(X_cal)
+        cqr_scores = np.maximum(cq_lo_cal - y_cal, y_cal - cq_hi_cal)
+        q_cqr = float(np.quantile(cqr_scores, lvl_c))
+        last_q_cqr = q_cqr
+
+        # Refit point & quantile models on full tr_all for test prediction
         X_full = np.array([s[2] for s in tr_all], dtype=np.float64)
-        y_full = np.array([s[3] for s in tr_all], dtype=np.float64)
+        y_full = np.array([s[3]["ops_adj"] for s in tr_all], dtype=np.float64)
         w_full = np.sqrt(np.array([s[4] for s in tr_all], dtype=np.float64))
-        model_full.fit(X_full, y_full, sample_weight=w_full)
+        m_full = make_gbdt("squared_error").fit(X_full, y_full, sample_weight=w_full)
+        m_lo_full = make_gbdt("quantile", 0.05).fit(X_full, y_full, sample_weight=w_full)
+        m_hi_full = make_gbdt("quantile", 0.95).fit(X_full, y_full, sample_weight=w_full)
 
         X_te = np.array([s[2] for s in te], dtype=np.float64)
-        preds = model_full.predict(X_te)
-        sd_est = q90 / 1.645
-        for s, p in zip(te, preds):
-            cv_yt.append(s[3])
+        p_te = m_full.predict(X_te)
+        lo_te_cq = m_lo_full.predict(X_te) - q_cqr
+        hi_te_cq = m_hi_full.predict(X_te) + q_cqr
+
+        for idx_s, (s, p, l_c, h_c) in enumerate(zip(te, p_te, lo_te_cq, hi_te_cq)):
+            half_sc = q_scaled * s[5]
+            lo_c_eff = min(float(l_c), float(p) - 0.04)
+            hi_c_eff = max(float(h_c), float(p) + 0.04)
+            cv_yt.append(s[3]["ops_adj"])
             cv_yp.append(float(p))
             cv_wt.append(s[4])
-            cv_lo.append(float(p) - q90)
-            cv_hi.append(float(p) + q90)
-            cv_sd.append(sd_est)
+            cv_lo_sc.append(float(p) - half_sc)
+            cv_hi_sc.append(float(p) + half_sc)
+            cv_sd_sc.append(half_sc / 1.645)
+            cv_lo_cq.append(lo_c_eff)
+            cv_hi_cq.append(hi_c_eff)
+            cv_sd_cq.append(max(0.04, (hi_c_eff - lo_c_eff) / (2.0 * 1.645)))
+
+        # Component CV (AVG, OBP, SLG, BB%, K%)
+        for ck in ("avg", "obp", "slg", "bb_pct", "k_pct"):
+            yc_full = np.array([s[3][ck] for s in tr_all], dtype=np.float64)
+            mc = make_gbdt("squared_error").fit(X_full, yc_full, sample_weight=w_full)
+            pc = mc.predict(X_te)
+            for s, p in zip(te, pc):
+                comp_cv_err[ck].append((s[3][ck], float(p), s[4]))
 
     cv_summary = None
+    cv_components: dict[str, Any] = {}
     beats_baseline = False
+    chosen_interval_method = "cqr"
+
     if cv_yt:
         yt = np.array(cv_yt)
         yp = np.array(cv_yp)
         wt = np.array(cv_wt)
-        lo = np.array(cv_lo)
-        hi = np.array(cv_hi)
+        lo_sc, hi_sc = np.array(cv_lo_sc), np.array(cv_hi_sc)
+        lo_cq, hi_cq = np.array(cv_lo_cq), np.array(cv_hi_cq)
+        cov_sc = float(np.mean((yt >= lo_sc) & (yt <= hi_sc)))
+        cov_cq = float(np.mean((yt >= lo_cq) & (yt <= hi_cq)))
+        w_sc = float(np.mean(hi_sc - lo_sc))
+        w_cq = float(np.mean(hi_cq - lo_cq))
+
+        # Select tighter valid heteroscedastic conformal method (cov90 >= 0.885)
+        if cov_cq >= 0.885 and (cov_sc < 0.885 or w_cq <= w_sc):
+            chosen_interval_method = "cqr"
+            cov90, avg_w90, cv_sd = cov_cq, w_cq, cv_sd_cq
+        else:
+            chosen_interval_method = "pa_scaled"
+            cov90, avg_w90, cv_sd = cov_sc, w_sc, cv_sd_sc
+
         mae = float(np.average(np.abs(yt - yp), weights=wt))
         rmse = float(math.sqrt(np.average((yt - yp) ** 2, weights=wt)))
         crps = float(np.average([eval_crps_norm(a, b, s) for a, b, s in zip(yt, yp, cv_sd)], weights=wt))
-        cov90 = float(np.mean((yt >= lo) & (yt <= hi)))
+
         cv_summary = {
             "n": len(cv_yt),
             "wMAE": round(mae, 4),
             "wRMSE": round(rmse, 4),
             "wCRPS": round(crps, 4),
             "cov90": round(cov90, 3),
-            "q90": round(last_q90, 3),
+            "avgWidth90": round(avg_w90, 3),
+            "intervalMethod": chosen_interval_method,
+            "cqrCov90": round(cov_cq, 3),
+            "cqrWidth90": round(w_cq, 3),
+            "scaledCov90": round(cov_sc, 3),
+            "scaledWidth90": round(w_sc, 3),
         }
-        mf_path = PUB_MATH / "math_forecasts.json"
-        if mf_path.exists():
-            mf = json.loads(mf_path.read_text(encoding="utf-8"))
-            base_cv = (mf.get("ops") or {}).get("cv") or {}
+        base_cv = (mf_data.get("ops") or {}).get("cv") or {}
+        if base_cv:
             best_base_mae = min(
                 v["wMAE"] for k, v in base_cv.items() if k in ("kalman", "marcel") and "wMAE" in v
             )
             beats_baseline = mae < best_base_mae
 
-    # Fit final model on ALL samples to forecast target_year + 1 for recently active batters
+        for ck, rows_c in comp_cv_err.items():
+            yct = np.array([r[0] for r in rows_c])
+            ycp = np.array([r[1] for r in rows_c])
+            wc = np.array([r[2] for r in rows_c])
+            cv_components[ck] = {
+                "wMAE": round(float(np.average(np.abs(yct - ycp), weights=wc)), 4),
+                "wRMSE": round(float(math.sqrt(np.average((yct - ycp) ** 2, weights=wc))), 4),
+            }
+
+    # Fit final models on ALL samples to forecast target_year + 1 (2027) for recently active batters
     forecasts_out: dict[str, Any] = {}
     if len(samples) >= 100:
         X_all = np.array([s[2] for s in samples], dtype=np.float64)
-        y_all = np.array([s[3] for s in samples], dtype=np.float64)
         w_all = np.sqrt(np.array([s[4] for s in samples], dtype=np.float64))
-        final_model = HistGradientBoostingRegressor(
-            max_depth=3, min_samples_leaf=25, l2_regularization=2.5,
-            learning_rate=0.05, max_iter=180, random_state=42,
+        m_ops_final = make_gbdt("squared_error").fit(
+            X_all, np.array([s[3]["ops_adj"] for s in samples], dtype=np.float64), sample_weight=w_all
         )
-        final_model.fit(X_all, y_all, sample_weight=w_all)
+        m_lo_final = make_gbdt("quantile", 0.05).fit(
+            X_all, np.array([s[3]["ops_adj"] for s in samples], dtype=np.float64), sample_weight=w_all
+        )
+        m_hi_final = make_gbdt("quantile", 0.95).fit(
+            X_all, np.array([s[3]["ops_adj"] for s in samples], dtype=np.float64), sample_weight=w_all
+        )
+        comp_models = {
+            ck: make_gbdt("squared_error").fit(
+                X_all, np.array([s[3][ck] for s in samples], dtype=np.float64), sample_weight=w_all
+            )
+            for ck in ("avg", "obp", "slg", "bb_pct", "k_pct")
+        }
 
-        active_pids, active_X = [], []
+        active_items: list[tuple[str, list[dict[str, float]], list[float], float]] = []
         for pid, seq in by_player.items():
             if latest_year - int(seq[-1]["year"]) > 2:
                 continue
-            active_pids.append(pid)
-            active_X.append(make_features(seq, latest_year + 1, pid))
-        if active_X:
-            preds_final = final_model.predict(np.array(active_X, dtype=np.float64))
-            for pid, p in zip(active_pids, preds_final):
-                mu = float(p)
-                forecasts_out[pid] = {
-                    "mu": round(mu, 3),
-                    "lo90": round(max(0.2, mu - last_q90), 3),
-                    "hi90": round(min(2.2, mu + last_q90), 3),
+            active_items.append((pid, seq, make_features(seq, latest_year + 1, pid), scale_proxy(seq, latest_year + 1)))
+
+        if active_items:
+            X_act = np.array([it[2] for it in active_items], dtype=np.float64)
+            p_ops_adj = m_ops_final.predict(X_act)
+            p_lo_adj = m_lo_final.predict(X_act) - last_q_cqr
+            p_hi_adj = m_hi_final.predict(X_act) + last_q_cqr
+            p_comps = {ck: mod.predict(X_act) for ck, mod in comp_models.items()}
+
+            by_div_ops: dict[str, list[float]] = defaultdict(list)
+            raw_fc: dict[str, dict[str, Any]] = {}
+
+            for i, (pid, seq, _, sc_proxy) in enumerate(active_items):
+                last = seq[-1]
+                eff = float(last.get("eff") or 0.0)
+                mu_ops = float(np.clip(p_ops_adj[i] + eff, 0.25, 2.05))
+                if chosen_interval_method == "cqr":
+                    lo90 = float(np.clip(min(p_lo_adj[i] + eff, mu_ops - 0.04), 0.15, mu_ops))
+                    hi90 = float(np.clip(max(p_hi_adj[i] + eff, mu_ops + 0.04), mu_ops, 2.30))
+                else:
+                    half = last_q_scaled * sc_proxy
+                    lo90 = float(np.clip(mu_ops - half, 0.15, mu_ops))
+                    hi90 = float(np.clip(mu_ops + half, mu_ops, 2.30))
+
+                avg_p = float(np.clip(p_comps["avg"][i], 0.08, 0.62))
+                obp_p = float(np.clip(p_comps["obp"][i], 0.12, 0.68))
+                slg_p = float(np.clip(p_comps["slg"][i], 0.10, 1.40))
+                bb_p = float(np.clip(p_comps["bb_pct"][i], 0.02, 0.40))
+                k_p = float(np.clip(p_comps["k_pct"][i], 0.02, 0.55))
+
+                # Reconcile obp + slg === mu_ops cleanly
+                diff = mu_ops - (obp_p + slg_p)
+                obp_p = float(np.clip(obp_p + 0.42 * diff, 0.12, 0.72))
+                slg_p = float(np.clip(mu_ops - obp_p, max(0.10, avg_p), 1.45))
+                mu_ops = obp_p + slg_p
+                avg_p = min(avg_p, slg_p, obp_p)
+                iso_p = max(0.0, slg_p - avg_p)
+
+                tot_pa = sum(r["pa"] for r in seq)
+                tot_hr = sum(r["hr"] for r in seq)
+                hr_rate = (tot_hr + 0.35) / (tot_pa + 25.0)
+                ab50 = max(1.0, 50.0 * (1.0 - bb_p))
+                h50 = ab50 * avg_p
+                tb50 = ab50 * slg_p
+                bb50 = 50.0 * bb_p
+                so50 = 50.0 * k_p
+                hr50 = 50.0 * hr_rate
+
+                div_code = "북원" if last["div"] == 1.0 else ("영서" if last["div"] == 2.0 else "전체")
+                by_div_ops[div_code].append(mu_ops)
+
+                conf = "high" if (tot_pa >= 100 and int(last["year"]) >= latest_year - 1) else ("mid" if tot_pa >= 35 else "low")
+                raw_fc[pid] = {
+                    "targetYear": latest_year + 1,
+                    "div": div_code,
+                    "mu": round(mu_ops, 3),
+                    "lo90": round(lo90, 3),
+                    "hi90": round(hi90, 3),
+                    "avg": round(avg_p, 3),
+                    "obp": round(obp_p, 3),
+                    "slg": round(slg_p, 3),
+                    "iso": round(iso_p, 3),
+                    "bbPct": round(bb_p * 100.0, 1),
+                    "kPct": round(k_p * 100.0, 1),
+                    "confTier": conf,
+                    "exp50": {
+                        "ab": round(ab50, 1),
+                        "h": round(h50, 1),
+                        "hr": round(hr50, 1),
+                        "tb": round(tb50, 1),
+                        "bb": round(bb50, 1),
+                        "so": round(so50, 1),
+                    },
                 }
+
+            for dv in by_div_ops:
+                by_div_ops[dv].sort()
+            for pid, obj in raw_fc.items():
+                arr = by_div_ops[obj["div"]]
+                idx_p = int(np.searchsorted(arr, obj["mu"], side="right")) - 1
+                obj["pctRank"] = round(max(0.0, min(100.0, (idx_p / max(1, len(arr) - 1)) * 100.0)), 0)
+            forecasts_out = raw_fc
 
     return {
         "cv": cv_summary,
+        "cvComponents": cv_components,
         "beatsBaseline": beats_baseline,
         "forecasts": forecasts_out,
     }

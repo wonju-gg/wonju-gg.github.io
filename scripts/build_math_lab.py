@@ -597,13 +597,21 @@ def calibrate_amateur_markov(lg_probs: np.ndarray, actual_r7: float, unearned_ra
 # 5. Heteroscedastic 1D Kalman Filter + RTS Smoother (with gap handling)
 # ----------------------------------------------------------------------------
 def kalman_rts(
-    years: np.ndarray, y: np.ndarray, n: np.ndarray, q: float, sigma_obs: float, m0: float, p0: float
+    years: np.ndarray,
+    y: np.ndarray,
+    n: np.ndarray,
+    q: float,
+    sigma_obs: float,
+    m0: float,
+    p0: float,
+    theta: float = 0.0,
 ) -> tuple[np.ndarray, np.ndarray, float]:
     T = len(years)
     m_f = np.zeros(T)
     p_f = np.zeros(T)
     m_pred = np.zeros(T)
     p_pred = np.zeros(T)
+    phis = np.ones(T)
     ll = 0.0
 
     for t in range(T):
@@ -611,8 +619,11 @@ def kalman_rts(
             mp, pp = m0, p0
         else:
             gap = max(1, int(years[t] - years[t - 1]))
-            mp = m_f[t - 1]
-            pp = p_f[t - 1] + q * gap
+            phi = math.exp(-theta * gap) if theta > 0.0 else 1.0
+            phis[t] = phi
+            mp = phi * m_f[t - 1] + (1.0 - phi) * m0
+            proc_var = (q / max(2.0 * theta, 1e-6)) * (1.0 - phi ** 2) if theta > 0.0 else q * gap
+            pp = (phi ** 2) * p_f[t - 1] + proc_var
         m_pred[t], p_pred[t] = mp, pp
         r_t = (sigma_obs ** 2) / max(float(n[t]), 1.0)
         s_t = pp + r_t
@@ -625,14 +636,14 @@ def kalman_rts(
     m_s = m_f.copy()
     p_s = p_f.copy()
     for t in range(T - 2, -1, -1):
-        g = p_f[t] / max(p_pred[t + 1], EPS)
+        g = (p_f[t] * phis[t + 1]) / max(p_pred[t + 1], EPS)
         m_s[t] = m_f[t] + g * (m_s[t + 1] - m_pred[t + 1])
         p_s[t] = max(EPS, p_f[t] + (g ** 2) * (p_s[t + 1] - p_pred[t + 1]))
     return m_s, np.sqrt(p_s), ll
 
 
 def fit_and_cv_forecast(series_by_player: dict[str, list[tuple[int, float, float]]], lg_mean: float, target_year: int) -> dict[str, Any]:
-    """Compares Raw Last, Marcel(5/4/3 + reg), EB, and Kalman on rolling-origin holdout."""
+    """Compares Raw Last, Marcel(5/4/3 + reg), and OU-Kalman on rolling-origin holdout."""
     # Holdout folds: predict target_year-1 and target_year (if present)
     train_max_candidates = sorted({y for seq in series_by_player.values() for y, _, _ in seq})
     eval_years = [y for y in train_max_candidates[-2:]] if len(train_max_candidates) >= 4 else []
@@ -642,7 +653,7 @@ def fit_and_cv_forecast(series_by_player: dict[str, list[tuple[int, float, float
         z = (y_true - mu) / sd
         return float(sd * (z * (2 * norm.cdf(z) - 1) + 2 * norm.pdf(z) - 1 / math.sqrt(math.pi)))
 
-    # Tune (q, sigma_obs) by maximizing marginal log-likelihood strictly on older seasons
+    # Tune (q, sigma_obs, theta) by maximizing marginal log-likelihood strictly on older seasons
     cutoff = eval_years[0] - 1 if eval_years else 9999
     train_seqs = [
         sorted([row for row in seq if row[0] <= cutoff])
@@ -650,23 +661,24 @@ def fit_and_cv_forecast(series_by_player: dict[str, list[tuple[int, float, float
     ]
     train_seqs = [s for s in train_seqs if len(s) >= 2]
 
-    best_params = (0.0025, 0.85)
+    best_params = (0.0025, 0.85, 0.0)
     best_ll = -float("inf")
     if train_seqs:
-        for q_try in (0.0005, 0.0015, 0.003, 0.006, 0.012):
-            for sig_try in (0.5, 0.85, 1.3, 1.9):
-                ll_sum = 0.0
-                for s in train_seqs[:800]:
-                    yrs = np.array([x[0] for x in s])
-                    ys = np.array([x[1] for x in s])
-                    ns = np.array([x[2] for x in s])
-                    _, _, ll = kalman_rts(yrs, ys, ns, q_try, sig_try, lg_mean, 0.025)
-                    ll_sum += ll
-                if ll_sum > best_ll:
-                    best_ll = ll_sum
-                    best_params = (q_try, sig_try)
+        for q_try in (0.0008, 0.002, 0.004, 0.008):
+            for sig_try in (0.65, 1.0, 1.4, 1.9):
+                for th_try in (0.0, 0.04, 0.08, 0.14):
+                    ll_sum = 0.0
+                    for s in train_seqs[:800]:
+                        yrs = np.array([x[0] for x in s])
+                        ys = np.array([x[1] for x in s])
+                        ns = np.array([x[2] for x in s])
+                        _, _, ll = kalman_rts(yrs, ys, ns, q_try, sig_try, lg_mean, 0.025, th_try)
+                        ll_sum += ll
+                    if ll_sum > best_ll:
+                        best_ll = ll_sum
+                        best_params = (q_try, sig_try, th_try)
 
-    q_opt, sig_opt = best_params
+    q_opt, sig_opt, th_opt = best_params
     metrics: dict[str, list[tuple[float, float, float, float]]] = defaultdict(list)
 
     for ey in eval_years:
@@ -691,15 +703,18 @@ def fit_and_cv_forecast(series_by_player: dict[str, list[tuple[int, float, float
                     den += w
             marcel_mu = (num + 150.0 * lg_mean) / (den + 150.0) if den > 0 else lg_mean
             metrics["marcel"].append((y_true, marcel_mu, n_true, 0.15))
-            # 3) Kalman predictive distribution
+            # 3) OU-Kalman predictive distribution
             yrs = np.array([x[0] for x in past])
             ys = np.array([x[1] for x in past])
             ns = np.array([x[2] for x in past])
-            m_s, sd_s, _ = kalman_rts(yrs, ys, ns, q_opt, sig_opt, lg_mean, 0.025)
+            m_s, sd_s, _ = kalman_rts(yrs, ys, ns, q_opt, sig_opt, lg_mean, 0.025, th_opt)
             gap = max(1, ey - int(yrs[-1]))
+            phi = math.exp(-th_opt * gap) if th_opt > 0.0 else 1.0
+            mu_next = phi * float(m_s[-1]) + (1.0 - phi) * lg_mean
+            proc_var = (q_opt / max(2.0 * th_opt, 1e-6)) * (1.0 - phi ** 2) if th_opt > 0.0 else q_opt * gap
             # Variance of next *observed* value includes observation noise
-            pred_sd = math.sqrt(sd_s[-1] ** 2 + q_opt * gap + (sig_opt ** 2) / n_true)
-            metrics["kalman"].append((y_true, float(m_s[-1]), n_true, pred_sd))
+            pred_sd = math.sqrt((phi ** 2) * (sd_s[-1] ** 2) + proc_var + (sig_opt ** 2) / n_true)
+            metrics["kalman"].append((y_true, mu_next, n_true, pred_sd))
 
     cv_summary = {}
     for name, rows in metrics.items():
@@ -739,12 +754,14 @@ def fit_and_cv_forecast(series_by_player: dict[str, list[tuple[int, float, float
         yrs = np.array([x[0] for x in seq_s])
         ys = np.array([x[1] for x in seq_s])
         ns = np.array([x[2] for x in seq_s])
-        m_s, sd_s, _ = kalman_rts(yrs, ys, ns, q_opt, sig_opt, lg_mean, 0.025)
+        m_s, sd_s, _ = kalman_rts(yrs, ys, ns, q_opt, sig_opt, lg_mean, 0.025, th_opt)
         gap = max(1, (target_year + 1) - int(yrs[-1]))
-        latent_sd = math.sqrt(sd_s[-1] ** 2 + q_opt * gap)
+        phi = math.exp(-th_opt * gap) if th_opt > 0.0 else 1.0
+        proc_var = (q_opt / max(2.0 * th_opt, 1e-6)) * (1.0 - phi ** 2) if th_opt > 0.0 else q_opt * gap
+        latent_sd = math.sqrt((phi ** 2) * (sd_s[-1] ** 2) + proc_var)
 
         if selected_model == "kalman":
-            mu_pred = float(m_s[-1])
+            mu_pred = phi * float(m_s[-1]) + (1.0 - phi) * lg_mean
         else:
             wt_map = {1: 5.0, 2: 4.0, 3: 3.0}
             num = den = 0.0
@@ -764,7 +781,7 @@ def fit_and_cv_forecast(series_by_player: dict[str, list[tuple[int, float, float
 
     return {
         "selectedModel": selected_model,
-        "params": {"q": q_opt, "sigmaObs": sig_opt},
+        "params": {"q": q_opt, "sigmaObs": sig_opt, "theta": th_opt},
         "cv": cv_summary,
         "forecasts": forecasts,
     }

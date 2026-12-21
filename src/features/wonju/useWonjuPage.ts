@@ -112,7 +112,7 @@ export function useWonjuPage() {
   // 랭킹 필터 상태
   const [period, setPeriod] = useState('ALL');
   const [positionTab, setPositionTab] = useState<'BATTER' | 'PITCHER'>('BATTER');
-  const [leagueFilter, setLeagueFilter] = useState('전체 리그');
+  const [leagueFilter, setLeagueFilter] = useState('북원리그');
   const [tierFilter, setTierFilter] = useState<'ALL' | TierGrade>('ALL');
   const [tableQuery, setTableQuery] = useState('');
   const [qualifiedOnly, setQualifiedOnly] = useState(true);
@@ -140,7 +140,7 @@ export function useWonjuPage() {
   const [recentSearches, setRecentSearches] = useState<SearchChipItem[]>(() => loadRecentSearches());
   const searchRef = useRef<HTMLDivElement>(null);
 
-  const leagueOptions = LEAGUE_FILTER_OPTIONS;
+  const leagueOptions = LEAGUE_FILTER_OPTIONS.filter((lg) => lg !== '전체 리그');
 
   useEffect(() => {
     if (dataStatus !== 'live' || allPlayers.length === 0) return;
@@ -300,7 +300,6 @@ export function useWonjuPage() {
 
   const handlePositionTabChange = (nextPos: 'BATTER' | 'PITCHER') => {
     setPositionTab(nextPos);
-    setLeagueFilter('전체 리그');
     setTierFilter('ALL');
     setSortConfig(nextPos === 'BATTER' ? { key: 'ops', dir: 'desc' } : { key: 'eraSafe', dir: 'asc' });
   };

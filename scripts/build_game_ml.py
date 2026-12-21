@@ -611,6 +611,9 @@ def build_batted_ball_xwoba(
             "xwoba": round(xwoba, 3),
             "xba": round(xba, 3),
             "xslg": round(xslg, 3),
+            "babip": round(raw_babip, 3),
+            "xbabip": round(exp_babip, 3),
+            "babipGap": round(raw_babip - exp_babip, 3),
             "ofPct": round(of_rate * 100.0, 1),
             "luckGap": round(gap_woba, 3),
             "luckZ": round(luck_z, 2),
@@ -691,6 +694,9 @@ def build_batted_ball_xwoba(
             "woba": chosen["woba"],
             "xba": chosen["xba"],
             "xslg": chosen["xslg"],
+            "babip": chosen["babip"],
+            "xbabip": chosen["xbabip"],
+            "babipGap": chosen["babipGap"],
             "luckGap": chosen["luckGap"],
             "luckZ": chosen["luckZ"],
             "ofPct": chosen["ofPct"],
@@ -825,10 +831,91 @@ def build_pitcher_fatigue() -> dict[str, Any]:
             "shortRestPct": round((pm["short_rest_g"] / pm["rest_g"]) * 100.0, 1) if pm["rest_g"] > 0 else None,
         }
 
+    # Survivorship-controlled Within-Start TTOP (paired across solo CG starts with BF >= 27)
+    solo_cg_keys: set[tuple[int, str]] = set()
+    for fp in sorted(OUT_GAMES.glob("game_pit_*.json")):
+        for r in json.loads(fp.read_text(encoding="utf-8")):
+            if r.get("is_solo_cg") and int(r.get("bf") or 0) >= 27:
+                opp_side = "away" if r.get("side") == "home" else "home"
+                solo_cg_keys.add((int(r["game_idx"]), opp_side))
+
+    by_gs: dict[tuple[int, str], list[tuple[int, int, int, str]]] = defaultdict(list)
+    for fp in sorted(OUT_GAMES.glob("game_bat_*.json")):
+        for r in json.loads(fp.read_text(encoding="utf-8")):
+            key = (int(r["game_idx"]), r.get("side") or "")
+            if key not in solo_cg_keys:
+                continue
+            slot = int(r.get("slot") or 9)
+            sub_ord = int(r.get("sub_order") or 0)
+            for pa in r.get("pas") or []:
+                out = pa[1]
+                if out not in ("EMPTY", "BR_ONLY", "SUB", "UNKNOWN"):
+                    by_gs[key].append((int(pa[0] or 1), slot, sub_ord, out))
+
+    tto_acc = {
+        1: defaultdict(int),
+        2: defaultdict(int),
+        3: defaultdict(int),
+    }
+    paired_starts = 0
+    for key, pas in by_gs.items():
+        pas.sort()
+        if len(pas) < 27:
+            continue
+        paired_starts += 1
+        for idx, (_, _, _, out) in enumerate(pas[:27]):
+            d = tto_acc[idx // 9 + 1]
+            d["pa"] += 1
+            if out in ("BB", "HBP", "IBB"):
+                d["bb"] += 1
+            elif out == "SH":
+                d["sh"] += 1
+            elif out == "SF":
+                d["sf"] += 1
+            else:
+                d["ab"] += 1
+                if out == "1B":
+                    d["h"] += 1
+                    d["tb"] += 1
+                elif out == "2B":
+                    d["h"] += 1
+                    d["tb"] += 2
+                elif out == "3B":
+                    d["h"] += 1
+                    d["tb"] += 3
+                elif out == "HR":
+                    d["h"] += 1
+                    d["tb"] += 4
+                elif out == "SO":
+                    d["so"] += 1
+
+    ttop_curve = []
+    tto_labels = {1: "1바퀴 (1~9번)", 2: "2바퀴 (10~18번)", 3: "3바퀴 (19~27번)"}
+    for t in (1, 2, 3):
+        d = tto_acc[t]
+        pa = d["pa"]
+        ab = max(1, d["ab"])
+        obp_den = max(1, d["ab"] + d["bb"] + d["sf"])
+        obp = (d["h"] + d["bb"]) / obp_den
+        slg = d["tb"] / ab
+        ttop_curve.append({
+            "tto": t,
+            "label": tto_labels[t],
+            "starts": paired_starts,
+            "pa": pa,
+            "ops": round(obp + slg, 3),
+            "obp": round(obp, 3),
+            "slg": round(slg, 3),
+            "avg": round(d["h"] / ab, 3),
+            "kPct": round((d["so"] * 100.0) / max(1, pa), 1),
+            "bbPct": round((d["bb"] * 100.0) / max(1, pa), 1),
+        })
+
     return {
         "restCurve": rest_curve,
         "prevPitchLoad": prev_load,
         "pitcherLoad": pitcher_profiles,
+        "ttopCurve": ttop_curve,
     }
 
 
@@ -1461,18 +1548,42 @@ def build_win_expectancy(
     )
     final_clf.fit(X_all, y_all)
 
-    # Compact WE table for halves 1..13 (1회초..7회초) and diff -6..+6 (neutral Elo=0)
+    # Compact WE table for halves 1..13 (1회초..7회초) and diff -10..+10 (neutral Elo=0)
+    # Incorporates Wonju 7-inning mercy-rule absorbing boundaries (4회말>=10, 5회말>=8, 6회말>=7, 7회초+1)
     table: dict[str, dict[str, float]] = {}
+    diffs_grid = np.arange(-10, 11, dtype=np.float64)
     for h in range(1, 14):
         grid_X = np.array(
-            [[h, d, h * d, 0.0, 1.0 if h % 2 == 1 else 0.0] for d in range(-6, 7)],
+            [[h, d, h * d, 0.0, 1.0 if h % 2 == 1 else 0.0] for d in range(-10, 11)],
             dtype=np.float64,
         )
         probs = final_clf.predict_proba(grid_X)[:, 1]
-        probs = IsotonicRegression(increasing=True, out_of_bounds="clip").fit_transform(
-            np.arange(-6, 7, dtype=np.float64), probs
-        )
-        table[str(h)] = {str(d): round(float(p), 3) for d, p in zip(range(-6, 7), probs)}
+        probs = IsotonicRegression(increasing=True, out_of_bounds="clip").fit_transform(diffs_grid, probs)
+        row_out: dict[str, float] = {}
+        for d, p in zip(range(-10, 11), probs):
+            pv = float(p)
+            if (h in (7, 8) and d >= 10) or (h in (9, 10) and d >= 8) or (h in (11, 12) and d >= 7) or (h == 13 and d >= 1):
+                pv = 1.0
+            elif (h == 8 and d <= -10) or (h == 10 and d <= -8) or (h == 12 and d <= -7):
+                pv = 0.0
+            row_out[str(d)] = round(pv, 3)
+        table[str(h)] = row_out
+
+    valid_games = [
+        g for g in games_lookup.values()
+        if not g.get("is_forfeit_candidate")
+        and g.get("away_score") is not None
+        and g.get("home_score") is not None
+    ]
+    mercy_games = [g for g in valid_games if (g.get("flow") or {}).get("is_cold_candidate")]
+    mercy_stats = {
+        "validGames": len(valid_games),
+        "mercyGames": len(mercy_games),
+        "mercyPct": round((len(mercy_games) * 100.0) / max(1, len(valid_games)), 1),
+        "inn4": sum(1 for g in mercy_games if int(g.get("innings_played") or 0) == 4),
+        "inn5": sum(1 for g in mercy_games if int(g.get("innings_played") or 0) == 5),
+        "inn6": sum(1 for g in mercy_games if int(g.get("innings_played") or 0) == 6),
+    }
 
     # Top 5 lowest mid-game Win Expectancy comebacks in boxscore history
     comebacks = []
@@ -1519,6 +1630,7 @@ def build_win_expectancy(
             "gbLogLoss": round(ll_gb, 4),
         },
         "table": table,
+        "mercyStats": mercy_stats,
         "comebackTop": comebacks[:5],
     }
 
@@ -2247,6 +2359,210 @@ def build_error_analytics(games_lookup: dict[int, dict[str, Any]]) -> dict[str, 
     }
 
 
+# ----------------------------------------------------------------------------
+# 9. 2026 Team Core Reliance (Positive Tactical VORP) & Auxiliary Ridge RAPM oppAdj
+# ----------------------------------------------------------------------------
+def build_team_reliance_and_opp_adj(games_lookup: dict[int, dict[str, Any]]) -> dict[str, Any]:
+    # --- A. 2026 Team Core Reliance (attendance-weighted VORP & lineup Shannon entropy)
+    g26_map: dict[int, dict[str, Any]] = {
+        gid: g
+        for gid, g in games_lookup.items()
+        if int(g.get("season") or 0) == 2026 and not g.get("is_forfeit_candidate")
+    }
+    team_games26: dict[str, set[int]] = defaultdict(set)
+    for gid, g in g26_map.items():
+        for side in ("away", "home"):
+            nm = (g.get(f"{side}_name") or "").strip()
+            if nm:
+                team_games26[nm].add(gid)
+
+    p_stats: dict[tuple[str, str], dict[str, float]] = defaultdict(lambda: defaultdict(float))
+    p_names: dict[tuple[str, str], str] = {}
+    b26_path = OUT_GAMES / "game_bat_2026.json"
+    if b26_path.exists():
+        for r in json.loads(b26_path.read_text(encoding="utf-8")):
+            gid = int(r["game_idx"])
+            g = g26_map.get(gid)
+            if not g:
+                continue
+            side = r.get("side") or ""
+            nm = (g.get(f"{side}_name") or "").strip()
+            pid = resolve_pid(r.get("player_id"))
+            if not nm or not pid:
+                continue
+            p_names[(nm, pid)] = (r.get("name") or "").strip()
+            d = p_stats[(nm, pid)]
+            d["g"] += 1.0
+            d["pa"] += float(r.get("pa") or 0)
+            d["ab"] += float(r.get("ab") or 0)
+            d["s1"] += float(r.get("s1") or 0)
+            d["d2"] += float(r.get("d2") or 0)
+            d["d3"] += float(r.get("d3") or 0)
+            d["hr"] += float(r.get("hr") or 0)
+            d["bb"] += float(r.get("bb") or 0)
+            d["hbp"] += float(r.get("hbp") or 0)
+            d["sf"] += float(r.get("sf") or 0)
+
+    tot_num, tot_den = 0.0, 0.0
+    for d in p_stats.values():
+        den = d["ab"] + d["bb"] + d["hbp"] + d["sf"]
+        num = (
+            WOBA_W["uBB"] * d["bb"]
+            + WOBA_W["HBP"] * d["hbp"]
+            + WOBA_W["1B"] * d["s1"]
+            + WOBA_W["2B"] * d["d2"]
+            + WOBA_W["3B"] * d["d3"]
+            + WOBA_W["HR"] * d["hr"]
+        )
+        tot_num += num
+        tot_den += den
+    lg_woba26 = tot_num / max(1.0, tot_den) if tot_den > 0 else 0.370
+    repl_woba26 = lg_woba26 - 0.085
+
+    team_reliance: dict[str, Any] = {}
+    for nm, gids in team_games26.items():
+        tg = len(gids)
+        if tg < 5:
+            continue
+        roster = [(pid, d) for (tnm, pid), d in p_stats.items() if tnm == nm and d["pa"] >= 5]
+        if len(roster) < 3:
+            continue
+        tot_pa = sum(d["pa"] for _, d in roster)
+        if tot_pa <= 0:
+            continue
+        probs = [d["pa"] / tot_pa for _, d in roster]
+        shannon_h = -sum(p * math.log(p) for p in probs if p > 0)
+        ent_pct = round((shannon_h / max(1e-9, math.log(len(probs)))) * 100.0, 1)
+        balance_tag = (
+            "분산 균형형" if ent_pct >= 96.5 else ("중심 타선 주도형" if ent_pct < 93.5 else "표준 밸런스형")
+        )
+        core_rows = []
+        for pid, d in roster:
+            den = d["ab"] + d["bb"] + d["hbp"] + d["sf"]
+            if den < 8:
+                continue
+            num = (
+                WOBA_W["uBB"] * d["bb"]
+                + WOBA_W["HBP"] * d["hbp"]
+                + WOBA_W["1B"] * d["s1"]
+                + WOBA_W["2B"] * d["d2"]
+                + WOBA_W["3B"] * d["d3"]
+                + WOBA_W["HR"] * d["hr"]
+            )
+            woba_sh = (num + 15.0 * lg_woba26) / (den + 15.0)
+            delta_r7 = ((woba_sh - repl_woba26) / 1.15) * (d["pa"] / max(1.0, d["g"]))
+            if delta_r7 <= 0:
+                continue
+            att_pct = int(min(100, round((d["g"] * 100.0) / tg)))
+            core_rows.append({
+                "pid": pid,
+                "name": p_names.get((nm, pid), ""),
+                "pa": int(d["pa"]),
+                "attPct": att_pct,
+                "deltaR7": round(delta_r7, 2),
+            })
+        core_rows.sort(key=lambda x: (-x["deltaR7"], -x["pa"]))
+        if core_rows:
+            team_reliance[nm] = {
+                "g": tg,
+                "entropyPct": ent_pct,
+                "balanceTag": balance_tag,
+                "topCore": core_rows[:3],
+            }
+
+    # --- B. Auxiliary Ridge RAPM Opponent Pitching Adjustment (active 2025-2026 batters, |delta| >= 0.015)
+    rows_obs: list[tuple[str, str, int, float, float]] = []
+    b_ids: set[str] = set()
+    opp_ids: set[str] = set()
+    active_pids: set[str] = set()
+
+    for fp in sorted(OUT_GAMES.glob("game_bat_*.json")):
+        m = re.match(r"game_bat_(\d{4})\.json$", fp.name)
+        if not m:
+            continue
+        yr = int(m.group(1))
+        for r in json.loads(fp.read_text(encoding="utf-8")):
+            g = games_lookup.get(int(r["game_idx"]))
+            if not g or g.get("is_forfeit_candidate"):
+                continue
+            ab = float(r.get("ab") or 0)
+            bb = float(r.get("bb") or 0)
+            hbp = float(r.get("hbp") or 0)
+            sf = float(r.get("sf") or 0)
+            den = ab + bb + hbp + sf
+            if den <= 0:
+                continue
+            pid = resolve_pid(r.get("player_id"))
+            if not pid:
+                continue
+            opp_side = "home" if r.get("side") == "away" else "away"
+            ocid = (g.get(f"{opp_side}_club_id") or "").strip()
+            onm = (g.get(f"{opp_side}_name") or "").strip()
+            if not onm:
+                continue
+            okey = f"{yr}:{ocid}" if ocid and ocid != "0" else f"{yr}:N:{onm}"
+            num = (
+                WOBA_W["uBB"] * bb
+                + WOBA_W["HBP"] * hbp
+                + WOBA_W["1B"] * float(r.get("s1") or 0)
+                + WOBA_W["2B"] * float(r.get("d2") or 0)
+                + WOBA_W["3B"] * float(r.get("d3") or 0)
+                + WOBA_W["HR"] * float(r.get("hr") or 0)
+            )
+            rows_obs.append((pid, okey, yr, num / den, den))
+            b_ids.add(pid)
+            opp_ids.add(okey)
+            if yr >= 2025:
+                active_pids.add(pid)
+
+    opp_adj: dict[str, dict[str, Any]] = {}
+    if len(rows_obs) >= 500 and len(b_ids) >= 50 and len(opp_ids) >= 10:
+        b_list = sorted(b_ids)
+        o_list = sorted(opp_ids)
+        b_idx = {k: i for i, k in enumerate(b_list)}
+        o_idx = {k: i for i, k in enumerate(o_list)}
+        nb, no = len(b_list), len(o_list)
+        A = lil_matrix((len(rows_obs), nb + no + 1), dtype=np.float64)
+        y = np.zeros(len(rows_obs), dtype=np.float64)
+        tot_w = sum(x[4] for x in rows_obs)
+        mean_woba = sum(x[3] * x[4] for x in rows_obs) / max(1.0, tot_w)
+        for i, (pid, okey, _, woba_v, den) in enumerate(rows_obs):
+            rtw = math.sqrt(den)
+            A[i, b_idx[pid]] = rtw
+            A[i, nb + o_idx[okey]] = rtw
+            A[i, nb + no] = rtw
+            y[i] = rtw * (woba_v - mean_woba)
+        sol = lsqr(A.tocsr(), y, damp=25.0)[0]
+        raw_opp_eff = {k: float(sol[nb + i]) for k, i in o_idx.items()}
+        # Center opponent pitching effects within each season so schedule difficulty is zero-sum per year
+        yr_opp_sum: dict[int, float] = defaultdict(float)
+        yr_opp_w: dict[int, float] = defaultdict(float)
+        for _, okey, yr, _, den in rows_obs:
+            yr_opp_sum[yr] += raw_opp_eff[okey] * den
+            yr_opp_w[yr] += den
+        yr_opp_mean = {yr: yr_opp_sum[yr] / max(1.0, yr_opp_w[yr]) for yr in yr_opp_sum}
+
+        p_opp_sum: dict[str, float] = defaultdict(float)
+        p_opp_w: dict[str, float] = defaultdict(float)
+        for pid, okey, yr, _, den in rows_obs:
+            if pid in active_pids and yr >= 2025:
+                centered_opp = raw_opp_eff[okey] - yr_opp_mean.get(yr, 0.0)
+                p_opp_sum[pid] += (-centered_opp) * den
+                p_opp_w[pid] += den
+        for pid in active_pids:
+            w = p_opp_w.get(pid, 0.0)
+            if w < 30.0:
+                continue
+            delta = p_opp_sum[pid] / w
+            if abs(delta) >= 0.015:
+                opp_adj[pid] = {
+                    "delta": round(delta, 3),
+                    "den": int(w),
+                }
+
+    return {"teamReliance": team_reliance, "oppAdj": opp_adj}
+
+
 def verify_payload_sanity(payload: dict[str, Any]) -> None:
     def _walk(obj: Any, path: str = "root") -> None:
         if isinstance(obj, float):
@@ -2262,7 +2578,7 @@ def verify_payload_sanity(payload: dict[str, Any]) -> None:
     _walk(payload)
     we_table = (payload.get("winExpectancy") or {}).get("table") or {}
     for h_str, row in we_table.items():
-        vals = [row[str(d)] for d in range(-6, 7)]
+        vals = [row[str(d)] for d in range(-10, 11)]
         if any(a > b + 1e-6 for a, b in zip(vals, vals[1:])):
             raise ValueError(f"WE table not monotonic in score diff at half={h_str}: {vals}")
     if not payload.get("teamPower"):
@@ -2288,6 +2604,7 @@ def main() -> int:
     we_res = build_win_expectancy(games_lookup, pregame_elo_by_gid)
     scouting_res = build_boxscore_scouting_ml(games_lookup)
     error_res = build_error_analytics(games_lookup)
+    reliance_res = build_team_reliance_and_opp_adj(games_lookup)
 
     payload = {
         "meta": {
@@ -2302,6 +2619,8 @@ def main() -> int:
         "winExpectancy": we_res,
         "batterScouting": scouting_res,
         "errorAnalytics": error_res,
+        "teamReliance": reliance_res["teamReliance"],
+        "oppAdj": reliance_res["oppAdj"],
     }
     verify_payload_sanity(payload)
 
@@ -2318,7 +2637,9 @@ def main() -> int:
     print(f"Elo Validation: {payload['eloValidation']}")
     print(f"xwOBA CV: {payload['xwobaCv']}")
     print(f"Conformal GBDT OPS CV: {conformal_res['cv']}, beatsBaseline={conformal_res['beatsBaseline']}")
-    print(f"Win Expectancy Validation: {we_res['validation']}")
+    print(f"Win Expectancy Validation: {we_res['validation']}, mercyStats={we_res['mercyStats']}")
+    print(f"Within-Start TTOP: {fatigue_res['ttopCurve']}")
+    print(f"Team Reliance (2026): {len(reliance_res['teamReliance'])} teams, oppAdj badges={len(reliance_res['oppAdj'])}")
     print(f"Batter Scouting ML: batters={len(scouting_res['batters'])}, dnaClusters={scouting_res['dnaClusters']}")
     print(
         f"Error Analytics: teamTitles={len(error_res['teamTitlesHall'])}, "

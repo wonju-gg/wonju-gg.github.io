@@ -114,6 +114,14 @@ export default function TeamView({
     };
   };
 
+  const resolveTeamReliance = (teamName: string) => {
+    const tr = gameMl?.teamReliance;
+    if (!tr) return null;
+    if (tr[teamName]) return tr[teamName];
+    const norm = teamName.replace(/\s*\([^)]+\)\s*$/, '');
+    return tr[norm] || null;
+  };
+
   const renderForm5 = (form5?: string | null) => {
     const f = (form5 || '').trim();
     if (!f) return <span className="text-ink-3 font-mono">—</span>;
@@ -784,6 +792,52 @@ export default function TeamView({
                             )}
                           </div>
                         )}
+                      </div>
+                    );
+                  })()}
+
+                  {(() => {
+                    const myRel = resolveTeamReliance(summary.team);
+                    if (!myRel) return null;
+                    return (
+                      <div className="bg-canvas/75 border border-line/70 rounded-xl p-3.5 space-y-2.5">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <div className="flex items-center gap-2">
+                            <Sparkles className="w-3.5 h-3.5 text-brand-soft" />
+                            <h4 className="text-xs font-extrabold text-white">2026 핵심 전력 기여 · 타선 분산도</h4>
+                            <span className="px-2 py-0.5 rounded-md bg-brand/15 border border-brand/35 text-[11px] font-bold text-brand-soft">
+                              {myRel.balanceTag}
+                            </span>
+                          </div>
+                          <span
+                            title="2026 시즌 정규 타순 타석 비중 기반 Shannon 정규화 엔트로피(100%에 가까울수록 전 타선 균등 분산)"
+                            className="text-[11px] font-mono text-ink-2 tabular-nums"
+                          >
+                            타선 분산 균형도 <strong className="text-white">{myRel.entropyPct.toFixed(1)}%</strong> ({myRel.g}경기)
+                          </span>
+                        </div>
+                        <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                          {myRel.topCore.map((c, idx) => (
+                            <button
+                              key={c.pid}
+                              type="button"
+                              onClick={() => onOpenPlayer(c.pid, 'BATTER')}
+                              className="text-left bg-card-2 hover:bg-white/[0.06] border border-line/60 rounded-lg p-2.5 transition-colors"
+                            >
+                              <div className="flex items-center justify-between gap-1">
+                                <span className="text-xs font-extrabold text-white truncate">
+                                  #{idx + 1} {c.name}
+                                </span>
+                                <span className="text-[11px] font-mono font-bold text-emerald-300 shrink-0 tabular-nums">
+                                  +{c.deltaR7.toFixed(2)}득점/G
+                                </span>
+                              </div>
+                              <p className="text-[11px] font-mono text-ink-3 mt-0.5 tabular-nums">
+                                합류 시 팀 7이닝 기여 · 출석률 {c.attPct}% ({c.pa}PA)
+                              </p>
+                            </button>
+                          ))}
+                        </div>
                       </div>
                     );
                   })()}

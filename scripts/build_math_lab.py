@@ -1104,6 +1104,263 @@ def run_verification_gates(markov_models: dict[str, Any]) -> dict[str, Any]:
     return gates
 
 
+def compute_carleton_stabilization(batters: list[dict], pitchers: list[dict]) -> dict[str, Any]:
+    """Carleton (2012/2014) KR-21 empirical stabilization thresholds M (50% true-skill reliability)."""
+    def calc_prop(k_list: list[float], n_list: list[float], min_n: float) -> dict[str, float]:
+        k_arr = np.array(k_list, dtype=np.float64)
+        n_arr = np.array(n_list, dtype=np.float64)
+        mask = n_arr >= min_n
+        k, n = k_arr[mask], n_arr[mask]
+        if len(n) < 20:
+            return {"m": 40.0, "mean": 0.25, "trueSd": 0.05}
+        p = k / n
+        w = n / n.sum()
+        mu = float(np.sum(w * p))
+        obs_var = float(np.sum(w * (p - mu) ** 2))
+        noise_1 = mu * (1.0 - mu)
+        true_var = max(1e-6, obs_var - noise_1 * float(np.sum(w * (1.0 / n))))
+        m_val = float(np.clip(noise_1 / true_var, 10.0, 400.0))
+        return {"m": round(m_val, 1), "mean": round(mu, 3), "trueSd": round(math.sqrt(true_var), 3)}
+
+    b_so, b_bb, b_h, b_hr, b_xbh, b_pa, b_ab = [], [], [], [], [], [], []
+    b_obp_k, b_obp_n, b_bab_k, b_bab_n = [], [], [], []
+    for r in batters:
+        pa = num_or_none(r.get("pa")) or 0.0
+        ab = num_or_none(r.get("ab")) or 0.0
+        h = num_or_none(r.get("h")) or 0.0
+        d2 = num_or_none(r.get("d2")) or 0.0
+        d3 = num_or_none(r.get("d3")) or 0.0
+        hr = num_or_none(r.get("hr")) or 0.0
+        bb = (num_or_none(r.get("bb")) or 0.0) + (num_or_none(r.get("hbp")) or 0.0)
+        so = num_or_none(r.get("so")) or 0.0
+        sf = num_or_none(r.get("sf")) or 0.0
+        if pa > 0:
+            b_so.append(so); b_bb.append(bb); b_hr.append(hr); b_pa.append(pa)
+        if ab > 0:
+            b_h.append(h); b_xbh.append(d2 + d3 + hr); b_ab.append(ab)
+        obp_d = ab + bb + sf
+        if obp_d > 0:
+            b_obp_k.append(h + bb); b_obp_n.append(obp_d)
+        bab_d = ab - so - hr + sf
+        if bab_d > 0 and h >= hr:
+            b_bab_k.append(h - hr); b_bab_n.append(bab_d)
+
+    p_so, p_bb, p_bf = [], [], []
+    for r in pitchers:
+        bf = num_or_none(r.get("bf")) or 0.0
+        so = num_or_none(r.get("so")) or 0.0
+        bb = (num_or_none(r.get("bb")) or 0.0) + (num_or_none(r.get("hbp")) or 0.0)
+        if bf > 0:
+            p_so.append(so); p_bb.append(bb); p_bf.append(bf)
+
+    return {
+        "batter": {
+            "kPct": calc_prop(b_so, b_pa, 25),
+            "bbPct": calc_prop(b_bb, b_pa, 25),
+            "avg": calc_prop(b_h, b_ab, 25),
+            "obp": calc_prop(b_obp_k, b_obp_n, 25),
+            "xbhPct": calc_prop(b_xbh, b_ab, 25),
+            "babip": calc_prop(b_bab_k, b_bab_n, 25),
+            "hrPct": calc_prop(b_hr, b_pa, 25),
+        },
+        "pitcher": {
+            "kPct": calc_prop(p_so, p_bf, 60),
+            "bbPct": calc_prop(p_bb, p_bf, 60),
+        },
+    }
+
+
+def compute_career_dynamics_and_milestones(
+    batters: list[dict],
+    pitchers: list[dict],
+    strata_effects: dict[str, float],
+    latest_year: int,
+) -> tuple[dict[str, Any], dict[str, Any]]:
+    """19-year Kaplan-Meier retention, Fair longitudinal delta aging, and active milestone arrival probabilities."""
+    from scipy.stats import poisson
+
+    by_pid_yr: dict[tuple[str, int], list[float]] = defaultdict(lambda: [0.0, 0.0])
+    bat_totals: dict[str, dict[str, float]] = defaultdict(lambda: defaultdict(float))
+    bat_by_yr: dict[str, dict[int, dict[str, float]]] = defaultdict(lambda: defaultdict(lambda: defaultdict(float)))
+
+    for r in batters:
+        pa = float(safe_int(r.get("pa")))
+        if pa <= 0:
+            continue
+        pid = str(r["player_id"])
+        yr = int(r["season"])
+        sk = stratum_key(r)
+        eff = float(strata_effects.get(sk, 0.0))
+        ops_adj = float(num_or_none(r.get("ops")) or 0.0) - eff
+        by_pid_yr[(pid, yr)][0] += pa
+        by_pid_yr[(pid, yr)][1] += ops_adj * pa
+        for k in ("h", "hr", "rbi", "r", "sb"):
+            v = float(safe_int(r.get(k)))
+            bat_totals[pid][k] += v
+            bat_by_yr[pid][yr][k] += v
+        bat_by_yr[pid][yr]["pa"] += pa
+
+    pit_totals: dict[str, dict[str, float]] = defaultdict(lambda: defaultdict(float))
+    pit_by_yr: dict[str, dict[int, dict[str, float]]] = defaultdict(lambda: defaultdict(lambda: defaultdict(float)))
+    for r in pitchers:
+        outs = float(safe_int(r.get("outs")))
+        if outs <= 0:
+            continue
+        pid = str(r["player_id"])
+        yr = int(r["season"])
+        pit_totals[pid]["outs"] += outs
+        pit_by_yr[pid][yr]["outs"] += outs
+        for k in ("so", "w", "sv"):
+            v = float(safe_int(r.get(k)))
+            pit_totals[pid][k] += v
+            pit_by_yr[pid][yr][k] += v
+
+    player_yrs: dict[str, dict[int, tuple[float, float]]] = defaultdict(dict)
+    for (pid, yr), (pa, ops_w) in by_pid_yr.items():
+        player_yrs[pid][yr] = (pa, ops_w / pa)
+
+    all_pids = set(player_yrs.keys()) | set(pit_by_yr.keys())
+    durations, events = [], []
+    tenure_by_pid: dict[str, tuple[int, int]] = {}
+    for pid in all_pids:
+        yrs = sorted(set(player_yrs.get(pid, {}).keys()) | set(pit_by_yr.get(pid, {}).keys()))
+        if not yrs:
+            continue
+        tot_pa = sum(v[0] for v in player_yrs.get(pid, {}).values())
+        tot_outs = sum(v["outs"] for v in pit_by_yr.get(pid, {}).values())
+        if tot_pa < 20 and tot_outs < 18:
+            continue
+        first_y, last_y = yrs[0], yrs[-1]
+        tenure_by_pid[pid] = (latest_year - first_y + 1, last_y)
+        durations.append(last_y - first_y + 1)
+        events.append(0 if last_y >= latest_year - 1 else 1)
+
+    surv = 1.0
+    km_survival: dict[int, float] = {}
+    for t in range(1, 17):
+        at_risk = sum(1 for d in durations if d >= t)
+        died = sum(1 for d, e in zip(durations, events) if d == t and e == 1)
+        if at_risk > 0:
+            surv *= 1.0 - died / at_risk
+        km_survival[t] = round(surv * 100.0, 1)
+
+    delta_by_ten: dict[int, list[tuple[float, float]]] = defaultdict(list)
+    for pid, ymap in player_yrs.items():
+        yrs = sorted(ymap.keys())
+        first_y = yrs[0]
+        for y in yrs:
+            if (y - 1) in ymap and ymap[y][0] >= 25 and ymap[y - 1][0] >= 25:
+                ten = min(11, y - first_y + 1)
+                d_ops = ymap[y][1] - ymap[y - 1][1]
+                w = (ymap[y][0] * ymap[y - 1][0]) / (ymap[y][0] + ymap[y - 1][0])
+                delta_by_ten[ten].append((d_ops, w))
+
+    delta_aging = []
+    cum_ops = 0.0
+    for t in range(2, 12):
+        rows = delta_by_ten.get(t, [])
+        if not rows:
+            continue
+        mean_d = float(np.average([x[0] for x in rows], weights=[x[1] for x in rows]))
+        cum_ops += mean_d
+        delta_aging.append({
+            "tenure": t,
+            "label": f"{t}년차" if t < 11 else "11년차+",
+            "n": len(rows),
+            "deltaOps": round(mean_d, 3),
+            "cumOps": round(cum_ops, 3),
+        })
+
+    rules_path = ROOT / "config" / "milestone-rules.json"
+    ms_rules = json.loads(rules_path.read_text(encoding="utf-8")) if rules_path.exists() else {}
+    ms_forecasts: dict[str, dict[str, Any]] = {}
+
+    def surv_prob(t_cur: int, k_ahead: int) -> float:
+        s_now = max(0.05, km_survival.get(min(16, max(1, t_cur)), 15.0) / 100.0)
+        s_fut = km_survival.get(min(16, max(1, t_cur + k_ahead)), 12.0) / 100.0
+        extra = max(0, (t_cur + k_ahead) - 16)
+        return min(1.0, (s_fut * (0.88 ** extra)) / s_now)
+
+    def forecast_for_player(pid: str, cur_totals: dict[str, float], by_yr_map: dict[int, dict[str, float]], defs: list[dict]) -> dict[str, Any] | None:
+        ten_info = tenure_by_pid.get(pid)
+        if not ten_info or ten_info[1] < latest_year - 1:
+            return None
+        ten_now = ten_info[0]
+        yrs_active = sorted(by_yr_map.keys())
+        if not yrs_active:
+            return None
+        best_item = None
+        for d in defs:
+            key = d["key"]
+            if key == "hrOtf":
+                continue
+            is_inn = key == "innings"
+            cur_val = (cur_totals.get("outs", 0.0) / 3.0) if is_inn else cur_totals.get(key, 0.0)
+            targets = d.get("targets") or []
+            nxt = next((t for t in targets if cur_val < t), None)
+            if nxt is None:
+                continue
+            rem = nxt - cur_val
+            recent_yrs = yrs_active[-3:]
+            weights = [1.0, 1.5, 2.2][-len(recent_yrs):]
+            vals = [
+                (by_yr_map[y].get("outs", 0.0) / 3.0) if is_inn else by_yr_map[y].get(key, 0.0)
+                for y in recent_yrs
+            ]
+            pace = float(sum(v * w for v, w in zip(vals, weights)) / max(1e-6, sum(weights)))
+            if pace <= 0.15:
+                continue
+            est_years = rem / pace
+            if est_years > 10.0:
+                continue
+            s_prev = 1.0
+            prob_reach = 0.0
+            lam_cum = 0.0
+            for k in range(1, 7):
+                age_mult = 1.0 if (ten_now + k) <= 8 else max(0.72, 1.0 - 0.025 * ((ten_now + k) - 8))
+                lam_cum += pace * age_mult
+                s_k = surv_prob(ten_now, k)
+                exit_prob_k = max(0.0, s_prev - s_k)
+                reach_k = float(poisson.sf(max(0, math.ceil(rem) - 1), max(0.05, lam_cum)))
+                prob_reach += exit_prob_k * reach_k
+                s_prev = s_k
+            reach_tail = float(poisson.sf(max(0, math.ceil(rem) - 1), max(0.05, lam_cum)))
+            prob_reach += s_prev * reach_tail
+            prob_pct = int(round(max(1.0, min(99.0, prob_reach * 100.0))))
+            if best_item is None or est_years < best_item["estYears"]:
+                best_item = {
+                    "key": key,
+                    "label": d["label"],
+                    "target": nxt,
+                    "unit": d["unit"],
+                    "remaining": round(rem, 1),
+                    "pacePerYr": round(pace, 1),
+                    "estYears": round(est_years, 1),
+                    "probPct": prob_pct,
+                }
+        return best_item
+
+    bat_defs = (ms_rules.get("batter") or {}).get("milestones") or []
+    pit_defs = (ms_rules.get("pitcher") or {}).get("milestones") or []
+    for pid, tot in bat_totals.items():
+        it = forecast_for_player(pid, tot, bat_by_yr[pid], bat_defs)
+        if it:
+            ms_forecasts[pid] = it
+    for pid, tot in pit_totals.items():
+        if pid in ms_forecasts:
+            continue
+        it = forecast_for_player(pid, tot, pit_by_yr[pid], pit_defs)
+        if it:
+            ms_forecasts[pid] = it
+
+    career_dynamics = {
+        "kmSurvival": km_survival,
+        "deltaAging": delta_aging,
+        "rulesNote": "생년 미기재로 데뷔 연차(Tenure) 기준 · 2시즌 이상 미출전 시 종료 간주 (2025~2026 현역 우측 중도절단)",
+    }
+    return career_dynamics, ms_forecasts
+
+
 def main() -> int:
     raw_batters = json.loads((PUBLIC_DATA / "batter_seasons.json").read_text(encoding="utf-8"))
     raw_pitchers = json.loads((PUBLIC_DATA / "pitcher_seasons.json").read_text(encoding="utf-8"))
@@ -1378,6 +1635,12 @@ def main() -> int:
         dists.sort(key=lambda x: x[0])
         dtw_matches[pid] = [[lid, round(d, 3), dtw_spans[lid]] for d, lid in dists[:3]]
 
+    # ---- Phase 2: Carleton KR-21 Stabilization & 19-Year Career Dynamics
+    stabilization = compute_carleton_stabilization(batters, pitchers)
+    career_dynamics, milestone_forecasts = compute_career_dynamics_and_milestones(
+        batters, pitchers, bat_lmm["strataEffects"], latest_year
+    )
+
     # ---- L8: Temporal Dynasty Graph
     graph = build_dynasty_graph(batters, pitchers)
 
@@ -1392,15 +1655,23 @@ def main() -> int:
             "pitcherPriors": pitcher_priors,
             "markov": markov_models,
             "translation": {"batterOpsLmm": bat_lmm, "quantileGrid": [round(float(x), 2) for x in grid_q], "batterOpsQuantiles": bat_quantiles},
+            "stabilization": stabilization,
             "validation": gates,
         }),
-        write_pair("math_forecasts.json", {"ops": forecast_ops, "mipFdr": mip_qvals, "mipPassed": mip_passed, "dtwLegends": dtw_matches}),
+        write_pair("math_forecasts.json", {
+            "ops": forecast_ops,
+            "mipFdr": mip_qvals,
+            "mipPassed": mip_passed,
+            "dtwLegends": dtw_matches,
+            "careerDynamics": career_dynamics,
+            "milestoneForecasts": milestone_forecasts,
+        }),
         write_pair("math_graph.json", graph),
     ]
 
     print(f"Done. Strata(bat={len(batter_priors)}, pit={len(pitcher_priors)}), Bridge={bat_lmm['bridgePlayerCount']}")
     print(f"ForecastCV ({forecast_ops['selectedModel']}): {forecast_ops['cv']}")
-    print(f"MIP FDR (q<0.10): {len(mip_passed)} / {len(mip_qvals)} tested | DTW matched: {len(dtw_matches)} players")
+    print(f"MIP FDR (q<0.10): {len(mip_passed)} / {len(mip_qvals)} tested | DTW matched: {len(dtw_matches)} players | Milestone forecasts: {len(milestone_forecasts)}")
     print(f"Gates: {gates}")
     for s in sizes:
         print(f"  {s['file']}: raw={s['rawKB']} KB | gzip={s['gzipKB']} KB")

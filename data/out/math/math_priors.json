@@ -1,6 +1,6 @@
 {
   "meta": {
-    "generatedAt": "2026-12-21T09:05:41+00:00",
+    "generatedAt": "2026-12-21T10:03:04+00:00",
     "latestYear": 2026,
     "outcomes": [
       "1B",
@@ -2851,6 +2851,57 @@
         1.4535,
         1.5502
       ]
+    }
+  },
+  "stabilization": {
+    "batter": {
+      "kPct": {
+        "m": 22.1,
+        "mean": 0.116,
+        "trueSd": 0.068
+      },
+      "bbPct": {
+        "m": 49.2,
+        "mean": 0.17,
+        "trueSd": 0.054
+      },
+      "avg": {
+        "m": 34.1,
+        "mean": 0.399,
+        "trueSd": 0.084
+      },
+      "obp": {
+        "m": 57.1,
+        "mean": 0.492,
+        "trueSd": 0.066
+      },
+      "xbhPct": {
+        "m": 30.8,
+        "mean": 0.108,
+        "trueSd": 0.056
+      },
+      "babip": {
+        "m": 67.4,
+        "mean": 0.452,
+        "trueSd": 0.061
+      },
+      "hrPct": {
+        "m": 76.8,
+        "mean": 0.009,
+        "trueSd": 0.011
+      }
+    },
+    "pitcher": {
+      "kPct": {
+        "m": 33.5,
+        "mean": 0.132,
+        "trueSd": 0.059
+      },
+      "bbPct": {
+        "m": 28.8,
+        "mean": 0.16,
+        "trueSd": 0.068
+      }
     }
   },
   "validation": {

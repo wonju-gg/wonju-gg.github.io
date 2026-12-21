@@ -37,6 +37,11 @@ export interface MathPriorsData {
     quantileGrid: number[];
     batterOpsQuantiles: Record<string, number[]>;
   };
+  stabilization?: {
+    batter: Record<'kPct' | 'bbPct' | 'avg' | 'obp' | 'xbhPct' | 'babip' | 'hrPct', { m: number; mean: number; trueSd: number }>;
+    pitcher: Record<'kPct' | 'bbPct', { m: number; mean: number; trueSd: number }>;
+    method?: string;
+  };
   validation?: Record<string, any>;
 }
 
@@ -50,6 +55,24 @@ export interface MathForecastsData {
   mipFdr: Record<string, number>;
   mipPassed?: Record<string, { year: number; prevYear: number; prev: number; curr: number; delta: number; z: number; q: number }>;
   dtwLegends?: Record<string, [string, number, string][]>;
+  careerDynamics?: {
+    kmSurvival: Record<string, number>;
+    deltaAging: { tenure: number; label: string; n: number; deltaOps: number; cumOps: number }[];
+    rulesNote?: string;
+  };
+  milestoneForecasts?: Record<
+    string,
+    {
+      key: string;
+      label: string;
+      target: number;
+      unit: string;
+      remaining: number;
+      pacePerYr: number;
+      estYears: number;
+      probPct: number;
+    }
+  >;
 }
 
 export interface MathGraphData {
@@ -99,6 +122,9 @@ export interface GameMlInsightsData {
       woba: number;
       xba: number;
       xslg?: number;
+      babip?: number;
+      xbabip?: number;
+      babipGap?: number;
       luckGap: number;
       luckZ?: number;
       ofPct: number;
@@ -108,6 +134,18 @@ export interface GameMlInsightsData {
     }
   >;
   restCurve: { key: string; label: string; g: number; era7: number | null; bbPct: number | null; kPct: number | null; avgNp: number | null }[];
+  ttopCurve?: {
+    tto: number;
+    label: string;
+    starts: number;
+    pa: number;
+    ops: number;
+    obp: number;
+    slg: number;
+    avg: number;
+    kPct: number;
+    bbPct: number;
+  }[];
   pitcherLoad: Record<
     string,
     { g: number; avgNp: number | null; maxNp: number | null; avgGsc: number | null; shortRestPct: number | null }
@@ -161,6 +199,14 @@ export interface GameMlInsightsData {
       gbLogLoss: number;
     } | null;
     table: Record<string, Record<string, number>>;
+    mercyStats?: {
+      validGames: number;
+      mercyGames: number;
+      mercyPct: number;
+      inn4: number;
+      inn5: number;
+      inn6: number;
+    };
     comebackTop: {
       game_idx: number;
       season: number;
@@ -281,6 +327,16 @@ export interface GameMlInsightsData {
       }
     >;
   };
+  teamReliance?: Record<
+    string,
+    {
+      g: number;
+      entropyPct: number;
+      balanceTag: string;
+      topCore: { pid: string; name: string; pa: number; attPct: number; deltaR7: number }[];
+    }
+  >;
+  oppAdj?: Record<string, { delta: number; den: number }>;
 }
 
 export interface StadiumSummary {
@@ -365,7 +421,7 @@ const cache: {
   stadiums?: Promise<Record<string, StadiumSummary> | null>;
 } = {};
 
-const DATA_CACHE_TAG = '20261221_05';
+const DATA_CACHE_TAG = '20261221_06';
 
 async function fetchJsonPath<T>(relPath: string): Promise<T | null> {
   const sep = relPath.includes('?') ? '&' : '?';

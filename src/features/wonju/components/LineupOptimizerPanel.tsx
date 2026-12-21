@@ -1363,6 +1363,13 @@ const ACTIVE_STADIUMS = ['태장1구장', '태장2구장', '태장3구장'] as c
               if (aceLoad && aceLoad.avgNp != null && aceLoad.avgNp >= 75) {
                 tips.push(`평균 투구 수 ${aceLoad.avgNp.toFixed(0)}구로 투구 부담이 큰 유형 — 커트와 공 고르기로 조기 강판 유도`);
               }
+              const tto1 = gameMl?.ttopCurve?.[0];
+              const tto3 = gameMl?.ttopCurve?.[2];
+              if (tto1 && tto3) {
+                tips.push(
+                  `원주 완투 기준 타순 3바퀴째(19타자~) 평균 피OPS ${tto3.ops.toFixed(3)} · 삼진율 ${tto3.kPct.toFixed(1)}%(1바퀴 ${tto1.kPct.toFixed(1)}%) — 중반 이후 재공략 노림수 유효`
+                );
+              }
             }
             if (oppDef && oppDef.weakPos.length > 0 && oppDef.ePerG >= 0.9) {
               tips.push(
@@ -1608,10 +1615,17 @@ const ACTIVE_STADIUMS = ['태장1구장', '태장2구장', '태장3구장'] as c
               <h3 className="text-sm font-bold text-white">원주 7이닝 상황별 승리 확률 (Win Expectancy)</h3>
             </div>
             {gameMl.winExpectancy.validation && (
-              <span className="text-[11px] font-mono text-ink-3">
-                {gameMl.winExpectancy.validation.model} 실증 · 테스트 {gameMl.winExpectancy.validation.testStates.toLocaleString()}구간 (LogLoss{' '}
-                {gameMl.winExpectancy.validation.logLoss.toFixed(3)})
-              </span>
+              <div className="flex flex-wrap items-center gap-2 text-[11px] font-mono text-ink-3">
+                {gameMl.winExpectancy.mercyStats && (
+                  <span className="px-2 py-0.5 rounded bg-amber-500/15 border border-amber-400/35 text-amber-200 font-bold">
+                    콜드게임 {gameMl.winExpectancy.mercyStats.mercyPct}% (4회 {gameMl.winExpectancy.mercyStats.inn4} · 5회 {gameMl.winExpectancy.mercyStats.inn5} · 6회 {gameMl.winExpectancy.mercyStats.inn6})
+                  </span>
+                )}
+                <span>
+                  {gameMl.winExpectancy.validation.model} 실증 · 테스트 {gameMl.winExpectancy.validation.testStates.toLocaleString()}구간 (LogLoss{' '}
+                  {gameMl.winExpectancy.validation.logLoss.toFixed(3)})
+                </span>
+              </div>
             )}
           </div>
 
@@ -1621,6 +1635,14 @@ const ACTIVE_STADIUMS = ['태장1구장', '태장2구장', '태장3구장'] as c
             const homeWin = gameMl.winExpectancy.table?.[halfIdx]?.[String(weDiff)] ?? 0.5;
             const homePct = Math.round(homeWin * 100);
             const awayPct = 100 - homePct;
+            const mercyLockLabel =
+              weInning === 7 && weDiff >= 1
+                ? '7회초 종료 홈 리드 · 후공 불필요 확정'
+                : (weInning === 4 && weDiff >= 10) || (weInning === 5 && weDiff >= 8) || (weInning === 6 && weDiff >= 7)
+                  ? `콜드게임 확정 (${weInning}회 ${weDiff}점+)`
+                  : effectiveBottom && ((weInning === 4 && weDiff <= -10) || (weInning === 5 && weDiff <= -8) || (weInning === 6 && weDiff <= -7))
+                    ? `원정 콜드게임 확정 (${weInning}회말 ${Math.abs(weDiff)}점+)`
+                    : null;
             return (
               <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-center">
                 <div className="lg:col-span-6 space-y-2.5">
@@ -1670,16 +1692,23 @@ const ACTIVE_STADIUMS = ['태장1구장', '태장2구장', '태장3구장'] as c
                   </div>
 
                   <div className="space-y-1">
-                    <div className="flex items-center justify-between text-[11px] text-ink-2">
-                      <span>홈(후공) 기준 점수차</span>
-                      <span className="font-mono font-bold text-white">
-                        {weDiff > 0 ? `홈 +${weDiff}점 리드` : weDiff < 0 ? `원정 +${Math.abs(weDiff)}점 리드` : '동점'}
-                      </span>
+                    <div className="flex flex-wrap items-center justify-between gap-1.5 text-[11px] text-ink-2">
+                      <span>홈(후공) 기준 점수차 (-10~+10 · 콜드 반영)</span>
+                      <div className="flex items-center gap-1.5">
+                        {mercyLockLabel && (
+                          <span className="px-2 py-0.5 rounded-full bg-emerald-500/20 border border-emerald-400/40 text-emerald-200 font-bold text-[10px]">
+                            {mercyLockLabel}
+                          </span>
+                        )}
+                        <span className="font-mono font-bold text-white">
+                          {weDiff > 0 ? `홈 +${weDiff}점 리드` : weDiff < 0 ? `원정 +${Math.abs(weDiff)}점 리드` : '동점'}
+                        </span>
+                      </div>
                     </div>
                     <input
                       type="range"
-                      min={-6}
-                      max={6}
+                      min={-10}
+                      max={10}
                       step={1}
                       value={weDiff}
                       onChange={(e) => setWeDiff(Number(e.target.value))}

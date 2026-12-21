@@ -4,7 +4,7 @@ import { copyShareUrl, renderProfileShareCard, type GeneratedShareCard } from '.
 import { TIER_META, type TierGrade, computeArchetype, computePkmnStatBars, formatRate, getDexBarColor, getDexValueColor, type BatterBaselines, type PitcherBaselines } from '../domain';
 import { getPlayerTitleAwards } from '../records';
 import { computePlayerBadges, computePlayerMilestones } from '../milestones';
-import { loadPlayersMeta, type PlayerBoxMeta } from '../math/mathData';
+import { loadMathForecasts, loadPlayersMeta, type MathForecastsData, type PlayerBoxMeta } from '../math/mathData';
 import { TopListCard } from './Chrome';
 import { ArchetypeChip, DivisionChip, PlayerSearchSelect, TeamBadge, TierBadge } from './Shared';
 import { ProfileMathLabCard } from './ProfileMathLabCard';
@@ -79,11 +79,13 @@ export default function ProfileView({
   const [copied, setCopied] = useState(false);
   const [previewCard, setPreviewCard] = useState<GeneratedShareCard | null>(null);
   const [playersMetaMap, setPlayersMetaMap] = useState<Record<string, PlayerBoxMeta> | null>(null);
+  const [mathForecasts, setMathForecasts] = useState<MathForecastsData | null>(null);
 
   useEffect(() => {
     if (!selectedPlayer) return;
     let alive = true;
     loadPlayersMeta().then((d) => alive && d && setPlayersMetaMap(d));
+    loadMathForecasts().then((d) => alive && d && setMathForecasts(d));
     return () => {
       alive = false;
     };
@@ -577,47 +579,74 @@ export default function ProfileView({
             </section>
 
             {/* 통산 마일스톤 카운트다운 */}
-            {milestones && milestones.upcoming.length > 0 && (
-              <section className="bg-card border border-line/80 rounded-xl p-4 sm:p-5 space-y-3">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div className="flex items-center gap-2">
-                    <Flag className="w-4 h-4 text-emerald-400 shrink-0" />
-                    <h2 className="text-sm font-extrabold text-white">통산 마일스톤 카운트다운</h2>
-                  </div>
-                  <div className="flex items-center gap-2 text-[11px]">
-                    {milestones.achievedCount > 0 && (
-                      <span className="px-2 py-0.5 rounded-full bg-amber-400/15 border border-amber-400/35 text-amber-200 font-bold tabular-nums">
-                        달성 완료 {milestones.achievedCount}건
-                      </span>
-                    )}
-                    <span className="text-ink-3">2008~2026 통산 누적 기준</span>
-                  </div>
-                </div>
-
-                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
-                  {milestones.upcoming.slice(0, 4).map((m) => (
-                    <div key={m.key} className="bg-canvas/80 border border-line/70 rounded-xl p-3 space-y-2">
-                      <div className="flex items-center justify-between gap-1 text-xs">
-                        <span className="font-bold text-slate-200 truncate">{m.label}</span>
-                        <span className="font-mono font-black text-emerald-300 tabular-nums shrink-0">{m.pct}%</span>
-                      </div>
-                      <div className="h-2 w-full rounded-full bg-card-2 overflow-hidden">
-                        <div
-                          className="h-full rounded-full bg-gradient-to-r from-brand to-emerald-400 transition-all duration-500"
-                          style={{ width: `${m.pct}%` }}
-                        />
-                      </div>
-                      <div className="flex items-center justify-between gap-1 text-[11px] font-mono tabular-nums">
-                        <span className="text-ink-2">
-                          현재 {m.currentDisplay}{m.unit} / {m.nextTarget}{m.unit}
-                        </span>
-                        <span className="font-bold text-amber-300 shrink-0">-{m.remainingDisplay}</span>
-                      </div>
+            {milestones && milestones.upcoming.length > 0 && (() => {
+              const msPred = mathForecasts?.milestoneForecasts?.[selectedPlayer.id];
+              const kmSurv = mathForecasts?.careerDynamics?.kmSurvival;
+              return (
+                <section className="bg-card border border-line/80 rounded-xl p-4 sm:p-5 space-y-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex items-center gap-2">
+                      <Flag className="w-4 h-4 text-emerald-400 shrink-0" />
+                      <h2 className="text-sm font-extrabold text-white">통산 마일스톤 카운트다운</h2>
                     </div>
-                  ))}
-                </div>
-              </section>
-            )}
+                    <div className="flex flex-wrap items-center gap-2 text-[11px]">
+                      {milestones.achievedCount > 0 && (
+                        <span className="px-2 py-0.5 rounded-full bg-amber-400/15 border border-amber-400/35 text-amber-200 font-bold tabular-nums">
+                          달성 완료 {milestones.achievedCount}건
+                        </span>
+                      )}
+                      {kmSurv?.['5'] != null && (
+                        <span
+                          title={
+                            mathForecasts?.careerDynamics?.rulesNote ||
+                            '19년 원주 리그 Kaplan-Meier 커리어 생존율 기준'
+                          }
+                          className="px-2 py-0.5 rounded-full bg-card-2 border border-line text-ink-2 font-mono tabular-nums"
+                        >
+                          원주 활동 유지율 5년차 {kmSurv['5']}% · 10년차 {kmSurv['10'] ?? '—'}%
+                        </span>
+                      )}
+                      <span className="text-ink-3">2008~2026 통산 누적 기준</span>
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
+                    {milestones.upcoming.slice(0, 4).map((m) => {
+                      const hasPred = msPred && msPred.key === m.key;
+                      return (
+                        <div key={m.key} className="bg-canvas/80 border border-line/70 rounded-xl p-3 space-y-2">
+                          <div className="flex items-center justify-between gap-1 text-xs">
+                            <span className="font-bold text-slate-200 truncate">{m.label}</span>
+                            <span className="font-mono font-black text-emerald-300 tabular-nums shrink-0">{m.pct}%</span>
+                          </div>
+                          <div className="h-2 w-full rounded-full bg-card-2 overflow-hidden">
+                            <div
+                              className="h-full rounded-full bg-gradient-to-r from-brand to-emerald-400 transition-all duration-500"
+                              style={{ width: `${m.pct}%` }}
+                            />
+                          </div>
+                          <div className="flex items-center justify-between gap-1 text-[11px] font-mono tabular-nums">
+                            <span className="text-ink-2">
+                              현재 {m.currentDisplay}{m.unit} / {m.nextTarget}{m.unit}
+                            </span>
+                            <span className="font-bold text-amber-300 shrink-0">-{m.remainingDisplay}</span>
+                          </div>
+                          {hasPred && (
+                            <div
+                              title={`최근 3년 가중 페이스(연 ${msPred.pacePerYr}${msPred.unit}) × 19년 커리어 생존율 반영`}
+                              className="pt-1 border-t border-line/50 flex items-center justify-between text-[11px] font-mono tabular-nums"
+                            >
+                              <span className="text-sky-300 font-bold">달성 예측 {msPred.probPct}%</span>
+                              <span className="text-ink-3">약 {msPred.estYears}시즌</span>
+                            </div>
+                          )}
+                        </div>
+                      );
+                    })}
+                  </div>
+                </section>
+              );
+            })()}
 
             {/* 능력치 종합(6스탯) + 최근 시즌 추이 */}
             <section className="grid grid-cols-1 lg:grid-cols-12 gap-5">
@@ -716,6 +745,7 @@ export default function ProfileView({
               playerId={selectedPlayer.id}
               playerType={selectedPlayer.type}
               batters={batters}
+              pitchers={pitchers}
               onOpenPlayer={openPlayerProfile}
             />
 

@@ -1,10 +1,12 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Award, Compass, Flame, MapPin, Sparkles, Target, TrendingUp } from 'lucide-react';
+import { Award, Compass, Flame, MapPin, ShieldCheck, Sparkles, Target, TrendingUp } from 'lucide-react';
 import {
   loadGameMlInsights,
   loadMathForecasts,
+  loadMathPriors,
   type GameMlInsightsData,
   type MathForecastsData,
+  type MathPriorsData,
 } from '../math/mathData';
 import { computeBatterStats, formatRate } from '../domain';
 
@@ -12,6 +14,7 @@ interface ProfileMathLabCardProps {
   playerId: string;
   playerType: 'BATTER' | 'PITCHER';
   batters: any[];
+  pitchers?: any[];
   onOpenPlayer: (id: string, type?: 'BATTER' | 'PITCHER') => void;
 }
 
@@ -33,13 +36,16 @@ export function ProfileMathLabCard({
   playerId,
   playerType,
   batters,
+  pitchers,
   onOpenPlayer,
 }: ProfileMathLabCardProps) {
+  const [priors, setPriors] = useState<MathPriorsData | null>(null);
   const [forecasts, setForecasts] = useState<MathForecastsData | null>(null);
   const [gameMl, setGameMl] = useState<GameMlInsightsData | null>(null);
 
   useEffect(() => {
     let alive = true;
+    loadMathPriors().then((d) => alive && d && setPriors(d));
     loadMathForecasts().then((d) => alive && d && setForecasts(d));
     loadGameMlInsights().then((d) => alive && d && setGameMl(d));
     return () => {
@@ -53,11 +59,35 @@ export function ProfileMathLabCard({
     return m;
   }, [batters]);
 
+  const pitcherLookup = useMemo(() => {
+    const m = new Map<string, any>();
+    for (const p of pitchers || []) m.set(p.id, p);
+    return m;
+  }, [pitchers]);
+
   const selfBatter = playerType === 'BATTER' ? batterLookup.get(playerId) : null;
   const selfStats = useMemo(
     () => (selfBatter?.seasons?.length ? computeBatterStats(selfBatter.seasons) : null),
     [selfBatter]
   );
+
+  const selfPitcher = playerType === 'PITCHER' ? pitcherLookup.get(playerId) : null;
+  const selfPitcherStats = useMemo(() => {
+    if (!selfPitcher?.seasons?.length) return null;
+    let bf = 0;
+    let so = 0;
+    let bb = 0;
+    let hbp = 0;
+    let outs = 0;
+    for (const s of selfPitcher.seasons) {
+      outs += Number(s.outs) || 0;
+      bf += Number(s.bf) || 0;
+      so += Number(s.so) || 0;
+      bb += Number(s.bb) || 0;
+      hbp += Number(s.hbp) || 0;
+    }
+    return { bf, so, bb, hbp, outs };
+  }, [selfPitcher]);
 
   const fc = playerType === 'BATTER' ? forecasts?.ops?.forecasts?.[playerId] : null;
   const cf = playerType === 'BATTER' ? gameMl?.conformalOps?.forecasts?.[playerId] : null;
@@ -68,8 +98,61 @@ export function ProfileMathLabCard({
   const batterQ = playerType === 'BATTER' ? gameMl?.batterQuality?.[playerId] : null;
   const batterS = playerType === 'BATTER' ? gameMl?.batterScouting?.batters?.[playerId] : null;
   const batterRoe = playerType === 'BATTER' ? gameMl?.errorAnalytics?.batterRoe?.[playerId] : null;
+  const oppAdj = playerType === 'BATTER' ? gameMl?.oppAdj?.[playerId] : null;
   const pitcherL = playerType === 'PITCHER' ? gameMl?.pitcherLoad?.[playerId] : null;
   const pitcherLuck = playerType === 'PITCHER' ? gameMl?.errorAnalytics?.pitcherLuck?.[playerId] : null;
+  const ttopCurve = playerType === 'PITCHER' ? gameMl?.ttopCurve : null;
+
+  const reliabilityItems = useMemo(() => {
+    const stab = priors?.stabilization;
+    if (!stab) return [];
+    const buildItem = (
+      label: string,
+      k: number,
+      n: number,
+      stat: { m: number; mean: number; trueSd: number } | undefined,
+      isPct: boolean
+    ) => {
+      if (!stat || n <= 0) return null;
+      const w = n / (n + stat.m);
+      const obs = k / n;
+      const est = w * obs + (1 - w) * stat.mean;
+      const se = Math.sqrt(Math.max(1e-7, (stat.mean * (1 - stat.mean)) / (n + stat.m)));
+      const lo = Math.max(0, est - 1.96 * se);
+      const hi = Math.min(1, est + 1.96 * se);
+      const relPct = Math.round(w * 100);
+      return {
+        label,
+        relPct,
+        m: Math.round(stat.m),
+        n: Math.round(n),
+        estText: isPct ? `${(est * 100).toFixed(1)}%` : formatRate(est),
+        ciText: isPct
+          ? `${(lo * 100).toFixed(1)}~${(hi * 100).toFixed(1)}%`
+          : `${formatRate(lo)}~${formatRate(hi)}`,
+      };
+    };
+
+    if (playerType === 'BATTER' && selfStats && (selfStats.pa || 0) >= 5) {
+      const sb = stab.batter;
+      const sf = (selfStats as any).sf || 0;
+      const obpN = selfStats.ab + selfStats.bb + selfStats.hbp + sf;
+      return [
+        buildItem('삼진율 K%', selfStats.so, selfStats.pa, sb.kPct, true),
+        buildItem('선구안 BB+%', selfStats.bb + selfStats.hbp, selfStats.pa, sb.bbPct, true),
+        buildItem('타율 AVG', selfStats.h, selfStats.ab, sb.avg, false),
+        buildItem('출루율 OBP', selfStats.h + selfStats.bb + selfStats.hbp, obpN, sb.obp, false),
+      ].filter(Boolean) as NonNullable<ReturnType<typeof buildItem>>[];
+    }
+    if (playerType === 'PITCHER' && selfPitcherStats && selfPitcherStats.bf >= 10) {
+      const sp = stab.pitcher;
+      return [
+        buildItem('탈삼진율 K%', selfPitcherStats.so, selfPitcherStats.bf, sp.kPct, true),
+        buildItem('볼넷·사구 BB%', selfPitcherStats.bb + selfPitcherStats.hbp, selfPitcherStats.bf, sp.bbPct, true),
+      ].filter(Boolean) as NonNullable<ReturnType<typeof buildItem>>[];
+    }
+    return [];
+  }, [priors?.stabilization, playerType, selfStats, selfPitcherStats]);
 
   if (
     !fc &&
@@ -78,9 +161,11 @@ export function ProfileMathLabCard({
     !batterQ &&
     !batterS &&
     !batterRoe &&
+    !oppAdj &&
     !pitcherL &&
     !pitcherLuck &&
-    (!dtwList || dtwList.length === 0)
+    (!dtwList || dtwList.length === 0) &&
+    reliabilityItems.length === 0
   ) {
     return null;
   }
@@ -636,14 +721,73 @@ export function ProfileMathLabCard({
             </div>
           )}
 
+          {reliabilityItems.length > 0 && (
+            <div className="bg-canvas/80 border border-line/70 rounded-xl p-3.5 space-y-2.5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-1.5">
+                  <ShieldCheck className="w-3.5 h-3.5 text-emerald-400" />
+                  <h3 className="text-xs font-extrabold text-white">표본 신뢰도 &amp; 95% 진짜 실력 구간</h3>
+                </div>
+                <span className="text-[11px] font-mono text-ink-3">
+                  원주 KR-21 안정화 기준(50% 신뢰 타석 M 반영)
+                </span>
+              </div>
+              <div
+                className={`grid gap-2 ${
+                  reliabilityItems.length === 2
+                    ? 'grid-cols-1 sm:grid-cols-2'
+                    : 'grid-cols-2 sm:grid-cols-4'
+                }`}
+              >
+                {reliabilityItems.map((it) => {
+                  const barCls =
+                    it.relPct >= 75
+                      ? 'bg-emerald-400 text-emerald-300'
+                      : it.relPct >= 50
+                        ? 'bg-sky-400 text-sky-300'
+                        : 'bg-amber-400 text-amber-300';
+                  return (
+                    <div key={it.label} className="bg-card-2 rounded-lg p-2.5 space-y-1.5">
+                      <div className="flex items-center justify-between gap-1 text-[11px]">
+                        <span className="text-ink-2 font-bold whitespace-nowrap">{it.label}</span>
+                        <span className={`font-mono font-black tabular-nums whitespace-nowrap shrink-0 ${barCls.split(' ')[1]}`}>
+                          신뢰 {it.relPct}%
+                        </span>
+                      </div>
+                      <div className="h-1.5 w-full rounded-full bg-canvas overflow-hidden">
+                        <div className={`h-full rounded-full ${barCls.split(' ')[0]}`} style={{ width: `${it.relPct}%` }} />
+                      </div>
+                      <div className="flex flex-wrap items-baseline justify-between gap-x-1 gap-y-0.5 font-mono tabular-nums">
+                        <span className="text-xs font-black text-white">{it.estText}</span>
+                        <span className="text-[10px] text-ink-3 whitespace-nowrap">95% {it.ciText}</span>
+                      </div>
+                      <p className="text-[10px] font-mono text-ink-3">
+                        누적 {it.n} / 기준 M={it.m}
+                      </p>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
           {batterQ && (
             <div className="bg-canvas/80 border border-line/70 rounded-xl p-3.5 space-y-2.5">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="flex items-center gap-2">
+                <div className="flex flex-wrap items-center gap-2">
                   <h3 className="text-xs font-extrabold text-white">타구 품질 진단 · 운 vs 실력 비교</h3>
                   {batterQ.xwobaPct != null && (
                     <span className="text-[11px] px-2 py-0.5 rounded bg-amber-500/15 text-amber-300 font-bold tabular-nums">
                       상위 {Math.max(1, Math.round(100 - batterQ.xwobaPct))}%
+                    </span>
+                  )}
+                  {oppAdj && (
+                    <span
+                      title={`최근 2년 상대 투수진 난이도 Ridge 보정 (${oppAdj.den}타수+출루 기준)`}
+                      className="text-[11px] px-2 py-0.5 rounded bg-sky-500/15 border border-sky-400/35 text-sky-200 font-bold tabular-nums"
+                    >
+                      상대 투수력 보정 {oppAdj.delta >= 0 ? '+' : ''}
+                      {oppAdj.delta.toFixed(3)} wOBA
                     </span>
                   )}
                 </div>
@@ -670,7 +814,7 @@ export function ProfileMathLabCard({
                 </div>
               )}
 
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-center">
+              <div className="grid grid-cols-2 sm:grid-cols-5 gap-2 text-center">
                 <div className="bg-card-2 rounded-lg p-2">
                   <p className="text-[11px] text-ink-3">타구질 기대 wOBA</p>
                   <p className="text-sm font-black font-mono text-amber-300 tabular-nums">{formatRate(batterQ.xwoba)}</p>
@@ -683,11 +827,20 @@ export function ProfileMathLabCard({
                     <p className="text-[11px] font-mono text-ink-3">기대장타 {formatRate(batterQ.xslg)}</p>
                   )}
                 </div>
+                <div className="bg-card-2 rounded-lg p-2" title="순수 타구 궤적·방향만으로 추정한 기대 인플레이 타율">
+                  <p className="text-[11px] text-ink-3">기대 xBABIP</p>
+                  <p className="text-sm font-black font-mono text-emerald-300 tabular-nums">
+                    {batterQ.xbabip != null ? formatRate(batterQ.xbabip) : '—'}
+                  </p>
+                  {batterQ.babip != null && (
+                    <p className="text-[11px] font-mono text-ink-3">실제 {formatRate(batterQ.babip)}</p>
+                  )}
+                </div>
                 <div className="bg-card-2 rounded-lg p-2">
                   <p className="text-[11px] text-ink-3">외야 타구율</p>
                   <p className="text-sm font-black font-mono text-sky-300 tabular-nums">{batterQ.ofPct}%</p>
                 </div>
-                <div className="bg-card-2 rounded-lg p-2">
+                <div className="bg-card-2 rounded-lg p-2 col-span-2 sm:col-span-1">
                   <p className="text-[11px] text-ink-3">최근 5G OPS</p>
                   <p className="text-sm font-black font-mono text-emerald-300 tabular-nums">
                     {batterQ.ewma5Ops != null ? batterQ.ewma5Ops.toFixed(3) : '—'}
@@ -760,6 +913,35 @@ export function ProfileMathLabCard({
                   </p>
                 </div>
               </div>
+              {ttopCurve && ttopCurve.length === 3 && (
+                <div className="pt-2.5 border-t border-line/60 space-y-1.5">
+                  <div className="flex flex-wrap items-center justify-between gap-1 text-[11px]">
+                    <span className="font-bold text-slate-200">
+                      원주 리그 타순 바퀴 피로 효과 (Within-Start TTOP)
+                    </span>
+                    <span className="font-mono text-ink-3">
+                      동일 완투 {ttopCurve[0].starts.toLocaleString()}경기 내 페어링
+                    </span>
+                  </div>
+                  <div className="grid grid-cols-3 gap-2 text-center">
+                    {ttopCurve.map((row) => (
+                      <div key={row.tto} className="bg-card-2/80 border border-line/50 rounded-lg p-2">
+                        <p className="text-[10px] text-ink-3">{row.label}</p>
+                        <p
+                          className={`text-xs font-black font-mono tabular-nums mt-0.5 ${
+                            row.tto === 3 ? 'text-rose-300' : row.tto === 2 ? 'text-emerald-300' : 'text-white'
+                          }`}
+                        >
+                          피OPS {row.ops.toFixed(3)}
+                        </p>
+                        <p className="text-[10px] font-mono text-ink-3 tabular-nums">
+                          삼진 {row.kPct.toFixed(1)}% · 볼넷 {row.bbPct.toFixed(1)}%
+                        </p>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
             </div>
           )}
 

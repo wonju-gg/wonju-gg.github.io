@@ -337,7 +337,7 @@ export default function LeaderboardView({
 
             {/* 필터 툴바 */}
             <section className="bg-card rounded-xl p-4 space-y-3">
-              {/* 1행: 포지션 + 시즌 + 검색 + 뷰 모드 */}
+              {/* 1행: 포지션 + 리그 + 통합 시즌 스텝퍼 + 뷰 모드 */}
               <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
                 <div className="flex flex-wrap items-center gap-2">
                   {/* 타자/투수 탭 */}
@@ -384,36 +384,83 @@ export default function LeaderboardView({
                     })}
                   </div>
 
-                  {/* 빠른 시즌 버튼 */}
-                  <div className="inline-flex items-center gap-1 bg-canvas p-1 rounded-lg">
-                    {quickSeasons.map((s) => (
-                      <button
-                        key={s}
-                        onClick={() => setPeriod(s)}
-                        className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all ${
-                          period === s ? 'bg-brand text-white shadow-sm' : 'text-ink-2 hover:text-white hover:bg-white/[0.06]'
-                        }`}
+                  {/* 통합 시즌 선택: [통산] [◀] [시즌별/연도 ▾] [▶] */}
+                  {(() => {
+                    const yearOptions = seasonOptions.filter((s) => s !== 'ALL');
+                    const curIdx = yearOptions.indexOf(period);
+                    const olderTarget =
+                      period === 'ALL'
+                        ? (yearOptions[0] ?? null)
+                        : curIdx >= 0 && curIdx < yearOptions.length - 1
+                          ? yearOptions[curIdx + 1]
+                          : null;
+                    const newerTarget = period !== 'ALL' && curIdx > 0 ? yearOptions[curIdx - 1] : null;
+                    return (
+                      <div
+                        className="inline-flex items-center gap-1 bg-canvas p-1 rounded-lg"
+                        role="group"
+                        aria-label="시즌 기간 선택"
                       >
-                        {s === 'ALL' ? '통산' : s}
-                      </button>
-                    ))}
-                  </div>
-
-                  {/* 전체 시즌 선택 */}
-                  <div className="flex items-center gap-1.5 bg-canvas rounded-lg px-2.5 py-1.5">
-                    <Calendar className="w-3.5 h-3.5 text-ink-2" />
-                    <select
-                      value={period}
-                      onChange={(e) => setPeriod(e.target.value)}
-                      className="bg-transparent text-xs font-bold text-slate-200 outline-none cursor-pointer"
-                    >
-                      {seasonOptions.map((s) => (
-                        <option key={s} value={s} className="bg-card text-slate-100">
-                          {s === 'ALL' ? `역대 통산 (${seasonSpanLabel})` : `${s} 시즌`}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
+                        <button
+                          type="button"
+                          onClick={() => setPeriod('ALL')}
+                          title={seasonSpanLabel ? `역대 통산 (${seasonSpanLabel})` : '역대 통산'}
+                          className={`px-3 py-1.5 rounded-lg text-xs font-extrabold transition-all whitespace-nowrap ${
+                            period === 'ALL'
+                              ? 'bg-brand text-white shadow-sm'
+                              : 'text-ink-2 hover:text-white hover:bg-white/[0.06]'
+                          }`}
+                        >
+                          통산
+                        </button>
+                        <span className="h-4 w-px bg-line/70 mx-0.5" aria-hidden="true" />
+                        <button
+                          type="button"
+                          onClick={() => olderTarget && setPeriod(olderTarget)}
+                          disabled={!olderTarget}
+                          aria-label="이전 시즌"
+                          title={olderTarget ? `${olderTarget} 시즌으로` : '가장 오래된 시즌'}
+                          className={`p-1.5 rounded-md transition-colors ${
+                            olderTarget
+                              ? 'text-ink-2 hover:text-white hover:bg-white/[0.06]'
+                              : 'text-ink-3/40 cursor-not-allowed'
+                          }`}
+                        >
+                          <ChevronLeft className="w-3.5 h-3.5" />
+                        </button>
+                        <select
+                          value={period}
+                          onChange={(e) => setPeriod(e.target.value)}
+                          aria-label="연도별 시즌 선택"
+                          className={`px-2 py-1 rounded-md text-xs font-bold outline-none cursor-pointer transition-colors ${
+                            period !== 'ALL'
+                              ? 'bg-brand text-white shadow-sm'
+                              : 'bg-card-2/80 text-ink-2 hover:text-white'
+                          }`}
+                        >
+                          {seasonOptions.map((s) => (
+                            <option key={s} value={s} className="bg-card text-slate-100">
+                              {s === 'ALL' ? '시즌별' : `${s} 시즌`}
+                            </option>
+                          ))}
+                        </select>
+                        <button
+                          type="button"
+                          onClick={() => newerTarget && setPeriod(newerTarget)}
+                          disabled={!newerTarget}
+                          aria-label="다음 시즌"
+                          title={newerTarget ? `${newerTarget} 시즌으로` : '최신 시즌'}
+                          className={`p-1.5 rounded-md transition-colors ${
+                            newerTarget
+                              ? 'text-ink-2 hover:text-white hover:bg-white/[0.06]'
+                              : 'text-ink-3/40 cursor-not-allowed'
+                          }`}
+                        >
+                          <ChevronRight className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                    );
+                  })()}
 
                   <button
                     type="button"
@@ -435,9 +482,9 @@ export default function LeaderboardView({
                   </button>
                 </div>
 
-                {/* 우측: 목록 검색 + 간단/상세 + 테이블/도감카드 (모바일에서도 바로 접근 가능) */}
+                {/* 우측: 간단/상세 + 테이블/도감카드 (모바일에서는 즉시 검색 포함) */}
                 <div className="flex flex-wrap items-center justify-between sm:justify-end gap-2">
-                  <div className="relative w-full sm:w-44">
+                  <div className="relative w-full sm:hidden">
                     <Search className="w-3.5 h-3.5 text-ink-3 absolute left-3 top-1/2 -translate-y-1/2" />
                     <input
                       type="text"
@@ -503,9 +550,28 @@ export default function LeaderboardView({
                 </div>
               </div>
 
-              {/* 2행: 티어 + 규정 충족 + 이닝 기준 + 안내 */}
+              {/* 2행: 검색 + 티어 + 규정 충족 + 이닝 기준 + 안내 */}
               <div className={`${mobileFiltersOpen ? 'flex' : 'hidden sm:flex'} flex-wrap items-center justify-between gap-3 pt-3 border-t border-line/80`}>
                 <div className="flex flex-wrap items-center gap-2">
+                  <div className="hidden sm:block relative w-52">
+                    <Search className="w-3.5 h-3.5 text-ink-3 absolute left-3 top-1/2 -translate-y-1/2" />
+                    <input
+                      type="text"
+                      value={tableQuery ?? ''}
+                      onChange={(e) => setTableQuery(e.target.value)}
+                      placeholder="목록 내 이름·팀 찾기..."
+                      className="w-full bg-canvas border border-line focus:border-brand rounded-xl pl-8 pr-7 py-1.5 text-xs text-white placeholder:text-ink-3 outline-none"
+                    />
+                    {tableQuery && (
+                      <button
+                        onClick={() => setTableQuery('')}
+                        aria-label="목록 검색어 지우기"
+                        className="absolute right-2 top-1/2 -translate-y-1/2 text-ink-3 hover:text-slate-300"
+                      >
+                        <X className="w-3 h-3" />
+                      </button>
+                    )}
+                  </div>
 
                   <div className="inline-flex flex-wrap items-center gap-1 bg-canvas p-1 rounded-lg">
                     {(['ALL', ...TIER_LIST] as const).map((t) => (

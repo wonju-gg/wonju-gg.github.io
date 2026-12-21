@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Calendar,
   ChevronDown,
@@ -126,6 +126,18 @@ export default function LeaderboardView({
   const [pitcherTopTab, setPitcherTopTab] = useState<'북원' | '영서'>('북원');
   const [milestoneTab, setMilestoneTab] = useState<'북원' | '영서'>('북원');
   const [mobileFiltersOpen, setMobileFiltersOpen] = useState(false);
+  const tableScrollRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (tableScrollRef.current) {
+      tableScrollRef.current.scrollTop = 0;
+    }
+  }, [safePage, positionTab, period, leagueFilter, tierFilter, qualifiedOnly, sortConfig.key, sortConfig.dir, tableQuery, tableDetailMode]);
+
+  const activeSecondaryFilterCount =
+    (leagueFilter !== '전체 리그' ? 1 : 0) +
+    (tierFilter !== 'ALL' ? 1 : 0) +
+    (!qualifiedOnly ? 1 : 0);
 
   const topTabs = [
     { id: '북원', label: '북원 (2부)' },
@@ -381,21 +393,30 @@ export default function LeaderboardView({
                   <button
                     type="button"
                     onClick={() => setMobileFiltersOpen((v) => !v)}
-                    className="sm:hidden inline-flex items-center gap-1.5 bg-canvas px-2.5 py-1.5 rounded-lg text-xs font-semibold text-slate-200 border border-line/80"
+                    className={`sm:hidden inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-semibold border transition-colors ${
+                      activeSecondaryFilterCount > 0 || mobileFiltersOpen
+                        ? 'bg-brand/15 text-brand-soft border-brand/40'
+                        : 'bg-canvas text-slate-200 border-line/80'
+                    }`}
                   >
                     <SlidersHorizontal className="w-3.5 h-3.5 text-brand-soft" />
                     세부 필터
+                    {activeSecondaryFilterCount > 0 && (
+                      <span className="px-1.5 rounded-full bg-brand text-white text-[11px] font-bold leading-4">
+                        {activeSecondaryFilterCount}
+                      </span>
+                    )}
                     {mobileFiltersOpen ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
                   </button>
                 </div>
 
-                {/* 우측: 목록 검색 + 간단/상세 + 테이블/도감카드 */}
-                <div className={`${mobileFiltersOpen ? 'flex' : 'hidden sm:flex'} flex-wrap items-center gap-2`}>
+                {/* 우측: 목록 검색 + 간단/상세 + 테이블/도감카드 (모바일에서도 바로 접근 가능) */}
+                <div className="flex flex-wrap items-center justify-between sm:justify-end gap-2">
                   <div className="relative w-full sm:w-44">
                     <Search className="w-3.5 h-3.5 text-ink-3 absolute left-3 top-1/2 -translate-y-1/2" />
                     <input
                       type="text"
-                      value={tableQuery}
+                      value={tableQuery ?? ''}
                       onChange={(e) => setTableQuery(e.target.value)}
                       placeholder="목록 내 이름·팀 찾기..."
                       className="w-full bg-canvas border border-line focus:border-brand rounded-xl pl-8 pr-7 py-1.5 text-xs text-white placeholder:text-ink-3 outline-none"
@@ -403,6 +424,7 @@ export default function LeaderboardView({
                     {tableQuery && (
                       <button
                         onClick={() => setTableQuery('')}
+                        aria-label="목록 검색어 지우기"
                         className="absolute right-2 top-1/2 -translate-y-1/2 text-ink-3 hover:text-slate-300"
                       >
                         <X className="w-3 h-3" />
@@ -422,7 +444,7 @@ export default function LeaderboardView({
                           <button
                             key={mode}
                             onClick={() => setTableDetailMode(mode as 'basic' | 'full' | 'saber')}
-                            className={`px-3 py-1 rounded-md text-xs font-bold transition-colors ${
+                            className={`px-2.5 sm:px-3 py-1 rounded-md text-xs font-bold transition-colors ${
                               active ? 'bg-coral text-white' : 'text-ink-2 hover:text-white'
                             }`}
                           >
@@ -557,23 +579,34 @@ export default function LeaderboardView({
             {/* 표 보기 vs 카드 도감 */}
             {viewMode === 'table' ? (
               <section className="bg-card rounded-xl overflow-hidden">
-                <div className="px-4 py-2 bg-card-2 border-b border-line/80 flex items-center justify-between text-[11px] text-ink-2">
-                  <span>
+                <div className="px-3 sm:px-4 py-2 bg-card-2 border-b border-line/80 flex items-center justify-between gap-2 text-[11px] text-ink-2">
+                  <span className="sm:hidden">좌우 스와이프 · 헤더 고정 · 터치 시 도감 상세</span>
+                  <span className="hidden sm:inline">
                     {tableDetailMode === 'basic'
                       ? '기본 핵심 지표만 표시 중입니다. 2루타·3루타·득점·볼넷·도루 등은 [상세]에서 볼 수 있습니다.'
                       : tableDetailMode === 'saber' && positionTab === 'BATTER'
                       ? '세이버 지표 보기입니다. 가중출루율·조정득점창출력은 리그 기록 기반 추정치이며 연도·리그 평균으로 보정했습니다.'
                       : '전체 세부 한글 기록을 표시 중입니다. 좌우로 스크롤해 확인하세요.'}
                   </span>
-                  <span className="hidden sm:inline text-ink-3">행 클릭 → 선수 도감 상세</span>
+                  <div className="flex items-center gap-2 shrink-0">
+                    <span className="hidden sm:inline text-ink-3">행 클릭 → 선수 도감 상세</span>
+                    <button
+                      type="button"
+                      onClick={() => tableScrollRef.current?.scrollTo({ top: 0, behavior: 'smooth' })}
+                      className="text-[11px] font-semibold text-brand-soft hover:text-white transition-colors"
+                      title="표 맨 위로 이동"
+                    >
+                      맨 위로 ↑
+                    </button>
+                  </div>
                 </div>
-                <div className="overflow-auto max-h-[75vh]">
+                <div ref={tableScrollRef} className="overflow-auto max-h-[68vh] sm:max-h-[74vh] overscroll-x-contain">
                   <table className="w-full text-left border-collapse">
-                    <thead className="sticky top-0 z-20">
+                    <thead className="sticky top-0 z-20 bg-card-2 shadow-[0_2px_10px_rgba(0,0,0,0.45)]">
                       <tr className="bg-card-2 border-b border-line">
-                        <th className="sticky-col left-0 py-2.5 px-1 text-center text-[11px] font-bold text-ink-2 w-[52px] min-w-[52px]">순위</th>
-                        <StatTh label="선수 · 팀 · 리그" sortKey="name" sortConfig={sortConfig} onSort={handleSort} align="left" className="sticky-col left-[52px] min-w-[156px] sm:min-w-[220px]" />
-                        <StatTh label="티어" sortKey="tier" sortConfig={sortConfig} onSort={handleSort} align="center" className="w-20" />
+                        <th className="sticky-col left-0 py-2 sm:py-2.5 px-1 text-center text-[11px] font-bold text-ink-2 w-[38px] min-w-[38px] sm:w-[52px] sm:min-w-[52px]">순위</th>
+                        <StatTh label="선수 · 팀" sortKey="name" sortConfig={sortConfig} onSort={handleSort} align="left" className="sticky-col sticky-col-edge left-[38px] sm:left-[52px] w-[124px] min-w-[124px] max-w-[132px] sm:w-auto sm:min-w-[220px] sm:max-w-none" />
+                        <StatTh label="티어" sortKey="tier" sortConfig={sortConfig} onSort={handleSort} align="center" className="hidden sm:table-cell w-20" />
                         <StatTh label="경기" sub="G" tip="출전한 총 경기 수" sortKey="g" sortConfig={sortConfig} onSort={handleSort} />
 
                         {positionTab === 'BATTER' ? (
@@ -696,44 +729,51 @@ export default function LeaderboardView({
                               onClick={() => openPlayerProfile(player.id, positionTab)}
                               className="hover:bg-white/[0.04] transition-colors cursor-pointer group"
                             >
-                              <td className="sticky-col left-0 py-3 px-1 text-center w-[52px] min-w-[52px]">
+                              <td className="sticky-col left-0 py-2.5 sm:py-3 px-1 text-center w-[38px] min-w-[38px] sm:w-[52px] sm:min-w-[52px]">
                                 <RankNumber rank={rank} />
                               </td>
 
-                              <td className="sticky-col left-[52px] py-3 px-3 min-w-[156px] sm:min-w-[220px]">
-                                <div className="flex items-center gap-1.5 flex-wrap">
-                                  <span className="font-bold text-white group-hover:text-brand-soft transition-colors">
+                              <td className="sticky-col sticky-col-edge left-[38px] sm:left-[52px] py-2.5 sm:py-3 px-2 sm:px-3 w-[124px] min-w-[124px] max-w-[132px] sm:w-auto sm:min-w-[220px] sm:max-w-none">
+                                <div className="flex items-center gap-1 sm:gap-1.5 flex-wrap">
+                                  <span className="font-bold text-white group-hover:text-brand-soft transition-colors truncate max-w-[78px] sm:max-w-none">
                                     {player.name}
+                                  </span>
+                                  <span className="sm:hidden inline-flex items-center shrink-0">
+                                    <TierBadge tier={tier} size="sm" />
                                   </span>
                                   {duplicateNames.has(player.name) && (
                                     <span
                                       title="동명이인/분리 기록 구분용 활동 기간"
-                                      className="text-[11px] font-mono px-1.5 py-0.5 rounded bg-slate-700/80 text-slate-300"
+                                      className="text-[11px] font-mono px-1 sm:px-1.5 py-0.5 rounded bg-slate-700/80 text-slate-300"
                                     >
                                       {getPlayerSpanLabel(player)}
                                     </span>
                                   )}
                                   {player.backNumber != null && (
-                                    <span className="text-[11px] font-mono text-ink-3">#{player.backNumber}</span>
+                                    <span className="hidden sm:inline text-[11px] font-mono text-ink-3">#{player.backNumber}</span>
                                   )}
-                                  <ArchetypeChip type={positionTab} stats={stats} />
+                                  <span className="hidden sm:inline-flex">
+                                    <ArchetypeChip type={positionTab} stats={stats} />
+                                  </span>
                                   {era_eligible === true && <EraAwardBadge />}
                                   {stats.officialQualified && (
                                     <span
                                       title="리그 규정(정식경기 × 2) 타석 충족"
-                                      className="text-[11px] font-bold px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-300"
+                                      className="hidden sm:inline-flex text-[11px] font-bold px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-300"
                                     >
                                       규정충족
                                     </span>
                                   )}
                                 </div>
-                                <div className="mt-1 flex flex-wrap items-center gap-1.5">
+                                <div className="mt-1 flex flex-wrap items-center gap-1 sm:gap-1.5 max-w-full overflow-hidden">
                                   <TeamBadge team={team} />
-                                  <DivisionChip league={league} groupCode={leagueGroupCode} />
+                                  <span className="hidden sm:inline-flex">
+                                    <DivisionChip league={league} groupCode={leagueGroupCode} />
+                                  </span>
                                 </div>
                               </td>
 
-                              <td className="py-3 px-2 text-center">
+                              <td className="hidden sm:table-cell py-3 px-2 text-center">
                                 <div className="inline-flex flex-col items-center gap-0.5" title={`종합 ${tierScore}점 · 미국 스카우팅 ${scout2080}/80`}>
                                   <TierBadge tier={tier} size="sm" />
                                   {tier !== 'UNRANKED' && (

@@ -298,11 +298,11 @@ export function ProfileMathLabCard({
                 <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
                   <span className="font-extrabold text-white inline-flex items-center gap-1.5">
                     <TrendingUp className="w-3.5 h-3.5 text-cyan-400" />
-                    진짜 실력 추세 &amp; {nextYear} 예상 범위
+                    잠재 기량 추세(Kalman) &amp; {nextYear} {beatsBaseline && cf ? '실측 예측' : '추세 연장'} 범위
                   </span>
                   {nextMu != null && nextLo != null && nextHi != null && (
                     <span className="text-[11px] font-mono text-cyan-300 tabular-nums">
-                      {nextYear} 예상 {nextMu.toFixed(3)} ({nextLo.toFixed(3)} ~ {nextHi.toFixed(3)})
+                      {nextYear} {beatsBaseline && cf ? '예측' : '추세'} {nextMu.toFixed(3)} ({nextLo.toFixed(3)} ~ {nextHi.toFixed(3)})
                     </span>
                   )}
                 </div>
@@ -350,7 +350,7 @@ export function ProfileMathLabCard({
                           stroke="#131418"
                           strokeWidth="1.5"
                         >
-                          <title>{`${p.year} ${p.isNext ? 'AI 예상 OPS' : '진짜 실력 추세'}: ${p.mu.toFixed(3)} (예상 범위 ${p.lo.toFixed(3)}~${p.hi.toFixed(3)})`}</title>
+                          <title>{`${p.year} ${p.isNext ? (beatsBaseline && cf ? 'AI 다음 시즌 예측 OPS (90% 실측 구간)' : '잠재 기량 기반 예측') : '잠재 기량 추세(기복 보정)'}: ${p.mu.toFixed(3)} (범위 ${p.lo.toFixed(3)}~${p.hi.toFixed(3)})`}</title>
                         </circle>
                         <text x={cx} y={svgH - 6} textAnchor="middle" fill={p.isNext ? '#fbbf24' : '#9e9eb1'} fontSize="10" fontWeight={p.isNext ? 'bold' : 'normal'}>
                           {p.isNext ? `${String(p.year).slice(2)}예상` : `${String(p.year).slice(2)}년`}
@@ -362,12 +362,17 @@ export function ProfileMathLabCard({
 
                 <div className="flex flex-wrap items-center gap-3 text-[11px] text-ink-3">
                   <span className="inline-flex items-center gap-1">
-                    <span className="w-2.5 h-2.5 rounded-full bg-sky-400 inline-block" /> 진짜 실력 추세선 (기복 보정)
+                    <span className="w-2.5 h-2.5 rounded-full bg-sky-400 inline-block" /> 잠재 기량 추세선 (과거 시즌 기복 제거)
                   </span>
                   <span className="inline-flex items-center gap-1">
-                    <span className="w-2.5 h-2.5 rounded-full bg-amber-400 inline-block" /> 실제 시즌 성적 / {nextYear} 예상치
+                    <span className="w-2.5 h-2.5 rounded-full bg-amber-400 inline-block" /> 실제 시즌 기록 / {nextYear} 예측치
                   </span>
-                  <span>음영: 10번 중 9번 들어오는 예상 범위</span>
+                  <span>
+                    음영: 과거는 잠재 기량 90% 구간 ·{' '}
+                    {beatsBaseline && cf
+                      ? `${nextYear}년은 다음 시즌 90% 실측 예측 구간`
+                      : `${nextYear}년은 잠재 기량 추세 연장 90% 구간`}
+                  </span>
                 </div>
 
                 {/* 하단 4종 실전 스카우팅 진단 요약 스트립 */}

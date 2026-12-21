@@ -16,7 +16,7 @@ from pathlib import Path
 from typing import Any
 
 import numpy as np
-from scipy.optimize import minimize_scalar
+from scipy.optimize import minimize, minimize_scalar
 from scipy.sparse import lil_matrix
 from scipy.sparse.linalg import lsqr
 from scipy.special import betainc as scipy_betainc
@@ -29,6 +29,7 @@ from sklearn.preprocessing import StandardScaler
 
 ROOT = Path(__file__).resolve().parents[1]
 PUBLIC_DATA = ROOT / "public" / "data"
+OUT_GAMES = ROOT / "data" / "out" / "games"
 OUT_MATH = ROOT / "data" / "out" / "math"
 PUB_MATH = PUBLIC_DATA / "math"
 ALIAS_PATH = ROOT / "config" / "player-aliases.json"
@@ -559,37 +560,131 @@ def wonju_linear_weights(probs: np.ndarray, adv: float, p_roe: float, sb_wp: flo
     }
 
 
-def calibrate_amateur_markov(lg_probs: np.ndarray, actual_r7: float, unearned_ratio: float) -> dict[str, Any]:
-    """Calibrate (adv, p_roe, sb_wp) to match observed Wonju 7-inning scoring environment within <0.15."""
-    # Keep hit advancement physically realistic (amateur 1B/2B advance ~0.42), tie p_roe to unearned share,
-    # and calibrate amateur SB/WP/PB free-base advancement (sb_wp) + residual p_roe if needed.
-    adv = 0.42
-    p_roe = float(np.clip(unearned_ratio * 0.24, 0.025, 0.16))
+def _league_family_name(name: str) -> str:
+    n = name or ""
+    if "북원" in n:
+        return "북원"
+    if "영서" in n:
+        return "영서"
+    if "토요" in n:
+        return "토요"
+    return n or "기타"
 
-    def obj_sb(sb_wp: float) -> float:
-        pred, _ = expected_runs_7_homogeneous(lg_probs, adv, p_roe, sb_wp)
-        return (pred - actual_r7) ** 2
 
-    res = minimize_scalar(obj_sb, bounds=(0.0, 0.65), method="bounded")
-    sb_opt = float(res.x)
-    pred_r7, _ = expected_runs_7_homogeneous(lg_probs, adv, p_roe, sb_opt)
+def load_boxscore_stratum_rates(batters: list[dict]) -> tuple[dict[str, dict[str, float]], dict[str, float]]:
+    """Loads observed ROE, DP, and SB+WP rates per stratum from cleaned data/out/games/*.json."""
+    default_rates = {"roe_obs": 0.135, "dp_obs": 0.025, "sb_wp_obs": 0.25}
+    if not OUT_GAMES.is_dir():
+        return {}, default_rates
 
-    # If still short (very high-scoring historic strata), allow extra error-reach p_roe adjustment
-    if abs(pred_r7 - actual_r7) > 0.05:
-        def obj_roe(roe_try: float) -> float:
-            pred, _ = expected_runs_7_homogeneous(lg_probs, adv, roe_try, sb_opt)
-            return (pred - actual_r7) ** 2
-        res2 = minimize_scalar(obj_roe, bounds=(0.01, 0.32), method="bounded")
-        p_roe = float(res2.x)
-        pred_r7, _ = expected_runs_7_homogeneous(lg_probs, adv, p_roe, sb_opt)
+    sk_to_fam: dict[str, tuple[str, str]] = {}
+    for r in batters:
+        sk = stratum_key(r)
+        if sk not in sk_to_fam:
+            sk_to_fam[sk] = (str(r["season"]), _league_family_name(str(r.get("league_name") or "")))
+
+    g_meta: dict[int, tuple[str, str]] = {}
+    for fp in sorted(OUT_GAMES.glob("games_*.json")):
+        for g in json.loads(fp.read_text(encoding="utf-8")):
+            g_meta[int(g["game_idx"])] = (
+                str(g["season"]),
+                _league_family_name(str(g.get("league_norm") or g.get("league_label") or "")),
+            )
+
+    fam_acc: dict[tuple[str, str], dict[str, float]] = defaultdict(lambda: defaultdict(float))
+    for fp in sorted(OUT_GAMES.glob("game_bat_*.json")):
+        for r in json.loads(fp.read_text(encoding="utf-8")):
+            yf = g_meta.get(int(r["game_idx"]))
+            if not yf:
+                continue
+            d = fam_acc[yf]
+            for k in ("pa", "ab", "h", "hr", "bb", "hbp", "so", "sf", "roe", "sb", "dp"):
+                d[k] += float(r.get(k) or 0)
+
+    for fp in sorted(OUT_GAMES.glob("game_pit_*.json")):
+        for r in json.loads(fp.read_text(encoding="utf-8")):
+            yf = g_meta.get(int(r["game_idx"]))
+            if not yf:
+                continue
+            fam_acc[yf]["pit_wp"] += float(r.get("wp") or 0)
+
+    tot_ab = sum(v["ab"] for v in fam_acc.values())
+    tot_h = sum(v["h"] for v in fam_acc.values())
+    tot_so = sum(v["so"] for v in fam_acc.values())
+    tot_sf = sum(v["sf"] for v in fam_acc.values())
+    tot_roe = sum(v["roe"] for v in fam_acc.values())
+    tot_dp = sum(v["dp"] for v in fam_acc.values())
+    tot_bb = sum(v["bb"] for v in fam_acc.values())
+    tot_hbp = sum(v["hbp"] for v in fam_acc.values())
+    tot_hr = sum(v["hr"] for v in fam_acc.values())
+    tot_sb = sum(v["sb"] for v in fam_acc.values())
+    tot_wp = sum(v["pit_wp"] for v in fam_acc.values())
+
+    tot_bip_out = max(1.0, tot_ab - tot_h - tot_so + tot_sf)
+    tot_on_base = max(1.0, tot_h + tot_bb + tot_hbp + tot_roe - tot_hr)
+    if fam_acc:
+        default_rates = {
+            "roe_obs": float(tot_roe / tot_bip_out),
+            "dp_obs": float(tot_dp / tot_bip_out),
+            "sb_wp_obs": float((tot_sb + tot_wp) / tot_on_base),
+        }
+
+    by_sk: dict[str, dict[str, float]] = {}
+    for sk, yf in sk_to_fam.items():
+        d = fam_acc.get(yf)
+        if not d or d["pa"] < 100:
+            continue
+        bip_out = max(1.0, d["ab"] - d["h"] - d["so"] + d["sf"])
+        on_base = max(1.0, d["h"] + d["bb"] + d["hbp"] + d["roe"] - d["hr"])
+        by_sk[sk] = {
+            "roe_obs": float(d["roe"] / bip_out),
+            "dp_obs": float(d["dp"] / bip_out),
+            "sb_wp_obs": float((d["sb"] + d["pit_wp"]) / on_base),
+        }
+    return by_sk, default_rates
+
+
+def calibrate_amateur_markov(
+    lg_probs: np.ndarray,
+    actual_r7: float,
+    unearned_ratio: float,
+    box_rates: dict[str, float] | None = None,
+) -> dict[str, Any]:
+    """Calibrate (adv, p_roe, sb_wp) anchored to empirical boxscore ROE/DP/SB+WP rates."""
+    if box_rates:
+        roe_prior = float(np.clip(box_rates["roe_obs"] - 0.5 * box_rates["dp_obs"], 0.05, 0.19))
+        sb_prior = float(np.clip(box_rates["sb_wp_obs"] * 0.28, 0.05, 0.15))
+    else:
+        roe_prior = float(np.clip(unearned_ratio * 0.42, 0.06, 0.17))
+        sb_prior = 0.11
+    adv_prior = 0.50
+
+    def obj(x: np.ndarray) -> float:
+        adv_t, roe_t, sb_t = float(x[0]), float(x[1]), float(x[2])
+        pred, _ = expected_runs_7_homogeneous(lg_probs, adv_t, roe_t, sb_t)
+        reg = (
+            0.05 * ((adv_t - adv_prior) / 0.10) ** 2
+            + 0.08 * ((roe_t - roe_prior) / 0.04) ** 2
+            + 0.12 * ((sb_t - sb_prior) / 0.04) ** 2
+        )
+        return (pred - actual_r7) ** 2 + reg
+
+    res = minimize(
+        obj,
+        x0=np.array([adv_prior, roe_prior, sb_prior], dtype=np.float64),
+        bounds=[(0.38, 0.65), (0.04, 0.22), (0.04, 0.16)],
+        method="L-BFGS-B",
+    )
+    adv_opt, roe_opt, sb_opt = [float(v) for v in res.x]
+    pred_r7, _ = expected_runs_7_homogeneous(lg_probs, adv_opt, roe_opt, sb_opt)
 
     return {
-        "adv": round(adv, 4),
-        "pRoe": round(p_roe, 4),
+        "adv": round(adv_opt, 4),
+        "pRoe": round(roe_opt, 4),
         "sbWp": round(sb_opt, 4),
         "actualR7": round(actual_r7, 2),
         "calibratedR7": round(pred_r7, 2),
-        "wobaWeights": wonju_linear_weights(lg_probs, adv, p_roe, sb_opt),
+        "wobaWeights": wonju_linear_weights(lg_probs, adv_opt, roe_opt, sb_opt),
     }
 
 
@@ -642,9 +737,37 @@ def kalman_rts(
     return m_s, np.sqrt(p_s), ll
 
 
-def fit_and_cv_forecast(series_by_player: dict[str, list[tuple[int, float, float]]], lg_mean: float, target_year: int) -> dict[str, Any]:
-    """Compares Raw Last, Marcel(5/4/3 + reg), and OU-Kalman on rolling-origin holdout."""
-    # Holdout folds: predict target_year-1 and target_year (if present)
+def _collapse_ops_series(
+    pids: list[str],
+    sks: list[str],
+    ops_vals: list[float],
+    pas: list[int],
+    strata_effects: dict[str, float],
+    max_yr: int | None = None,
+) -> dict[str, list[tuple[int, float, float]]]:
+    by_py: dict[str, dict[int, list[tuple[float, float]]]] = defaultdict(lambda: defaultdict(list))
+    for pid, sk, ops, pa in zip(pids, sks, ops_vals, pas):
+        yr = int(sk.split("|")[0])
+        if max_yr is not None and yr > max_yr:
+            continue
+        ops_adj = ops - strata_effects.get(sk, 0.0)
+        by_py[pid][yr].append((ops_adj, float(pa)))
+    out: dict[str, list[tuple[int, float, float]]] = {}
+    for pid, yr_map in by_py.items():
+        out[pid] = [
+            (yr, float(np.average([x[0] for x in vs], weights=[x[1] for x in vs])), float(sum(x[1] for x in vs)))
+            for yr, vs in sorted(yr_map.items())
+        ]
+    return out
+
+
+def fit_and_cv_forecast(
+    series_by_player: dict[str, list[tuple[int, float, float]]],
+    lg_mean: float,
+    target_year: int,
+    raw_lmm_inputs: tuple[list[str], list[str], np.ndarray, list[float], list[int]] | None = None,
+) -> dict[str, Any]:
+    """Compares Raw Last, Marcel(5/4/3 + reg), and OU-Kalman on rolling-origin holdout (zero LMM leakage)."""
     train_max_candidates = sorted({y for seq in series_by_player.values() for y, _, _ in seq})
     eval_years = [y for y in train_max_candidates[-2:]] if len(train_max_candidates) >= 4 else []
 
@@ -653,13 +776,41 @@ def fit_and_cv_forecast(series_by_player: dict[str, list[tuple[int, float, float
         z = (y_true - mu) / sd
         return float(sd * (z * (2 * norm.cdf(z) - 1) + 2 * norm.pdf(z) - 1 / math.sqrt(math.pi)))
 
-    # Tune (q, sigma_obs, theta) by maximizing marginal log-likelihood strictly on older seasons
+    # Tune (q, sigma_obs, theta) strictly on seasons <= cutoff with causal LMM strataEffects
     cutoff = eval_years[0] - 1 if eval_years else 9999
-    train_seqs = [
-        sorted([row for row in seq if row[0] <= cutoff])
-        for seq in series_by_player.values()
-    ]
-    train_seqs = [s for s in train_seqs if len(s) >= 2]
+    if raw_lmm_inputs is not None and cutoff < 9999:
+        r_pids, r_sks, r_tens, r_ops, r_pas = raw_lmm_inputs
+        keep_idx = [i for i, sk in enumerate(r_sks) if int(sk.split("|")[0]) <= cutoff]
+        if len(keep_idx) >= 80:
+            sub_lmm = fit_era_division_lmm(
+                [r_pids[i] for i in keep_idx],
+                [r_sks[i] for i in keep_idx],
+                r_tens[keep_idx],
+                np.array([r_ops[i] for i in keep_idx], dtype=np.float64),
+                np.array([r_pas[i] for i in keep_idx], dtype=np.float64),
+            )
+            tune_series = _collapse_ops_series(
+                [r_pids[i] for i in keep_idx],
+                [r_sks[i] for i in keep_idx],
+                [r_ops[i] for i in keep_idx],
+                [r_pas[i] for i in keep_idx],
+                sub_lmm["strataEffects"],
+            )
+            tune_lg_mean = float(np.average([r_ops[i] for i in keep_idx], weights=[r_pas[i] for i in keep_idx]))
+        else:
+            tune_series = {
+                pid: sorted([row for row in seq if row[0] <= cutoff])
+                for pid, seq in series_by_player.items()
+            }
+            tune_lg_mean = lg_mean
+    else:
+        tune_series = {
+            pid: sorted([row for row in seq if row[0] <= cutoff])
+            for pid, seq in series_by_player.items()
+        }
+        tune_lg_mean = lg_mean
+
+    train_seqs = [s for s in tune_series.values() if len(s) >= 2]
 
     best_params = (0.0025, 0.85, 0.0)
     best_ll = -float("inf")
@@ -672,7 +823,7 @@ def fit_and_cv_forecast(series_by_player: dict[str, list[tuple[int, float, float
                         yrs = np.array([x[0] for x in s])
                         ys = np.array([x[1] for x in s])
                         ns = np.array([x[2] for x in s])
-                        _, _, ll = kalman_rts(yrs, ys, ns, q_try, sig_try, lg_mean, 0.025, th_try)
+                        _, _, ll = kalman_rts(yrs, ys, ns, q_try, sig_try, tune_lg_mean, 0.025, th_try)
                         ll_sum += ll
                     if ll_sum > best_ll:
                         best_ll = ll_sum
@@ -682,8 +833,31 @@ def fit_and_cv_forecast(series_by_player: dict[str, list[tuple[int, float, float
     metrics: dict[str, list[tuple[float, float, float, float]]] = defaultdict(list)
 
     for ey in eval_years:
+        # Causal fold LMM: past features use strataEffects fitted strictly on years < ey
+        fold_past_series = series_by_player
+        fold_lg_mean = lg_mean
+        if raw_lmm_inputs is not None:
+            r_pids, r_sks, r_tens, r_ops, r_pas = raw_lmm_inputs
+            past_idx = [i for i, sk in enumerate(r_sks) if int(sk.split("|")[0]) < ey]
+            if len(past_idx) >= 80:
+                fold_lmm = fit_era_division_lmm(
+                    [r_pids[i] for i in past_idx],
+                    [r_sks[i] for i in past_idx],
+                    r_tens[past_idx],
+                    np.array([r_ops[i] for i in past_idx], dtype=np.float64),
+                    np.array([r_pas[i] for i in past_idx], dtype=np.float64),
+                )
+                fold_past_series = _collapse_ops_series(
+                    [r_pids[i] for i in past_idx],
+                    [r_sks[i] for i in past_idx],
+                    [r_ops[i] for i in past_idx],
+                    [r_pas[i] for i in past_idx],
+                    fold_lmm["strataEffects"],
+                )
+                fold_lg_mean = float(np.average([r_ops[i] for i in past_idx], weights=[r_pas[i] for i in past_idx]))
+
         for pid, seq in series_by_player.items():
-            past = sorted([row for row in seq if row[0] < ey])
+            past = sorted([row for row in fold_past_series.get(pid, []) if row[0] < ey])
             fut = [row for row in seq if row[0] == ey]
             if not past or not fut:
                 continue
@@ -701,18 +875,17 @@ def fit_and_cv_forecast(series_by_player: dict[str, list[tuple[int, float, float
                     w = wt_map[age] * cnt
                     num += w * val
                     den += w
-            marcel_mu = (num + 150.0 * lg_mean) / (den + 150.0) if den > 0 else lg_mean
+            marcel_mu = (num + 150.0 * fold_lg_mean) / (den + 150.0) if den > 0 else fold_lg_mean
             metrics["marcel"].append((y_true, marcel_mu, n_true, 0.15))
             # 3) OU-Kalman predictive distribution
             yrs = np.array([x[0] for x in past])
             ys = np.array([x[1] for x in past])
             ns = np.array([x[2] for x in past])
-            m_s, sd_s, _ = kalman_rts(yrs, ys, ns, q_opt, sig_opt, lg_mean, 0.025, th_opt)
+            m_s, sd_s, _ = kalman_rts(yrs, ys, ns, q_opt, sig_opt, fold_lg_mean, 0.025, th_opt)
             gap = max(1, ey - int(yrs[-1]))
             phi = math.exp(-th_opt * gap) if th_opt > 0.0 else 1.0
-            mu_next = phi * float(m_s[-1]) + (1.0 - phi) * lg_mean
+            mu_next = phi * float(m_s[-1]) + (1.0 - phi) * fold_lg_mean
             proc_var = (q_opt / max(2.0 * th_opt, 1e-6)) * (1.0 - phi ** 2) if th_opt > 0.0 else q_opt * gap
-            # Variance of next *observed* value includes observation noise
             pred_sd = math.sqrt((phi ** 2) * (sd_s[-1] ** 2) + proc_var + (sig_opt ** 2) / n_true)
             metrics["kalman"].append((y_true, mu_next, n_true, pred_sd))
 
@@ -736,7 +909,6 @@ def fit_and_cv_forecast(series_by_player: dict[str, list[tuple[int, float, float
             "cov90": round(cov90, 3),
         }
 
-    # Auto-fallback rule: if Kalman is worse than Marcel on wMAE or wCRPS, fall back to Marcel!
     use_kalman = True
     if "kalman" in cv_summary and "marcel" in cv_summary:
         use_kalman = (
@@ -991,6 +1163,7 @@ def main() -> int:
             pit_er_y[sk].append(er)
             pit_er_e[sk].append(outs / 21.0)  # 7-inning exposure units!
 
+    box_rates_by_sk, default_box_rates = load_boxscore_stratum_rates(batters)
     batter_priors = {}
     markov_models = {}
     for sk, vecs in sorted(bat_strata_vecs.items()):
@@ -1013,7 +1186,12 @@ def main() -> int:
         tot_er = sum(safe_int(r.get("er")) for r in p_rows_sk if num_or_none(r.get("er")) is not None)
         actual_r7 = (tot_r * 21.0 / tot_outs) if tot_outs > 0 else 8.0
         unearned_ratio = ((tot_r - tot_er) / tot_r) if tot_r > 0 and tot_r >= tot_er else 0.25
-        markov_models[sk] = calibrate_amateur_markov(pi, actual_r7, unearned_ratio)
+        markov_models[sk] = calibrate_amateur_markov(
+            pi,
+            actual_r7,
+            unearned_ratio,
+            box_rates_by_sk.get(sk, default_box_rates),
+        )
 
     pitcher_priors = {}
     for sk, vecs in sorted(pit_strata_vecs.items()):
@@ -1137,9 +1315,16 @@ def main() -> int:
             (yr, float(np.average([x[0] for x in vs], weights=[x[1] for x in vs])), float(sum(x[1] for x in vs)))
             for yr, vs in sorted(by_yr.items())
         ]
-    forecast_ops = fit_and_cv_forecast(collapsed_ops, float(np.mean(lmm_ops)), latest_year)
+    pa_lg_mean = float(np.average(lmm_ops, weights=lmm_pa)) if lmm_pa else 0.85
+    forecast_ops = fit_and_cv_forecast(
+        collapsed_ops,
+        pa_lg_mean,
+        latest_year,
+        raw_lmm_inputs=(lmm_pids, lmm_sk, np.array(lmm_ten), lmm_ops, lmm_pa),
+    )
 
     # Exact one-sided BH-FDR MIP z-test across ALL eligible players (including z <= 0 so m is unbiased!)
+    mip_sigma_obs = float((forecast_ops.get("params") or {}).get("sigmaObs") or 1.4)
     mip_pvals: dict[str, float] = {}
     mip_raw_info: dict[str, dict[str, Any]] = {}
     for pid, rows in collapsed_ops.items():
@@ -1148,7 +1333,7 @@ def main() -> int:
         (y_prev, v_prev, n_prev), (y_curr, v_curr, n_curr) = rows[-2], rows[-1]
         if n_prev < 20 or n_curr < 20 or (y_curr - y_prev) > 2:
             continue
-        se = 0.85 * math.sqrt(1.0 / n_prev + 1.0 / n_curr)
+        se = mip_sigma_obs * math.sqrt(1.0 / n_prev + 1.0 / n_curr)
         z = (v_curr - v_prev) / max(se, EPS)
         mip_pvals[pid] = float(1.0 - norm.cdf(z))
         mip_raw_info[pid] = {

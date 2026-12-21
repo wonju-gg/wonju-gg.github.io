@@ -41,7 +41,20 @@ PLAYER_ALIASES: dict[str, str] = (
     else {}
 )
 
-WOBA_W = {"BB_HBP": 0.72, "1B": 0.89, "2B": 1.27, "3B": 1.62, "HR": 2.10}
+SABER_RULES_PATH = ROOT / "config" / "saber-rules.json"
+_SABER_W = (
+    json.loads(SABER_RULES_PATH.read_text(encoding="utf-8")).get("wobaWeights", {})
+    if SABER_RULES_PATH.exists()
+    else {}
+)
+WOBA_W = {
+    "uBB": float(_SABER_W.get("uBB", 0.69)),
+    "HBP": float(_SABER_W.get("hbp", 0.72)),
+    "1B": float(_SABER_W.get("single", 0.89)),
+    "2B": float(_SABER_W.get("double", 1.27)),
+    "3B": float(_SABER_W.get("triple", 1.62)),
+    "HR": float(_SABER_W.get("hr", 2.10)),
+}
 MIN_LATEST_BOX_PA = 15
 
 
@@ -390,6 +403,9 @@ def build_batted_ball_xwoba(
     bip_hits_non_hr = 0.0
     bip_woba_non_hr = 0.0
     bip_tb_non_hr = 0.0
+    tot_s1 = 0.0
+    tot_d2 = 0.0
+    tot_d3 = 0.0
 
     bat_files = sorted(OUT_GAMES.glob("game_bat_*.json"))
     all_rows: list[tuple[str, dict[str, Any]]] = []
@@ -405,21 +421,34 @@ def build_batted_ball_xwoba(
             so = float(r.get("so") or 0)
             hr = float(r.get("hr") or 0)
             sf = float(r.get("sf") or 0)
-            roe = float(r.get("roe") or 0)
             s1 = float(r.get("s1") or 0)
             d2 = float(r.get("d2") or 0)
             d3 = float(r.get("d3") or 0)
             bip = max(0.0, ab - so - hr + sf)
             bip_total += bip
+            tot_s1 += s1
+            tot_d2 += d2
+            tot_d3 += d3
             bip_hits_non_hr += s1 + d2 + d3
             bip_tb_non_hr += s1 + 2.0 * d2 + 3.0 * d3
             bip_woba_non_hr += (
-                WOBA_W["1B"] * s1 + WOBA_W["2B"] * d2 + WOBA_W["3B"] * d3 + 0.04 * roe
+                WOBA_W["1B"] * s1 + WOBA_W["2B"] * d2 + WOBA_W["3B"] * d3
             )
 
     lg_babip_non_hr = (bip_hits_non_hr / bip_total) if bip_total > 0 else 0.36
     lg_bip_woba = (bip_woba_non_hr / bip_total) if bip_total > 0 else 0.38
     lg_bip_tb = (bip_tb_non_hr / bip_total) if bip_total > 0 else 0.48
+    if bip_total > 0:
+        tot_bip_out = max(0.0, bip_total - (tot_s1 + tot_d2 + tot_d3))
+        var_bip = (
+            tot_s1 * (WOBA_W["1B"] - lg_bip_woba) ** 2
+            + tot_d2 * (WOBA_W["2B"] - lg_bip_woba) ** 2
+            + tot_d3 * (WOBA_W["3B"] - lg_bip_woba) ** 2
+            + tot_bip_out * (0.0 - lg_bip_woba) ** 2
+        ) / bip_total
+        sigma_bip = math.sqrt(max(0.04, var_bip))
+    else:
+        sigma_bip = 0.48
 
     # Accumulate player contact features
     for yr, r in all_rows:
@@ -443,11 +472,9 @@ def build_batted_ball_xwoba(
         ld = float(r.get("ld") or 0)
         fb = float(r.get("fb") or 0)
         gb = float(r.get("gb") or 0)
-        ow = float(r.get("over_wall") or 0)
-        lh = float(r.get("line_hit") or 0)
-        ifh = float(r.get("ifh") or 0)
         dc = r.get("dir_cnt") or {}
         of_dir = float(dc.get("LF", 0) + dc.get("LC", 0) + dc.get("CF", 0) + dc.get("RC", 0) + dc.get("RF", 0))
+        gap_dir = float(dc.get("LC", 0) + dc.get("RC", 0))
         if_dir = float(dc.get("IF", 0))
 
         for target in (by_player_season[(pid, yr)], by_player_career[pid]):
@@ -468,10 +495,8 @@ def build_batted_ball_xwoba(
             target["ld"] += ld
             target["fb"] += fb
             target["gb"] += gb
-            target["ow"] += ow
-            target["lh"] += lh
-            target["ifh"] += ifh
             target["of_dir"] += of_dir
+            target["gap_dir"] += gap_dir
             target["if_dir"] += if_dir
 
         gmeta = games_lookup.get(int(r["game_idx"]))
@@ -487,13 +512,14 @@ def build_batted_ball_xwoba(
         if bip <= 0:
             return None
         dir_tot = d["of_dir"] + d["if_dir"]
+        traj_tot = d["gb"] + d["ld"] + d["fb"] + d["pu"]
         of_rate = (d["of_dir"] + 6.0 * 0.45) / (dir_tot + 6.0)
-        pu_rate = (d["pu"] + 4.0 * 0.09) / (bip + 4.0)
-        ld_rate = (d["ld"] + 4.0 * 0.05) / (bip + 4.0)
-        fb_rate = (d["fb"] + 4.0 * 0.25) / (bip + 4.0)
-        ifh_rate = (d["ifh"] + 4.0 * 0.05) / (bip + 4.0)
-        hard_xbh = (d["d2"] + d["d3"] + d["ow"] + d["lh"] + 3.0 * 0.14) / (bip + 3.0)
-        return [of_rate, ld_rate, fb_rate, pu_rate, ifh_rate, hard_xbh], bip, of_rate
+        gap_rate = (d["gap_dir"] + 4.0 * 0.25) / (d["of_dir"] + 4.0)
+        ld_rate = (d["ld"] + 4.0 * 0.03) / (traj_tot + 4.0)
+        fb_rate = (d["fb"] + 4.0 * 0.32) / (traj_tot + 4.0)
+        gb_rate = (d["gb"] + 4.0 * 0.47) / (traj_tot + 4.0)
+        pu_rate = (d["pu"] + 4.0 * 0.18) / (traj_tot + 4.0)
+        return [of_rate, gap_rate, ld_rate, fb_rate, gb_rate, pu_rate], bip, of_rate
 
     def fit_contact_models(max_train_yr: str | None = None):
         X_c, y_w_c, y_b_c, y_t_c, w_c = [], [], [], [], []
@@ -531,7 +557,8 @@ def build_batted_ball_xwoba(
         if den < 5:
             return None
         actual_woba = (
-            WOBA_W["BB_HBP"] * (ubb + d["hbp"])
+            WOBA_W["uBB"] * ubb
+            + WOBA_W["HBP"] * d["hbp"]
             + WOBA_W["1B"] * d["s1"]
             + WOBA_W["2B"] * d["d2"]
             + WOBA_W["3B"] * d["d3"]
@@ -559,7 +586,8 @@ def build_batted_ball_xwoba(
         exp_bip_woba = (bip * raw_bip_woba + PRIOR_BIP * prior_bip_woba) / (bip + PRIOR_BIP)
 
         xwoba = (
-            WOBA_W["BB_HBP"] * (ubb + d["hbp"])
+            WOBA_W["uBB"] * ubb
+            + WOBA_W["HBP"] * d["hbp"]
             + WOBA_W["HR"] * d["hr"]
             + bip * exp_bip_woba
         ) / den
@@ -573,8 +601,9 @@ def build_batted_ball_xwoba(
         xslg = (4.0 * d["hr"] + bip * exp_tb_bip) / max(1.0, ab)
 
         gap_woba = actual_woba - xwoba
-        se_woba = 0.34 / math.sqrt(max(1.0, den))
-        luck_z = gap_woba / se_woba
+        shrink_fac = (bip / max(1.0, den)) * (PRIOR_BIP / (bip + PRIOR_BIP))
+        se_gap = shrink_fac * (sigma_bip / math.sqrt(max(1.0, bip)))
+        luck_z = gap_woba / max(1e-4, se_gap)
 
         return {
             "pa": int(d["pa"]),

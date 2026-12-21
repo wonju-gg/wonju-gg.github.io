@@ -4,6 +4,7 @@ import {
   compareBatterDirichletWithRope,
   compareBetaWithRope,
   compareGammaWithRope,
+  comparePitcherFipWithRope,
   jsDistance,
   oddsRatioMatchup,
   sampleBetaCurve,
@@ -310,27 +311,83 @@ export function BayesianSameRolePanel({
     const ipA = Math.max(0, (statsA.outs || 0) / 3.0);
     const ipB = Math.max(0, (statsB.outs || 0) / 3.0);
 
-    const rawY_A = pitcherMetric === 'fip'
-      ? (() => {
-          const fip7 = statsA.fip != null
-            ? (statsA.fip * 7) / Math.max(1, eraBasis)
-            : ipA > 0
-            ? ((13 * (statsA.hr || 0) + 3 * ((statsA.bb || 0) - (statsA.ibb || 0) + (statsA.hbp || 0)) - 2 * (statsA.so || 0)) / ipA) * (7 / 9) + 3.2
-            : a0 / b0;
-          return Math.max(0, fip7 * eA);
-        })()
-      : Math.max(0, statsA.er || 0);
+    if (pitcherMetric === 'fip') {
+      const hrA = Math.max(0, statsA.hr || 0);
+      const bbA = Math.max(0, (statsA.bb || 0) - (statsA.ibb || 0) + (statsA.hbp || 0));
+      const soA = Math.max(0, statsA.so || 0);
+      const hrB = Math.max(0, statsB.hr || 0);
+      const bbB = Math.max(0, (statsB.bb || 0) - (statsB.ibb || 0) + (statsB.hbp || 0));
+      const soB = Math.max(0, statsB.so || 0);
 
-    const rawY_B = pitcherMetric === 'fip'
-      ? (() => {
-          const fip7 = statsB.fip != null
-            ? (statsB.fip * 7) / Math.max(1, eraBasis)
-            : ipB > 0
-            ? ((13 * (statsB.hr || 0) + 3 * ((statsB.bb || 0) - (statsB.ibb || 0) + (statsB.hbp || 0)) - 2 * (statsB.so || 0)) / ipB) * (7 / 9) + 3.2
-            : a0B / b0B;
-          return Math.max(0, fip7 * eB);
-        })()
-      : Math.max(0, statsB.er || 0);
+      const core7A = ipA > 0 ? ((13 * hrA + 3 * bbA - 2 * soA) / ipA) * (7 / 9) : 0;
+      const core7B = ipB > 0 ? ((13 * hrB + 3 * bbB - 2 * soB) / ipB) * (7 / 9) : 0;
+      const cFip7A = statsA.fip != null && ipA > 0 ? (statsA.fip * 7) / Math.max(1, eraBasis) - core7A : 4.5;
+      const cFip7B = statsB.fip != null && ipB > 0 ? (statsB.fip * 7) / Math.max(1, eraBasis) - core7B : 4.5;
+
+      const dAlpha = pPriorA?.dirAlpha;
+      const outsMass = dAlpha && dAlpha.length === 5 ? Math.max(1e-3, dAlpha[3] + dAlpha[4]) : 0;
+      const fipPriors = outsMass > 0 && dAlpha
+        ? {
+            hrRate: (3 * dAlpha[1]) / outsMass,
+            bbRate: (3 * dAlpha[2]) / outsMass,
+            soRate: (3 * dAlpha[3]) / outsMass,
+            priorIp: 7,
+          }
+        : { hrRate: 0.09, bbRate: 0.65, soRate: 0.80, priorIp: 7 };
+
+      const rope = 0.5;
+      const sim = comparePitcherFipWithRope({
+        hrA,
+        bbA,
+        soA,
+        ipA,
+        cFip7A,
+        hrB,
+        bbB,
+        soB,
+        ipB,
+        cFip7B,
+        priors: fipPriors,
+        multA,
+        multB,
+        rope,
+        seedKey: `fip|${playerA.id}|${playerB.id}|${period}|${applyL4 ? 'L4' : 'raw'}`,
+      });
+
+      return {
+        mode: 'PITCHER' as const,
+        modelLabel: '3-성분 독립 Gamma-Poisson FIP(7이닝)',
+        label: '수비무관 평균자책점 FIP (7이닝)',
+        ropeLabel: `±${rope.toFixed(2)}`,
+        diffStrata,
+        effDelta: 0,
+        cmp: {
+          pAWin: sim.pAWin,
+          pTie: sim.pTie,
+          pBWin: sim.pBWin,
+          logBF10: sim.logBF10,
+          bfLabel: sim.bfLabel,
+          bfTone: sim.bfTone,
+        },
+        meanA: sim.meanA,
+        meanB: sim.meanB,
+        ci90A: sim.ci90A,
+        ci90B: sim.ci90B,
+        nA: Math.round(ipA * 10) / 10,
+        nB: Math.round(ipB * 10) / 10,
+        unit: '이닝',
+        minX: sim.minX,
+        maxX: sim.maxX,
+        curveA: sim.curveA,
+        curveB: sim.curveB,
+        formatVal: (v: number) => v.toFixed(2),
+        jsd,
+        jsdPct,
+      };
+    }
+
+    const rawY_A = Math.max(0, statsA.er || 0);
+    const rawY_B = Math.max(0, statsB.er || 0);
 
     const yA = rawY_A * multA;
     const yB = rawY_B * multB;
@@ -359,8 +416,8 @@ export function BayesianSameRolePanel({
 
     return {
       mode: 'PITCHER' as const,
-      modelLabel: pitcherMetric === 'fip' ? 'Gamma-Poisson 수비무관 FIP(7이닝)' : 'Gamma-Poisson 사후분포',
-      label: pitcherMetric === 'fip' ? '수비무관 평균자책점 FIP (7이닝)' : '평균자책점 ERA (7이닝)',
+      modelLabel: 'Gamma-Poisson 사후분포',
+      label: '평균자책점 ERA (7이닝)',
       ropeLabel: `±${rope.toFixed(2)}`,
       diffStrata,
       effDelta: 0,

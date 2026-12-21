@@ -498,3 +498,149 @@ export function simulateBayesianCrossMatchup(params: {
     batterEdgeProb: obTotal / nSamples,
   };
 }
+
+/** 3-component independent Gamma-Poisson Monte Carlo comparison for Pitcher FIP7 (HR, BB+HBP, SO) */
+export function comparePitcherFipWithRope(params: {
+  hrA: number;
+  bbA: number;
+  soA: number;
+  ipA: number;
+  cFip7A: number;
+  hrB: number;
+  bbB: number;
+  soB: number;
+  ipB: number;
+  cFip7B: number;
+  priors: {
+    hrRate: number;
+    bbRate: number;
+    soRate: number;
+    priorIp?: number;
+  };
+  multA?: number;
+  multB?: number;
+  rope?: number;
+  seedKey: string;
+  nSamples?: number;
+}): {
+  pAWin: number;
+  pTie: number;
+  pBWin: number;
+  logBF10: number;
+  bfLabel: string;
+  bfTone: 'strong' | 'moderate' | 'weak';
+  meanA: number;
+  meanB: number;
+  sdA: number;
+  sdB: number;
+  ci90A: [number, number];
+  ci90B: [number, number];
+  minX: number;
+  maxX: number;
+  curveA: { x: number; y: number }[];
+  curveB: { x: number; y: number }[];
+} {
+  const {
+    hrA,
+    bbA,
+    soA,
+    ipA,
+    cFip7A,
+    hrB,
+    bbB,
+    soB,
+    ipB,
+    cFip7B,
+    priors,
+    multA = 1,
+    multB = 1,
+    rope = 0.5,
+    seedKey,
+    nSamples = 2500,
+  } = params;
+
+  const priorIp = priors.priorIp ?? 7;
+  const a0Hr = Math.max(0.4, priors.hrRate * priorIp);
+  const a0Bb = Math.max(1.0, priors.bbRate * priorIp);
+  const a0So = Math.max(1.0, priors.soRate * priorIp);
+
+  const rand = mulberry32(hashSeed(seedKey));
+  const valsA = new Float64Array(nSamples);
+  const valsB = new Float64Array(nSamples);
+  let winsA = 0;
+  let winsB = 0;
+  let sumA = 0;
+  let sumB = 0;
+
+  for (let i = 0; i < nSamples; i++) {
+    const lamHrA = sampleGamma1(a0Hr + hrA, rand) / (priorIp + ipA);
+    const lamBbA = sampleGamma1(a0Bb + bbA, rand) / (priorIp + ipA);
+    const lamSoA = sampleGamma1(a0So + soA, rand) / (priorIp + ipA);
+    const fipA = Math.max(0, ((13 * lamHrA + 3 * lamBbA - 2 * lamSoA) * (7 / 9) + cFip7A) * multA);
+
+    const lamHrB = sampleGamma1(a0Hr + hrB, rand) / (priorIp + ipB);
+    const lamBbB = sampleGamma1(a0Bb + bbB, rand) / (priorIp + ipB);
+    const lamSoB = sampleGamma1(a0So + soB, rand) / (priorIp + ipB);
+    const fipB = Math.max(0, ((13 * lamHrB + 3 * lamBbB - 2 * lamSoB) * (7 / 9) + cFip7B) * multB);
+
+    valsA[i] = fipA;
+    valsB[i] = fipB;
+    sumA += fipA;
+    sumB += fipB;
+    // Lower FIP is better
+    if (fipA + rope < fipB) winsA++;
+    else if (fipB + rope < fipA) winsB++;
+  }
+
+  const meanA = sumA / nSamples;
+  const meanB = sumB / nSamples;
+  let varA = 0;
+  let varB = 0;
+  for (let i = 0; i < nSamples; i++) {
+    varA += (valsA[i] - meanA) ** 2;
+    varB += (valsB[i] - meanB) ** 2;
+  }
+  const sdA = Math.sqrt(varA / nSamples);
+  const sdB = Math.sqrt(varB / nSamples);
+
+  const sortedA = Float64Array.from(valsA).sort();
+  const sortedB = Float64Array.from(valsB).sort();
+  const q = (arr: Float64Array, p: number) =>
+    arr[Math.min(arr.length - 1, Math.max(0, Math.floor(p * (arr.length - 1))))];
+  const ci90A: [number, number] = [q(sortedA, 0.05), q(sortedA, 0.95)];
+  const ci90B: [number, number] = [q(sortedB, 0.05), q(sortedB, 0.95)];
+
+  const minX = Math.max(0, Math.min(meanA - 3.2 * sdA, meanB - 3.2 * sdB));
+  const maxX = Math.min(25, Math.max(meanA + 3.5 * sdA, meanB + 3.5 * sdB, 8));
+  const curveA = buildKdeCurve(valsA, minX, maxX, Math.max(sdA, 0.25), 90);
+  const curveB = buildKdeCurve(valsB, minX, maxX, Math.max(sdB, 0.25), 90);
+
+  const logBF10 =
+    logBayesFactorGammaPoisson(hrA, ipA, hrB, ipB, a0Hr, priorIp) +
+    logBayesFactorGammaPoisson(bbA, ipA, bbB, ipB, a0Bb, priorIp) +
+    logBayesFactorGammaPoisson(soA, ipA, soB, ipB, a0So, priorIp);
+  const { label, tone } = bayesFactorLabel(logBF10);
+
+  const pAWin = winsA / nSamples;
+  const pBWin = winsB / nSamples;
+  const pTie = Math.max(0, 1 - pAWin - pBWin);
+
+  return {
+    pAWin,
+    pTie,
+    pBWin,
+    logBF10,
+    bfLabel: label,
+    bfTone: tone,
+    meanA,
+    meanB,
+    sdA,
+    sdB,
+    ci90A,
+    ci90B,
+    minX,
+    maxX,
+    curveA,
+    curveB,
+  };
+}

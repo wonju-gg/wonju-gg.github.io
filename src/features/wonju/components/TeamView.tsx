@@ -40,6 +40,7 @@ export default function TeamView({
 }) {
   const [teamQuery, setTeamQuery] = useState('');
   const [leagueFilter, setLeagueFilter] = useState<'전체 리그' | '북원리그' | '영서리그'>('전체 리그');
+  const [boardLeague, setBoardLeague] = useState<'북원리그' | '영서리그'>('북원리그');
   const [teamSort, setTeamSort] = useState<'elo' | 'ops' | 'era' | 'highTier'>('elo');
   const [teamSubTab, setTeamSubTab] = useState<'roster' | 'lineup'>('roster');
   const [gameMl, setGameMl] = useState<GameMlInsightsData | null>(null);
@@ -49,6 +50,12 @@ export default function TeamView({
   useEffect(() => {
     loadGameMlInsights().then(setGameMl);
   }, []);
+
+  useEffect(() => {
+    if (leagueFilter === '북원리그' || leagueFilter === '영서리그') {
+      setBoardLeague(leagueFilter);
+    }
+  }, [leagueFilter]);
 
   const directory = useMemo(
     () => getTeamDirectory(batters, pitchers, activeYear, leagueFilter),
@@ -66,63 +73,87 @@ export default function TeamView({
       ? selectedTeam
       : directory[0]?.team || '';
 
-  const allTeamBoard = useMemo(() => {
-    const rows = buildTeamLeaderboard({
-      batters,
-      pitchers,
-      batterBaselines,
-      pitcherBaselines,
-      year: activeYear,
-      eraBasis
-    });
-    rows.sort((a, b) => {
-      if (teamSort === 'elo') {
-        const ea = gameMl?.teamPower?.[a.team]?.elo ?? -1;
-        const eb = gameMl?.teamPower?.[b.team]?.elo ?? -1;
-        if (ea !== eb) return eb - ea;
+  const sortBoardRows = useMemo(() => {
+    return (rows: ReturnType<typeof buildTeamLeaderboard>) => {
+      const sorted = [...rows];
+      sorted.sort((a, b) => {
+        if (teamSort === 'elo') {
+          const ea = gameMl?.teamPower?.[a.team]?.elo ?? -1;
+          const eb = gameMl?.teamPower?.[b.team]?.elo ?? -1;
+          if (ea !== eb) return eb - ea;
+          return b.teamOps - a.teamOps;
+        }
+        if (teamSort === 'era') {
+          if ((a.teamEra == null) !== (b.teamEra == null)) return a.teamEra == null ? 1 : -1;
+          return (a.teamEra ?? 999) - (b.teamEra ?? 999);
+        }
+        if (teamSort === 'highTier') {
+          return b.highTierCount - a.highTierCount || b.teamOps - a.teamOps;
+        }
         return b.teamOps - a.teamOps;
-      }
-      if (teamSort === 'era') {
-        if ((a.teamEra == null) !== (b.teamEra == null)) return a.teamEra == null ? 1 : -1;
-        return (a.teamEra ?? 999) - (b.teamEra ?? 999);
-      }
-      if (teamSort === 'highTier') {
-        return b.highTierCount - a.highTierCount || b.teamOps - a.teamOps;
-      }
-      return b.teamOps - a.teamOps;
-    });
-    return rows;
-  }, [batters, pitchers, batterBaselines, pitcherBaselines, activeYear, eraBasis, teamSort, gameMl]);
+      });
+      return sorted;
+    };
+  }, [gameMl, teamSort]);
+
+  const allTeamBoard = useMemo(
+    () =>
+      sortBoardRows(
+        buildTeamLeaderboard({
+          batters,
+          pitchers,
+          batterBaselines,
+          pitcherBaselines,
+          year: activeYear,
+          eraBasis
+        })
+      ),
+    [batters, pitchers, batterBaselines, pitcherBaselines, activeYear, eraBasis, sortBoardRows]
+  );
 
   const teamBoard = useMemo(() => {
     if (leagueFilter === '전체 리그') return allTeamBoard;
-    const rows = buildTeamLeaderboard({
-      batters,
-      pitchers,
-      batterBaselines,
-      pitcherBaselines,
-      year: activeYear,
-      eraBasis,
-      leagueFilter
-    });
-    rows.sort((a, b) => {
-      if (teamSort === 'elo') {
-        const ea = gameMl?.teamPower?.[a.team]?.elo ?? -1;
-        const eb = gameMl?.teamPower?.[b.team]?.elo ?? -1;
-        if (ea !== eb) return eb - ea;
-        return b.teamOps - a.teamOps;
-      }
-      if (teamSort === 'era') {
-        if ((a.teamEra == null) !== (b.teamEra == null)) return a.teamEra == null ? 1 : -1;
-        return (a.teamEra ?? 999) - (b.teamEra ?? 999);
-      }
-      if (teamSort === 'highTier') {
-        return b.highTierCount - a.highTierCount || b.teamOps - a.teamOps;
-      }
-      return b.teamOps - a.teamOps;
-    });
-    return rows;
-  }, [allTeamBoard, batters, pitchers, batterBaselines, pitcherBaselines, activeYear, eraBasis, leagueFilter, teamSort, gameMl]);
+    return sortBoardRows(
+      buildTeamLeaderboard({
+        batters,
+        pitchers,
+        batterBaselines,
+        pitcherBaselines,
+        year: activeYear,
+        eraBasis,
+        leagueFilter
+      })
+    );
+  }, [allTeamBoard, batters, pitchers, batterBaselines, pitcherBaselines, activeYear, eraBasis, leagueFilter, sortBoardRows]);
+
+  const divisionBoards = useMemo(
+    () => ({
+      북원리그: sortBoardRows(
+        buildTeamLeaderboard({
+          batters,
+          pitchers,
+          batterBaselines,
+          pitcherBaselines,
+          year: activeYear,
+          eraBasis,
+          leagueFilter: '북원리그'
+        })
+      ),
+      영서리그: sortBoardRows(
+        buildTeamLeaderboard({
+          batters,
+          pitchers,
+          batterBaselines,
+          pitcherBaselines,
+          year: activeYear,
+          eraBasis,
+          leagueFilter: '영서리그'
+        })
+      )
+    }),
+    [batters, pitchers, batterBaselines, pitcherBaselines, activeYear, eraBasis, sortBoardRows]
+  );
+  const activeDivisionRows = divisionBoards[boardLeague];
 
   const summary = useMemo(
     () =>
@@ -723,30 +754,54 @@ export default function TeamView({
               </div>
             </section>
 
-            {/* 전체 팀 순위 비교표 */}
+            {/* 북원 · 영서 팀 순위 비교표 */}
             <section className="bg-card rounded-xl overflow-hidden">
-              <div className="px-4 py-3 bg-card-2 border-b border-line/70 flex flex-wrap items-center justify-between gap-2">
+              <div className="px-4 py-3 bg-card-2 border-b border-line/70 flex flex-col lg:flex-row lg:items-center justify-between gap-2.5">
                 <div>
-                  <h3 className="text-sm font-bold text-white">전체 팀 전력 비교표</h3>
-                  <p className="text-[11px] text-ink-3">팀을 클릭하면 위 상세 전력과 로스터가 전환됩니다.</p>
+                  <h3 className="text-sm font-bold text-white">북원 · 영서 팀 전력 비교표</h3>
+                  <p className="text-[11px] text-ink-3">
+                    북원(2부)과 영서(3부)를 구분해 비교합니다. 팀을 클릭하면 위 상세 전력과 로스터가 전환됩니다.
+                  </p>
                 </div>
-                <div className="inline-flex flex-wrap bg-canvas p-1 rounded-lg gap-0.5">
-                  {([
-                    ['elo', 'Elo 파워 순'],
-                    ['ops', '팀 OPS 순'],
-                    ['era', '팀 ERA 순'],
-                    ['highTier', 'S+·S 보유 순']
-                  ] as const).map(([key, label]) => (
-                    <button
-                      key={key}
-                      onClick={() => setTeamSort(key)}
-                      className={`px-2.5 py-1 rounded-md text-xs font-bold whitespace-nowrap transition-colors ${
-                        teamSort === key ? 'bg-coral text-white' : 'text-ink-2 hover:text-white'
-                      }`}
-                    >
-                      {label}
-                    </button>
-                  ))}
+                <div className="flex flex-wrap items-center gap-2">
+                  <div className="inline-flex bg-canvas p-1 rounded-lg gap-0.5" role="tablist" aria-label="리그 디비전 선택">
+                    {([
+                      ['북원리그', '북원 (2부)', divisionBoards['북원리그'].length],
+                      ['영서리그', '영서 (3부)', divisionBoards['영서리그'].length]
+                    ] as const).map(([lgKey, label, count]) => (
+                      <button
+                        key={lgKey}
+                        type="button"
+                        role="tab"
+                        aria-selected={boardLeague === lgKey}
+                        onClick={() => setBoardLeague(lgKey)}
+                        className={`px-2.5 py-1 rounded-md text-xs font-bold whitespace-nowrap transition-colors ${
+                          boardLeague === lgKey ? 'bg-brand text-white' : 'text-ink-2 hover:text-white'
+                        }`}
+                      >
+                        {label} <span className="font-mono opacity-80">({count})</span>
+                      </button>
+                    ))}
+                  </div>
+
+                  <div className="inline-flex flex-wrap bg-canvas p-1 rounded-lg gap-0.5">
+                    {([
+                      ['elo', 'Elo 파워 순'],
+                      ['ops', '팀 OPS 순'],
+                      ['era', '팀 ERA 순'],
+                      ['highTier', 'S+·S 보유 순']
+                    ] as const).map(([key, label]) => (
+                      <button
+                        key={key}
+                        onClick={() => setTeamSort(key)}
+                        className={`px-2.5 py-1 rounded-md text-xs font-bold whitespace-nowrap transition-colors ${
+                          teamSort === key ? 'bg-coral text-white' : 'text-ink-2 hover:text-white'
+                        }`}
+                      >
+                        {label}
+                      </button>
+                    ))}
+                  </div>
                 </div>
               </div>
               <div className="overflow-x-auto max-h-[420px]">
@@ -754,7 +809,7 @@ export default function TeamView({
                   <thead className="sticky top-0 bg-card-2 border-b border-line text-[11px] text-ink-2 whitespace-nowrap">
                     <tr>
                       <th className="py-2 px-1.5 sm:px-3 w-7 sm:w-10">순위</th>
-                      <th className="py-2 px-1 sm:px-3">팀</th>
+                      <th className="py-2 px-1.5 sm:px-3">팀</th>
                       <th className="py-2 px-2 hidden sm:table-cell">리그</th>
                       <th className="py-2 px-1 sm:px-2 text-right">Elo</th>
                       <th className="py-2 px-2 text-right hidden md:table-cell">SRS</th>
@@ -767,47 +822,58 @@ export default function TeamView({
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-canvas">
-                    {teamBoard.map((row, idx) => {
-                      const pwr = gameMl?.teamPower?.[row.team] || null;
-                      return (
-                        <tr
-                          key={row.team}
-                          onClick={() => {
-                            onSelectTeam(row.team);
-                            window.scrollTo({ top: 0, behavior: 'smooth' });
-                          }}
-                          className={`hover:bg-white/[0.04] cursor-pointer transition-colors ${
-                            row.team === activeTeam ? 'bg-brand/10' : ''
-                          }`}
-                        >
-                          <td className="py-2.5 px-1.5 sm:px-3 font-mono font-bold text-ink-2 tabular-nums whitespace-nowrap">{idx + 1}</td>
-                          <td className="py-2.5 px-1 sm:px-3 font-semibold text-white">
-                            <span className="block max-w-[78px] sm:max-w-none truncate" title={row.team}>{row.team}</span>
-                          </td>
-                          <td className="py-2.5 px-2 hidden sm:table-cell">
-                            <DivisionChip league={row.league} groupCode={row.leagueGroupCode} />
-                          </td>
-                          <td className="py-2.5 px-1 sm:px-2 text-right font-mono font-bold text-sky-300 tabular-nums whitespace-nowrap">
-                            {pwr ? Math.round(pwr.elo) : '—'}
-                          </td>
-                          <td className="py-2.5 px-2 text-right font-mono text-ink-2 hidden md:table-cell tabular-nums whitespace-nowrap">
-                            {pwr ? (pwr.srs >= 0 ? `+${pwr.srs.toFixed(1)}` : pwr.srs.toFixed(1)) : '—'}
-                          </td>
-                          <td className="py-2.5 px-2 text-center font-mono text-[11px] text-ink-2 hidden lg:table-cell whitespace-nowrap">
-                            {pwr?.form5 || '—'}
-                          </td>
-                          <td className="py-2.5 px-1 sm:px-2 text-right font-mono text-white hidden sm:table-cell tabular-nums whitespace-nowrap">{formatRate(row.teamAvg)}</td>
-                          <td className="py-2.5 px-1 sm:px-2 text-right font-mono font-bold text-amber-300 tabular-nums whitespace-nowrap">{row.teamOps.toFixed(3)}</td>
-                          <td className="py-2.5 px-2 text-right font-mono text-brand-soft hidden lg:table-cell tabular-nums whitespace-nowrap">
-                            {row.wrcPlus == null ? '—' : Math.round(row.wrcPlus)}
-                          </td>
-                          <td className="py-2.5 px-1 sm:px-2 text-right font-mono text-brand-soft tabular-nums whitespace-nowrap">
-                            {row.teamEra == null ? '—' : row.teamEra.toFixed(2)}
-                          </td>
-                          <td className="py-2.5 px-1.5 sm:px-3 text-right font-mono font-bold text-rose-300 tabular-nums whitespace-nowrap">{row.highTierCount}명</td>
-                        </tr>
-                      );
-                    })}
+                    {activeDivisionRows.length === 0 ? (
+                      <tr>
+                        <td colSpan={11} className="py-10 text-center text-xs text-ink-3">
+                          선택한 시즌에 해당 리그 팀 기록이 없습니다.
+                        </td>
+                      </tr>
+                    ) : (
+                      activeDivisionRows.map((row, idx) => {
+                        const pwr = gameMl?.teamPower?.[row.team] || null;
+                        return (
+                          <tr
+                            key={`${boardLeague}-${row.team}`}
+                            onClick={() => {
+                              if (leagueFilter !== '전체 리그' && leagueFilter !== boardLeague) {
+                                setLeagueFilter(boardLeague);
+                              }
+                              onSelectTeam(row.team);
+                              window.scrollTo({ top: 0, behavior: 'smooth' });
+                            }}
+                            className={`hover:bg-white/[0.04] cursor-pointer transition-colors ${
+                              row.team === activeTeam ? 'bg-brand/10' : ''
+                            }`}
+                          >
+                            <td className="py-2.5 px-1.5 sm:px-3 font-mono font-bold text-ink-2 tabular-nums whitespace-nowrap">{idx + 1}</td>
+                            <td className="py-2.5 px-1.5 sm:px-3 font-semibold text-white">
+                              <span className="block max-w-[104px] sm:max-w-none truncate" title={row.team}>{row.team}</span>
+                            </td>
+                            <td className="py-2.5 px-2 hidden sm:table-cell">
+                              <DivisionChip league={row.league} groupCode={row.leagueGroupCode} />
+                            </td>
+                            <td className="py-2.5 px-1 sm:px-2 text-right font-mono font-bold text-sky-300 tabular-nums whitespace-nowrap">
+                              {pwr ? Math.round(pwr.elo) : '—'}
+                            </td>
+                            <td className="py-2.5 px-2 text-right font-mono text-ink-2 hidden md:table-cell tabular-nums whitespace-nowrap">
+                              {pwr ? (pwr.srs >= 0 ? `+${pwr.srs.toFixed(1)}` : pwr.srs.toFixed(1)) : '—'}
+                            </td>
+                            <td className="py-2.5 px-2 text-center font-mono text-[11px] text-ink-2 hidden lg:table-cell whitespace-nowrap">
+                              {pwr?.form5 || '—'}
+                            </td>
+                            <td className="py-2.5 px-1 sm:px-2 text-right font-mono text-white hidden sm:table-cell tabular-nums whitespace-nowrap">{formatRate(row.teamAvg)}</td>
+                            <td className="py-2.5 px-1 sm:px-2 text-right font-mono font-bold text-amber-300 tabular-nums whitespace-nowrap">{row.teamOps.toFixed(3)}</td>
+                            <td className="py-2.5 px-2 text-right font-mono text-brand-soft hidden lg:table-cell tabular-nums whitespace-nowrap">
+                              {row.wrcPlus == null ? '—' : Math.round(row.wrcPlus)}
+                            </td>
+                            <td className="py-2.5 px-1 sm:px-2 text-right font-mono text-brand-soft tabular-nums whitespace-nowrap">
+                              {row.teamEra == null ? '—' : row.teamEra.toFixed(2)}
+                            </td>
+                            <td className="py-2.5 px-1.5 sm:px-3 text-right font-mono font-bold text-rose-300 tabular-nums whitespace-nowrap">{row.highTierCount}명</td>
+                          </tr>
+                        );
+                      })
+                    )}
                   </tbody>
                 </table>
               </div>

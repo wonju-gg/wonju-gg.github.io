@@ -1349,7 +1349,7 @@ const ACTIVE_STADIUMS = ['태장1구장', '태장2구장', '태장3구장'] as c
               } else {
                 tips.push(`상대 에이스 ${acePitcher.player.name} (ERA ${acePitcher.stats.eraSafe?.toFixed(2) ?? '—'})의 제구가 안정적 — 1·2구 적극 공략 및 번트/기동력 흔들기 검토`);
               }
-              if (aceLoad && aceLoad.avgNp >= 75) {
+              if (aceLoad && aceLoad.avgNp != null && aceLoad.avgNp >= 75) {
                 tips.push(`평균 투구 수 ${aceLoad.avgNp.toFixed(0)}구로 투구 부담이 큰 유형 — 커트와 공 고르기로 조기 강판 유도`);
               }
             }
@@ -1403,9 +1403,14 @@ const ACTIVE_STADIUMS = ['태장1구장', '태장2구장', '태장3구장'] as c
                           {formatInnings(acePitcher.stats.outs)}이닝 · ERA {acePitcher.stats.eraSafe?.toFixed(2) ?? '—'}
                         </span>
                       </div>
-                      {aceLoad && (
+                      {aceLoad && (aceLoad.avgNp != null || aceLoad.shortRestPct != null) && (
                         <p className="text-[11px] text-ink-2 mt-1 font-mono">
-                          경기당 평균 {aceLoad.avgNp.toFixed(0)}구 (최대 {aceLoad.maxNp}구) · 단기등판 비율 {aceLoad.shortRestPct.toFixed(0)}%
+                          {aceLoad.avgNp != null
+                            ? `경기당 평균 ${aceLoad.avgNp.toFixed(0)}구 (최대 ${aceLoad.maxNp ?? '—'}구)`
+                            : '투구수 집계 전'}
+                          {aceLoad.shortRestPct != null
+                            ? ` · 단기등판 비율 ${aceLoad.shortRestPct.toFixed(0)}%`
+                            : ''}
                         </p>
                       )}
                     </button>
@@ -1456,8 +1461,8 @@ const ACTIVE_STADIUMS = ['태장1구장', '태장2구장', '태장3구장'] as c
                 : parkInfo
                   ? parkInfo.parkFactor.toFixed(1)
                   : null;
-            const shortRest = gameMl?.restCurve?.find((r) => r.key === 'short');
-            const fullRest = gameMl?.restCurve?.find((r) => r.key === 'full');
+            const shortRest = gameMl?.restCurve?.find((r) => r.key === '1_5');
+            const fullRest = gameMl?.restCurve?.find((r) => r.key === '6_8');
 
             return (
               <div className="space-y-3">
@@ -1530,10 +1535,10 @@ const ACTIVE_STADIUMS = ['태장1구장', '태장2구장', '태장3구장'] as c
                       <span className="font-mono text-white">{activeStadium.unearned_pct?.toFixed(1) ?? '—'}%</span>입니다.
                     </p>
                   )}
-                  {shortRest && fullRest && (
+                  {shortRest?.era7 != null && fullRest?.era7 != null && (
                     <p className="text-ink-3">
                       <Calendar className="w-3 h-3 inline mr-1 text-sky-400" />
-                      투수 휴식 참고: 단기(0~2일) 휴식 등판 시 ERA <span className="font-mono text-rose-300">{shortRest.era7.toFixed(2)}</span> vs 7일+ 휴식{' '}
+                      투수 휴식 참고: 단기(1~5일) 휴식 등판 시 ERA <span className="font-mono text-rose-300">{shortRest.era7.toFixed(2)}</span> vs 정상(6~8일) 휴식{' '}
                       <span className="font-mono text-emerald-300">{fullRest.era7.toFixed(2)}</span>
                     </p>
                   )}
@@ -1561,7 +1566,8 @@ const ACTIVE_STADIUMS = ['태장1구장', '태장2구장', '태장3구장'] as c
           </div>
 
           {(() => {
-            const halfIdx = String((weInning - 1) * 2 + (weIsBottom ? 2 : 1));
+            const effectiveBottom = weInning === 7 ? false : weIsBottom;
+            const halfIdx = String((weInning - 1) * 2 + (effectiveBottom ? 2 : 1));
             const homeWin = gameMl.winExpectancy.table?.[halfIdx]?.[String(weDiff)] ?? 0.5;
             const homePct = Math.round(homeWin * 100);
             const awayPct = 100 - homePct;
@@ -1570,11 +1576,14 @@ const ACTIVE_STADIUMS = ['태장1구장', '태장2구장', '태장3구장'] as c
                 <div className="lg:col-span-6 space-y-2.5">
                   <div className="flex flex-wrap items-center gap-2">
                     <div className="inline-flex bg-canvas border border-line rounded-lg p-1 gap-0.5">
-                      {[1, 2, 3, 4, 5, 6].map((inn) => (
+                      {[1, 2, 3, 4, 5, 6, 7].map((inn) => (
                         <button
                           key={inn}
                           type="button"
-                          onClick={() => setWeInning(inn)}
+                          onClick={() => {
+                            setWeInning(inn);
+                            if (inn === 7 && weIsBottom) setWeIsBottom(false);
+                          }}
                           className={`px-2 py-1 rounded text-xs font-bold font-mono transition-colors ${
                             weInning === inn ? 'bg-brand text-white' : 'text-ink-2 hover:text-white'
                           }`}
@@ -1588,16 +1597,21 @@ const ACTIVE_STADIUMS = ['태장1구장', '태장2구장', '태장3구장'] as c
                         type="button"
                         onClick={() => setWeIsBottom(false)}
                         className={`px-2.5 py-1 rounded text-xs font-bold transition-colors ${
-                          !weIsBottom ? 'bg-sky-500 text-white' : 'text-ink-2 hover:text-white'
+                          !effectiveBottom ? 'bg-sky-500 text-white' : 'text-ink-2 hover:text-white'
                         }`}
                       >
                         초 종료
                       </button>
                       <button
                         type="button"
+                        disabled={weInning === 7}
                         onClick={() => setWeIsBottom(true)}
                         className={`px-2.5 py-1 rounded text-xs font-bold transition-colors ${
-                          weIsBottom ? 'bg-sky-500 text-white' : 'text-ink-2 hover:text-white'
+                          weInning === 7
+                            ? 'text-ink-3/40 cursor-not-allowed'
+                            : effectiveBottom
+                              ? 'bg-sky-500 text-white'
+                              : 'text-ink-2 hover:text-white'
                         }`}
                       >
                         말 종료

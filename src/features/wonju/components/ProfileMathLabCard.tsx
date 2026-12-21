@@ -429,19 +429,27 @@ export function ProfileMathLabCard({
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-center">
                 <div className="bg-card-2 rounded-lg p-2">
                   <p className="text-[11px] text-ink-3">평균 투구수</p>
-                  <p className="text-sm font-black font-mono text-white tabular-nums">{pitcherL.avgNp}구</p>
+                  <p className="text-sm font-black font-mono text-white tabular-nums">
+                    {pitcherL.avgNp != null ? `${pitcherL.avgNp}구` : '—'}
+                  </p>
                 </div>
                 <div className="bg-card-2 rounded-lg p-2">
                   <p className="text-[11px] text-ink-3">최다 투구수</p>
-                  <p className="text-sm font-black font-mono text-amber-300 tabular-nums">{pitcherL.maxNp}구</p>
+                  <p className="text-sm font-black font-mono text-amber-300 tabular-nums">
+                    {pitcherL.maxNp != null ? `${pitcherL.maxNp}구` : '—'}
+                  </p>
                 </div>
                 <div className="bg-card-2 rounded-lg p-2">
                   <p className="text-[11px] text-ink-3">평균 게임스코어</p>
-                  <p className="text-sm font-black font-mono text-brand-soft tabular-nums">{pitcherL.avgGsc}점</p>
+                  <p className="text-sm font-black font-mono text-brand-soft tabular-nums">
+                    {pitcherL.avgGsc != null ? `${pitcherL.avgGsc}점` : '—'}
+                  </p>
                 </div>
                 <div className="bg-card-2 rounded-lg p-2">
                   <p className="text-[11px] text-ink-3">단축휴식 등판</p>
-                  <p className="text-sm font-black font-mono text-rose-300 tabular-nums">{pitcherL.shortRestPct}%</p>
+                  <p className="text-sm font-black font-mono text-rose-300 tabular-nums">
+                    {pitcherL.shortRestPct != null ? `${pitcherL.shortRestPct}%` : '—'}
+                  </p>
                 </div>
               </div>
             </div>

@@ -38,6 +38,7 @@ PLAYER_ALIASES: dict[str, str] = (
 )
 
 WOBA_W = {"BB_HBP": 0.72, "1B": 0.89, "2B": 1.27, "3B": 1.62, "HR": 2.10}
+MIN_LATEST_BOX_PA = 15
 
 
 def resolve_pid(pid: str | None) -> str:
@@ -74,10 +75,11 @@ def norm_stadium_alias(s: str | None) -> str:
 
 
 # ----------------------------------------------------------------------------
-# 1. Time-Varying Margin-of-Victory Team Elo + Ridge SRS (2008-2026 7,384 games)
+# 1. Time-Varying Margin-of-Victory Team Elo + Ridge SRS (2008-2026)
 # ----------------------------------------------------------------------------
-def build_team_elo_and_srs(schedule_games: list[dict[str, Any]]) -> dict[str, Any]:
-    # Sort strictly chronologically
+def build_team_elo_and_srs(
+    schedule_games: list[dict[str, Any]],
+) -> tuple[dict[str, Any], dict[int, dict[str, float]]]:
     ordered = sorted(
         schedule_games,
         key=lambda g: (g["season"], g.get("game_date") or "", g.get("time") or "", g["game_idx"]),
@@ -89,19 +91,18 @@ def build_team_elo_and_srs(schedule_games: list[dict[str, Any]]) -> dict[str, An
     latest_div: dict[str, str] = {}
     season_rec: dict[tuple[int, str], list[int]] = defaultdict(lambda: [0, 0, 0, 0])  # g, w, l, t
     recent_form: dict[str, list[str]] = defaultdict(list)
+    season_form: dict[tuple[int, str], list[str]] = defaultdict(list)
+    season_name: dict[tuple[int, str], str] = {}
+    season_end_elo: dict[tuple[int, str], float] = {}
 
     eval_sq_err: list[float] = []
     eval_logloss: list[float] = []
     eval_acc: list[int] = []
     pregame_elo_by_gid: dict[int, dict[str, float]] = {}
-    cur_yr = None
 
     K = 24.0
     for g in ordered:
         yr = int(g["season"])
-        if cur_yr != yr:
-            cur_yr = yr
-
         if g.get("is_forfeit") or g.get("team1_score") is None or g.get("team2_score") is None:
             continue
 
@@ -114,6 +115,7 @@ def build_team_elo_and_srs(schedule_games: list[dict[str, Any]]) -> dict[str, An
         for k, nm in ((k1, g.get("team1_name")), (k2, g.get("team2_name"))):
             if nm:
                 latest_name[k] = nm
+                season_name[(yr, k)] = nm
             if lg in ("북원", "영서"):
                 latest_div[k] = lg
             if k not in elos:
@@ -122,7 +124,11 @@ def build_team_elo_and_srs(schedule_games: list[dict[str, Any]]) -> dict[str, An
                 last_season[k] = yr
             elif last_season[k] < yr:
                 gap = yr - last_season[k]
-                anchor = 1520.0 if latest_div.get(k) == "북원" else (1485.0 if latest_div.get(k) == "영서" else 1500.0)
+                anchor = (
+                    1520.0
+                    if latest_div.get(k) == "북원"
+                    else (1485.0 if latest_div.get(k) == "영서" else 1500.0)
+                )
                 keep = max(0.35, 0.78 ** gap)
                 elos[k] = keep * elos[k] + (1.0 - keep) * anchor
                 last_season[k] = yr
@@ -141,13 +147,18 @@ def build_team_elo_and_srs(schedule_games: list[dict[str, Any]]) -> dict[str, An
             eval_logloss.append(-(actual * math.log(p_clip) + (1.0 - actual) * math.log(1.0 - p_clip)))
             eval_acc.append(1 if ((p1 >= 0.5 and actual == 1.0) or (p1 < 0.5 and actual == 0.0)) else 0)
 
-        # MOV multiplier (FiveThirtyEight baseball style adapted for higher-scoring amateur games)
-        elo_diff_fav = abs(r1 - r2) if (margin > 0 and r1 >= r2) or (margin < 0 and r2 >= r1) else -abs(r1 - r2)
+        elo_diff_fav = (
+            abs(r1 - r2)
+            if (margin > 0 and r1 >= r2) or (margin < 0 and r2 >= r1)
+            else -abs(r1 - r2)
+        )
         mov_mult = math.log(abs(margin) + 1.0, 2.0) * (2.2 / (elo_diff_fav * 0.001 + 2.2))
         mov_mult = max(0.75, min(2.4, mov_mult))
         delta = K * mov_mult * (actual - p1)
         elos[k1] = r1 + delta
         elos[k2] = r2 - delta
+        season_end_elo[(yr, k1)] = elos[k1]
+        season_end_elo[(yr, k2)] = elos[k2]
 
         season_rec[(yr, k1)][0] += 1
         season_rec[(yr, k2)][0] += 1
@@ -156,31 +167,37 @@ def build_team_elo_and_srs(schedule_games: list[dict[str, Any]]) -> dict[str, An
             season_rec[(yr, k2)][2] += 1
             recent_form[k1].append("W")
             recent_form[k2].append("L")
+            season_form[(yr, k1)].append("W")
+            season_form[(yr, k2)].append("L")
         elif margin < 0:
             season_rec[(yr, k1)][2] += 1
             season_rec[(yr, k2)][1] += 1
             recent_form[k1].append("L")
             recent_form[k2].append("W")
+            season_form[(yr, k1)].append("L")
+            season_form[(yr, k2)].append("W")
         else:
             season_rec[(yr, k1)][3] += 1
             season_rec[(yr, k2)][3] += 1
             recent_form[k1].append("T")
             recent_form[k2].append("T")
+            season_form[(yr, k1)].append("T")
+            season_form[(yr, k2)].append("T")
 
-    # Ridge SRS over recent 2024-2026 seasons (time-weighted run differential adjusted for opponent)
-    max_yr = max(g["season"] for g in ordered)
+    max_yr = max(int(g["season"]) for g in ordered)
     recent_games = [
-        g for g in ordered
-        if g["season"] >= max_yr - 2
+        g
+        for g in ordered
+        if int(g["season"]) >= max_yr - 2
         and not g.get("is_forfeit")
         and g.get("team1_score") is not None
         and g.get("team2_score") is not None
     ]
-    club_keys = sorted({
-        norm_club_key(g.get("team1_club_id"), g.get("team1_name")) for g in recent_games
-    } | {
-        norm_club_key(g.get("team2_club_id"), g.get("team2_name")) for g in recent_games
-    } - {""})
+    club_keys = sorted(
+        {norm_club_key(g.get("team1_club_id"), g.get("team1_name")) for g in recent_games}
+        | {norm_club_key(g.get("team2_club_id"), g.get("team2_name")) for g in recent_games}
+        - {""}
+    )
     c_idx = {c: i for i, c in enumerate(club_keys)}
     n_clubs = len(club_keys)
     srs_map: dict[str, dict[str, float]] = {}
@@ -209,7 +226,7 @@ def build_team_elo_and_srs(schedule_games: list[dict[str, Any]]) -> dict[str, An
         res = lsqr(A.tocsr(), b, damp=4.0)
         x = res[0]
         off_mean = float(np.mean(x[:n_clubs]))
-        def_mean = float(np.mean(x[n_clubs:2 * n_clubs]))
+        def_mean = float(np.mean(x[n_clubs : 2 * n_clubs]))
         for c, i in c_idx.items():
             off_v = float(x[i] - off_mean)
             def_v = float(x[n_clubs + i] - def_mean)
@@ -219,18 +236,28 @@ def build_team_elo_and_srs(schedule_games: list[dict[str, Any]]) -> dict[str, An
                 "defSrs": round(def_v, 2),
             }
 
-    # Export active teams (seen in max_yr or max_yr - 1) keyed by team_name
-    active_clubs = {
-        k for k, yr in last_season.items() if yr >= max_yr - 1
-    }
+    # Prevent duplicate team-name overwrite: prioritize latest active season, current-season games, then Elo
+    active_clubs = {k for k, yr in last_season.items() if yr >= max_yr - 1}
+    sorted_active = sorted(
+        active_clubs,
+        key=lambda x: (-last_season[x], -season_rec.get((max_yr, x), [0])[0], -elos[x]),
+    )
     team_power: dict[str, Any] = {}
-    for k in sorted(active_clubs, key=lambda x: -elos[x]):
+    club_to_team: dict[str, str] = {}
+    for k in sorted_active:
         nm = latest_name.get(k, k)
+        club_tag = k.replace("C:", "").replace("N:", "")
+        key_out = nm
+        if key_out in team_power:
+            div_tag = latest_div.get(k) or club_tag
+            alt_key = f"{nm} ({div_tag})"
+            key_out = alt_key if alt_key not in team_power else f"{nm} ({club_tag})"
+
         rec_cur = season_rec.get((max_yr, k), [0, 0, 0, 0])
         form = "".join(recent_form[k][-5:])
         srs_entry = srs_map.get(k, {"srs": 0.0, "offSrs": 0.0, "defSrs": 0.0})
-        team_power[nm] = {
-            "club": k.replace("C:", "").replace("N:", ""),
+        team_power[key_out] = {
+            "club": club_tag,
             "div": latest_div.get(k, ""),
             "elo": round(elos[k], 1),
             "srs": srs_entry["srs"],
@@ -243,42 +270,68 @@ def build_team_elo_and_srs(schedule_games: list[dict[str, Any]]) -> dict[str, An
             "lastSeason": last_season[k],
             "form5": form,
         }
+        if k.startswith("C:"):
+            club_to_team[club_tag] = key_out
 
-    return {
-        "eloValidation": {
-            "gamesEvaluated": len(eval_sq_err),
-            "accuracy": round(float(np.mean(eval_acc)) * 100.0, 2) if eval_acc else None,
-            "brier": round(float(np.mean(eval_sq_err)), 4) if eval_sq_err else None,
-            "logLoss": round(float(np.mean(eval_logloss)), 4) if eval_logloss else None,
-            "naiveBrier": 0.25,
-            "naiveLogLoss": 0.6931,
+    team_power = dict(sorted(team_power.items(), key=lambda kv: -kv[1]["elo"]))
+
+    season_team_power: dict[str, dict[str, Any]] = defaultdict(dict)
+    for (yr, k), f_list in season_form.items():
+        nm = season_name.get((yr, k))
+        if not nm:
+            continue
+        season_team_power[str(yr)][nm] = {
+            "elo": round(season_end_elo.get((yr, k), 1500.0), 1),
+            "form5": "".join(f_list[-5:]),
+        }
+
+    return (
+        {
+            "eloValidation": {
+                "gamesEvaluated": len(eval_sq_err),
+                "accuracy": round(float(np.mean(eval_acc)) * 100.0, 2) if eval_acc else None,
+                "brier": round(float(np.mean(eval_sq_err)), 4) if eval_sq_err else None,
+                "logLoss": round(float(np.mean(eval_logloss)), 4) if eval_logloss else None,
+                "naiveBrier": 0.25,
+                "naiveLogLoss": 0.6931,
+            },
+            "teamPower": team_power,
+            "clubToTeam": club_to_team,
+            "seasonTeamPower": dict(sorted(season_team_power.items())),
         },
-        "teamPower": team_power,
-    }, pregame_elo_by_gid
+        pregame_elo_by_gid,
+    )
 
 
 # ----------------------------------------------------------------------------
-# 2. Park & Time-of-Day Factors (2008-2026 7,384 games + stadiums.json)
+# 2. League-Adjusted Park & Time-of-Day Factors (2008-2026)
 # ----------------------------------------------------------------------------
 def build_park_and_time_factors(schedule_games: list[dict[str, Any]]) -> dict[str, Any]:
     season_totals: dict[int, list[float]] = defaultdict(lambda: [0.0, 0.0])  # runs, games
-    valid = []
+    season_lg_totals: dict[tuple[int, str], list[float]] = defaultdict(lambda: [0.0, 0.0])
+    valid: list[tuple[int, str, str | None, str, float]] = []
+
     for g in schedule_games:
         if g.get("is_forfeit") or g.get("team1_score") is None or g.get("team2_score") is None:
             continue
         yr = int(g["season"])
+        lg = (g.get("league_norm") or "").strip()
         tot = float(g["team1_score"] + g["team2_score"])
         season_totals[yr][0] += tot
         season_totals[yr][1] += 1.0
-        valid.append((yr, norm_stadium_alias(g.get("stadium")), g.get("time_bucket"), g.get("league_norm"), tot))
+        if lg:
+            season_lg_totals[(yr, lg)][0] += tot
+            season_lg_totals[(yr, lg)][1] += 1.0
+        valid.append((yr, norm_stadium_alias(g.get("stadium")), g.get("time_bucket"), lg, tot))
 
     season_avg = {yr: (v[0] / v[1]) for yr, v in season_totals.items() if v[1] > 0}
+    season_lg_avg = {k: (v[0] / v[1]) for k, v in season_lg_totals.items() if v[1] >= 10}
 
     park_acc: dict[str, list[float]] = defaultdict(lambda: [0.0, 0.0, 0.0])  # obs_r, exp_r, games
     time_acc: dict[str, list[float]] = defaultdict(lambda: [0.0, 0.0, 0.0])
 
     for yr, stad, tb, lg, tot in valid:
-        exp = season_avg.get(yr)
+        exp = season_lg_avg.get((yr, lg)) or season_avg.get(yr)
         if not exp or exp <= 0:
             continue
         if stad:
@@ -318,22 +371,21 @@ def build_park_and_time_factors(schedule_games: list[dict[str, Any]]) -> dict[st
 
 
 # ----------------------------------------------------------------------------
-# 3. Batted-Ball Contact Quality xwOBA/xBA + EWMA Recent Form + Rolling-Origin CV
+# 3. Leakage-Free Contact Quality xwOBA/xBA + Causal Per-Year Snapshots
 # ----------------------------------------------------------------------------
 def build_batted_ball_xwoba(
     games_lookup: dict[int, dict[str, Any]],
-) -> dict[str, Any]:
-    # Aggregate batter game logs across all parsed boxscore seasons
+) -> tuple[dict[str, Any], dict[tuple[str, int], dict[str, float]]]:
     by_player_season: dict[tuple[str, str], dict[str, float]] = defaultdict(
         lambda: defaultdict(float)
     )
     by_player_career: dict[str, dict[str, float]] = defaultdict(lambda: defaultdict(float))
     game_logs: dict[str, list[tuple[str, float, int]]] = defaultdict(list)
 
-    # First pass: compute league-average non-HR/non-ROE BIP hit rates & wOBA weights across 89k PAs
     bip_total = 0.0
     bip_hits_non_hr = 0.0
     bip_woba_non_hr = 0.0
+    bip_tb_non_hr = 0.0
 
     bat_files = sorted(OUT_GAMES.glob("game_bat_*.json"))
     all_rows: list[tuple[str, dict[str, Any]]] = []
@@ -355,18 +407,15 @@ def build_batted_ball_xwoba(
             d3 = float(r.get("d3") or 0)
             bip = max(0.0, ab - so - hr + sf)
             bip_total += bip
-            bip_hits_non_hr += (s1 + d2 + d3)
-            bip_tb_non_hr = s1 + 2.0 * d2 + 3.0 * d3
+            bip_hits_non_hr += s1 + d2 + d3
+            bip_tb_non_hr += s1 + 2.0 * d2 + 3.0 * d3
             bip_woba_non_hr += (
                 WOBA_W["1B"] * s1 + WOBA_W["2B"] * d2 + WOBA_W["3B"] * d3 + 0.04 * roe
             )
 
     lg_babip_non_hr = (bip_hits_non_hr / bip_total) if bip_total > 0 else 0.36
     lg_bip_woba = (bip_woba_non_hr / bip_total) if bip_total > 0 else 0.38
-    lg_bip_tb = sum(
-        float(r.get("s1") or 0) + 2.0 * float(r.get("d2") or 0) + 3.0 * float(r.get("d3") or 0)
-        for _, r in all_rows
-    ) / max(1.0, bip_total)
+    lg_bip_tb = (bip_tb_non_hr / bip_total) if bip_total > 0 else 0.48
 
     # Accumulate player contact features
     for yr, r in all_rows:
@@ -535,7 +584,8 @@ def build_batted_ball_xwoba(
         }
 
     # Strictly causal rolling-origin CV on consecutive boxscore seasons
-    pairs = [("2008", "2009"), ("2009", "2010"), ("2010", "2011"), ("2020", "2021")]
+    avail_yrs = sorted({yr for _, yr in by_player_season.keys()})
+    pairs = [(y1, y2) for y1, y2 in zip(avail_yrs, avail_yrs[1:]) if int(y2) - int(y1) == 1]
     err_raw: list[float] = []
     err_xwoba: list[float] = []
     weights_cv: list[float] = []
@@ -558,6 +608,28 @@ def build_batted_ball_xwoba(
     raw_wmae = float(np.average(err_raw, weights=weights_cv)) if err_raw else None
     xwoba_wmae = float(np.average(err_xwoba, weights=weights_cv)) if err_xwoba else None
 
+    # Causal per-year snapshots (only stats up to year `yr`) for Conformal GBDT features
+    batter_quality_by_year: dict[tuple[str, int], dict[str, float]] = {}
+    models_by_yr = {yr: fit_contact_models(max_train_yr=yr) for yr in avail_yrs}
+    pids_all = {pid for pid, _ in by_player_season.keys()}
+    for pid in pids_all:
+        cum: dict[str, float] = defaultdict(float)
+        for yr in avail_yrs:
+            d_yr = by_player_season.get((pid, yr))
+            if d_yr:
+                for k_f, v_f in d_yr.items():
+                    cum[k_f] += v_f
+            if cum.get("pa", 0.0) >= 8:
+                snap = calc_xwoba(cum, models_by_yr.get(yr))
+                if snap:
+                    batter_quality_by_year[(pid, int(yr))] = {
+                        "xwoba": snap["xwoba"],
+                        "xba": snap["xba"],
+                        "xslg": snap["xslg"],
+                        "luckGap": snap["luckGap"],
+                        "ofPct": snap["ofPct"],
+                    }
+
     full_contact_models = fit_contact_models(max_train_yr=None)
     latest_box_yr = max(yr for _, yr in by_player_season.keys())
     player_quality: dict[str, Any] = {}
@@ -575,8 +647,12 @@ def build_batted_ball_xwoba(
                 den += w
             ewma_ops = round(num / max(1e-6, den), 3)
 
-        m_lat = calc_xwoba(by_player_season[(pid, latest_box_yr)], full_contact_models) if (pid, latest_box_yr) in by_player_season else None
-        chosen = m_lat or m_car
+        m_lat = (
+            calc_xwoba(by_player_season[(pid, latest_box_yr)], full_contact_models)
+            if (pid, latest_box_yr) in by_player_season
+            else None
+        )
+        chosen = m_lat if (m_lat and m_lat["pa"] >= MIN_LATEST_BOX_PA) else m_car
         player_quality[pid] = {
             "xwoba": chosen["xwoba"],
             "woba": chosen["woba"],
@@ -599,27 +675,30 @@ def build_batted_ball_xwoba(
                 idx = int(np.searchsorted(all_xw, xw, side="right")) - 1
                 v["xwobaPct"] = round(max(0.0, min(100.0, (idx / n_xw) * 100.0)), 0)
 
-    return {
-        "xwobaCv": {
-            "pairsTested": pairs,
-            "nObs": len(err_raw),
-            "rawWobaWmae": round(raw_wmae, 4) if raw_wmae is not None else None,
-            "xwobaWmae": round(xwoba_wmae, 4) if xwoba_wmae is not None else None,
-            "improved": bool(raw_wmae and xwoba_wmae and xwoba_wmae < raw_wmae),
+    return (
+        {
+            "xwobaCv": {
+                "pairsTested": pairs,
+                "nObs": len(err_raw),
+                "rawWobaWmae": round(raw_wmae, 4) if raw_wmae is not None else None,
+                "xwobaWmae": round(xwoba_wmae, 4) if xwoba_wmae is not None else None,
+                "improved": bool(raw_wmae and xwoba_wmae and xwoba_wmae < raw_wmae),
+            },
+            "batterQuality": player_quality,
         },
-        "batterQuality": player_quality,
-    }
+        batter_quality_by_year,
+    )
 
 
 # ----------------------------------------------------------------------------
-# 4. Pitcher Fatigue & Rest-Day Curve (5,754 appearances)
+# 4. Pitcher Fatigue & Rest-Day Curve (null-safe np/gsc/restDays)
 # ----------------------------------------------------------------------------
 def build_pitcher_fatigue() -> dict[str, Any]:
     buckets = {
-        "0_DH": {"label": "당일 연속(더블헤더 2차)", "g": 0, "outs": 0, "er": 0, "bb": 0, "hbp": 0, "so": 0, "bf": 0, "np": 0},
-        "1_5": {"label": "1~5일 단축 휴식", "g": 0, "outs": 0, "er": 0, "bb": 0, "hbp": 0, "so": 0, "bf": 0, "np": 0},
-        "6_8": {"label": "6~8일 (주 1회 정상)", "g": 0, "outs": 0, "er": 0, "bb": 0, "hbp": 0, "so": 0, "bf": 0, "np": 0},
-        "9_plus": {"label": "9일 이상 충분 휴식", "g": 0, "outs": 0, "er": 0, "bb": 0, "hbp": 0, "so": 0, "bf": 0, "np": 0},
+        "0_DH": {"label": "당일 연속(더블헤더 2차)", "g": 0, "outs": 0, "er": 0, "bb": 0, "hbp": 0, "so": 0, "bf": 0, "np": 0, "np_g": 0},
+        "1_5": {"label": "1~5일 단축 휴식", "g": 0, "outs": 0, "er": 0, "bb": 0, "hbp": 0, "so": 0, "bf": 0, "np": 0, "np_g": 0},
+        "6_8": {"label": "6~8일 (주 1회 정상)", "g": 0, "outs": 0, "er": 0, "bb": 0, "hbp": 0, "so": 0, "bf": 0, "np": 0, "np_g": 0},
+        "9_plus": {"label": "9일 이상 충분 휴식", "g": 0, "outs": 0, "er": 0, "bb": 0, "hbp": 0, "so": 0, "bf": 0, "np": 0, "np_g": 0},
     }
     heavy_prev = {"under70": [0, 0, 0, 0], "over70": [0, 0, 0, 0]}  # g, outs, er, bb+hbp
     pit_meta: dict[str, dict[str, float]] = defaultdict(lambda: defaultdict(float))
@@ -633,7 +712,9 @@ def build_pitcher_fatigue() -> dict[str, Any]:
             hbp = int(r.get("hbp") or 0)
             so = int(r.get("so") or 0)
             bf = int(r.get("bf") or 0)
-            np_cnt = int(r.get("np") or 0)
+            raw_np = r.get("np")
+            np_cnt = int(raw_np) if raw_np is not None and int(raw_np) > 0 else None
+            raw_gsc = r.get("gsc")
             dr = r.get("days_rest")
             prev_np = r.get("prev_game_np")
 
@@ -647,48 +728,56 @@ def build_pitcher_fatigue() -> dict[str, Any]:
                 b["hbp"] += hbp
                 b["so"] += so
                 b["bf"] += bf
-                b["np"] += np_cnt
+                if np_cnt is not None:
+                    b["np"] += np_cnt
+                    b["np_g"] += 1
 
-            if prev_np is not None and outs > 0:
-                hk = "over70" if prev_np >= 70 else "under70"
+            if prev_np is not None and int(prev_np) > 0 and outs > 0:
+                hk = "over70" if int(prev_np) >= 70 else "under70"
                 heavy_prev[hk][0] += 1
                 heavy_prev[hk][1] += outs
                 heavy_prev[hk][2] += er
-                heavy_prev[hk][3] += (bb + hbp)
+                heavy_prev[hk][3] += bb + hbp
 
             pid = resolve_pid(r.get("player_id"))
             if pid and outs > 0:
                 pm = pit_meta[pid]
                 pm["g"] += 1
                 pm["outs"] += outs
-                pm["np_sum"] += np_cnt
-                pm["np_max"] = max(pm["np_max"], float(np_cnt))
-                pm["gsc_sum"] += float(r.get("gsc") or 50)
-                if dr is not None and dr <= 5:
-                    pm["short_rest_g"] += 1
+                if np_cnt is not None:
+                    pm["np_sum"] += np_cnt
+                    pm["np_g"] += 1
+                    pm["np_max"] = max(pm["np_max"], float(np_cnt))
+                if raw_gsc is not None:
+                    pm["gsc_sum"] += float(raw_gsc)
+                    pm["gsc_g"] += 1
+                if dr is not None:
+                    pm["rest_g"] += 1
+                    if dr <= 5:
+                        pm["short_rest_g"] += 1
 
     rest_curve = []
     for k in ("0_DH", "1_5", "6_8", "9_plus"):
         b = buckets[k]
-        outs = max(1, b["outs"])
-        bf = max(1, b["bf"])
+        outs = b["outs"]
+        bf = b["bf"]
         rest_curve.append({
             "key": k,
             "label": b["label"],
             "g": b["g"],
-            "era7": round((b["er"] * 21.0) / outs, 2),
-            "bbPct": round(((b["bb"] + b["hbp"]) * 100.0) / bf, 1),
-            "kPct": round((b["so"] * 100.0) / bf, 1),
-            "avgNp": round(b["np"] / max(1, b["g"]), 1),
+            "era7": round((b["er"] * 21.0) / outs, 2) if outs > 0 else None,
+            "bbPct": round(((b["bb"] + b["hbp"]) * 100.0) / bf, 1) if bf > 0 else None,
+            "kPct": round((b["so"] * 100.0) / bf, 1) if bf > 0 else None,
+            "avgNp": round(b["np"] / b["np_g"], 1) if b["np_g"] > 0 else None,
         })
 
     prev_load = {}
     for hk, vals in heavy_prev.items():
-        outs = max(1, vals[1])
+        outs = vals[1]
         prev_load[hk] = {
             "g": vals[0],
-            "era7": round((vals[2] * 21.0) / outs, 2),
-            "bb7": round((vals[3] * 21.0) / outs, 2),
+            "era7": round((vals[2] * 21.0) / outs, 2) if outs > 0 else None,
+            "bb7": round((vals[3] * 21.0) / outs, 2) if outs > 0 else None,
         }
 
     pitcher_profiles = {}
@@ -697,10 +786,10 @@ def build_pitcher_fatigue() -> dict[str, Any]:
             continue
         pitcher_profiles[pid] = {
             "g": int(pm["g"]),
-            "avgNp": round(pm["np_sum"] / pm["g"], 1),
-            "maxNp": int(pm["np_max"]),
-            "avgGsc": round(pm["gsc_sum"] / pm["g"], 1),
-            "shortRestPct": round((pm["short_rest_g"] / pm["g"]) * 100.0, 1),
+            "avgNp": round(pm["np_sum"] / pm["np_g"], 1) if pm["np_g"] > 0 else None,
+            "maxNp": int(pm["np_max"]) if pm["np_g"] > 0 else None,
+            "avgGsc": round(pm["gsc_sum"] / pm["gsc_g"], 1) if pm["gsc_g"] > 0 else None,
+            "shortRestPct": round((pm["short_rest_g"] / pm["rest_g"]) * 100.0, 1) if pm["rest_g"] > 0 else None,
         }
 
     return {
@@ -713,7 +802,9 @@ def build_pitcher_fatigue() -> dict[str, Any]:
 # ----------------------------------------------------------------------------
 # 5. 2026-Trend Multivariate GBDT + Heteroscedastic Conformal + 2027 Components
 # ----------------------------------------------------------------------------
-def build_conformal_gbdt_ops(batter_quality: dict[str, Any]) -> dict[str, Any]:
+def build_conformal_gbdt_ops(
+    batter_quality_by_year: dict[tuple[str, int], dict[str, float]],
+) -> dict[str, Any]:
     priors_path = PUB_MATH / "math_priors.json"
     seasons_path = PUB_DATA / "batter_seasons.json"
     if not priors_path.exists() or not seasons_path.exists():
@@ -745,8 +836,7 @@ def build_conformal_gbdt_ops(batter_quality: dict[str, Any]) -> dict[str, Any]:
 
     # Collapse per (pid, year)
     by_py: dict[tuple[str, int], dict[str, float]] = defaultdict(lambda: defaultdict(float))
-    div_by_py: dict[tuple[str, int], str] = {}
-    eff_by_py: dict[tuple[str, int], float] = {}
+    div_pa_by_py: dict[tuple[str, int], dict[str, float]] = defaultdict(lambda: defaultdict(float))
     for r in batter_rows:
         pa = float(r.get("pa") or 0)
         if pa <= 0 or r.get("season") is None:
@@ -781,8 +871,9 @@ def build_conformal_gbdt_ops(batter_quality: dict[str, Any]) -> dict[str, Any]:
         d["sf"] += sf
         d["ops_adj_sum"] += (ops_raw - eff) * pa
         d["ops_raw_sum"] += ops_raw * pa
-        div_by_py[(pid, yr)] = gc
-        eff_by_py[(pid, yr)] = eff
+        d["eff_pa_sum"] += eff * pa
+        if gc:
+            div_pa_by_py[(pid, yr)][gc] += pa
 
         lg_name = str(r.get("league_name") or "")
         fam = "북원" if "북원" in lg_name else ("영서" if "영서" in lg_name else ("토요" if "토요" in lg_name else lg_name))
@@ -803,7 +894,8 @@ def build_conformal_gbdt_ops(batter_quality: dict[str, Any]) -> dict[str, Any]:
         tb = s1 + 2.0 * d["d2"] + 3.0 * d["d3"] + 4.0 * d["hr"]
         slg = tb / ab if ab > 0 else 0.0
         avg = d["h"] / ab if ab > 0 else 0.0
-        gc = div_by_py.get((pid, yr), "")
+        div_counts = div_pa_by_py.get((pid, yr))
+        gc = max(div_counts.items(), key=lambda kv: kv[1])[0] if div_counts else ""
         by_player[pid].append({
             "year": float(yr),
             "pa": pa,
@@ -812,7 +904,7 @@ def build_conformal_gbdt_ops(batter_quality: dict[str, Any]) -> dict[str, Any]:
             "hr": d["hr"],
             "ops_adj": d["ops_adj_sum"] / pa,
             "ops_raw": d["ops_raw_sum"] / pa,
-            "eff": eff_by_py.get((pid, yr), 0.0),
+            "eff": d["eff_pa_sum"] / pa,
             "avg": avg,
             "obp": obp,
             "slg": slg,
@@ -884,7 +976,7 @@ def build_conformal_gbdt_ops(batter_quality: dict[str, Any]) -> dict[str, Any]:
         d_bb = (last["bb_pct"] - prev["bb_pct"]) if prev else 0.0
         d_k = (last["k_pct"] - prev["k_pct"]) if prev else 0.0
 
-        bq = batter_quality.get(pid)
+        bq = batter_quality_by_year.get((pid, int(last["year"])))
         return [
             kal_mu,
             kal_sd,
@@ -1277,12 +1369,19 @@ def build_win_expectancy(
     if len(states) < 200:
         return {"validation": None, "table": {}, "comebackTop": []}
 
-    # Temporal split: <= 2011 train, >= 2020 test
-    tr = [s for s in states if s[0] <= 2011]
-    te = [s for s in states if s[0] >= 2020]
+    # Temporal split: hold out recent boxscore seasons for honest out-of-time evaluation
+    avail_we_yrs = sorted({s[0] for s in states})
+    if len(avail_we_yrs) >= 5:
+        split_cut = avail_we_yrs[-2]
+        tr = [s for s in states if s[0] < split_cut]
+        te = [s for s in states if s[0] >= split_cut]
+    else:
+        tr = [s for s in states if s[0] <= 2011]
+        te = [s for s in states if s[0] >= 2020]
     if len(tr) < 100 or len(te) < 100:
         cut = int(len(states) * 0.7)
         tr, te = states[:cut], states[cut:]
+    test_years = sorted({int(s[0]) for s in te})
 
     def feat(rows: list[tuple[int, int, float, float, int]]) -> tuple[np.ndarray, np.ndarray]:
         X = np.array(
@@ -1301,7 +1400,14 @@ def build_win_expectancy(
     ll_lr = float(-np.mean(y_te * np.log(p_lr) + (1 - y_te) * np.log(1 - p_lr)))
     br_lr = float(np.mean((p_lr - y_te) ** 2))
 
-    gb = HistGradientBoostingClassifier(max_depth=3, min_samples_leaf=45, l2_regularization=2.0, random_state=42)
+    # Enforce monotonic win probability in score diff (idx 1) and Elo diff (idx 3)
+    gb = HistGradientBoostingClassifier(
+        max_depth=3,
+        min_samples_leaf=45,
+        l2_regularization=2.0,
+        monotonic_cst=[0, 1, 0, 1, 0],
+        random_state=42,
+    )
     gb.fit(X_tr, y_tr)
     p_gb = np.clip(gb.predict_proba(X_te)[:, 1], 1e-6, 1 - 1e-6)
     ll_gb = float(-np.mean(y_te * np.log(p_gb) + (1 - y_te) * np.log(1 - p_gb)))
@@ -1310,15 +1416,21 @@ def build_win_expectancy(
     use_gb = ll_gb < ll_lr
     X_all, y_all = feat(states)
     final_clf = (
-        HistGradientBoostingClassifier(max_depth=3, min_samples_leaf=45, l2_regularization=2.0, random_state=42)
+        HistGradientBoostingClassifier(
+            max_depth=3,
+            min_samples_leaf=45,
+            l2_regularization=2.0,
+            monotonic_cst=[0, 1, 0, 1, 0],
+            random_state=42,
+        )
         if use_gb
         else LogisticRegression(C=0.5, max_iter=500)
     )
     final_clf.fit(X_all, y_all)
 
-    # Compact WE table for halves 1..12 and diff -6..+6 (neutral Elo=0)
+    # Compact WE table for halves 1..13 (1회초..7회초) and diff -6..+6 (neutral Elo=0)
     table: dict[str, dict[str, float]] = {}
-    for h in range(1, 13):
+    for h in range(1, 14):
         grid_X = np.array(
             [[h, d, h * d, 0.0, 1.0 if h % 2 == 1 else 0.0] for d in range(-6, 7)],
             dtype=np.float64,
@@ -1364,6 +1476,7 @@ def build_win_expectancy(
             "model": "HistGB" if use_gb else "Logistic",
             "nStates": len(states),
             "testStates": len(te),
+            "testYears": test_years,
             "brier": round(br_gb if use_gb else br_lr, 4),
             "logLoss": round(ll_gb if use_gb else ll_lr, 4),
             "lrLogLoss": round(ll_lr, 4),
@@ -1372,6 +1485,28 @@ def build_win_expectancy(
         "table": table,
         "comebackTop": comebacks[:5],
     }
+
+
+def verify_payload_sanity(payload: dict[str, Any]) -> None:
+    def _walk(obj: Any, path: str = "root") -> None:
+        if isinstance(obj, float):
+            if not math.isfinite(obj):
+                raise ValueError(f"Non-finite float at {path}: {obj}")
+        elif isinstance(obj, dict):
+            for k, v in obj.items():
+                _walk(v, f"{path}.{k}")
+        elif isinstance(obj, list):
+            for i, v in enumerate(obj):
+                _walk(v, f"{path}[{i}]")
+
+    _walk(payload)
+    we_table = (payload.get("winExpectancy") or {}).get("table") or {}
+    for h_str, row in we_table.items():
+        vals = [row[str(d)] for d in range(-6, 7)]
+        if any(a > b + 1e-6 for a, b in zip(vals, vals[1:])):
+            raise ValueError(f"WE table not monotonic in score diff at half={h_str}: {vals}")
+    if not payload.get("teamPower"):
+        raise ValueError("teamPower is empty")
 
 
 def main() -> int:
@@ -1387,9 +1522,9 @@ def main() -> int:
 
     elo_res, pregame_elo_by_gid = build_team_elo_and_srs(schedule_games)
     park_res = build_park_and_time_factors(schedule_games)
-    xwoba_res = build_batted_ball_xwoba(games_lookup)
+    xwoba_res, batter_quality_by_year = build_batted_ball_xwoba(games_lookup)
     fatigue_res = build_pitcher_fatigue()
-    conformal_res = build_conformal_gbdt_ops(xwoba_res["batterQuality"])
+    conformal_res = build_conformal_gbdt_ops(batter_quality_by_year)
     we_res = build_win_expectancy(games_lookup, pregame_elo_by_gid)
 
     payload = {
@@ -1404,6 +1539,7 @@ def main() -> int:
         "conformalOps": conformal_res,
         "winExpectancy": we_res,
     }
+    verify_payload_sanity(payload)
 
     OUT_MATH.mkdir(parents=True, exist_ok=True)
     PUB_MATH.mkdir(parents=True, exist_ok=True)

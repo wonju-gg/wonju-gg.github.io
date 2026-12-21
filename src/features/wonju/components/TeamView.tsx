@@ -73,13 +73,56 @@ export default function TeamView({
       ? selectedTeam
       : directory[0]?.team || '';
 
+  const resolveTeamPower = (teamName: string) => {
+    const base = gameMl?.teamPower?.[teamName] || null;
+    const yrStr = activeYear && activeYear !== 'ALL' ? String(activeYear) : null;
+    const seasonEntry = yrStr ? gameMl?.seasonTeamPower?.[yrStr]?.[teamName] : null;
+    if (!base && !seasonEntry) return null;
+    return {
+      elo: seasonEntry?.elo ?? base?.elo ?? 1500,
+      srs: base?.srs ?? null,
+      offSrs: base?.offSrs ?? null,
+      defSrs: base?.defSrs ?? null,
+      form5: seasonEntry?.form5 || base?.form5 || '',
+    };
+  };
+
+  const renderForm5 = (form5?: string | null) => {
+    const f = (form5 || '').trim();
+    if (!f) return <span className="text-ink-3 font-mono">—</span>;
+    const map: Record<string, { label: string; cls: string }> = {
+      W: { label: '승', cls: 'bg-emerald-500/20 border-emerald-500/40 text-emerald-300' },
+      L: { label: '패', cls: 'bg-rose-500/20 border-rose-500/40 text-rose-300' },
+      T: { label: '무', cls: 'bg-slate-500/20 border-slate-500/40 text-ink-2' },
+    };
+    return (
+      <span
+        className="inline-flex items-center justify-center gap-0.5 whitespace-nowrap"
+        title={`최근 ${f.length}경기 흐름 (과거 → 최근: ${f})`}
+      >
+        {f.split('').map((ch, idx) => {
+          const item = map[ch] || { label: ch, cls: 'bg-card-2 border-line text-ink-2' };
+          return (
+            <span
+              key={idx}
+              className={`inline-flex items-center justify-center w-4 h-4 rounded-[4px] border text-[10px] font-bold leading-none ${item.cls}`}
+            >
+              {item.label}
+            </span>
+          );
+        })}
+      </span>
+    );
+  };
+
   const sortBoardRows = useMemo(() => {
     return (rows: ReturnType<typeof buildTeamLeaderboard>) => {
       const sorted = [...rows];
       sorted.sort((a, b) => {
         if (teamSort === 'elo') {
-          const ea = gameMl?.teamPower?.[a.team]?.elo ?? -1;
-          const eb = gameMl?.teamPower?.[b.team]?.elo ?? -1;
+          const yrStr = activeYear && activeYear !== 'ALL' ? String(activeYear) : null;
+          const ea = (yrStr ? gameMl?.seasonTeamPower?.[yrStr]?.[a.team]?.elo : undefined) ?? gameMl?.teamPower?.[a.team]?.elo ?? -1;
+          const eb = (yrStr ? gameMl?.seasonTeamPower?.[yrStr]?.[b.team]?.elo : undefined) ?? gameMl?.teamPower?.[b.team]?.elo ?? -1;
           if (ea !== eb) return eb - ea;
           return b.teamOps - a.teamOps;
         }
@@ -448,7 +491,7 @@ export default function TeamView({
 
             {/* 내 팀 전력 진단 & 핵심 스페셜리스트 */}
             {(() => {
-              const myPwr = gameMl?.teamPower?.[summary.team] || null;
+              const myPwr = resolveTeamPower(summary.team);
               const sameDiv = allTeamBoard.filter((r) => r.league === summary.league);
               const peerPool = sameDiv.length >= 2 ? sameDiv : allTeamBoard;
               const lgOps =
@@ -494,7 +537,7 @@ export default function TeamView({
                   detail: `팀 ERA ${tp.eraSafe.toFixed(2)} (비교군 평균 ${lgEra.toFixed(2)})로 경기 후반 접전에 강합니다.`
                 });
               }
-              if (myPwr && myPwr.offSrs >= 0.8) {
+              if (myPwr && myPwr.offSrs != null && myPwr.offSrs >= 0.8) {
                 strengths.push({
                   title: '득점력 지표(공격 SRS) 상위권',
                   detail: `상대 전력 보정 공격 SRS +${myPwr.offSrs.toFixed(2)}점/경기 수준의 득점 효율을 보입니다.`
@@ -604,11 +647,14 @@ export default function TeamView({
                         <span className="px-2.5 py-1 rounded-lg bg-sky-500/15 border border-sky-500/30 text-sky-300 font-mono font-bold tabular-nums">
                           Elo {Math.round(myPwr.elo)}
                         </span>
-                        <span className="px-2.5 py-1 rounded-lg bg-card-2 border border-line text-ink-2 font-mono tabular-nums">
-                          SRS {myPwr.srs >= 0 ? `+${myPwr.srs.toFixed(2)}` : myPwr.srs.toFixed(2)}
-                        </span>
-                        <span className="px-2.5 py-1 rounded-lg bg-card-2 border border-line text-ink-2 font-mono tabular-nums">
-                          최근5G {myPwr.form5 || '—'}
+                        {myPwr.srs != null && (
+                          <span className="px-2.5 py-1 rounded-lg bg-card-2 border border-line text-ink-2 font-mono tabular-nums">
+                            SRS {myPwr.srs >= 0 ? `+${myPwr.srs.toFixed(2)}` : myPwr.srs.toFixed(2)}
+                          </span>
+                        )}
+                        <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-card-2 border border-line text-ink-2">
+                          <span className="text-[11px]">최근5G</span>
+                          {renderForm5(myPwr.form5)}
                         </span>
                       </div>
                     )}
@@ -813,7 +859,7 @@ export default function TeamView({
                       <th className="py-2 px-2 hidden sm:table-cell">리그</th>
                       <th className="py-2 px-1 sm:px-2 text-right">Elo</th>
                       <th className="py-2 px-2 text-right hidden md:table-cell">SRS</th>
-                      <th className="py-2 px-2 text-center hidden lg:table-cell">최근5G</th>
+                      <th className="py-2 px-2 text-center hidden md:table-cell">최근5G</th>
                       <th className="py-2 px-1 sm:px-2 text-right hidden sm:table-cell">타율</th>
                       <th className="py-2 px-1 sm:px-2 text-right"><span className="hidden sm:inline">팀 </span>OPS</th>
                       <th className="py-2 px-2 text-right hidden lg:table-cell">wRC+</th>
@@ -830,7 +876,7 @@ export default function TeamView({
                       </tr>
                     ) : (
                       activeDivisionRows.map((row, idx) => {
-                        const pwr = gameMl?.teamPower?.[row.team] || null;
+                        const pwr = resolveTeamPower(row.team);
                         return (
                           <tr
                             key={`${boardLeague}-${row.team}`}
@@ -856,10 +902,10 @@ export default function TeamView({
                               {pwr ? Math.round(pwr.elo) : '—'}
                             </td>
                             <td className="py-2.5 px-2 text-right font-mono text-ink-2 hidden md:table-cell tabular-nums whitespace-nowrap">
-                              {pwr ? (pwr.srs >= 0 ? `+${pwr.srs.toFixed(1)}` : pwr.srs.toFixed(1)) : '—'}
+                              {pwr?.srs != null ? (pwr.srs >= 0 ? `+${pwr.srs.toFixed(1)}` : pwr.srs.toFixed(1)) : '—'}
                             </td>
-                            <td className="py-2.5 px-2 text-center font-mono text-[11px] text-ink-2 hidden lg:table-cell whitespace-nowrap">
-                              {pwr?.form5 || '—'}
+                            <td className="py-2.5 px-2 text-center hidden md:table-cell whitespace-nowrap">
+                              {renderForm5(pwr?.form5)}
                             </td>
                             <td className="py-2.5 px-1 sm:px-2 text-right font-mono text-white hidden sm:table-cell tabular-nums whitespace-nowrap">{formatRate(row.teamAvg)}</td>
                             <td className="py-2.5 px-1 sm:px-2 text-right font-mono font-bold text-amber-300 tabular-nums whitespace-nowrap">{row.teamOps.toFixed(3)}</td>

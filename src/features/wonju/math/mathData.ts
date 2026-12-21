@@ -85,6 +85,8 @@ export interface GameMlInsightsData {
       form5: string;
     }
   >;
+  clubToTeam?: Record<string, string>;
+  seasonTeamPower?: Record<string, Record<string, { elo: number; form5: string }>>;
   parkFactors: {
     stadiums: Record<string, { games: number; avgRuns: number; parkFactor: number }>;
     timeBuckets: Record<string, { games: number; avgRuns: number; runFactor: number }>;
@@ -105,10 +107,10 @@ export interface GameMlInsightsData {
       boxPa: number;
     }
   >;
-  restCurve: { key: string; label: string; g: number; era7: number; bbPct: number; kPct: number; avgNp: number }[];
+  restCurve: { key: string; label: string; g: number; era7: number | null; bbPct: number | null; kPct: number | null; avgNp: number | null }[];
   pitcherLoad: Record<
     string,
-    { g: number; avgNp: number; maxNp: number; avgGsc: number; shortRestPct: number }
+    { g: number; avgNp: number | null; maxNp: number | null; avgGsc: number | null; shortRestPct: number | null }
   >;
   conformalOps?: {
     cv: {
@@ -152,6 +154,7 @@ export interface GameMlInsightsData {
       model: string;
       nStates: number;
       testStates: number;
+      testYears?: number[];
       brier: number;
       logLoss: number;
       lrLogLoss: number;
@@ -255,7 +258,7 @@ const cache: {
   stadiums?: Promise<Record<string, StadiumSummary> | null>;
 } = {};
 
-const DATA_CACHE_TAG = '20261220_03';
+const DATA_CACHE_TAG = '20261221_01';
 
 async function fetchJsonPath<T>(relPath: string): Promise<T | null> {
   const sep = relPath.includes('?') ? '&' : '?';

@@ -22,12 +22,12 @@ export const GAME_RULE_SUMMARY = {
 };
 
 const W_THRESHOLDS = {
-  'S+': 78,
-  S: 71,
-  'A+': 64,
-  A: 57,
-  'B+': 50,
-  B: 43
+  'S+': TIER_RULES.batter.tierThresholds['S+'],
+  S: TIER_RULES.batter.tierThresholds.S,
+  'A+': TIER_RULES.batter.tierThresholds['A+'],
+  A: TIER_RULES.batter.tierThresholds.A,
+  'B+': TIER_RULES.batter.tierThresholds['B+'],
+  B: TIER_RULES.batter.tierThresholds.B
 };
 
 export const TIER_RULE_SUMMARY = {

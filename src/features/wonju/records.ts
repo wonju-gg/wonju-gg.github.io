@@ -17,7 +17,7 @@ export type RecordFamily = '북원' | '영서';
 export const RECORD_FAMILIES: RecordFamily[] = ['북원', '영서'];
 
 // 통산 비율 지표는 소표본 착시를 막기 위해 통산 최소 타석을 둔다. (리그 규정이 아닌 화면 기준)
-export const CAREER_RATE_MIN_PA = 300;
+export const CAREER_RATE_MIN_PA = TIER_RULES.batter.qualification.minPaCareer;
 const SEASON_FALLBACK_MIN_PA = TIER_RULES.batter.qualification.minPaSeason;
 
 export type RecordCategoryKey = 'avg' | 'h' | 'hr' | 'rbi' | 'r' | 'sb' | 'obp' | 'ops';
@@ -205,7 +205,7 @@ export function getYearLeaders(
 // ============================================================================
 import { computePitcherStats, formatInnings, type PitcherBaselines } from './domain';
 
-export const CAREER_PITCHER_MIN_OUTS = 180; // 통산 60.0이닝 이상
+export const CAREER_PITCHER_MIN_OUTS = TIER_RULES.pitcher.qualification.minOutsCareer; // 통산 60.0이닝 이상
 const SEASON_FALLBACK_MIN_OUTS = TIER_RULES.pitcher.qualification.minOutsSeason;
 
 export type PitcherRecordCategoryKey =
@@ -279,6 +279,8 @@ export function buildPitcherSeasonEntries(
         ? records.reduce((a, r) => a + r.requiredOuts, 0)
         : null;
       const officialQualified = reqOuts != null ? stats.outs >= reqOuts : null;
+      const hasEraFlag = records.every((r) => typeof r.era_eligible === 'boolean');
+      const eraEligible = hasEraFlag ? records.some((r) => r.era_eligible === true) : true;
       entries.push({
         player,
         year,
@@ -287,7 +289,10 @@ export function buildPitcherSeasonEntries(
         team: pickPitcherTeams(records).join(' / '),
         period: year,
         stats,
-        qualified: officialQualified ?? stats.outs >= SEASON_FALLBACK_MIN_OUTS
+        qualified:
+          officialQualified != null
+            ? officialQualified && eraEligible
+            : stats.outs >= SEASON_FALLBACK_MIN_OUTS && eraEligible
       });
     }
   }

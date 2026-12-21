@@ -595,8 +595,9 @@ export function TierGuideModal({ open, onClose }: { open: boolean; onClose: () =
               표준화한 뒤 소표본 수축을 거쳐 <strong className="text-white">W-Score(0–100점)</strong> 및 <strong className="text-white">20–80 스케일</strong>을 산출합니다.
             </p>
             <p className="text-[11px] text-amber-200/90 bg-amber-500/10 border border-amber-400/25 rounded-lg px-3 py-2 leading-relaxed">
-              • <strong className="text-amber-300">통합 기준 개정 안내</strong>: 시즌·통산(ALL)·프로필·대시보드 TOP 4 모두 동일한 W-Score 100과
-              WBSA 공식 규정(정식경기 × 2)으로 통일되었습니다. 2026 TOP 4는 <strong className="text-white">북원(2부) · 영서(3부)</strong>를 분리해 이중 출전 합산 없이 선정합니다.
+              • <strong className="text-amber-300">통합 기준 &amp; 비공식 안내</strong>: 시즌(정식경기×2, 투수는 1/2 이상 등판 포함)·통산(300타석/60이닝)·프로필·TOP 4 모두 동일한
+              W-Score 100 기준을 적용합니다. 2026 TOP 4는 <strong className="text-white">북원(2부) · 영서(3부)</strong>를 분리 선정하며,
+              W-Score와 티어는 협회 공식 시상이 아닌 데이터 분석 참고 지표입니다.
             </p>
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 pt-1">
               <div className="bg-card rounded-lg p-2.5 text-center">
@@ -666,7 +667,7 @@ export function TierGuideModal({ open, onClose }: { open: boolean; onClose: () =
             <div className="flex flex-wrap items-center justify-between gap-2">
               <h3 className="text-sm font-extrabold text-white">3. 7단계 통일 티어 커트라인 (타자·투수 공통)</h3>
               <span className="text-[11px] text-ink-3">
-                시즌 = 정식경기×2 충족(폴백 {TIER_RULE_SUMMARY.batter.minPaSeason}PA/{formatInnings(TIER_RULE_SUMMARY.pitcher.minOutsSeason)}IP) · 통산 = {TIER_RULE_SUMMARY.batter.minPaCareer}PA/{formatInnings(TIER_RULE_SUMMARY.pitcher.minOutsCareer)}IP
+                시즌 = 정식경기×2·투수 1/2등판 (폴백 {TIER_RULE_SUMMARY.batter.minPaSeason}PA/{formatInnings(TIER_RULE_SUMMARY.pitcher.minOutsSeason)}IP) · 통산 = {TIER_RULE_SUMMARY.batter.minPaCareer}PA/{formatInnings(TIER_RULE_SUMMARY.pitcher.minOutsCareer)}IP
               </span>
             </div>
             <p className="sm:hidden text-[11px] text-ink-3 text-right">좌우로 스크롤하여 전체 표를 확인하세요</p>

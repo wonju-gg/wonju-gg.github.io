@@ -481,22 +481,30 @@ export default function LeaderboardView({
               {/* 2행: 리그 + 티어 + 규정 충족 + 이닝 기준 + 안내 */}
               <div className={`${mobileFiltersOpen ? 'flex' : 'hidden sm:flex'} flex-wrap items-center justify-between gap-3 pt-3 border-t border-line/80`}>
                 <div className="flex flex-wrap items-center gap-2">
-                  <div className="flex items-center gap-1.5 bg-canvas rounded-lg px-2.5 py-1.5">
-                    <SlidersHorizontal className="w-3.5 h-3.5 text-ink-2" />
-                    <select
-                      value={leagueFilter}
-                      onChange={(e) => setLeagueFilter(e.target.value)}
-                      className="bg-transparent text-xs font-semibold text-slate-200 outline-none cursor-pointer"
-                    >
-                      {leagueOptions.map((lg) => {
-                        const div = getLeagueDivisionBadge(lg);
-                        return (
-                          <option key={lg} value={lg} className="bg-card text-slate-100">
-                            {div ? `${lg} (${div})` : lg}
-                          </option>
-                        );
-                      })}
-                    </select>
+                  <div className="inline-flex items-center gap-1 bg-canvas p-1 rounded-lg">
+                    <SlidersHorizontal className="w-3.5 h-3.5 text-ink-2 ml-1.5 mr-0.5 shrink-0" />
+                    {leagueOptions.map((lg) => {
+                      const div = getLeagueDivisionBadge(lg);
+                      const active = leagueFilter === lg;
+                      return (
+                        <button
+                          key={lg}
+                          type="button"
+                          onClick={() => setLeagueFilter(lg)}
+                          className={`px-2.5 py-1 rounded-md text-xs font-bold transition-colors whitespace-nowrap ${
+                            active
+                              ? lg === '북원리그'
+                                ? 'bg-brand text-white'
+                                : lg === '영서리그'
+                                ? 'bg-emerald-500 text-canvas'
+                                : 'bg-slate-700 text-white'
+                              : 'text-ink-2 hover:text-white'
+                          }`}
+                        >
+                          {lg === '전체 리그' ? '전체' : `${lg.replace('리그', '')} (${div})`}
+                        </button>
+                      );
+                    })}
                   </div>
 
                   <div className="inline-flex flex-wrap items-center gap-1 bg-canvas p-1 rounded-lg">
@@ -527,7 +535,18 @@ export default function LeaderboardView({
                     ))}
                   </div>
 
-                  <label className="inline-flex items-center gap-2 cursor-pointer select-none bg-canvas px-3 py-1.5 rounded-lg">
+                  <label
+                    className="inline-flex items-center gap-2 cursor-pointer select-none bg-canvas px-3 py-1.5 rounded-lg"
+                    title={
+                      period === 'ALL'
+                        ? positionTab === 'BATTER'
+                          ? '역대 기록실과 동일한 통산 최소 300타석 이상 타자만 표시'
+                          : '역대 기록실과 동일한 통산 최소 60.0이닝(180아웃) 이상 투수만 표시'
+                        : positionTab === 'BATTER'
+                          ? '협회 규정타석(팀 정식경기 × 2) 충족자만 표시'
+                          : '협회 규정이닝(팀 정식경기 × 2) 및 정식경기 1/2 이상 등판 충족자만 표시'
+                    }
+                  >
                     <input
                       type="checkbox"
                       checked={qualifiedOnly}
@@ -535,7 +554,13 @@ export default function LeaderboardView({
                       className="accent-brand w-3.5 h-3.5 rounded"
                     />
                     <span className="text-xs text-slate-300 font-semibold">
-                      규정 {positionTab === 'BATTER' ? '타석' : '이닝'} 충족만
+                      {period === 'ALL'
+                        ? positionTab === 'BATTER'
+                          ? '통산 300타석+만'
+                          : '통산 60이닝+만'
+                        : positionTab === 'BATTER'
+                          ? '규정 타석 충족만'
+                          : '규정 이닝·등판만'}
                     </span>
                   </label>
 
@@ -579,15 +604,31 @@ export default function LeaderboardView({
             {/* 표 보기 vs 카드 도감 */}
             {viewMode === 'table' ? (
               <section className="bg-card rounded-xl overflow-hidden">
-                <div className="px-3 sm:px-4 py-2 bg-card-2 border-b border-line/80 flex items-center justify-between gap-2 text-[11px] text-ink-2">
-                  <span className="sm:hidden">좌우 스와이프 · 헤더 고정 · 터치 시 도감 상세</span>
-                  <span className="hidden sm:inline">
-                    {tableDetailMode === 'basic'
-                      ? '기본 핵심 지표만 표시 중입니다. 2루타·3루타·득점·볼넷·도루 등은 [상세]에서 볼 수 있습니다.'
-                      : tableDetailMode === 'saber' && positionTab === 'BATTER'
-                      ? '세이버 지표 보기입니다. 가중출루율·조정득점창출력은 리그 기록 기반 추정치이며 연도·리그 평균으로 보정했습니다.'
-                      : '전체 세부 한글 기록을 표시 중입니다. 좌우로 스크롤해 확인하세요.'}
+                <div className="px-3 sm:px-4 py-2 bg-card-2 border-b border-line/80 flex flex-wrap items-center justify-between gap-2 text-[11px] text-ink-2">
+                  <span className="sm:hidden">
+                    {leagueFilter === '전체 리그'
+                      ? '2부·3부 통합 조회중 (부서별 비교는 필터 전환) · 좌우 스와이프'
+                      : '좌우 스와이프 · 헤더 고정 · 터치 시 도감 상세'}
                   </span>
+                  <div className="hidden sm:flex flex-wrap items-center gap-x-2 gap-y-0.5">
+                    <span>
+                      {tableDetailMode === 'basic'
+                        ? '기본 핵심 지표만 표시 중입니다. 2루타·3루타·득점·볼넷·도루 등은 [상세]에서 볼 수 있습니다.'
+                        : tableDetailMode === 'saber' && positionTab === 'BATTER'
+                        ? '세이버 지표 보기입니다. 가중출루율·조정득점창출력은 리그 기록 기반 추정치이며 연도·리그 평균으로 보정했습니다.'
+                        : '전체 세부 한글 기록을 표시 중입니다. 좌우로 스크롤해 확인하세요.'}
+                    </span>
+                    {leagueFilter === '전체 리그' && (
+                      <span className="text-amber-300/90 font-semibold">
+                        · 2부(북원)·3부(영서)는 난이도 격차(실측 OPS 약 7%)가 있어 같은 부서 비교 시 상단 리그 전환 권장
+                      </span>
+                    )}
+                    {period === 'ALL' && positionTab === 'BATTER' && (
+                      <span className="text-ink-3">
+                        · 2012~2018 박스스코어 미수집 연도 포함(일부 홈런 미분류 표시 가능)
+                      </span>
+                    )}
+                  </div>
                   <div className="flex items-center gap-2 shrink-0">
                     <span className="hidden sm:inline text-ink-3">행 클릭 → 선수 도감 상세</span>
                     <button

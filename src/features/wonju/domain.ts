@@ -622,6 +622,8 @@ export function computePitcherStats(records: any[], eraBasis = 7, baselines?: Pi
   const officialQualified = hasOfficial
     ? records.some((r) => r.officialQualified === true) || (maxRequiredOuts != null && sum.outs >= maxRequiredOuts)
     : null;
+  const hasEraEligibleFlag = records.length > 0 && records.every((r) => typeof r.era_eligible === 'boolean');
+  const eraEligible = hasEraEligibleFlag ? records.some((r) => r.era_eligible === true) : null;
 
   return {
     ...sum,
@@ -651,6 +653,7 @@ export function computePitcherStats(records: any[], eraBasis = 7, baselines?: Pi
     eraMinus,
     requiredOuts,
     officialQualified,
+    eraEligible,
     npTotal: hasNp ? npTotal : null,
     bfTotal: hasBf ? bfTotal : null,
     abTotal: hasAb ? abTotal : null,
@@ -663,12 +666,12 @@ export type TierGrade = 'S+' | 'S' | 'A+' | 'A' | 'B+' | 'B' | 'C' | 'UNRANKED';
 export const TIER_LIST = ['S+', 'S', 'A+', 'A', 'B+', 'B', 'C'] as const;
 
 export const W_SCORE_THRESHOLDS: Record<Exclude<TierGrade, 'C' | 'UNRANKED'>, number> = {
-  'S+': 78,
-  S: 71,
-  'A+': 64,
-  A: 57,
-  'B+': 50,
-  B: 43
+  'S+': TIER_RULES.batter.tierThresholds['S+'],
+  S: TIER_RULES.batter.tierThresholds.S,
+  'A+': TIER_RULES.batter.tierThresholds['A+'],
+  A: TIER_RULES.batter.tierThresholds.A,
+  'B+': TIER_RULES.batter.tierThresholds['B+'],
+  B: TIER_RULES.batter.tierThresholds.B
 };
 
 export const TIER_META: Record<
@@ -720,7 +723,7 @@ export const TIER_META: Record<
   UNRANKED: {
     title: '표본 수집중',
     badge: '규정 미달',
-    desc: '시즌 공식 규정(정식경기×2) 또는 통산 기준 충족 후 티어가 부여됩니다',
+    desc: '시즌 공식 규정(정식경기×2·투수 1/2 등판) 또는 통산 기준(300타석·60이닝) 충족 후 티어가 부여됩니다',
     scoutRange: '—'
   }
 };
@@ -873,8 +876,10 @@ export function isBatterQualified(stats: any, isCareer: boolean): boolean {
 
 export function isPitcherQualified(stats: any, isCareer: boolean): boolean {
   if (isCareer) return (stats.outs || 0) >= TIER_RULES.pitcher.qualification.minOutsCareer;
-  if (stats.officialQualified != null) return stats.officialQualified === true;
-  return (stats.outs || 0) >= TIER_RULES.pitcher.qualification.minOutsSeason;
+  if (stats.officialQualified != null) {
+    return stats.officialQualified === true && stats.eraEligible !== false;
+  }
+  return (stats.outs || 0) >= TIER_RULES.pitcher.qualification.minOutsSeason && stats.eraEligible !== false;
 }
 
 export function computeBatterTier(stats: any, isCareer: boolean): TierGrade {
@@ -993,6 +998,8 @@ export function compareWithTieBreakers(a: any, b: any, key: string, dir: string)
     const order: Record<string, number> = { 'S+': 8, S: 7, 'A+': 6, A: 5, 'B+': 4, B: 3, C: 2, UNRANKED: 1 };
     const diff = (order[a.tier] - order[b.tier]) * mult;
     if (diff !== 0) return diff;
+    const scoreDiff = ((a.tierScore ?? 0) - (b.tierScore ?? 0)) * mult;
+    if (Math.abs(scoreDiff) > 1e-6) return scoreDiff;
     return (b.stats.ops ?? -b.stats.era) - (a.stats.ops ?? -a.stats.era);
   }
   if (key === 'name') {

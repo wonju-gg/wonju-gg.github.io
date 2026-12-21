@@ -298,13 +298,28 @@ export default function App() {
       </Suspense>
 
       <footer className="border-t border-line/80 bg-canvas/85 mt-10">
-        <div className="max-w-[1240px] mx-auto px-4 py-4 flex flex-col sm:flex-row items-center justify-between gap-2 text-[11px] text-ink-3">
-          <span>
-            WONJU.GG · 원주시 사회인야구 (북원리그 2부 · 영서리그 3부) 기록실
-          </span>
-          <span className="font-mono text-ink-3">
-            {lastUpdated ? `최근 업데이트 ${lastUpdated.slice(0, 10)}` : '정적 기록 엔진'}
-          </span>
+        <div className="max-w-[1240px] mx-auto px-4 py-4 space-y-1.5 text-[11px] text-ink-3">
+          <div className="flex flex-col sm:flex-row items-center justify-between gap-2">
+            <span>
+              WONJU.GG · 원주시 사회인야구 (북원리그 2부 · 영서리그 3부) 비공식 데이터 기록실
+            </span>
+            <span className="font-mono text-ink-3">
+              {lastUpdated ? `최근 업데이트 ${lastUpdated.slice(0, 10)}` : '정적 기록 엔진'}
+            </span>
+          </div>
+          <p className="text-[10px] text-ink-3/85 text-center sm:text-left leading-relaxed">
+            본 서비스는 원주시야구소프트볼협회 공식 홈페이지가 아닌 동호인 데이터 분석 플랫폼이며, W-Score·티어·AI 예측·수비 지표는 협회 공식 시상·징계 기준이 아닙니다.
+            원천 기록은 게임원(Gameone) 공개 경기기록을 기반으로 가공되었으며, 기록 정정·비공개 요청은 소속 팀 또는{' '}
+            <a
+              href="https://github.com/wonju-gg/wonju-gg.github.io/issues"
+              target="_blank"
+              rel="noreferrer"
+              className="underline hover:text-ink-2"
+            >
+              프로젝트 이슈
+            </a>
+            로 접수하실 수 있습니다.
+          </p>
         </div>
       </footer>
 

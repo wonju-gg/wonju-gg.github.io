@@ -3,12 +3,12 @@
   "tiers": ["S+", "S", "A+", "A", "B+", "B", "C"],
   "batter": {
     "tierThresholds": {
-      "S+": 85,
-      "S": 76,
-      "A+": 69,
-      "A": 63,
-      "B+": 57,
-      "B": 50
+      "S+": 78,
+      "S": 71,
+      "A+": 64,
+      "A": 57,
+      "B+": 50,
+      "B": 43
     },
     "weights": {
       "ops": 0.35,
@@ -24,19 +24,19 @@
     },
     "qualification": {
       "minPaSeason": 30,
-      "minPaCareer": 80
+      "minPaCareer": 300
     },
     "unrankedPolicy": "UNRANKED"
   },
   "pitcher": {
     "tierThresholds": {
       "basisInnings": 7,
-      "S+": 76,
-      "S": 65,
-      "A+": 57,
-      "A": 48,
-      "B+": 40,
-      "B": 32
+      "S+": 78,
+      "S": 71,
+      "A+": 64,
+      "A": 57,
+      "B+": 50,
+      "B": 43
     },
     "weights": {
       "era": 0.35,
@@ -52,7 +52,7 @@
     },
     "qualification": {
       "minOutsSeason": 45,
-      "minOutsCareer": 120
+      "minOutsCareer": 180
     },
     "unrankedPolicy": "UNRANKED"
   },

@@ -77,11 +77,18 @@ export type LineupShareRow = {
   order: number;
   name: string;
   backNumber?: number | null;
+  posLabel?: string | null;
   tier: string;
   avg: string;
   ops: string;
   pa: number;
   hrNote?: string | null;
+};
+
+export type LineupPitcherSlot = {
+  name: string;
+  backNumber?: number | null;
+  info: string;
 };
 
 export type LineupShareCardPayload = {
@@ -91,6 +98,8 @@ export type LineupShareCardPayload = {
   statWindowLabel: string;
   slotCount: number;
   rows: LineupShareRow[];
+  starterPitcher?: LineupPitcherSlot | null;
+  reliefPitcher?: LineupPitcherSlot | null;
   baselineRuns?: number | null;
   bestRuns?: number | null;
 };
@@ -560,13 +569,17 @@ export function renderLineupShareCard(payload: LineupShareCardPayload): Generate
 
   // Lineup Rows
   const rows = payload.rows.slice(0, 10);
-  const startY = 232;
-  const rowH = 62;
+  const hasMound = Boolean(payload.starterPitcher || payload.reliefPitcher);
+  const startY = 226;
+  const maxRowsBottom = hasMound ? 812 : 888;
+  const gap = 4;
+  const rowH = Math.min(58, Math.floor((maxRowsBottom - startY - (rows.length - 1) * gap) / Math.max(1, rows.length)));
+
   rows.forEach((row, idx) => {
-    const ry = startY + idx * (rowH + 5);
+    const ry = startY + idx * (rowH + gap);
     const tierCol = TIER_CARD_COLORS[row.tier] || TIER_CARD_COLORS.UNRANKED;
 
-    roundRect(ctx, 44, ry, W - 88, rowH, 12);
+    roundRect(ctx, 44, ry, W - 88, rowH, 11);
     ctx.fillStyle = idx < 5 ? 'rgba(30, 41, 59, 0.78)' : 'rgba(15, 23, 42, 0.85)';
     ctx.fill();
     ctx.strokeStyle = 'rgba(148, 163, 184, 0.16)';
@@ -574,45 +587,107 @@ export function renderLineupShareCard(payload: LineupShareCardPayload): Generate
     ctx.stroke();
 
     // Order circle
-    roundRect(ctx, 56, ry + 13, 36, 36, 10);
+    const boxSize = Math.min(34, rowH - 14);
+    const boxY = ry + Math.round((rowH - boxSize) / 2);
+    roundRect(ctx, 56, boxY, boxSize, boxSize, 9);
     ctx.fillStyle = idx < 5 ? 'rgba(251, 191, 36, 0.18)' : 'rgba(56, 189, 248, 0.14)';
     ctx.fill();
     ctx.textAlign = 'center';
     ctx.fillStyle = idx < 5 ? '#fcd34d' : '#7dd3fc';
-    ctx.font = '900 17px monospace';
-    ctx.fillText(String(row.order), 74, ry + 37);
+    ctx.font = '900 16px monospace';
+    ctx.fillText(String(row.order), 56 + boxSize / 2, boxY + boxSize * 0.68);
     ctx.textAlign = 'left';
+
+    // Optional position pill
+    let nameX = 102;
+    if (row.posLabel) {
+      const posW = 42;
+      roundRect(ctx, 100, boxY + 2, posW, boxSize - 4, 7);
+      ctx.fillStyle = row.posLabel === '지명' ? 'rgba(168, 85, 247, 0.22)' : 'rgba(16, 185, 129, 0.18)';
+      ctx.fill();
+      ctx.strokeStyle = row.posLabel === '지명' ? 'rgba(192, 132, 252, 0.45)' : 'rgba(52, 211, 153, 0.45)';
+      ctx.lineWidth = 1;
+      ctx.stroke();
+      ctx.textAlign = 'center';
+      ctx.fillStyle = row.posLabel === '지명' ? '#e9d5ff' : '#6ee7b7';
+      ctx.font = '800 12px sans-serif';
+      ctx.fillText(row.posLabel, 100 + posW / 2, boxY + boxSize * 0.66);
+      ctx.textAlign = 'left';
+      nameX = 150;
+    }
 
     // Name + back number
     const numTxt = row.backNumber != null ? ` #${row.backNumber}` : '';
     ctx.fillStyle = '#ffffff';
-    ctx.font = '800 19px sans-serif';
-    ctx.fillText(fitText(ctx, `${row.name}${numTxt}`, 220), 106, ry + 30);
+    ctx.font = '800 17px sans-serif';
+    ctx.fillText(fitText(ctx, `${row.name}${numTxt}`, 215), nameX, ry + Math.round(rowH * 0.48));
 
-    // Tier pill
-    roundRect(ctx, 106, ry + 36, 44, 18, 6);
+    // Tier pill + PA/HR subline
+    const subY = ry + Math.round(rowH * 0.82);
+    roundRect(ctx, nameX, subY - 12, 40, 16, 5);
     ctx.fillStyle = tierCol.badge;
     ctx.fill();
     ctx.textAlign = 'center';
     ctx.fillStyle = tierCol.text;
-    ctx.font = '900 11px sans-serif';
-    ctx.fillText(row.tier === 'UNRANKED' ? '미달' : row.tier, 128, ry + 49);
+    ctx.font = '900 10px sans-serif';
+    ctx.fillText(row.tier === 'UNRANKED' ? '미달' : row.tier, nameX + 20, subY);
     ctx.textAlign = 'left';
 
     ctx.fillStyle = '#94a3b8';
-    ctx.font = '600 12px sans-serif';
-    ctx.fillText(`${row.pa}타석${row.hrNote ? ` · ${row.hrNote}` : ''}`, 158, ry + 49);
+    ctx.font = '600 11px sans-serif';
+    ctx.fillText(fitText(ctx, `${row.pa}타석${row.hrNote ? ` · ${row.hrNote}` : ''}`, 230), nameX + 46, subY);
 
     // Stats on right
+    const statY = ry + Math.round(rowH * 0.60);
     ctx.textAlign = 'right';
     ctx.fillStyle = '#e2e8f0';
-    ctx.font = '700 14px monospace';
-    ctx.fillText(`AVG ${row.avg || '—'}`, W - 180, ry + 37);
+    ctx.font = '700 13px monospace';
+    ctx.fillText(`AVG ${row.avg || '—'}`, W - 172, statY);
     ctx.fillStyle = '#fcd34d';
-    ctx.font = '900 18px monospace';
-    ctx.fillText(`OPS ${row.ops || '—'}`, W - 60, ry + 37);
+    ctx.font = '900 17px monospace';
+    ctx.fillText(`OPS ${row.ops || '—'}`, W - 58, statY);
     ctx.textAlign = 'left';
   });
+
+  // Mound Box (Starter + Middle Reliever)
+  if (hasMound) {
+    const my = 824;
+    const mh = 66;
+    const halfW = (W - 88 - 12) / 2;
+
+    const drawPitBox = (x: number, roleLabel: string, roleColor: string, p: LineupPitcherSlot | null | undefined) => {
+      roundRect(ctx, x, my, halfW, mh, 12);
+      ctx.fillStyle = 'rgba(8, 12, 20, 0.9)';
+      ctx.fill();
+      ctx.strokeStyle = p ? roleColor : 'rgba(148, 163, 184, 0.18)';
+      ctx.lineWidth = 1;
+      ctx.stroke();
+
+      ctx.fillStyle = roleColor;
+      ctx.font = '800 12px sans-serif';
+      ctx.fillText(roleLabel, x + 14, my + 22);
+
+      if (p) {
+        const numTxt = p.backNumber != null ? ` #${p.backNumber}` : '';
+        ctx.fillStyle = '#ffffff';
+        ctx.font = '800 16px sans-serif';
+        ctx.fillText(fitText(ctx, `${p.name}${numTxt}`, 150), x + 14, my + 46);
+
+        ctx.textAlign = 'right';
+        ctx.fillStyle = '#cbd5e1';
+        ctx.font = '700 12px monospace';
+        ctx.fillText(fitText(ctx, p.info, halfW - 155), x + halfW - 14, my + 45);
+        ctx.textAlign = 'left';
+      } else {
+        ctx.fillStyle = '#64748b';
+        ctx.font = '600 13px sans-serif';
+        ctx.fillText('미배정', x + 14, my + 46);
+      }
+    };
+
+    drawPitBox(44, '선발 투수 (SP)', '#38bdf8', payload.starterPitcher);
+    drawPitBox(44 + halfW + 12, '중간 계투 (RP)', '#34d399', payload.reliefPitcher);
+  }
 
   drawFooter(ctx, W, H, '원주시 사회인야구 단톡방 공지용 · 4:5 모바일 최적화');
 

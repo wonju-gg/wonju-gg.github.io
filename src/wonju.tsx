@@ -1,7 +1,7 @@
 import { lazy, Suspense } from 'react';
 import { Trophy } from 'lucide-react';
 import { useWonjuPage } from './features/wonju/useWonjuPage';
-import { AppHeader, PageHero, Pill } from './features/wonju/components/Chrome';
+import { AppHeader, MobileBottomNav, PageHero, Pill } from './features/wonju/components/Chrome';
 import { GlossaryModal, TierGuideModal } from './features/wonju/components/Shared';
 
 const LeaderboardView = lazy(() => import('./features/wonju/components/LeaderboardView'));
@@ -63,6 +63,7 @@ export default function App() {
     setComparePeriod,
     setComparePlayerA,
     setComparePlayerB,
+    swapComparePlayers,
     searchQuery,
     setSearchQuery,
     searchOpen,
@@ -71,6 +72,9 @@ export default function App() {
     recentSearches,
     removeRecentSearch,
     clearRecentSearches,
+    pinnedTeam,
+    recentTeams,
+    togglePinTeam,
     featuredSearchChips,
     relatedSearchChips,
     leagueOptions,
@@ -127,7 +131,7 @@ export default function App() {
   }
 
   return (
-    <div className="min-h-screen bg-canvas text-slate-100 flex flex-col overflow-x-hidden selection:bg-brand/30 selection:text-white">
+    <div className="min-h-screen bg-canvas text-slate-100 flex flex-col overflow-x-hidden pb-16 sm:pb-0 selection:bg-brand/30 selection:text-white">
       {dataStatus === 'fallback' && (
         <div role="status" className="bg-amber-950/70 border-b border-amber-500/25 px-4 py-1.5 text-center text-[11px] text-amber-200">
           공개 데이터를 불러오지 못해 화면 확인용 예시 데이터를 표시하고 있습니다.
@@ -152,6 +156,9 @@ export default function App() {
         onClearRecentSearches={clearRecentSearches}
         featuredSearchChips={featuredSearchChips}
         relatedSearchChips={relatedSearchChips}
+        pinnedTeam={pinnedTeam}
+        recentTeams={recentTeams}
+        onOpenTeam={openTeamView}
       />
 
       {activeView === 'leaderboard' && (
@@ -162,6 +169,15 @@ export default function App() {
           <Pill tone="brand">{period === 'ALL' ? `통산 (${seasonSpanLabel})` : `${period} 시즌`}</Pill>
           <Pill tone="neutral">북원 2부</Pill>
           <Pill tone="neutral">영서 3부</Pill>
+          {pinnedTeam && (
+            <button
+              type="button"
+              onClick={() => openTeamView(pinnedTeam)}
+              className="inline-flex items-center gap-1 h-5 px-2 rounded-md text-xs font-bold leading-none bg-amber-400/20 border border-amber-400/45 text-amber-200 hover:bg-amber-400/30 transition-colors"
+            >
+              ★ 내 팀: {pinnedTeam}
+            </button>
+          )}
           {dataStatus === 'live' && !archiveLoaded && (
             <Pill tone="emerald">과거 시즌(2008~2024) 동기화 중...</Pill>
           )}
@@ -200,9 +216,12 @@ export default function App() {
             onSelectTeam={setSelectedTeam}
             onSelectYear={setTeamYear}
             onOpenPlayer={openPlayerProfile}
+            pinnedTeam={pinnedTeam}
+            recentTeams={recentTeams}
+            onTogglePinTeam={togglePinTeam}
           />
         ) : (
-          <main className="flex-1 max-w-[1240px] w-full mx-auto px-4 py-6 space-y-5">
+          <main className="flex-1 max-w-[1240px] w-full mx-auto px-3 py-4 sm:px-4 sm:py-6 space-y-5">
             {activeView === 'leaderboard' && (
               <LeaderboardView
                 batters={batters}
@@ -286,6 +305,7 @@ export default function App() {
                 compareData={compareData}
                 setComparePlayerA={setComparePlayerA}
                 setComparePlayerB={setComparePlayerB}
+                swapComparePlayers={swapComparePlayers}
                 eraBasis={eraBasis}
                 openPlayerProfile={openPlayerProfile}
                 mlInsights={mlInsights}
@@ -297,8 +317,8 @@ export default function App() {
         )}
       </Suspense>
 
-      <footer className="border-t border-line/80 bg-canvas/85 mt-10">
-        <div className="max-w-[1240px] mx-auto px-4 py-4 space-y-1.5 text-[11px] text-ink-3">
+      <footer className="border-t border-line/80 bg-canvas/85 mt-8 sm:mt-10">
+        <div className="max-w-[1240px] mx-auto px-3 sm:px-4 py-4 space-y-1.5 text-[11px] text-ink-3">
           <div className="flex flex-col sm:flex-row items-center justify-between gap-2">
             <span>
               WONJU.GG · 원주시 사회인야구 (북원리그 2부 · 영서리그 3부) 비공식 데이터 기록실
@@ -323,6 +343,7 @@ export default function App() {
         </div>
       </footer>
 
+      <MobileBottomNav activeView={activeView} onChangeView={setActiveView} />
       <GlossaryModal open={showGlossary} onClose={() => setShowGlossary(false)} />
       <TierGuideModal open={showTierGuide} onClose={() => setShowTierGuide(false)} />
     </div>

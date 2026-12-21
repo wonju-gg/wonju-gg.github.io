@@ -9,7 +9,61 @@ export interface SearchChipItem {
 }
 
 const RECENT_KEY = 'wonju_gg_recent_searches_v1';
+const MY_TEAM_KEY = 'wonju_gg_my_team_v1';
+const RECENT_TEAMS_KEY = 'wonju_gg_recent_teams_v1';
 const MAX_RECENT = 6;
+const MAX_RECENT_TEAMS = 4;
+
+export function loadPinnedTeam(): string | null {
+  if (typeof window === 'undefined') return null;
+  try {
+    const val = window.localStorage.getItem(MY_TEAM_KEY);
+    return val && val.trim() ? val.trim() : null;
+  } catch {
+    return null;
+  }
+}
+
+export function savePinnedTeam(team: string | null): string | null {
+  const clean = team && team.trim() ? team.trim() : null;
+  if (typeof window !== 'undefined') {
+    try {
+      if (clean) window.localStorage.setItem(MY_TEAM_KEY, clean);
+      else window.localStorage.removeItem(MY_TEAM_KEY);
+    } catch {
+      // Ignore
+    }
+  }
+  return clean;
+}
+
+export function loadRecentTeams(): string[] {
+  if (typeof window === 'undefined') return [];
+  try {
+    const raw = window.localStorage.getItem(RECENT_TEAMS_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [];
+    return parsed.filter((x): x is string => typeof x === 'string' && x.trim().length > 0).slice(0, MAX_RECENT_TEAMS);
+  } catch {
+    return [];
+  }
+}
+
+export function saveRecentTeam(team: string): string[] {
+  const clean = team.trim();
+  if (!clean) return loadRecentTeams();
+  const prev = loadRecentTeams().filter((t) => t !== clean);
+  const next = [clean, ...prev].slice(0, MAX_RECENT_TEAMS);
+  if (typeof window !== 'undefined') {
+    try {
+      window.localStorage.setItem(RECENT_TEAMS_KEY, JSON.stringify(next));
+    } catch {
+      // Ignore
+    }
+  }
+  return next;
+}
 
 export function loadRecentSearches(): SearchChipItem[] {
   if (typeof window === 'undefined') return [];

@@ -25,9 +25,13 @@ import {
   buildFeaturedSearchChips,
   buildRelatedSearchChips,
   clearAllRecentSearches,
+  loadPinnedTeam,
   loadRecentSearches,
+  loadRecentTeams,
   removeRecentSearchItem,
+  savePinnedTeam,
   saveRecentSearch,
+  saveRecentTeam,
   type SearchChipItem
 } from './searchSuggestions';
 
@@ -125,7 +129,9 @@ export function useWonjuPage() {
   const [selectedPlayerId, setSelectedPlayerIdState] = useState(initialUrl.current.player || '');
   const [profileType, setProfileTypeState] = useState<'BATTER' | 'PITCHER'>(initialUrl.current.type || 'BATTER');
   const [profilePeriod, setProfilePeriod] = useState('ALL');
-  const [selectedTeam, setSelectedTeamState] = useState(initialUrl.current.team || '');
+  const [pinnedTeam, setPinnedTeamState] = useState<string | null>(() => loadPinnedTeam());
+  const [recentTeams, setRecentTeams] = useState<string[]>(() => loadRecentTeams());
+  const [selectedTeam, setSelectedTeamState] = useState(initialUrl.current.team || loadPinnedTeam() || '');
   const [teamYear, setTeamYearState] = useState(initialUrl.current.year || '');
 
   // 1:1 비교 상태
@@ -274,11 +280,22 @@ export function useWonjuPage() {
     }
   };
 
+  const swapComparePlayers = (currentA?: string, currentB?: string) => {
+    const aId = currentA ?? comparePlayerA;
+    const bId = currentB ?? comparePlayerB;
+    setComparePlayerAState(bId);
+    setComparePlayerBState(aId);
+    if (activeView === 'compare') {
+      writeUrlState({ view: 'compare', a: bId, b: aId }, 'replace');
+    }
+  };
+
   const deferredSearchQuery = useDeferredValue(searchQuery);
   const deferredTableQuery = useDeferredValue(tableQuery);
 
   const setSelectedTeam = (team: string) => {
     setSelectedTeamState(team);
+    if (team) setRecentTeams(saveRecentTeam(team));
     if (activeView === 'team') {
       writeUrlState({ view: 'team', team, year: teamYear || null }, 'replace');
     }
@@ -293,9 +310,16 @@ export function useWonjuPage() {
 
   const openTeamView = (team: string, year?: string) => {
     setSelectedTeamState(team);
+    if (team) setRecentTeams(saveRecentTeam(team));
     if (year) setTeamYearState(year);
     setActiveViewState('team');
+    setSearchOpen(false);
     writeUrlState({ view: 'team', team, year: year || teamYear || null }, 'push');
+  };
+
+  const togglePinTeam = (team: string) => {
+    const next = pinnedTeam === team ? savePinnedTeam(null) : savePinnedTeam(team);
+    setPinnedTeamState(next);
   };
 
   const handlePositionTabChange = (nextPos: 'BATTER' | 'PITCHER') => {
@@ -777,6 +801,7 @@ export function useWonjuPage() {
     setComparePeriod,
     setComparePlayerA,
     setComparePlayerB,
+    swapComparePlayers,
     searchQuery,
     setSearchQuery,
     searchOpen,
@@ -785,6 +810,9 @@ export function useWonjuPage() {
     recentSearches,
     removeRecentSearch,
     clearRecentSearches,
+    pinnedTeam,
+    recentTeams,
+    togglePinTeam,
     featuredSearchChips: useMemo(() => buildFeaturedSearchChips(topHighlights, allPlayers), [topHighlights, allPlayers]),
     relatedSearchChips: useMemo(
       () => buildRelatedSearchChips(searchResults[0] || selectedPlayer || null, allPlayers, mlInsights),

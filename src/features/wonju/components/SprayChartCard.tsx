@@ -778,7 +778,7 @@ export function SprayChartCard({ playerId, playerName, playerType, period }: Spr
             </svg>
 
             {/* Right legend inside field card (Savant style) */}
-            <div className="w-full sm:w-40 shrink-0 flex sm:flex-col flex-wrap gap-1.5 justify-center">
+            <div className="w-full sm:w-40 shrink-0 grid grid-cols-2 sm:flex sm:flex-col gap-1.5">
               {legendItems.map((ocKey) => {
                 const meta = OUTCOME_META[ocKey];
                 const cnt = countsByOutcome[ocKey];
@@ -788,7 +788,7 @@ export function SprayChartCard({ playerId, playerName, playerType, period }: Spr
                     key={ocKey}
                     type="button"
                     onClick={() => setOutcomeFilter(active ? null : ocKey)}
-                    className={`flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg border text-left text-xs transition-colors ${
+                    className={`flex items-center justify-between gap-2 px-2.5 py-2 sm:py-1.5 rounded-lg border text-left text-xs transition-colors ${
                       active
                         ? 'bg-card-2 border-white/60 text-white'
                         : cnt > 0
@@ -801,7 +801,7 @@ export function SprayChartCard({ playerId, playerName, playerType, period }: Spr
                         className="w-3 h-3 rounded-full shrink-0 border"
                         style={{ backgroundColor: meta.fill, borderColor: meta.stroke }}
                       />
-                      <span className="font-bold truncate">{meta.short}</span>
+                      <span className="font-bold whitespace-nowrap">{meta.short}</span>
                     </span>
                     <span className="font-mono font-bold tabular-nums text-[11px]">{cnt}</span>
                   </button>

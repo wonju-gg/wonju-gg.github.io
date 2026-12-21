@@ -102,11 +102,11 @@ function buildColumns(
       render: (r) => (
         <div className="min-w-0">
           <div className="flex items-center gap-1.5">
-            <span className="text-sm font-semibold text-white truncate max-w-[84px] sm:max-w-[96px]" title={r.player.name}>{r.player.name}</span>
+            <span className="text-sm font-semibold text-white whitespace-nowrap" title={r.player.name}>{r.player.name}</span>
             {r.ties > 0 && <span className="text-[11px] text-ink-3 whitespace-nowrap">외 {r.ties}명</span>}
           </div>
           <span
-            className="sm:hidden block text-[11px] text-ink-3 truncate max-w-[100px]"
+            className="sm:hidden block text-[11px] text-ink-3 truncate max-w-[140px]"
             title={mode === 'career' && r.period ? `${r.team} (${r.period})` : r.team}
           >
             {mode === 'career' && r.period ? `${r.team} · ${r.period}` : r.team}
@@ -120,7 +120,7 @@ function buildColumns(
       align: 'left',
       className: 'hidden sm:table-cell',
       render: (r) => (
-        <span className="block max-w-[104px] truncate text-xs text-ink-2" title={r.team}>
+        <span className="block max-w-[128px] truncate text-xs text-ink-2" title={r.team}>
           {r.team}
         </span>
       )
@@ -244,11 +244,11 @@ function buildPitcherColumns(mode: Mode, category: PitcherRecordCategory, showYe
       render: (r: RankedPitcherEntry) => (
         <div className="min-w-0">
           <div className="flex items-center gap-1.5">
-            <span className="text-sm font-semibold text-white truncate max-w-[84px] sm:max-w-[96px]" title={r.player.name}>{r.player.name}</span>
+            <span className="text-sm font-semibold text-white whitespace-nowrap" title={r.player.name}>{r.player.name}</span>
             {r.ties > 0 && <span className="text-[11px] text-ink-3 whitespace-nowrap">외 {r.ties}명</span>}
           </div>
           <span
-            className="sm:hidden block text-[11px] text-ink-3 truncate max-w-[100px]"
+            className="sm:hidden block text-[11px] text-ink-3 truncate max-w-[140px]"
             title={mode === 'career' && r.period ? `${r.team} (${r.period})` : r.team}
           >
             {mode === 'career' && r.period ? `${r.team} · ${r.period}` : r.team}
@@ -262,7 +262,7 @@ function buildPitcherColumns(mode: Mode, category: PitcherRecordCategory, showYe
       align: 'left' as const,
       className: 'hidden sm:table-cell',
       render: (r: RankedPitcherEntry) => (
-        <span className="block max-w-[104px] truncate text-xs text-ink-2" title={r.team}>
+        <span className="block max-w-[128px] truncate text-xs text-ink-2" title={r.team}>
           {r.team}
         </span>
       )
@@ -601,7 +601,7 @@ export default function RecordsView({
         <Pill>2008~2026</Pill>
       </PageHero>
 
-      <main className="flex-1 max-w-[1240px] w-full mx-auto px-4 py-6 space-y-4">
+      <main className="flex-1 max-w-[1240px] w-full mx-auto px-3 py-4 sm:px-4 sm:py-6 space-y-4">
         {/* 18시즌 타고투저 · 득점 환경 연대기 */}
         <section className="bg-card rounded-xl border border-line/70 overflow-hidden">
           <button

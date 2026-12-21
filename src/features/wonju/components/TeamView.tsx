@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Flame, Shield, Sparkles, TrendingUp, Users, Zap } from 'lucide-react';
+import { Flame, Shield, Sparkles, Star, TrendingUp, Users, Zap } from 'lucide-react';
 import {
   TIER_LIST,
   formatInnings,
@@ -24,7 +24,10 @@ export default function TeamView({
   selectedYear,
   onSelectTeam,
   onSelectYear,
-  onOpenPlayer
+  onOpenPlayer,
+  pinnedTeam,
+  recentTeams = [],
+  onTogglePinTeam
 }: {
   batters: any[];
   pitchers: any[];
@@ -37,6 +40,9 @@ export default function TeamView({
   onSelectTeam: (team: string) => void;
   onSelectYear: (year: string) => void;
   onOpenPlayer: (id: string, type?: 'BATTER' | 'PITCHER') => void;
+  pinnedTeam?: string | null;
+  recentTeams?: string[];
+  onTogglePinTeam?: (team: string) => void;
 }) {
   const [teamQuery, setTeamQuery] = useState('');
   const [leagueFilter, setLeagueFilter] = useState<'전체 리그' | '북원리그' | '영서리그'>('전체 리그');
@@ -263,11 +269,11 @@ export default function TeamView({
         <Pill>{directory.length}개 팀</Pill>
       </PageHero>
 
-      <main className="flex-1 max-w-[1240px] w-full mx-auto px-4 py-6 space-y-5">
+      <main className="flex-1 max-w-[1240px] w-full mx-auto px-3 py-4 sm:px-4 sm:py-6 space-y-5">
         {/* 팀 & 시즌 선택 */}
-        <section className="bg-card rounded-xl p-4 space-y-3">
+        <section className="bg-card rounded-xl p-3 sm:p-4 space-y-3">
           <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
-            <div className="flex flex-wrap items-center gap-2">
+            <div className="grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-2">
               <select
                 value={activeYear}
                 onChange={(e) => onSelectYear(e.target.value)}
@@ -280,17 +286,17 @@ export default function TeamView({
                 ))}
               </select>
 
-              <div className="inline-flex h-10 items-center bg-canvas p-1 rounded-lg">
+              <div className="inline-flex h-10 items-center justify-between sm:justify-start bg-canvas p-1 rounded-lg">
                 {([
                   ['전체 리그', '전체'],
-                  ['북원리그', '북원 (2부)'],
-                  ['영서리그', '영서 (3부)']
+                  ['북원리그', '북원'],
+                  ['영서리그', '영서']
                 ] as const).map(([val, label]) => (
                   <button
                     key={val}
                     type="button"
                     onClick={() => setLeagueFilter(val)}
-                    className={`px-2.5 py-1.5 rounded-md text-xs font-bold whitespace-nowrap transition-colors ${
+                    className={`flex-1 sm:flex-initial px-2 sm:px-2.5 py-1.5 rounded-md text-xs font-bold whitespace-nowrap transition-colors ${
                       leagueFilter === val ? 'bg-brand text-white' : 'text-ink-2 hover:text-white'
                     }`}
                   >
@@ -299,33 +305,50 @@ export default function TeamView({
                 ))}
               </div>
 
-              <select
-                value={activeTeam}
-                onChange={(e) => onSelectTeam(e.target.value)}
-                className="h-10 rounded-lg bg-card-2 px-3 text-sm font-bold text-white outline-none focus:ring-1 focus:ring-brand cursor-pointer max-w-[240px]"
-                aria-label="팀 선택"
-              >
-                {directory.map((d) => (
-                  <option key={d.team} value={d.team} className="bg-card-2">
-                    {d.team} ({d.players}명)
-                  </option>
-                ))}
-              </select>
+              <div className="col-span-2 sm:col-span-1 flex items-center gap-1.5 w-full sm:w-auto">
+                <select
+                  value={activeTeam}
+                  onChange={(e) => onSelectTeam(e.target.value)}
+                  className="h-10 rounded-lg bg-card-2 px-3 text-sm font-bold text-white outline-none focus:ring-1 focus:ring-brand cursor-pointer flex-1 min-w-0 sm:w-auto sm:max-w-[240px]"
+                  aria-label="팀 선택"
+                >
+                  {directory.map((d) => (
+                    <option key={d.team} value={d.team} className="bg-card-2">
+                      {d.team} ({d.players}명)
+                    </option>
+                  ))}
+                </select>
+                {onTogglePinTeam && activeTeam && (
+                  <button
+                    type="button"
+                    onClick={() => onTogglePinTeam(activeTeam)}
+                    title={pinnedTeam === activeTeam ? '내 팀 고정 해제' : '이 팀을 내 팀으로 고정 (다음 방문 시 기본 선택)'}
+                    className={`h-10 px-2.5 rounded-lg border inline-flex items-center gap-1 text-xs font-bold whitespace-nowrap shrink-0 transition-colors ${
+                      pinnedTeam === activeTeam
+                        ? 'bg-amber-400/20 border-amber-400/50 text-amber-200'
+                        : 'bg-canvas border-line text-ink-2 hover:text-white hover:border-amber-400/40'
+                    }`}
+                  >
+                    <Star className={`w-3.5 h-3.5 ${pinnedTeam === activeTeam ? 'fill-amber-300 text-amber-300' : ''}`} />
+                    <span>{pinnedTeam === activeTeam ? '내 팀' : '고정'}</span>
+                  </button>
+                )}
+              </div>
 
               <input
                 type="text"
                 value={teamQuery}
                 onChange={(e) => setTeamQuery(e.target.value)}
                 placeholder="팀 빠른 필터..."
-                className="h-10 w-40 rounded-lg bg-canvas px-3 text-xs text-white placeholder:text-ink-3 outline-none focus:ring-1 focus:ring-brand"
+                className="col-span-2 sm:col-span-1 h-10 w-full sm:w-40 rounded-lg bg-canvas px-3 text-xs text-white placeholder:text-ink-3 outline-none focus:ring-1 focus:ring-brand"
               />
             </div>
 
-            <div className="flex flex-wrap items-center gap-2 self-start md:self-auto">
+            <div className="flex flex-wrap items-center justify-between sm:justify-end gap-2">
               <div className="inline-flex bg-canvas p-1 rounded-lg">
                 <button
                   onClick={() => setTeamSubTab('roster')}
-                  className={`px-3 py-1 rounded-md text-xs font-bold whitespace-nowrap transition-colors ${
+                  className={`px-3 py-1.5 rounded-md text-xs font-bold whitespace-nowrap transition-colors ${
                     teamSubTab === 'roster' ? 'bg-coral text-white' : 'text-ink-2 hover:text-white'
                   }`}
                 >
@@ -333,7 +356,7 @@ export default function TeamView({
                 </button>
                 <button
                   onClick={() => setTeamSubTab('lineup')}
-                  className={`inline-flex items-center gap-1 px-3 py-1 rounded-md text-xs font-bold whitespace-nowrap transition-colors ${
+                  className={`inline-flex items-center gap-1 px-3 py-1.5 rounded-md text-xs font-bold whitespace-nowrap transition-colors ${
                     teamSubTab === 'lineup' ? 'bg-coral text-white' : 'text-ink-2 hover:text-white'
                   }`}
                 >
@@ -358,6 +381,43 @@ export default function TeamView({
               </div>
             </div>
           </div>
+
+          {!teamQuery.trim() && (pinnedTeam || recentTeams.length > 0) && (
+            <div className="flex flex-wrap items-center gap-1.5 pt-0.5 text-[11px]">
+              <span className="text-ink-3 font-semibold mr-0.5">바로가기</span>
+              {pinnedTeam && (
+                <button
+                  type="button"
+                  onClick={() => onSelectTeam(pinnedTeam)}
+                  className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full border font-bold whitespace-nowrap transition-colors ${
+                    pinnedTeam === activeTeam
+                      ? 'bg-amber-400/20 border-amber-400/50 text-amber-200'
+                      : 'bg-canvas border-line text-amber-200 hover:border-amber-400/50'
+                  }`}
+                >
+                  <Star className="w-3 h-3 fill-amber-300 text-amber-300" />
+                  {pinnedTeam}
+                </button>
+              )}
+              {recentTeams
+                .filter((t) => t !== pinnedTeam)
+                .slice(0, 3)
+                .map((t) => (
+                  <button
+                    key={`recent-team-${t}`}
+                    type="button"
+                    onClick={() => onSelectTeam(t)}
+                    className={`px-2.5 py-1 rounded-full border font-semibold whitespace-nowrap transition-colors ${
+                      t === activeTeam
+                        ? 'bg-brand/20 border-brand/50 text-brand-soft'
+                        : 'bg-canvas border-line/70 text-ink-2 hover:text-white'
+                    }`}
+                  >
+                    {t}
+                  </button>
+                ))}
+            </div>
+          )}
 
           {teamQuery.trim() && (
             <div className="flex flex-wrap gap-1.5 pt-1">
@@ -902,9 +962,9 @@ export default function TeamView({
                 </div>
                 <div className="overflow-x-auto max-h-[540px]">
                   <table className="w-full text-left border-collapse text-xs sm:text-sm">
-                    <thead className="sticky top-0 bg-card-2 border-b border-line text-[11px] text-ink-2 whitespace-nowrap">
+                    <thead className="sticky top-0 z-20 bg-card-2 border-b border-line text-[11px] text-ink-2 whitespace-nowrap">
                       <tr>
-                        <th className="py-2 px-2.5 sm:px-3">선수</th>
+                        <th className="sticky-col left-0 py-2 px-2.5 sm:px-3">선수</th>
                         <th className="py-2 px-1.5 sm:px-2 text-center">티어</th>
                         <th className="py-2 px-1.5 sm:px-2 text-right">타석</th>
                         <th className="py-2 px-1.5 sm:px-2 text-right">타율</th>
@@ -919,8 +979,8 @@ export default function TeamView({
                           onClick={() => onOpenPlayer(r.player.id, 'BATTER')}
                           className="hover:bg-white/[0.04] cursor-pointer transition-colors"
                         >
-                          <td className="py-2.5 px-2.5 sm:px-3 font-semibold text-white">
-                            <span className="block max-w-[84px] sm:max-w-none truncate" title={r.player.name}>{r.player.name}</span>
+                          <td className="sticky-col sticky-col-edge left-0 py-2.5 px-2.5 sm:px-3 font-semibold text-white">
+                            <span className="block whitespace-nowrap" title={r.player.name}>{r.player.name}</span>
                           </td>
                           <td className="py-2.5 px-1.5 sm:px-2 text-center whitespace-nowrap"><TierBadge tier={r.tier} size="sm" /></td>
                           <td className="py-2.5 px-1.5 sm:px-2 text-right font-mono text-ink-2 tabular-nums whitespace-nowrap">{r.stats.pa}</td>
@@ -941,9 +1001,9 @@ export default function TeamView({
                 </div>
                 <div className="overflow-x-auto max-h-[540px]">
                   <table className="w-full text-left border-collapse text-xs sm:text-sm">
-                    <thead className="sticky top-0 bg-card-2 border-b border-line text-[11px] text-ink-2 whitespace-nowrap">
+                    <thead className="sticky top-0 z-20 bg-card-2 border-b border-line text-[11px] text-ink-2 whitespace-nowrap">
                       <tr>
-                        <th className="py-2 px-2.5 sm:px-3">선수</th>
+                        <th className="sticky-col left-0 py-2 px-2.5 sm:px-3">선수</th>
                         <th className="py-2 px-1.5 sm:px-2 text-center">티어</th>
                         <th className="py-2 px-1.5 sm:px-2 text-right">이닝</th>
                         <th className="py-2 px-1.5 sm:px-2 text-right">승-패</th>
@@ -963,8 +1023,8 @@ export default function TeamView({
                             onClick={() => onOpenPlayer(r.player.id, 'PITCHER')}
                             className="hover:bg-white/[0.04] cursor-pointer transition-colors"
                           >
-                            <td className="py-2.5 px-2.5 sm:px-3 font-semibold text-white">
-                              <span className="block max-w-[84px] sm:max-w-none truncate" title={r.player.name}>{r.player.name}</span>
+                            <td className="sticky-col sticky-col-edge left-0 py-2.5 px-2.5 sm:px-3 font-semibold text-white">
+                              <span className="block whitespace-nowrap" title={r.player.name}>{r.player.name}</span>
                             </td>
                             <td className="py-2.5 px-1.5 sm:px-2 text-center whitespace-nowrap"><TierBadge tier={r.tier} size="sm" /></td>
                             <td className="py-2.5 px-1.5 sm:px-2 text-right font-mono text-white tabular-nums whitespace-nowrap">{formatInnings(r.stats.outs)}</td>
@@ -1034,10 +1094,10 @@ export default function TeamView({
               </div>
               <div className="overflow-x-auto max-h-[420px]">
                 <table className="w-full text-left border-collapse text-xs sm:text-sm">
-                  <thead className="sticky top-0 bg-card-2 border-b border-line text-[11px] text-ink-2 whitespace-nowrap">
+                  <thead className="sticky top-0 z-20 bg-card-2 border-b border-line text-[11px] text-ink-2 whitespace-nowrap">
                     <tr>
-                      <th className="py-2 px-1.5 sm:px-3 w-7 sm:w-10">순위</th>
-                      <th className="py-2 px-1.5 sm:px-3">팀</th>
+                      <th className="sticky-col left-0 py-2 px-1.5 sm:px-3 w-8 sm:w-10">순위</th>
+                      <th className="sticky-col sticky-col-edge left-8 sm:left-10 py-2 px-1.5 sm:px-3">팀</th>
                       <th className="py-2 px-2 hidden sm:table-cell">리그</th>
                       <th className="py-2 px-1 sm:px-2 text-right">Elo</th>
                       <th className="py-2 px-2 text-right hidden md:table-cell">SRS</th>
@@ -1077,10 +1137,10 @@ export default function TeamView({
                               row.team === activeTeam ? 'bg-brand/10' : ''
                             }`}
                           >
-                            <td className="py-2.5 px-1.5 sm:px-3 font-mono font-bold text-ink-2 tabular-nums whitespace-nowrap">{idx + 1}</td>
-                            <td className="py-2.5 px-1.5 sm:px-3 font-semibold text-white">
+                            <td className="sticky-col left-0 py-2.5 px-1.5 sm:px-3 font-mono font-bold text-ink-2 tabular-nums whitespace-nowrap">{idx + 1}</td>
+                            <td className="sticky-col sticky-col-edge left-8 sm:left-10 py-2.5 px-1.5 sm:px-3 font-semibold text-white">
                               <div className="flex items-center gap-1 min-w-0">
-                                <span className="block max-w-[104px] sm:max-w-none truncate" title={row.team}>{row.team}</span>
+                                <span className="block max-w-[132px] sm:max-w-none truncate" title={row.team}>{row.team}</span>
                                 {titleBadges.map((tl) => (
                                   <span key={tl} title={tl} className="text-xs leading-none shrink-0">
                                     {tl.split(' ')[0]}

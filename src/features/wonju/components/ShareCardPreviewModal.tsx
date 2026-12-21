@@ -91,27 +91,28 @@ export function ShareCardPreviewModal({
       aria-modal="true"
       aria-label={card.title}
       onClick={onClose}
-      className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-3 sm:p-5 overflow-y-auto"
+      className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-5 overflow-y-auto"
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="bg-card border border-line rounded-2xl max-w-3xl w-full p-4 sm:p-5 space-y-3.5 shadow-2xl my-auto"
+        className="bg-card border-t sm:border border-line rounded-t-2xl sm:rounded-2xl max-w-3xl w-full p-4 sm:p-5 safe-bottom space-y-3.5 shadow-2xl sm:my-auto max-h-[92vh] overflow-y-auto"
       >
+        <div className="sm:hidden w-10 h-1 rounded-full bg-line mx-auto -mt-1 mb-1" />
         <div className="flex items-start justify-between gap-3">
           <div className="min-w-0">
             <h2 className="text-sm sm:text-base font-black text-white flex items-center gap-2">
               <Camera className="w-4 h-4 text-brand-soft shrink-0" />
               <span className="truncate">{card.title}</span>
             </h2>
-            <p className="text-[11px] text-ink-3 mt-0.5 truncate">
-              {card.subtitle} · 이미지를 <strong className="text-slate-200">길게 눌러 저장/복사</strong>하거나 바로 스크린샷 캡처하세요
+            <p className="text-[11px] text-ink-3 mt-0.5 leading-snug">
+              {card.subtitle} · 이미지를 <strong className="text-slate-200">길게 눌러 저장/복사</strong>하거나 공유하세요
             </p>
           </div>
           <button
             type="button"
             onClick={onClose}
             aria-label="닫기"
-            className="p-1.5 rounded-lg bg-canvas hover:bg-white/[0.08] text-ink-2 hover:text-white transition-colors shrink-0"
+            className="p-2 rounded-lg bg-canvas hover:bg-white/[0.08] text-ink-2 hover:text-white transition-colors shrink-0"
           >
             <X className="w-4 h-4" />
           </button>
@@ -121,7 +122,7 @@ export function ShareCardPreviewModal({
           <img
             src={card.dataUrl}
             alt={card.title}
-            className="max-h-[62vh] w-auto max-w-full object-contain rounded-xl shadow-lg"
+            className="max-h-[55vh] sm:max-h-[62vh] w-auto max-w-full object-contain rounded-xl shadow-lg"
           />
         </div>
 
@@ -131,22 +132,22 @@ export function ShareCardPreviewModal({
           </p>
         )}
 
-        <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+        <div className="flex flex-col sm:flex-row sm:flex-wrap sm:items-center sm:justify-between gap-2 pt-1">
           <button
             type="button"
             onClick={() => setCaptureOnly(true)}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-brand hover:brightness-110 text-xs font-extrabold text-white transition"
+            className="w-full sm:w-auto inline-flex items-center justify-center gap-1.5 px-3.5 py-2.5 sm:py-2 rounded-xl bg-brand hover:brightness-110 text-xs font-extrabold text-white transition"
           >
             <Maximize2 className="w-3.5 h-3.5" />
             캡처용 전체화면 (UI 숨김)
           </button>
 
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-2">
             {canClipboardImg && (
               <button
                 type="button"
                 onClick={handleCopyImg}
-                className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-card-2 hover:bg-white/[0.08] border border-line text-xs font-bold text-slate-200 transition-colors"
+                className="inline-flex items-center justify-center gap-1.5 px-3 py-2.5 sm:py-2 rounded-xl bg-card-2 hover:bg-white/[0.08] border border-line text-xs font-bold text-slate-200 transition-colors"
               >
                 {copiedImg ? <Check className="w-3.5 h-3.5 text-emerald-400" /> : <Copy className="w-3.5 h-3.5 text-brand-soft" />}
                 {copiedImg ? '복사됨' : '이미지 복사'}
@@ -157,7 +158,7 @@ export function ShareCardPreviewModal({
               <button
                 type="button"
                 onClick={handleNativeShare}
-                className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-400/35 text-xs font-bold text-emerald-200 transition-colors"
+                className="inline-flex items-center justify-center gap-1.5 px-3 py-2.5 sm:py-2 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-400/35 text-xs font-bold text-emerald-200 transition-colors"
               >
                 <Share2 className="w-3.5 h-3.5 text-emerald-300" />
                 단톡방 공유

@@ -1,5 +1,5 @@
 import { useState, type ReactNode, type RefObject } from 'react';
-import { Award, BarChart3, BookOpen, Clock, Eye, Flame, Medal, Search, Sparkles, Swords, Trash2, Trophy, User, Users, X } from 'lucide-react';
+import { Award, BarChart3, BookOpen, Clock, Eye, Flame, Medal, Search, Sparkles, Star, Swords, Trash2, Trophy, User, Users, X } from 'lucide-react';
 import { computeBatterStats, computePitcherStats, formatInnings, formatRate } from '../domain';
 import type { SearchChipItem } from '../searchSuggestions';
 import { TeamBadge, TierBadge } from './Shared';
@@ -87,6 +87,9 @@ type AppHeaderProps = {
   onClearRecentSearches?: () => void;
   featuredSearchChips?: SearchChipItem[];
   relatedSearchChips?: SearchChipItem[];
+  pinnedTeam?: string | null;
+  recentTeams?: string[];
+  onOpenTeam?: (team: string) => void;
 };
 
 export function AppHeader({
@@ -106,7 +109,10 @@ export function AppHeader({
   onRemoveRecentSearch,
   onClearRecentSearches,
   featuredSearchChips = [],
-  relatedSearchChips = []
+  relatedSearchChips = [],
+  pinnedTeam,
+  recentTeams = [],
+  onOpenTeam
 }: AppHeaderProps) {
   const updated = formatUpdated(lastUpdated);
 
@@ -130,14 +136,14 @@ export function AppHeader({
             <DailyHitsBadge />
             <button
               onClick={onOpenTierGuide}
-              className="sm:hidden inline-flex items-center gap-1 text-rose-300 hover:text-white transition-colors whitespace-nowrap"
+              className="sm:hidden inline-flex items-center gap-1 min-h-[36px] px-1.5 text-rose-300 hover:text-white transition-colors whitespace-nowrap"
             >
               <Award className="w-3.5 h-3.5" />
               티어 기준
             </button>
             <button
               onClick={onOpenGlossary}
-              className="sm:hidden inline-flex items-center gap-1 text-ink-2 hover:text-white transition-colors whitespace-nowrap"
+              className="sm:hidden inline-flex items-center gap-1 min-h-[36px] px-1.5 text-ink-2 hover:text-white transition-colors whitespace-nowrap"
             >
               <BookOpen className="w-3.5 h-3.5" />
               용어
@@ -148,17 +154,17 @@ export function AppHeader({
 
       {/* 2단: 로고 + 검색 */}
       <div className="bg-card/70 border-b border-line/50">
-        <div className="max-w-[1240px] mx-auto px-4 py-3 flex items-center gap-3">
+        <div className="max-w-[1240px] mx-auto px-3 sm:px-4 py-2.5 sm:py-3 flex items-center gap-2.5 sm:gap-3">
           <button
             onClick={() => onChangeView('leaderboard')}
             aria-label="WONJU.GG 홈"
-            className="shrink-0 w-11 h-11 rounded-xl bg-gradient-to-br from-coral via-rose-500 to-brand flex items-center justify-center shadow-lg shadow-coral/20 hover:scale-105 transition-transform"
+            className="shrink-0 w-10 h-10 sm:w-11 sm:h-11 rounded-xl bg-gradient-to-br from-coral via-rose-500 to-brand flex items-center justify-center shadow-lg shadow-coral/20 hover:scale-105 transition-transform"
           >
             <Trophy className="w-5 h-5 text-white" />
           </button>
 
           <div className="relative flex-1" ref={searchRef}>
-            <Search className="w-4.5 h-4.5 text-ink-3 absolute left-4 top-1/2 -translate-y-1/2 pointer-events-none" />
+            <Search className="w-4 h-4 sm:w-4.5 sm:h-4.5 text-ink-3 absolute left-3.5 sm:left-4 top-1/2 -translate-y-1/2 pointer-events-none" />
             <input
               type="text"
               value={searchQuery}
@@ -168,23 +174,59 @@ export function AppHeader({
                 onSearchOpenChange(true);
               }}
               placeholder="선수 이름, 팀 검색..."
-              className="w-full h-12 bg-card-2 border border-transparent focus:border-brand rounded-lg pl-11 pr-20 text-sm text-white placeholder:text-ink-3 outline-none transition-colors"
+              className="w-full h-11 sm:h-12 bg-card-2 border border-transparent focus:border-brand rounded-lg pl-10 sm:pl-11 pr-16 sm:pr-20 text-sm text-white placeholder:text-ink-3 outline-none transition-colors"
             />
-            <span className="absolute right-4 top-1/2 -translate-y-1/2 text-sm font-black text-coral/90 pointer-events-none">
+            <span className="absolute right-3.5 sm:right-4 top-1/2 -translate-y-1/2 text-xs sm:text-sm font-black text-coral/90 pointer-events-none">
               .GG
             </span>
             {searchQuery && (
               <button
                 onClick={() => onSearchQueryChange('')}
                 aria-label="검색어 지우기"
-                className="absolute right-12 top-1/2 -translate-y-1/2 text-ink-3 hover:text-white"
+                className="absolute right-10 sm:right-12 top-1/2 -translate-y-1/2 p-1.5 text-ink-3 hover:text-white"
               >
                 <X className="w-4 h-4" />
               </button>
             )}
 
-            {searchOpen && searchQuery.trim().length === 0 && (recentSearches.length > 0 || featuredSearchChips.length > 0) && (
+            {searchOpen &&
+              searchQuery.trim().length === 0 &&
+              (pinnedTeam || recentTeams.length > 0 || recentSearches.length > 0 || featuredSearchChips.length > 0) && (
               <div className="absolute left-0 right-0 mt-2 bg-card-2 border border-line rounded-xl shadow-2xl overflow-hidden z-50 divide-y divide-line/60">
+                {(pinnedTeam || recentTeams.length > 0) && onOpenTeam && (
+                  <div className="p-3.5 space-y-2">
+                    <span className="text-[11px] font-bold text-amber-300 inline-flex items-center gap-1.5">
+                      <Star className="w-3.5 h-3.5 fill-amber-300 text-amber-300" />
+                      내 팀 · 최근 본 팀
+                    </span>
+                    <div className="flex flex-wrap gap-1.5">
+                      {pinnedTeam && (
+                        <button
+                          type="button"
+                          onClick={() => onOpenTeam(pinnedTeam)}
+                          className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-amber-400/15 border border-amber-400/45 text-xs font-bold text-amber-200 hover:bg-amber-400/25 transition-colors"
+                        >
+                          <Star className="w-3 h-3 fill-amber-300 text-amber-300" />
+                          <span>{pinnedTeam}</span>
+                        </button>
+                      )}
+                      {recentTeams
+                        .filter((t) => t !== pinnedTeam)
+                        .map((t) => (
+                          <button
+                            key={`header-team-${t}`}
+                            type="button"
+                            onClick={() => onOpenTeam(t)}
+                            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-canvas border border-line/80 hover:border-brand/60 text-xs font-bold text-slate-200 hover:text-white transition-colors"
+                          >
+                            <Users className="w-3 h-3 text-brand-soft" />
+                            <span>{t}</span>
+                          </button>
+                        ))}
+                    </div>
+                  </div>
+                )}
+
                 {recentSearches.length > 0 && (
                   <div className="p-3.5 space-y-2">
                     <div className="flex items-center justify-between gap-2">
@@ -212,7 +254,7 @@ export function AppHeader({
                           <button
                             type="button"
                             onClick={() => onOpenPlayer(item.id, item.type)}
-                            className="pl-2.5 pr-1.5 py-1 text-xs font-bold text-white inline-flex items-center gap-1.5"
+                            className="pl-2.5 pr-1.5 py-1.5 text-xs font-bold text-white inline-flex items-center gap-1.5"
                           >
                             <span>{item.name}</span>
                             <span className="text-[11px] font-normal text-ink-3">{item.type === 'BATTER' ? '타' : '투'}</span>
@@ -225,7 +267,7 @@ export function AppHeader({
                                 onRemoveRecentSearch(item.id, item.type);
                               }}
                               aria-label={`${item.name} 최근 검색 삭제`}
-                              className="pr-2 pl-0.5 py-1 text-ink-3 hover:text-white"
+                              className="pr-2 pl-1 py-1.5 text-ink-3 hover:text-white"
                             >
                               <X className="w-3 h-3" />
                             </button>
@@ -248,7 +290,7 @@ export function AppHeader({
                           key={`feat-${item.id}-${item.type}`}
                           type="button"
                           onClick={() => onOpenPlayer(item.id, item.type)}
-                          className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-canvas hover:bg-white/[0.06] border border-line/70 hover:border-coral/50 text-xs transition-colors"
+                          className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-canvas hover:bg-white/[0.06] border border-line/70 hover:border-coral/50 text-xs transition-colors"
                         >
                           <span className="font-bold text-white">{item.name}</span>
                           {item.tag && <span className="text-[11px] font-mono text-brand-soft">{item.tag}</span>}
@@ -353,9 +395,9 @@ export function AppHeader({
         </div>
       </div>
 
-      {/* 3단: 메뉴 탭 (코랄 밑줄) — 스크롤 시 상단 고정 */}
-      <nav className="sticky top-0 z-40 bg-card border-b border-line/70">
-        <div className="max-w-[1240px] mx-auto px-1 sm:px-4 grid grid-cols-6 sm:flex sm:items-stretch sm:gap-5">
+      {/* 3단: 메뉴 탭 (코랄 밑줄) — 데스크톱 상단 고정, 모바일은 5열 균등 배분 + 하단 독 병행 */}
+      <nav className="sm:sticky sm:top-0 z-40 bg-card border-b border-line/70">
+        <div className="max-w-[1240px] mx-auto px-1 sm:px-4 grid grid-cols-5 sm:flex sm:items-stretch sm:gap-5">
           {NAV_TABS.map((tab) => {
             const Icon = tab.icon;
             const active = activeView === tab.id;
@@ -363,20 +405,59 @@ export function AppHeader({
               <button
                 key={tab.id}
                 onClick={() => onChangeView(tab.id)}
-                className={`relative h-[54px] sm:h-[52px] shrink-0 inline-flex flex-col sm:flex-row items-center justify-center gap-0.5 sm:gap-1.5 px-0.5 sm:px-1 text-[11px] sm:text-[15px] font-medium whitespace-nowrap transition-colors ${
+                className={`relative h-[50px] sm:h-[52px] shrink-0 inline-flex flex-col sm:flex-row items-center justify-center gap-0.5 sm:gap-1.5 px-0.5 sm:px-1 text-[11px] sm:text-[15px] font-medium whitespace-nowrap transition-colors ${
                   active ? 'text-white' : 'text-ink-2 hover:text-white'
                 }`}
               >
                 <Icon className="w-4 h-4 shrink-0" />
                 <span className="sm:hidden">{tab.shortLabel}</span>
                 <span className="hidden sm:inline">{tab.label}</span>
-                {active && <span className="absolute left-1 right-1 sm:left-0 sm:right-0 bottom-0 h-[3px] bg-coral rounded-t" />}
+                {active && <span className="absolute left-1.5 right-1.5 sm:left-0 sm:right-0 bottom-0 h-[3px] bg-coral rounded-t" />}
               </button>
             );
           })}
         </div>
       </nav>
     </>
+  );
+}
+
+export function MobileBottomNav({
+  activeView,
+  onChangeView
+}: {
+  activeView: AppView;
+  onChangeView: (view: AppView) => void;
+}) {
+  return (
+    <nav
+      aria-label="모바일 하단 내비게이션"
+      className="sm:hidden fixed bottom-0 inset-x-0 z-40 bg-card/95 backdrop-blur-md border-t border-line/80 safe-bottom shadow-[0_-4px_20px_rgba(0,0,0,0.45)]"
+    >
+      <div className="grid grid-cols-5">
+        {NAV_TABS.map((tab) => {
+          const Icon = tab.icon;
+          const active = activeView === tab.id;
+          return (
+            <button
+              key={`bottom-${tab.id}`}
+              type="button"
+              onClick={() => {
+                onChangeView(tab.id);
+                window.scrollTo({ top: 0, behavior: 'smooth' });
+              }}
+              className={`relative h-14 inline-flex flex-col items-center justify-center gap-0.5 text-[11px] font-semibold whitespace-nowrap transition-colors ${
+                active ? 'text-white' : 'text-ink-2 hover:text-white'
+              }`}
+            >
+              {active && <span className="absolute top-0 left-2.5 right-2.5 h-[2.5px] bg-coral rounded-b" />}
+              <Icon className={`w-4 h-4 ${active ? 'text-coral' : 'text-ink-2'}`} />
+              <span>{tab.shortLabel}</span>
+            </button>
+          );
+        })}
+      </div>
+    </nav>
   );
 }
 

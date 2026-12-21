@@ -703,7 +703,7 @@ export default function LeaderboardView({
                     <thead className="sticky top-0 z-20 bg-card-2 shadow-[0_2px_10px_rgba(0,0,0,0.45)]">
                       <tr className="bg-card-2 border-b border-line">
                         <th className="sticky-col left-0 py-2 sm:py-2.5 px-1 text-center text-[11px] font-bold text-ink-2 w-[38px] min-w-[38px] sm:w-[52px] sm:min-w-[52px]">순위</th>
-                        <StatTh label="선수 · 팀" sortKey="name" sortConfig={sortConfig} onSort={handleSort} align="left" className="sticky-col sticky-col-edge left-[38px] sm:left-[52px] w-[124px] min-w-[124px] max-w-[132px] sm:w-auto sm:min-w-[220px] sm:max-w-none" />
+                        <StatTh label="선수 · 팀" sortKey="name" sortConfig={sortConfig} onSort={handleSort} align="left" className="sticky-col sticky-col-edge left-[38px] sm:left-[52px] w-[140px] min-w-[140px] max-w-[156px] sm:w-auto sm:min-w-[220px] sm:max-w-none" />
                         <StatTh label="티어" sortKey="tier" sortConfig={sortConfig} onSort={handleSort} align="center" className="hidden sm:table-cell w-20" />
                         <StatTh label="경기" sub="G" tip="출전한 총 경기 수" sortKey="g" sortConfig={sortConfig} onSort={handleSort} />
 
@@ -831,9 +831,9 @@ export default function LeaderboardView({
                                 <RankNumber rank={rank} />
                               </td>
 
-                              <td className="sticky-col sticky-col-edge left-[38px] sm:left-[52px] py-2.5 sm:py-3 px-2 sm:px-3 w-[124px] min-w-[124px] max-w-[132px] sm:w-auto sm:min-w-[220px] sm:max-w-none">
+                              <td className="sticky-col sticky-col-edge left-[38px] sm:left-[52px] py-2.5 sm:py-3 px-2 sm:px-3 w-[140px] min-w-[140px] max-w-[156px] sm:w-auto sm:min-w-[220px] sm:max-w-none">
                                 <div className="flex items-center gap-1 sm:gap-1.5 flex-wrap">
-                                  <span className="font-bold text-white group-hover:text-brand-soft transition-colors truncate max-w-[78px] sm:max-w-none">
+                                  <span className="font-bold text-white group-hover:text-brand-soft transition-colors whitespace-nowrap">
                                     {player.name}
                                   </span>
                                   <span className="sm:hidden inline-flex items-center shrink-0">
@@ -1023,7 +1023,45 @@ export default function LeaderboardView({
               </section>
             ) : (
               /* 포켓몬 챔피언스 수집형 도감 카드 그리드 */
-              <section className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
+              <div className="space-y-3">
+                <div className="bg-card border border-line/70 rounded-xl px-3 py-2 flex flex-wrap items-center justify-between gap-2">
+                  <span className="text-[11px] font-bold text-ink-2">카드 정렬 기준</span>
+                  <div className="flex flex-wrap items-center gap-1">
+                    {(positionTab === 'BATTER'
+                      ? [
+                          ['ops', 'OPS'],
+                          ['avg', '타율'],
+                          ['hr', '홈런'],
+                          ['tier', '티어'],
+                          ['pa', '타석'],
+                        ]
+                      : [
+                          ['eraSafe', 'ERA'],
+                          ['w', '승리'],
+                          ['so', '탈삼진'],
+                          ['outs', '이닝'],
+                          ['tier', '티어'],
+                        ]
+                    ).map(([key, label]) => {
+                      const active = sortConfig.key === key;
+                      return (
+                        <button
+                          key={key}
+                          type="button"
+                          onClick={() => handleSort(key)}
+                          className={`px-2.5 py-1 rounded-lg text-xs font-bold whitespace-nowrap transition-colors ${
+                            active
+                              ? 'bg-coral text-white'
+                              : 'bg-canvas text-ink-2 hover:text-white border border-line/60'
+                          }`}
+                        >
+                          {label} {active ? (sortConfig.dir === 'asc' ? '↑' : '↓') : ''}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+                <section className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3 sm:gap-4">
                 {pagedRows.length === 0 ? (
                   <div className="col-span-full bg-card rounded-xl py-16 text-center text-ink-2 text-sm">
                     선택한 조건에 해당하는 기록이 없습니다.
@@ -1114,7 +1152,8 @@ export default function LeaderboardView({
                     );
                   })
                 )}
-              </section>
+                </section>
+              </div>
             )}
 
             {/* 페이지네이션 */}

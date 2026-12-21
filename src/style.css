@@ -165,3 +165,21 @@ tbody tr:hover > .sticky-col {
 ::-webkit-scrollbar-thumb:hover {
   background: #565668;
 }
+
+/* 모바일 UX 보정: iOS Safari 입력 자동확대 차단 · 터치 하이라이트 제거 · 노치 Safe-Area */
+html,
+body {
+  -webkit-tap-highlight-color: transparent;
+}
+
+@media (max-width: 639px) {
+  input[type="text"],
+  input[type="search"],
+  textarea {
+    font-size: 16px !important;
+  }
+}
+
+.safe-bottom {
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+}

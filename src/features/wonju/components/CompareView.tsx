@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { Award, BarChart3, Check, Link2, Swords } from 'lucide-react';
+import { ArrowLeftRight, Award, BarChart3, Check, Link2, Swords } from 'lucide-react';
 import { copyShareUrl } from '../shareCard';
 import { formatInnings, formatRate } from '../domain';
 import { ArchetypeChip, PlayerSearchSelect, TeamBadge, TierBadge } from './Shared';
@@ -15,6 +15,7 @@ export type CompareViewProps = {
   compareData: any;
   setComparePlayerA: (id: string) => void;
   setComparePlayerB: (id: string) => void;
+  swapComparePlayers: (currentA?: string, currentB?: string) => void;
   eraBasis: number;
   openPlayerProfile: (id: string, type?: 'BATTER' | 'PITCHER') => void;
   mlInsights?: any;
@@ -32,6 +33,7 @@ export default function CompareView({
   compareData,
   setComparePlayerA,
   setComparePlayerB,
+  swapComparePlayers,
   eraBasis,
   openPlayerProfile,
   mlInsights,
@@ -179,8 +181,8 @@ export default function CompareView({
                 </>
               ) : (
               <>
-              <section className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                <div className="bg-card border-2 border-brand/50 rounded-xl p-5 space-y-3">
+              <section className="grid grid-cols-1 md:grid-cols-2 gap-3 sm:gap-4">
+                <div className="bg-card border-2 border-brand/50 rounded-xl p-4 sm:p-5 space-y-3">
                   <div className="flex items-center justify-between">
                     <span className="text-xs font-black text-brand-soft">선수 A</span>
                     {compareData.a && (
@@ -215,7 +217,24 @@ export default function CompareView({
                   )}
                 </div>
 
-                <div className="bg-card border-2 border-rose-500/50 rounded-xl p-5 space-y-3">
+                {compareData.a && compareData.b && (
+                  <div className="md:hidden flex justify-center -my-1.5">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const aId = compareData.a.player.id;
+                        const bId = compareData.b.player.id;
+                        swapComparePlayers(aId, bId);
+                      }}
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-card-2 border border-line text-xs font-bold text-slate-200 hover:text-white shadow"
+                    >
+                      <ArrowLeftRight className="w-3.5 h-3.5 text-brand-soft" />
+                      선수 A ⇄ B 자리 바꾸기
+                    </button>
+                  </div>
+                )}
+
+                <div className="bg-card border-2 border-rose-500/50 rounded-xl p-4 sm:p-5 space-y-3">
                   <div className="flex items-center justify-between">
                     <span className="text-xs font-black text-rose-400">선수 B</span>
                     {compareData.b && (

@@ -80,8 +80,10 @@ export default function ProfileView({
   const [previewCard, setPreviewCard] = useState<GeneratedShareCard | null>(null);
   const [playersMetaMap, setPlayersMetaMap] = useState<Record<string, PlayerBoxMeta> | null>(null);
   const [mathForecasts, setMathForecasts] = useState<MathForecastsData | null>(null);
+  const [showAllBadges, setShowAllBadges] = useState(false);
 
   useEffect(() => {
+    setShowAllBadges(false);
     if (!selectedPlayer) return;
     let alive = true;
     loadPlayersMeta().then((d) => alive && d && setPlayersMetaMap(d));
@@ -407,14 +409,25 @@ export default function ProfileView({
                         {titleAwards.slice(0, 8).map((aw, idx) => (
                           <span
                             key={`${aw.year}-${aw.competition}-${aw.label}-${idx}`}
-                            className="inline-flex flex-wrap items-center gap-x-1 px-2 py-0.5 rounded-lg sm:rounded-full bg-amber-400/15 border border-amber-400/35 text-[11px] font-bold text-amber-200 leading-snug"
+                            className={`${
+                              !showAllBadges && idx >= 3 ? 'hidden sm:inline-flex' : 'inline-flex'
+                            } flex-wrap items-center gap-x-1 px-2 py-0.5 rounded-lg sm:rounded-full bg-amber-400/15 border border-amber-400/35 text-[11px] font-bold text-amber-200 leading-snug`}
                           >
                             <span>{aw.year} {aw.competition}</span>
                             <span className="whitespace-nowrap">{aw.label} 1위</span>
                           </span>
                         ))}
+                        {!showAllBadges && titleAwards.length > 3 && (
+                          <button
+                            type="button"
+                            onClick={() => setShowAllBadges(true)}
+                            className="sm:hidden px-2 py-0.5 rounded-lg bg-card-2 border border-line text-[11px] font-bold text-amber-200"
+                          >
+                            +{titleAwards.length - 3}개 더보기
+                          </button>
+                        )}
                         {titleAwards.length > 8 && (
-                          <span className="text-[11px] text-ink-3 font-semibold">외 {titleAwards.length - 8}회</span>
+                          <span className="hidden sm:inline text-[11px] text-ink-3 font-semibold">외 {titleAwards.length - 8}회</span>
                         )}
                       </div>
                     )}
@@ -424,7 +437,7 @@ export default function ProfileView({
                         <span className="text-[11px] text-sky-300 font-bold inline-flex items-center gap-1 mr-0.5 shrink-0">
                           <Award className="w-3.5 h-3.5" /> 도감 업적:
                         </span>
-                        {playerBadges.map((b) => {
+                        {playerBadges.map((b, idx) => {
                           const toneCls =
                             b.tone === 'rose'
                               ? 'bg-rose-500/15 border-rose-400/35 text-rose-200'
@@ -441,12 +454,23 @@ export default function ProfileView({
                             <span
                               key={b.id}
                               title={b.desc}
-                              className={`inline-flex items-center px-2 py-0.5 rounded-md border text-[11px] font-bold whitespace-nowrap ${toneCls}`}
+                              className={`${
+                                !showAllBadges && idx >= 3 ? 'hidden sm:inline-flex' : 'inline-flex'
+                              } items-center px-2 py-0.5 rounded-md border text-[11px] font-bold whitespace-nowrap ${toneCls}`}
                             >
                               {b.label}
                             </span>
                           );
                         })}
+                        {!showAllBadges && playerBadges.length > 3 && (
+                          <button
+                            type="button"
+                            onClick={() => setShowAllBadges(true)}
+                            className="sm:hidden px-2 py-0.5 rounded-md bg-card-2 border border-line text-[11px] font-bold text-sky-200"
+                          >
+                            +{playerBadges.length - 3}개 더보기
+                          </button>
+                        )}
                       </div>
                     )}
                   </div>

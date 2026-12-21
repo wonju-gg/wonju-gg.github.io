@@ -22,6 +22,7 @@ from scipy.sparse import lil_matrix
 from scipy.sparse.linalg import lsqr
 from scipy.stats import norm
 from sklearn.ensemble import HistGradientBoostingClassifier, HistGradientBoostingRegressor
+from sklearn.isotonic import IsotonicRegression
 from sklearn.linear_model import LogisticRegression, Ridge
 from sklearn.mixture import GaussianMixture
 from sklearn.preprocessing import StandardScaler
@@ -1439,6 +1440,9 @@ def build_win_expectancy(
             dtype=np.float64,
         )
         probs = final_clf.predict_proba(grid_X)[:, 1]
+        probs = IsotonicRegression(increasing=True, out_of_bounds="clip").fit_transform(
+            np.arange(-6, 7, dtype=np.float64), probs
+        )
         table[str(h)] = {str(d): round(float(p), 3) for d, p in zip(range(-6, 7), probs)}
 
     # Top 5 lowest mid-game Win Expectancy comebacks in boxscore history

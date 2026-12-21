@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-21T07:00:34Z",
+  "generated_at": "2026-12-21T08:40:14Z",
   "pa_tuple_schema": [
     "inning",
     "outcome",
@@ -16,6 +16,12 @@
     "2009",
     "2010",
     "2011",
+    "2012",
+    "2013",
+    "2014",
+    "2015",
+    "2016",
+    "2017",
     "2018",
     "2019",
     "2020",
@@ -27,13 +33,19 @@
     "2026"
   ],
   "has_unknown_season": false,
-  "total_games": 3827,
+  "total_games": 7384,
   "game_counts": {
     "2008": 119,
     "2009": 132,
     "2010": 231,
     "2011": 435,
-    "2018": 3,
+    "2012": 384,
+    "2013": 421,
+    "2014": 509,
+    "2015": 482,
+    "2016": 749,
+    "2017": 486,
+    "2018": 529,
     "2019": 484,
     "2020": 441,
     "2021": 441,
@@ -44,14 +56,14 @@
     "2026": 241
   },
   "league_counts": {
-    "북원": 2160,
+    "북원": 3678,
     "원주시 야구연합회 (2011 토요리그)": 182,
-    "영서": 1485
+    "영서": 3524
   },
   "stage_counts": {},
-  "stadium_count": 15,
-  "club_count": 75,
-  "player_count": 2514,
+  "stadium_count": 21,
+  "club_count": 93,
+  "player_count": 3554,
   "pa_token_coverage_pct": 100.0,
   "field_availability_by_year": {
     "2008": {
@@ -122,22 +134,124 @@
       "has_pit_season_era_snap": 413,
       "has_linescore_heb": 22
     },
+    "2012": {
+      "games": 384,
+      "has_time": 384,
+      "has_stadium": 384,
+      "has_linescore": 384,
+      "has_linescore_heb": 384,
+      "has_game_sum": 384,
+      "has_batting": 371,
+      "has_pitching": 371,
+      "has_positions": 371,
+      "has_pa_tokens": 371,
+      "has_season_avg_snap": 371,
+      "has_pit_np": 371,
+      "has_pit_er": 371,
+      "has_pit_bf": 371,
+      "has_pit_season_era_snap": 371
+    },
+    "2013": {
+      "games": 421,
+      "has_time": 421,
+      "has_stadium": 421,
+      "has_linescore": 421,
+      "has_linescore_heb": 421,
+      "has_game_sum": 421,
+      "has_batting": 411,
+      "has_pitching": 411,
+      "has_positions": 411,
+      "has_pa_tokens": 411,
+      "has_season_avg_snap": 411,
+      "has_pit_np": 411,
+      "has_pit_er": 411,
+      "has_pit_bf": 411,
+      "has_pit_season_era_snap": 411
+    },
+    "2014": {
+      "games": 509,
+      "has_time": 509,
+      "has_stadium": 509,
+      "has_linescore": 509,
+      "has_linescore_heb": 509,
+      "has_game_sum": 509,
+      "has_batting": 494,
+      "has_pitching": 494,
+      "has_positions": 494,
+      "has_pa_tokens": 494,
+      "has_season_avg_snap": 494,
+      "has_pit_np": 494,
+      "has_pit_er": 494,
+      "has_pit_bf": 494,
+      "has_pit_season_era_snap": 494
+    },
+    "2015": {
+      "games": 482,
+      "has_time": 482,
+      "has_stadium": 482,
+      "has_linescore": 482,
+      "has_linescore_heb": 482,
+      "has_game_sum": 482,
+      "has_batting": 462,
+      "has_pitching": 462,
+      "has_positions": 462,
+      "has_pa_tokens": 462,
+      "has_season_avg_snap": 462,
+      "has_pit_np": 462,
+      "has_pit_er": 462,
+      "has_pit_bf": 462,
+      "has_pit_season_era_snap": 462
+    },
+    "2016": {
+      "games": 749,
+      "has_time": 749,
+      "has_stadium": 749,
+      "has_linescore": 749,
+      "has_linescore_heb": 749,
+      "has_game_sum": 749,
+      "has_batting": 686,
+      "has_pitching": 686,
+      "has_positions": 686,
+      "has_pa_tokens": 686,
+      "has_season_avg_snap": 686,
+      "has_pit_np": 686,
+      "has_pit_er": 686,
+      "has_pit_bf": 686,
+      "has_pit_season_era_snap": 686
+    },
+    "2017": {
+      "games": 486,
+      "has_time": 486,
+      "has_stadium": 486,
+      "has_linescore": 486,
+      "has_linescore_heb": 486,
+      "has_game_sum": 486,
+      "has_batting": 460,
+      "has_pitching": 460,
+      "has_positions": 460,
+      "has_pa_tokens": 459,
+      "has_season_avg_snap": 460,
+      "has_pit_np": 460,
+      "has_pit_er": 460,
+      "has_pit_bf": 460,
+      "has_pit_season_era_snap": 459
+    },
     "2018": {
-      "games": 3,
-      "has_time": 3,
-      "has_stadium": 3,
-      "has_linescore": 3,
-      "has_linescore_heb": 3,
-      "has_game_sum": 3,
-      "has_batting": 3,
-      "has_pitching": 3,
-      "has_positions": 3,
-      "has_pa_tokens": 3,
-      "has_season_avg_snap": 3,
-      "has_pit_np": 3,
-      "has_pit_er": 3,
-      "has_pit_bf": 3,
-      "has_pit_season_era_snap": 3
+      "games": 529,
+      "has_time": 529,
+      "has_stadium": 529,
+      "has_linescore": 529,
+      "has_linescore_heb": 529,
+      "has_game_sum": 529,
+      "has_batting": 508,
+      "has_pitching": 508,
+      "has_positions": 508,
+      "has_pa_tokens": 507,
+      "has_season_avg_snap": 508,
+      "has_pit_np": 508,
+      "has_pit_er": 508,
+      "has_pit_bf": 508,
+      "has_pit_season_era_snap": 507
     },
     "2019": {
       "games": 484,
@@ -276,19 +390,465 @@
       "has_pit_season_era_snap": 222
     }
   },
-  "total_pa_parsed": 232490,
-  "unknown_pa_tokens_top80": [],
-  "club_dt_emblem_mismatch_count": 3827,
+  "total_pa_parsed": 445126,
+  "unknown_pa_tokens_top80": [
+    [
+      "유앞R,도루자",
+      1
+    ]
+  ],
+  "club_dt_emblem_mismatch_count": 7384,
   "club_player_vote_fallback_count": 0,
   "club_player_vote_fallback_sample": [],
   "linescore_heb_blank_legacy_count": 1760,
   "unverified_season_count": 0,
   "ab_h_mismatch_count": 0,
   "ab_h_mismatch_sample": [],
-  "pa_ab_mismatch_count": 0,
-  "pa_ab_mismatch_sample": [],
-  "sum_mismatch_count": 4,
+  "pa_ab_mismatch_count": 26,
+  "pa_ab_mismatch_sample": [
+    {
+      "game_idx": 382777,
+      "season": 2014,
+      "side": "away",
+      "name": "권오욱",
+      "ab": 1,
+      "d_ab": 0,
+      "h": 1,
+      "d_h": 0,
+      "raws": [
+        "4구,도루사,G홈,"
+      ]
+    },
+    {
+      "game_idx": 388187,
+      "season": 2014,
+      "side": "home",
+      "name": "최필호",
+      "ab": 2,
+      "d_ab": 1,
+      "h": 1,
+      "d_h": 0,
+      "raws": [
+        "3파플",
+        "사구,좌안,주루사,",
+        "4구"
+      ]
+    },
+    {
+      "game_idx": 389869,
+      "season": 2014,
+      "side": "home",
+      "name": "김솔",
+      "ab": 2,
+      "d_ab": 1,
+      "h": 0,
+      "d_h": 0,
+      "raws": [
+        "좌실,견제사,유플,",
+        "4구"
+      ]
+    },
+    {
+      "game_idx": 393874,
+      "season": 2014,
+      "side": "home",
+      "name": "곽용석",
+      "ab": 3,
+      "d_ab": 2,
+      "h": 3,
+      "d_h": 2,
+      "raws": [
+        "좌안",
+        "좌선2,좌안,도루사,"
+      ]
+    },
+    {
+      "game_idx": 394882,
+      "season": 2014,
+      "side": "home",
+      "name": "김두산",
+      "ab": 5,
+      "d_ab": 4,
+      "h": 3,
+      "d_h": 3,
+      "raws": [
+        "좌월2",
+        "유플",
+        "좌중안,3땅,주루사,",
+        "G홈"
+      ]
+    },
+    {
+      "game_idx": 394887,
+      "season": 2014,
+      "side": "home",
+      "name": "김상섭",
+      "ab": 2,
+      "d_ab": 1,
+      "h": 0,
+      "d_h": 0,
+      "raws": [
+        "4구,도루사,2실,",
+        "2땅"
+      ]
+    },
+    {
+      "game_idx": 401066,
+      "season": 2014,
+      "side": "away",
+      "name": "성세현",
+      "ab": 3,
+      "d_ab": 2,
+      "h": 2,
+      "d_h": 2,
+      "raws": [
+        "유내안",
+        "4구,투실,주루사,",
+        "중안"
+      ]
+    },
+    {
+      "game_idx": 404526,
+      "season": 2014,
+      "side": "home",
+      "name": "임복규",
+      "ab": 3,
+      "d_ab": 2,
+      "h": 2,
+      "d_h": 2,
+      "raws": [
+        "4G,2실,도루사,",
+        "좌중안"
+      ]
+    },
+    {
+      "game_idx": 405927,
+      "season": 2014,
+      "side": "away",
+      "name": "김수환",
+      "ab": 2,
+      "d_ab": 1,
+      "h": 0,
+      "d_h": 0,
+      "raws": [
+        "4구,도루사,",
+        "3파플",
+        "사구,견제사,유실,"
+      ]
+    },
+    {
+      "game_idx": 407072,
+      "season": 2014,
+      "side": "away",
+      "name": "김정수",
+      "ab": 4,
+      "d_ab": 3,
+      "h": 3,
+      "d_h": 2,
+      "raws": [
+        "유플",
+        "4구",
+        "좌선2",
+        "투안,유내안,도루사,"
+      ]
+    },
+    {
+      "game_idx": 411004,
+      "season": 2014,
+      "side": "away",
+      "name": "전계천",
+      "ab": 3,
+      "d_ab": 2,
+      "h": 2,
+      "d_h": 1,
+      "raws": [
+        "2플",
+        "3내안",
+        "4구,중안,도루사,"
+      ]
+    },
+    {
+      "game_idx": 416256,
+      "season": 2014,
+      "side": "away",
+      "name": "공태훈",
+      "ab": 0,
+      "d_ab": 1,
+      "h": 0,
+      "d_h": 0,
+      "raws": [
+        "수비방해"
+      ]
+    },
+    {
+      "game_idx": 416269,
+      "season": 2014,
+      "side": "home",
+      "name": "김동혁",
+      "ab": 3,
+      "d_ab": 2,
+      "h": 0,
+      "d_h": 0,
+      "raws": [
+        "4구,주루사,삼진,",
+        "인플",
+        "투실"
+      ]
+    },
+    {
+      "game_idx": 420360,
+      "season": 2014,
+      "side": "away",
+      "name": "박대성",
+      "ab": 3,
+      "d_ab": 2,
+      "h": 1,
+      "d_h": 1,
+      "raws": [
+        "유땅",
+        "중안,도루사,2땅,"
+      ]
+    },
+    {
+      "game_idx": 432284,
+      "season": 2014,
+      "side": "away",
+      "name": "최승욱",
+      "ab": 3,
+      "d_ab": 2,
+      "h": 1,
+      "d_h": 1,
+      "raws": [
+        "중월2,주루사,투플,",
+        "삼진"
+      ]
+    },
+    {
+      "game_idx": 432288,
+      "season": 2014,
+      "side": "home",
+      "name": "최부림",
+      "ab": 2,
+      "d_ab": 1,
+      "h": 1,
+      "d_h": 1,
+      "raws": [
+        "좌중2",
+        "4구,주루사,삼진,"
+      ]
+    },
+    {
+      "game_idx": 488823,
+      "season": 2015,
+      "side": "away",
+      "name": "김홍관",
+      "ab": 2,
+      "d_ab": 1,
+      "h": 2,
+      "d_h": 1,
+      "raws": [
+        "중안",
+        "4구,도루사,4구,좌안,"
+      ]
+    },
+    {
+      "game_idx": 502855,
+      "season": 2015,
+      "side": "away",
+      "name": "편보현",
+      "ab": 4,
+      "d_ab": 3,
+      "h": 3,
+      "d_h": 2,
+      "raws": [
+        "4구",
+        "중안",
+        "투땅",
+        "좌안,도루사,좌안,"
+      ]
+    },
+    {
+      "game_idx": 508065,
+      "season": 2015,
+      "side": "home",
+      "name": "김동희",
+      "ab": 4,
+      "d_ab": 3,
+      "h": 0,
+      "d_h": 0,
+      "raws": [
+        "좌실,도루사,우실,",
+        "투땅",
+        "2직"
+      ]
+    },
+    {
+      "game_idx": 516835,
+      "season": 2015,
+      "side": "home",
+      "name": "강철규",
+      "ab": 2,
+      "d_ab": 1,
+      "h": 2,
+      "d_h": 1,
+      "raws": [
+        "우안,좌안,도루사,"
+      ]
+    },
+    {
+      "game_idx": 522904,
+      "season": 2015,
+      "side": "home",
+      "name": "유영상",
+      "ab": 5,
+      "d_ab": 4,
+      "h": 3,
+      "d_h": 3,
+      "raws": [
+        "중안",
+        "3땅",
+        "중안,주루사,3실,",
+        "좌안"
+      ]
+    },
+    {
+      "game_idx": 526148,
+      "season": 2015,
+      "side": "home",
+      "name": "김창희",
+      "ab": 3,
+      "d_ab": 2,
+      "h": 0,
+      "d_h": 0,
+      "raws": [
+        "3실,3땅,견제사,",
+        "삼진"
+      ]
+    },
+    {
+      "game_idx": 526168,
+      "season": 2015,
+      "side": "away",
+      "name": "정대순",
+      "ab": 5,
+      "d_ab": 4,
+      "h": 3,
+      "d_h": 3,
+      "raws": [
+        "투땅",
+        "우중안",
+        "3내안,도루사,",
+        "중안,도루사,유땅,"
+      ]
+    },
+    {
+      "game_idx": 580972,
+      "season": 2015,
+      "side": "away",
+      "name": "김정구",
+      "ab": 3,
+      "d_ab": 2,
+      "h": 0,
+      "d_h": 0,
+      "raws": [
+        "중플",
+        "3플",
+        "유앞R,도루자"
+      ]
+    },
+    {
+      "game_idx": 867134,
+      "season": 2017,
+      "side": "home",
+      "name": "정희찬",
+      "ab": 1,
+      "d_ab": 0,
+      "h": 0,
+      "d_h": 0,
+      "raws": [
+        "대수비,삼진"
+      ]
+    }
+  ],
+  "sum_mismatch_count": 15,
   "sum_mismatch_sample": [
+    {
+      "game_idx": 187743,
+      "side": "home",
+      "check": "linescore_h",
+      "a": 9,
+      "b": 7
+    },
+    {
+      "game_idx": 189618,
+      "side": "away",
+      "check": "linescore_h",
+      "a": 10,
+      "b": 7
+    },
+    {
+      "game_idx": 201684,
+      "side": "away",
+      "check": "linescore_h",
+      "a": 13,
+      "b": 11
+    },
+    {
+      "game_idx": 204510,
+      "side": "home",
+      "check": "linescore_h",
+      "a": 10,
+      "b": 9
+    },
+    {
+      "game_idx": 206498,
+      "side": "home",
+      "check": "linescore_h",
+      "a": 20,
+      "b": 17
+    },
+    {
+      "game_idx": 218522,
+      "side": "both",
+      "check": "game_sum_hr",
+      "a": 1,
+      "b": 2
+    },
+    {
+      "game_idx": 382777,
+      "side": "both",
+      "check": "game_sum_hr",
+      "a": 1,
+      "b": 0
+    },
+    {
+      "game_idx": 420370,
+      "side": "both",
+      "check": "game_sum_hr",
+      "a": 2,
+      "b": 3
+    },
+    {
+      "game_idx": 522885,
+      "side": "both",
+      "check": "game_sum_hr",
+      "a": 5,
+      "b": 6
+    },
+    {
+      "game_idx": 693674,
+      "side": "both",
+      "check": "game_sum_hr",
+      "a": 2,
+      "b": 3
+    },
+    {
+      "game_idx": 859003,
+      "side": "both",
+      "check": "game_sum_hr",
+      "a": 1,
+      "b": 2
+    },
     {
       "game_idx": 1099414,
       "side": "both",

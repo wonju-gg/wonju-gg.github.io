@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { RefreshCw, Search, Shield, Sparkles, UserCheck } from 'lucide-react';
+import { LayoutGrid, Map as MapIcon, RefreshCw, Search, Shield, Sparkles, UserCheck } from 'lucide-react';
 import { formatInnings, formatRate } from '../domain';
 import type { GameMlInsightsData, PlayerBoxMeta } from '../math/mathData';
 import { TierBadge } from './Shared';
@@ -11,18 +11,22 @@ export const FIELD_POS_META: Record<
   GroundSlotKey,
   { short: string; label: string; rawKeys: string[]; xPct: number; yPct: number; isPitcher?: boolean }
 > = {
-  CF: { short: '중', label: '중견수', rawKeys: ['중'], xPct: 50, yPct: 16 },
-  LF: { short: '좌', label: '좌익수', rawKeys: ['좌'], xPct: 20, yPct: 28 },
-  RF: { short: '우', label: '우익수', rawKeys: ['우'], xPct: 80, yPct: 28 },
-  SS: { short: '유', label: '유격수', rawKeys: ['유'], xPct: 34, yPct: 45 },
-  '2B': { short: '2루', label: '2루수', rawKeys: ['二', '이'], xPct: 66, yPct: 45 },
-  '3B': { short: '3루', label: '3루수', rawKeys: ['三', '삼'], xPct: 21, yPct: 63 },
-  '1B': { short: '1루', label: '1루수', rawKeys: ['一', '일'], xPct: 79, yPct: 63 },
-  P: { short: '선발', label: '선발 투수', rawKeys: ['투'], xPct: 50, yPct: 61, isPitcher: true },
-  C: { short: '포', label: '포수', rawKeys: ['포'], xPct: 50, yPct: 85 },
-  DH: { short: '지명', label: '지명타자', rawKeys: ['지'], xPct: 17, yPct: 85 },
-  RP: { short: '계투', label: '중간 계투', rawKeys: ['투'], xPct: 83, yPct: 85, isPitcher: true },
+  CF: { short: '중', label: '중견수', rawKeys: ['중'], xPct: 50, yPct: 12 },
+  LF: { short: '좌', label: '좌익수', rawKeys: ['좌'], xPct: 19, yPct: 26 },
+  RF: { short: '우', label: '우익수', rawKeys: ['우'], xPct: 81, yPct: 26 },
+  SS: { short: '유', label: '유격수', rawKeys: ['유'], xPct: 32, yPct: 43 },
+  '2B': { short: '2루', label: '2루수', rawKeys: ['二', '이'], xPct: 68, yPct: 43 },
+  '3B': { short: '3루', label: '3루수', rawKeys: ['三', '삼'], xPct: 16, yPct: 61 },
+  P: { short: '선발', label: '선발 투수', rawKeys: ['투'], xPct: 50, yPct: 58, isPitcher: true },
+  '1B': { short: '1루', label: '1루수', rawKeys: ['一', '일'], xPct: 84, yPct: 61 },
+  C: { short: '포', label: '포수', rawKeys: ['포'], xPct: 50, yPct: 76 },
+  DH: { short: '지명', label: '지명타자', rawKeys: ['지'], xPct: 22, yPct: 90 },
+  RP: { short: '계투', label: '중간 계투', rawKeys: ['투'], xPct: 78, yPct: 90, isPitcher: true },
 };
+
+function formatCompactIp(outs: number): string {
+  return formatInnings(outs).replace(' 1/3', '⅓').replace(' 2/3', '⅔');
+}
 
 export const BATTING_POS_CODES: FieldPosCode[] = ['C', '1B', '2B', '3B', 'SS', 'LF', 'CF', 'RF', 'DH', 'P'];
 
@@ -159,6 +163,7 @@ export function FieldLineupBoard({
   const [pickedPlayer, setPickedPlayer] = useState<{ id: string; kind: 'BATTER' | 'PITCHER' } | null>(null);
   const [searchText, setSearchText] = useState('');
   const [dragPos, setDragPos] = useState<GroundSlotKey | null>(null);
+  const [boardView, setBoardView] = useState<'ground' | 'cards'>('ground');
 
   const lineupIdxMap = useMemo(() => {
     const m = new Map<string, number>();
@@ -186,6 +191,11 @@ export function FieldLineupBoard({
 
   const isPitcherSlot = selectedPos === 'P' || selectedPos === 'RP';
   const selectedMeta = FIELD_POS_META[selectedPos];
+  const selectedCurrentAssignee = useMemo(() => {
+    if (selectedPos === 'P') return starterPit?.player.name || posToBatter.get('P')?.row.player.name || '선발 미정';
+    if (selectedPos === 'RP') return reliefPit?.player.name || '계투 미정';
+    return posToBatter.get(selectedPos)?.row.player.name || '빈 포지션';
+  }, [selectedPos, starterPit, reliefPit, posToBatter]);
 
   // Candidate list for the right-side quick picker
   const candidateBatters = useMemo(() => {
@@ -236,35 +246,41 @@ export function FieldLineupBoard({
     setPickedPlayer(null);
   };
 
-  const renderNode = (pos: GroundSlotKey) => {
+  const getSlotDisplay = (pos: GroundSlotKey) => {
     const meta = FIELD_POS_META[pos];
-    const isSelected = selectedPos === pos;
     const isP = pos === 'P';
     const isRP = pos === 'RP';
     const pitEntry = isP ? starterPit : isRP ? reliefPit : null;
     const batEntry = !isP && !isRP ? posToBatter.get(pos) : pos === 'P' ? posToBatter.get('P') : null;
 
     const displayName = isP
-      ? pitEntry?.player.name || batEntry?.row.player.name || '선발 미정'
+      ? pitEntry?.player.name || batEntry?.row.player.name || '미정'
       : isRP
-        ? pitEntry?.player.name || '계투 미정'
-        : batEntry?.row.player.name || '빈 포지션';
+        ? pitEntry?.player.name || '미정'
+        : batEntry?.row.player.name || '빈 자리';
 
     const subText = isP
       ? pitEntry
         ? pitEntry.stats.outs > 0
-          ? `${formatInnings(pitEntry.stats.outs)}회 · ${pitEntry.stats.eraSafe != null ? pitEntry.stats.eraSafe.toFixed(2) : '—'}`
+          ? `${formatCompactIp(pitEntry.stats.outs)}회 · ${pitEntry.stats.eraSafe != null ? pitEntry.stats.eraSafe.toFixed(2) : '—'}`
           : '야수 등판'
-        : '선수 선택'
+        : '터치 선택'
       : isRP
         ? pitEntry
           ? pitEntry.stats.outs > 0
-            ? `${formatInnings(pitEntry.stats.outs)}회 · ${pitEntry.stats.eraSafe != null ? pitEntry.stats.eraSafe.toFixed(2) : '—'}`
+            ? `${formatCompactIp(pitEntry.stats.outs)}회 · ${pitEntry.stats.eraSafe != null ? pitEntry.stats.eraSafe.toFixed(2) : '—'}`
             : '야수 등판'
-          : '선수 선택'
+          : '터치 선택'
         : batEntry
           ? `${batEntry.order}번 · ${batEntry.row.stats.ops.toFixed(3)}`
-          : '터치해 배치';
+          : '터치 배치';
+
+    return { meta, isP, isRP, pitEntry, batEntry, displayName, subText };
+  };
+
+  const renderNode = (pos: GroundSlotKey) => {
+    const isSelected = selectedPos === pos;
+    const { meta, isP, isRP, batEntry, displayName, subText } = getSlotDisplay(pos);
 
     const canDropHere =
       pickedPlayer &&
@@ -297,25 +313,25 @@ export function FieldLineupBoard({
         }}
         onClick={() => handleFieldNodeClick(pos)}
         style={{ left: `${meta.xPct}%`, top: `${meta.yPct}%`, transform: 'translate(-50%, -50%)' }}
-        className={`absolute z-10 ${isP || isRP ? 'w-[88px] sm:w-[106px]' : 'w-[82px] sm:w-[98px]'} rounded-xl px-1.5 py-1 text-center transition-all shadow-lg border backdrop-blur-sm ${
+        className={`absolute z-10 min-w-[78px] sm:min-w-[100px] rounded-xl px-2 py-1 text-center transition-all shadow-lg border backdrop-blur-sm ${
           isSelected
-            ? 'bg-amber-400 text-canvas border-white ring-2 ring-amber-300/70 scale-105'
+            ? 'z-20 bg-amber-400 text-canvas border-white ring-2 ring-amber-300/70 scale-105'
             : canDropHere
               ? 'bg-emerald-500/25 text-white border-emerald-400 ring-2 ring-emerald-400/50 animate-pulse'
               : isP
-                ? 'bg-sky-950/90 text-white border-sky-400/70 hover:border-sky-300'
+                ? 'bg-sky-950/92 text-white border-sky-400/70 hover:border-sky-300'
                 : isRP
-                  ? 'bg-emerald-950/90 text-white border-emerald-400/70 hover:border-emerald-300'
+                  ? 'bg-emerald-950/92 text-white border-emerald-400/70 hover:border-emerald-300'
                   : pos === 'DH'
-                    ? 'bg-violet-950/90 text-white border-violet-400/60 hover:border-violet-300'
+                    ? 'bg-violet-950/92 text-white border-violet-400/60 hover:border-violet-300'
                     : batEntry
-                      ? 'bg-[#111827]/90 text-white border-slate-400/45 hover:border-amber-300'
-                      : 'bg-canvas/75 text-slate-300 border-dashed border-slate-500/60 hover:border-amber-300'
+                      ? 'bg-[#111827]/92 text-white border-slate-400/45 hover:border-amber-300'
+                      : 'bg-canvas/80 text-slate-300 border-dashed border-slate-500/60 hover:border-amber-300'
         }`}
       >
-        <div className="flex items-center justify-center gap-1">
+        <div className="flex items-center justify-center gap-1 whitespace-nowrap">
           <span
-            className={`px-1 py-0.2 rounded text-[10px] font-black leading-tight ${
+            className={`px-1 py-0.2 rounded text-[9px] sm:text-[10px] font-black leading-tight shrink-0 ${
               isSelected
                 ? 'bg-canvas text-amber-300'
                 : isP
@@ -329,12 +345,12 @@ export function FieldLineupBoard({
           >
             {meta.short}
           </span>
-          <span className="text-[11px] sm:text-xs font-extrabold truncate max-w-[54px] sm:max-w-[64px]">
+          <span className="text-[11px] sm:text-xs font-extrabold whitespace-nowrap">
             {displayName}
           </span>
         </div>
         <div
-          className={`text-[10px] font-mono tabular-nums truncate mt-0.5 ${
+          className={`text-[9.5px] sm:text-[10px] font-mono tabular-nums whitespace-nowrap mt-0.5 ${
             isSelected ? 'text-canvas/85 font-bold' : 'text-slate-300'
           }`}
         >
@@ -361,7 +377,7 @@ export function FieldLineupBoard({
   return (
     <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-stretch">
       {/* 좌측: 인터랙티브 야구 그라운드 오더지 */}
-      <div className="lg:col-span-7 bg-canvas/85 border border-line/70 rounded-xl p-3 sm:p-4 flex flex-col justify-between space-y-2.5">
+      <div className="lg:col-span-7 bg-canvas/85 border border-line/70 rounded-xl p-2.5 sm:p-4 flex flex-col justify-between space-y-2.5">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-1.5">
             <Shield className="w-4 h-4 text-emerald-400 shrink-0" />
@@ -369,82 +385,166 @@ export function FieldLineupBoard({
             <span className="text-[11px] text-ink-3 hidden sm:inline">· 포지션을 누르거나 선수를 끌어다 놓으세요</span>
           </div>
 
-          <button
-            type="button"
-            onClick={onAutoAssignAll}
-            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-400/35 text-[11px] font-bold text-emerald-200 transition-colors"
-          >
-            <RefreshCw className="w-3 h-3" />
-            자동 포지션 배정
-          </button>
+          <div className="flex items-center gap-1.5">
+            <div className="inline-flex bg-card border border-line/70 rounded-lg p-0.5">
+              <button
+                type="button"
+                onClick={() => setBoardView('ground')}
+                className={`inline-flex items-center gap-1 px-2 py-1 rounded-md text-[11px] font-bold transition-colors ${
+                  boardView === 'ground' ? 'bg-brand text-white' : 'text-ink-2 hover:text-white'
+                }`}
+              >
+                <MapIcon className="w-3 h-3" />
+                그라운드
+              </button>
+              <button
+                type="button"
+                onClick={() => setBoardView('cards')}
+                className={`inline-flex items-center gap-1 px-2 py-1 rounded-md text-[11px] font-bold transition-colors ${
+                  boardView === 'cards' ? 'bg-brand text-white' : 'text-ink-2 hover:text-white'
+                }`}
+              >
+                <LayoutGrid className="w-3 h-3" />
+                포지션 표
+              </button>
+            </div>
+
+            <button
+              type="button"
+              onClick={onAutoAssignAll}
+              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-400/35 text-[11px] font-bold text-emerald-200 whitespace-nowrap transition-colors"
+            >
+              <RefreshCw className="w-3 h-3" />
+              자동 배정
+            </button>
+          </div>
         </div>
 
-        {/* Baseball Diamond Canvas */}
-        <div className="relative w-full aspect-[4/3] sm:aspect-[16/11] rounded-2xl overflow-hidden border border-emerald-500/25 bg-[#0a1b14] select-none">
-          <svg viewBox="0 0 400 300" preserveAspectRatio="none" className="absolute inset-0 w-full h-full">
-            <defs>
-              <radialGradient id="fieldGrass" cx="50%" cy="84%" r="82%">
-                <stop offset="0%" stopColor="#14532d" stopOpacity="0.95" />
-                <stop offset="65%" stopColor="#0f3f24" stopOpacity="0.92" />
-                <stop offset="100%" stopColor="#071a11" stopOpacity="1" />
-              </radialGradient>
-            </defs>
-            <rect width="400" height="300" fill="url(#fieldGrass)" />
+        {boardView === 'ground' ? (
+          /* Baseball Diamond Canvas — taller 10/11 aspect on mobile so names never truncate */
+          <div className="relative w-full aspect-[10/11] sm:aspect-[16/11] rounded-2xl overflow-hidden border border-emerald-500/25 bg-[#0a1b14] select-none">
+            <svg viewBox="0 0 400 330" preserveAspectRatio="none" className="absolute inset-0 w-full h-full">
+              <defs>
+                <radialGradient id="fieldGrass" cx="50%" cy="80%" r="82%">
+                  <stop offset="0%" stopColor="#14532d" stopOpacity="0.95" />
+                  <stop offset="65%" stopColor="#0f3f24" stopOpacity="0.92" />
+                  <stop offset="100%" stopColor="#071a11" stopOpacity="1" />
+                </radialGradient>
+              </defs>
+              <rect width="400" height="330" fill="url(#fieldGrass)" />
 
-            {/* Outfield warning track arc */}
-            <path
-              d="M 28 240 Q 200 -28 372 240"
-              fill="none"
-              stroke="rgba(217, 119, 6, 0.25)"
-              strokeWidth="12"
-            />
-            <path
-              d="M 32 242 Q 200 -20 368 242"
-              fill="none"
-              stroke="rgba(148, 163, 184, 0.25)"
-              strokeWidth="1.5"
-            />
+              {/* Outfield warning track arc */}
+              <path
+                d="M 24 248 Q 200 -24 376 248"
+                fill="none"
+                stroke="rgba(217, 119, 6, 0.25)"
+                strokeWidth="12"
+              />
+              <path
+                d="M 28 250 Q 200 -16 372 250"
+                fill="none"
+                stroke="rgba(148, 163, 184, 0.25)"
+                strokeWidth="1.5"
+              />
 
-            {/* Foul lines */}
-            <line x1="200" y1="262" x2="36" y2="112" stroke="rgba(255,255,255,0.18)" strokeWidth="1.2" />
-            <line x1="200" y1="262" x2="364" y2="112" stroke="rgba(255,255,255,0.18)" strokeWidth="1.2" />
+              {/* Foul lines */}
+              <line x1="200" y1="264" x2="32" y2="110" stroke="rgba(255,255,255,0.18)" strokeWidth="1.2" />
+              <line x1="200" y1="264" x2="368" y2="110" stroke="rgba(255,255,255,0.18)" strokeWidth="1.2" />
 
-            {/* Infield dirt arc & diamond */}
-            <path
-              d="M 102 186 Q 200 100 298 186 L 200 264 Z"
-              fill="rgba(146, 64, 14, 0.35)"
-              stroke="rgba(217, 119, 6, 0.35)"
-              strokeWidth="1"
-            />
-            <polygon
-              points="200,130 282,194 200,256 118,194"
-              fill="rgba(16, 85, 48, 0.55)"
-              stroke="rgba(255,255,255,0.28)"
-              strokeWidth="1.2"
-            />
+              {/* Infield dirt arc & diamond */}
+              <path
+                d="M 98 188 Q 200 98 302 188 L 200 266 Z"
+                fill="rgba(146, 64, 14, 0.35)"
+                stroke="rgba(217, 119, 6, 0.35)"
+                strokeWidth="1"
+              />
+              <polygon
+                points="200,132 284,196 200,258 116,196"
+                fill="rgba(16, 85, 48, 0.55)"
+                stroke="rgba(255,255,255,0.28)"
+                strokeWidth="1.2"
+              />
 
-            {/* Bases + Mound */}
-            <rect x="195" y="125" width="10" height="10" fill="#f8fafc" opacity="0.85" transform="rotate(45 200 130)" />
-            <rect x="277" y="189" width="10" height="10" fill="#f8fafc" opacity="0.85" transform="rotate(45 282 194)" />
-            <rect x="113" y="189" width="10" height="10" fill="#f8fafc" opacity="0.85" transform="rotate(45 118 194)" />
-            <polygon points="200,262 194,256 194,251 206,251 206,256" fill="#f8fafc" opacity="0.9" />
-            <circle cx="200" cy="193" r="13" fill="rgba(146, 64, 14, 0.55)" stroke="rgba(255,255,255,0.25)" strokeWidth="1" />
-          </svg>
+              {/* Bases + Mound */}
+              <rect x="195" y="127" width="10" height="10" fill="#f8fafc" opacity="0.85" transform="rotate(45 200 132)" />
+              <rect x="279" y="191" width="10" height="10" fill="#f8fafc" opacity="0.85" transform="rotate(45 284 196)" />
+              <rect x="111" y="191" width="10" height="10" fill="#f8fafc" opacity="0.85" transform="rotate(45 116 196)" />
+              <polygon points="200,264 194,258 194,253 206,253 206,258" fill="#f8fafc" opacity="0.9" />
+              <circle cx="200" cy="195" r="13" fill="rgba(146, 64, 14, 0.55)" stroke="rgba(255,255,255,0.25)" strokeWidth="1" />
+            </svg>
 
-          {visibleFieldKeys.map((k) => renderNode(k))}
-        </div>
+            {visibleFieldKeys.map((k) => renderNode(k))}
+          </div>
+        ) : (
+          /* Mobile-friendly Position Card Grid (zero clipping, full info) */
+          <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+            {visibleFieldKeys.map((pos) => {
+              const isSelected = selectedPos === pos;
+              const { meta, isP, isRP, pitEntry, batEntry, displayName } = getSlotDisplay(pos);
+              const tier = isP || isRP ? pitEntry?.tier : batEntry?.row.tier;
+              const detailText = isP || isRP
+                ? pitEntry
+                  ? pitEntry.stats.outs > 0
+                    ? `${formatCompactIp(pitEntry.stats.outs)}이닝 · ERA ${pitEntry.stats.eraSafe != null ? pitEntry.stats.eraSafe.toFixed(2) : '—'}`
+                    : '야수 등판'
+                  : '미배정 · 터치해 선택'
+                : batEntry
+                  ? `${batEntry.order}번 타자 · OPS ${batEntry.row.stats.ops.toFixed(3)}`
+                  : '빈 포지션 · 터치해 배치';
 
-        <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-ink-3 px-0.5">
-          <span>
-            선택된 포지션:{' '}
-            <strong className="text-amber-300">{selectedMeta.label}</strong>
-            {pickedPlayer && (
+              return (
+                <button
+                  key={pos}
+                  type="button"
+                  onClick={() => handleFieldNodeClick(pos)}
+                  className={`rounded-xl p-2.5 text-left border transition-all ${
+                    isSelected
+                      ? 'bg-amber-400/15 border-amber-400 ring-1 ring-amber-400/60'
+                      : 'bg-card border-line/70 hover:border-amber-400/50'
+                  }`}
+                >
+                  <div className="flex items-center justify-between gap-1.5">
+                    <span
+                      className={`px-1.5 py-0.5 rounded text-[10px] font-black whitespace-nowrap ${
+                        isP
+                          ? 'bg-sky-500/20 text-sky-300'
+                          : isRP
+                            ? 'bg-emerald-500/20 text-emerald-300'
+                            : pos === 'DH'
+                              ? 'bg-violet-500/20 text-violet-300'
+                              : 'bg-amber-400/20 text-amber-300'
+                      }`}
+                    >
+                      {meta.label}
+                    </span>
+                    {tier && <TierBadge tier={tier} size="sm" />}
+                  </div>
+                  <p className="text-sm font-black text-white mt-1.5 whitespace-nowrap">
+                    {displayName}
+                  </p>
+                  <p className="text-[11px] font-mono text-ink-2 mt-0.5 tabular-nums">
+                    {detailText}
+                  </p>
+                </button>
+              );
+            })}
+          </div>
+        )}
+
+        <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] bg-card/70 border border-line/60 rounded-lg px-2.5 py-1.5">
+          <span className="text-ink-2">
+            선택됨: <strong className="text-amber-300">{selectedMeta.label}</strong>
+            <span className="text-ink-3 mx-1">→</span>
+            <strong className="text-white">{selectedCurrentAssignee}</strong>
+            {pickedPlayer ? (
               <span className="ml-2 text-emerald-300 font-bold">
                 · 그라운드에서 넣을 자리를 클릭하세요!
               </span>
+            ) : (
+              <span className="ml-1.5 text-ink-3 lg:hidden">· 아래에서 교체 선수 선택 ↓</span>
             )}
           </span>
-          <span className="hidden sm:inline">노드 드래그로 포지션 맞바꾸기 가능</span>
+          <span className="hidden sm:inline text-ink-3">드래그로 포지션 맞바꾸기 가능</span>
         </div>
 
         {(() => {
@@ -483,11 +583,11 @@ export function FieldLineupBoard({
       <div className="lg:col-span-5 bg-canvas/85 border border-line/70 rounded-xl p-3 sm:p-4 flex flex-col space-y-2.5">
         <div className="flex items-center justify-between gap-2 border-b border-line/60 pb-2">
           <div className="min-w-0">
-            <div className="flex items-center gap-1.5">
-              <span className="px-2 py-0.5 rounded-md bg-amber-400/20 border border-amber-400/40 text-[11px] font-black text-amber-300">
+            <div className="flex flex-wrap items-center gap-1.5">
+              <span className="px-2 py-0.5 rounded-md bg-amber-400/20 border border-amber-400/40 text-[11px] font-black text-amber-300 whitespace-nowrap">
                 {selectedMeta.label}
               </span>
-              <h3 className="text-xs sm:text-sm font-extrabold text-white truncate">
+              <h3 className="text-xs sm:text-sm font-extrabold text-white">
                 {isPitcherSlot ? '팀 전체 로스터에서 선택' : '타자 로스터에서 선택'}
               </h3>
             </div>
@@ -545,7 +645,7 @@ export function FieldLineupBoard({
                   >
                     <div className="min-w-0">
                       <div className="flex items-center gap-1.5 flex-wrap">
-                        <span className="text-xs font-extrabold text-white truncate">{p.player.name}</span>
+                        <span className="text-xs font-extrabold text-white whitespace-nowrap">{p.player.name}</span>
                         <TierBadge tier={hasPit ? p.tier : p.batterTier || 'UNRANKED'} size="sm" />
                         <span
                           className={`px-1.5 py-0.5 rounded text-[10px] font-bold ${
@@ -616,7 +716,7 @@ export function FieldLineupBoard({
                     className="flex-1 min-w-0 text-left"
                   >
                     <div className="flex items-center gap-1.5 flex-wrap">
-                      <span className="text-xs font-extrabold text-white truncate">{cand.player.name}</span>
+                      <span className="text-xs font-extrabold text-white whitespace-nowrap">{cand.player.name}</span>
                       <TierBadge tier={cand.tier} size="sm" />
                       {expCnt > 0 && (
                         <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-emerald-500/15 border border-emerald-400/35 text-[10px] font-bold text-emerald-300">

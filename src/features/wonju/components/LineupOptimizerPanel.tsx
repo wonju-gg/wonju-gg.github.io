@@ -772,13 +772,13 @@ const ACTIVE_STADIUMS = ['태장1구장', '태장2구장', '태장3구장'] as c
           <div className="lg:col-span-7 space-y-2">
             {/* 선발 & 중간계투 요약 바 */}
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-              <div className="bg-sky-500/10 border border-sky-400/35 rounded-lg px-3 py-2 flex items-center justify-between gap-2">
+              <div className="bg-sky-500/10 border border-sky-400/35 rounded-lg px-3 py-2 flex items-center justify-between gap-2 min-w-0">
                 <span className="text-[11px] font-black text-sky-300 shrink-0">선발 투수</span>
                 <select
                   value={starterPitcherId}
                   onChange={(e) => assignPitcher('P', e.target.value)}
                   aria-label="선발 투수 선택"
-                  className="bg-transparent text-xs font-bold text-white outline-none cursor-pointer truncate text-right"
+                  className="min-w-0 flex-1 bg-transparent text-xs font-bold text-white outline-none cursor-pointer text-right"
                 >
                   {pitcherRoster.length === 0 ? (
                     <option value="" className="bg-card">팀 로스터 없음</option>
@@ -793,13 +793,13 @@ const ACTIVE_STADIUMS = ['태장1구장', '태장2구장', '태장3구장'] as c
                   )}
                 </select>
               </div>
-              <div className="bg-emerald-500/10 border border-emerald-400/35 rounded-lg px-3 py-2 flex items-center justify-between gap-2">
+              <div className="bg-emerald-500/10 border border-emerald-400/35 rounded-lg px-3 py-2 flex items-center justify-between gap-2 min-w-0">
                 <span className="text-[11px] font-black text-emerald-300 shrink-0">중간 계투</span>
                 <select
                   value={reliefPitcherId}
                   onChange={(e) => assignPitcher('RP', e.target.value)}
                   aria-label="중간 계투 선택"
-                  className="bg-transparent text-xs font-bold text-white outline-none cursor-pointer truncate text-right"
+                  className="min-w-0 flex-1 bg-transparent text-xs font-bold text-white outline-none cursor-pointer text-right"
                 >
                   <option value="" className="bg-card text-ink-3">미배정</option>
                   {pitcherRoster.map((p: any) => (
@@ -860,16 +860,16 @@ const ACTIVE_STADIUMS = ['태장1구장', '태장2구장', '태장3구장'] as c
                     </select>
 
                     <div className="flex-1 min-w-0">
-                      <div className="flex items-center gap-1.5 min-w-0">
+                      <div className="flex flex-wrap items-center gap-1.5 min-w-0">
                         <select
                           value={row.player.id}
                           onChange={(e) => replaceSlot(idx, e.target.value)}
                           aria-label={`${idx + 1}번 타자 선택`}
-                          className="bg-transparent text-xs sm:text-sm font-bold text-white outline-none cursor-pointer truncate max-w-[125px] sm:max-w-[175px]"
+                          className="min-w-0 max-w-full bg-transparent text-xs sm:text-sm font-bold text-white outline-none cursor-pointer"
                         >
                           {roster.map((cand: any) => (
                             <option key={cand.player.id} value={cand.player.id} className="bg-card text-white">
-                              {cand.player.name} (OPS {cand.stats.ops.toFixed(3)})
+                              {cand.player.name} ({cand.stats.ops.toFixed(3)})
                             </option>
                           ))}
                         </select>

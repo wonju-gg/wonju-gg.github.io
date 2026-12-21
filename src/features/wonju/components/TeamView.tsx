@@ -87,6 +87,33 @@ export default function TeamView({
     };
   };
 
+  const resolveTeamDefense = (teamName: string) => {
+    const ea = gameMl?.errorAnalytics;
+    if (!ea) return null;
+    const bySeason = ea.teamDefenseBySeason || {};
+    const yrStr = activeYear && activeYear !== 'ALL' ? String(activeYear) : null;
+    let entry = yrStr ? bySeason[yrStr]?.[teamName] || null : null;
+    if (!entry && !yrStr) {
+      const yrs = Object.keys(bySeason).sort((a, b) => Number(b) - Number(a));
+      for (const y of yrs) {
+        if (bySeason[y]?.[teamName]) {
+          entry = bySeason[y][teamName];
+          break;
+        }
+      }
+    }
+    const allTeamTitles = (ea.teamTitlesHall || []).filter((t) => t.team === teamName);
+    const activeTitles = yrStr
+      ? allTeamTitles.filter((t) => String(t.season) === yrStr).map((t) => `${t.emoji} ${t.season} ${t.div} ${t.award}`)
+      : allTeamTitles.slice(0, 4).map((t) => `${t.emoji} ${t.season} ${t.div} ${t.award}`);
+    if (!entry && activeTitles.length === 0) return null;
+    return {
+      entry,
+      titles: entry?.titles?.length ? entry.titles : activeTitles,
+      totalTitleCount: allTeamTitles.length,
+    };
+  };
+
   const renderForm5 = (form5?: string | null) => {
     const f = (form5 || '').trim();
     if (!f) return <span className="text-ink-3 font-mono">—</span>;
@@ -660,6 +687,107 @@ export default function TeamView({
                     )}
                   </div>
 
+                  {(() => {
+                    const myDef = resolveTeamDefense(summary.team);
+                    if (!myDef) return null;
+                    const de = myDef.entry;
+                    const lgZero = gameMl?.errorAnalytics?.leagueCurve?.find((c) => c.key === '0');
+                    const lgThree = gameMl?.errorAnalytics?.leagueCurve?.find((c) => c.key === '3+');
+                    return (
+                      <div className="space-y-3">
+                        {myDef.titles.length > 0 && (
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <span className="text-[11px] font-bold text-amber-300 mr-1">팀 타이틀:</span>
+                            {myDef.titles.map((tl) => (
+                              <span
+                                key={tl}
+                                className="inline-flex items-center px-2.5 py-0.5 rounded-full bg-amber-500/15 border border-amber-400/35 text-[11px] font-bold text-amber-200 whitespace-nowrap"
+                              >
+                                {tl}
+                              </span>
+                            ))}
+                            {myDef.totalTitleCount > myDef.titles.length && (
+                              <span className="text-[11px] text-ink-3">
+                                외 역대 {myDef.totalTitleCount - myDef.titles.length}회
+                              </span>
+                            )}
+                          </div>
+                        )}
+
+                        {de && (
+                          <div className="bg-canvas/75 border border-line/70 rounded-xl p-3.5 space-y-2.5">
+                            <div className="flex flex-wrap items-center justify-between gap-2">
+                              <div className="flex items-center gap-1.5 text-xs font-extrabold text-white">
+                                <Shield className="w-3.5 h-3.5 text-emerald-400" />
+                                <span>수비 안정도 · 실책 승률 민감도</span>
+                              </div>
+                              {lgZero && lgThree && (
+                                <span className="text-[11px] text-ink-3">
+                                  원주 평균: 무실책 승률 <strong className="text-emerald-300">{lgZero.winPct}%</strong> vs 3실책+{' '}
+                                  <strong className="text-rose-300">{lgThree.winPct}%</strong>
+                                </span>
+                              )}
+                            </div>
+
+                            <div className="grid grid-cols-2 sm:grid-cols-5 gap-2 text-center">
+                              <div className="bg-card-2 rounded-lg p-2">
+                                <p className="text-[11px] text-ink-3">경기당 실책</p>
+                                <p className="text-sm font-black font-mono text-white tabular-nums">{de.ePerG.toFixed(2)}</p>
+                                <p className="text-[11px] font-mono text-ink-3">{de.g}경기 총 {de.e}개</p>
+                              </div>
+                              <div className="bg-card-2 rounded-lg p-2">
+                                <p className="text-[11px] text-ink-3">무실책 경기 승률</p>
+                                <p className="text-sm font-black font-mono text-emerald-300 tabular-nums">
+                                  {de.zeroErrWinPct != null ? `${de.zeroErrWinPct.toFixed(0)}%` : '—'}
+                                </p>
+                                <p className="text-[11px] font-mono text-ink-3">
+                                  {de.zeroErrW}승 {de.zeroErrG - de.zeroErrW}패 ({de.zeroErrG}G)
+                                </p>
+                              </div>
+                              <div className="bg-card-2 rounded-lg p-2">
+                                <p className="text-[11px] text-ink-3">상대 실책 유발</p>
+                                <p className="text-sm font-black font-mono text-amber-300 tabular-nums">
+                                  {de.roeForcedPerG.toFixed(2)}/G
+                                </p>
+                                <p className="text-[11px] font-mono text-ink-3">총 {de.roeForced}회 출루</p>
+                              </div>
+                              <div className="bg-card-2 rounded-lg p-2">
+                                <p className="text-[11px] text-ink-3">병살타 처리</p>
+                                <p className="text-sm font-black font-mono text-sky-300 tabular-nums">
+                                  {de.dpPerG.toFixed(2)}/G
+                                </p>
+                                <p className="text-[11px] font-mono text-ink-3">총 {de.dpTurned}개</p>
+                              </div>
+                              <div className="bg-card-2 rounded-lg p-2 col-span-2 sm:col-span-1">
+                                <p className="text-[11px] text-ink-3">비자책 실점 비중</p>
+                                <p className="text-sm font-black font-mono text-brand-soft tabular-nums">
+                                  {de.unearnedPct != null ? `${de.unearnedPct.toFixed(1)}%` : '—'}
+                                </p>
+                                <p className="text-[11px] font-mono text-ink-3">
+                                  {de.throwPct != null ? `송구실책 ${de.throwPct.toFixed(0)}%` : '투수 실점 기준'}
+                                </p>
+                              </div>
+                            </div>
+
+                            {Object.keys(de.posCounts).length > 0 && (
+                              <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-ink-2">
+                                <span className="text-ink-3">포지션별 실책 출루 분포:</span>
+                                {Object.entries(de.posCounts).map(([pos, cnt]) => (
+                                  <span
+                                    key={pos}
+                                    className="px-2 py-0.5 rounded bg-card-2 border border-line/60 font-mono text-[11px]"
+                                  >
+                                    {pos} <strong className="text-white">{cnt}</strong>
+                                  </span>
+                                ))}
+                              </div>
+                            )}
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })()}
+
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
                     <div className="bg-emerald-500/5 border border-emerald-500/25 rounded-xl p-3.5 space-y-2">
                       <div className="text-xs font-extrabold text-emerald-300 flex items-center gap-1.5">
@@ -864,19 +992,23 @@ export default function TeamView({
                       <th className="py-2 px-1 sm:px-2 text-right"><span className="hidden sm:inline">팀 </span>OPS</th>
                       <th className="py-2 px-2 text-right hidden lg:table-cell">wRC+</th>
                       <th className="py-2 px-1 sm:px-2 text-right">ERA<span className="hidden sm:inline">({eraBasis}회)</span></th>
+                      <th className="py-2 px-2 text-right hidden xl:table-cell">실책/G</th>
                       <th className="py-2 px-1.5 sm:px-3 text-right">S+·S</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-canvas">
                     {activeDivisionRows.length === 0 ? (
                       <tr>
-                        <td colSpan={11} className="py-10 text-center text-xs text-ink-3">
+                        <td colSpan={12} className="py-10 text-center text-xs text-ink-3">
                           선택한 시즌에 해당 리그 팀 기록이 없습니다.
                         </td>
                       </tr>
                     ) : (
                       activeDivisionRows.map((row, idx) => {
                         const pwr = resolveTeamPower(row.team);
+                        const defInfo = resolveTeamDefense(row.team);
+                        const defEntry = defInfo?.entry;
+                        const titleBadges = defInfo?.titles?.slice(0, 2) || [];
                         return (
                           <tr
                             key={`${boardLeague}-${row.team}`}
@@ -893,7 +1025,14 @@ export default function TeamView({
                           >
                             <td className="py-2.5 px-1.5 sm:px-3 font-mono font-bold text-ink-2 tabular-nums whitespace-nowrap">{idx + 1}</td>
                             <td className="py-2.5 px-1.5 sm:px-3 font-semibold text-white">
-                              <span className="block max-w-[104px] sm:max-w-none truncate" title={row.team}>{row.team}</span>
+                              <div className="flex items-center gap-1 min-w-0">
+                                <span className="block max-w-[104px] sm:max-w-none truncate" title={row.team}>{row.team}</span>
+                                {titleBadges.map((tl) => (
+                                  <span key={tl} title={tl} className="text-xs leading-none shrink-0">
+                                    {tl.split(' ')[0]}
+                                  </span>
+                                ))}
+                              </div>
                             </td>
                             <td className="py-2.5 px-2 hidden sm:table-cell">
                               <DivisionChip league={row.league} groupCode={row.leagueGroupCode} />
@@ -914,6 +1053,9 @@ export default function TeamView({
                             </td>
                             <td className="py-2.5 px-1 sm:px-2 text-right font-mono text-brand-soft tabular-nums whitespace-nowrap">
                               {row.teamEra == null ? '—' : row.teamEra.toFixed(2)}
+                            </td>
+                            <td className="py-2.5 px-2 text-right font-mono text-ink-2 hidden xl:table-cell tabular-nums whitespace-nowrap">
+                              {defEntry ? defEntry.ePerG.toFixed(2) : '—'}
                             </td>
                             <td className="py-2.5 px-1.5 sm:px-3 text-right font-mono font-bold text-rose-300 tabular-nums whitespace-nowrap">{row.highTierCount}명</td>
                           </tr>

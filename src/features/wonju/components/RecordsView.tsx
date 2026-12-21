@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
-import { ChevronDown, Info } from 'lucide-react';
+import { ChevronDown, Info, Shield, Trophy } from 'lucide-react';
 import { formatInnings, formatRate, leagueFamily, type BatterBaselines, type PitcherBaselines } from '../domain';
-import { loadMathPriors, type MathPriorsData } from '../math/mathData';
+import { loadGameMlInsights, loadMathPriors, type GameMlInsightsData, type MathPriorsData } from '../math/mathData';
 import {
   CAREER_PITCHER_MIN_OUTS,
   CAREER_RATE_MIN_PA,
@@ -421,6 +421,18 @@ export default function RecordsView({
   const [limit, setLimit] = useState(20);
   const [envOpen, setEnvOpen] = useState(false);
   const [mathPriors, setMathPriors] = useState<MathPriorsData | null>(null);
+  const [gameMl, setGameMl] = useState<GameMlInsightsData | null>(null);
+  const [titleShowAll, setTitleShowAll] = useState(false);
+
+  useEffect(() => {
+    let alive = true;
+    loadGameMlInsights().then((d) => {
+      if (alive && d) setGameMl(d);
+    });
+    return () => {
+      alive = false;
+    };
+  }, []);
 
   useEffect(() => {
     if (!envOpen || mathPriors) return;
@@ -948,6 +960,82 @@ export default function RecordsView({
             )}
           </>
         )}
+
+        {/* 구단 수비 · 팀워크 타이틀 명예의 전당 */}
+        {gameMl?.errorAnalytics?.teamTitlesHall && gameMl.errorAnalytics.teamTitlesHall.length > 0 && (() => {
+          const ea = gameMl.errorAnalytics!;
+          const divFiltered = ea.teamTitlesHall.filter((t) =>
+            family === '북원' || family === '영서' ? t.div === family : true
+          );
+          const visibleRows = titleShowAll ? divFiltered : divFiltered.slice(0, 15);
+          return (
+            <section className="bg-card border border-line/80 rounded-xl p-4 sm:p-5 space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex flex-wrap items-center gap-2">
+                  <Trophy className="w-4 h-4 text-amber-400" />
+                  <h2 className="text-base sm:text-lg font-bold text-white tracking-tight">
+                    구단 수비 · 팀워크 타이틀 보드
+                  </h2>
+                  <div className="inline-flex items-center rounded-lg bg-card-2 p-0.5 border border-line/60">
+                    {(['북원', '영서'] as const).map((lg) => (
+                      <button
+                        key={lg}
+                        type="button"
+                        onClick={() => setFamily(lg)}
+                        className={`px-2 py-0.5 rounded-md text-[11px] font-bold transition-colors ${
+                          family === lg
+                            ? 'bg-brand text-white'
+                            : 'text-ink-3 hover:text-white'
+                        }`}
+                      >
+                        {lg} ({FAMILY_META[lg].division})
+                      </button>
+                    ))}
+                  </div>
+                </div>
+                {ea.leagueCurve?.length >= 4 && (
+                  <span className="inline-flex items-center gap-1.5 text-[11px] text-ink-3">
+                    <Shield className="w-3.5 h-3.5 text-emerald-400" />
+                    원주 리그 무실책 승률 <strong className="text-emerald-300">{ea.leagueCurve[0].winPct}%</strong> vs 3실책+{' '}
+                    <strong className="text-rose-300">{ea.leagueCurve[3].winPct}%</strong>
+                  </span>
+                )}
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
+                {visibleRows.map((item, idx) => (
+                  <div
+                    key={`${item.season}-${item.div}-${item.award}-${idx}`}
+                    className="bg-card-2/80 border border-line/60 rounded-lg px-3 py-2.5 flex items-center justify-between gap-2"
+                  >
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-1.5 text-[11px] text-amber-300 font-bold">
+                        <span>{item.emoji}</span>
+                        <span>{item.season} {item.div}</span>
+                        <span className="text-ink-3">·</span>
+                        <span className="text-white">{item.award}</span>
+                      </div>
+                      <p className="text-sm font-black text-white truncate mt-0.5">{item.team}</p>
+                    </div>
+                    <span className="text-[11px] font-mono text-emerald-300 font-bold shrink-0 tabular-nums">
+                      {item.metric}
+                    </span>
+                  </div>
+                ))}
+              </div>
+
+              {divFiltered.length > 15 && (
+                <button
+                  type="button"
+                  onClick={() => setTitleShowAll((v) => !v)}
+                  className="w-full h-9 rounded-lg bg-card-2 hover:bg-white/10 text-xs font-bold text-ink-2 hover:text-white transition-colors"
+                >
+                  {titleShowAll ? '최근 15건만 보기' : `역대 ${divFiltered.length}개 구단 타이틀 전체 보기`}
+                </button>
+              )}
+            </section>
+          );
+        })()}
       </main>
     </>
   );

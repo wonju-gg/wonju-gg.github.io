@@ -52,7 +52,7 @@
   "stadium_count": 15,
   "club_count": 75,
   "player_count": 2514,
-  "pa_token_coverage_pct": 99.99,
+  "pa_token_coverage_pct": 100.0,
   "field_availability_by_year": {
     "2008": {
       "games": 119,

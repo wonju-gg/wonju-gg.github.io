@@ -1806,6 +1806,362 @@ def build_boxscore_scouting_ml(games_lookup: dict[int, dict[str, Any]]) -> dict[
     }
 
 
+# ----------------------------------------------------------------------------
+# 8. Defensive Error Analytics, Team Defense Titles & Positive Player Adjustments
+# ----------------------------------------------------------------------------
+def build_error_analytics(games_lookup: dict[int, dict[str, Any]]) -> dict[str, Any]:
+    err_win_buckets: dict[str, list[int]] = {
+        "0": [0, 0],
+        "1": [0, 0],
+        "2": [0, 0],
+        "3+": [0, 0],
+    }
+    team_acc: dict[tuple[int, str], dict[str, Any]] = {}
+    team_pos_err: dict[tuple[int, str], Counter] = defaultdict(Counter)
+    team_type_err: dict[tuple[int, str], Counter] = defaultdict(Counter)
+    team_pit_runs: dict[tuple[int, str], list[int]] = defaultdict(lambda: [0, 0])  # [r, er]
+
+    def _get_t(yr: int, nm: str, lg: str) -> dict[str, Any]:
+        key = (yr, nm)
+        if key not in team_acc:
+            team_acc[key] = {
+                "season": yr,
+                "team": nm,
+                "div": lg,
+                "g": 0,
+                "w": 0,
+                "l": 0,
+                "e": 0,
+                "zero_e_g": 0,
+                "zero_e_w": 0,
+                "two_plus_g": 0,
+                "two_plus_w": 0,
+                "roe_forced": 0,
+                "dp_turned": 0,
+            }
+        elif not team_acc[key]["div"] and lg in ("북원", "영서"):
+            team_acc[key]["div"] = lg
+        return team_acc[key]
+
+    # 1) Game-level error counts & win sensitivity
+    for gid, g in games_lookup.items():
+        if g.get("is_forfeit_candidate") or g.get("away_score") is None or g.get("home_score") is None:
+            continue
+        yr = int(g.get("season") or 0)
+        lg = (g.get("league_norm") or "").strip()
+        if yr <= 0:
+            continue
+        a_s = int(g["away_score"])
+        h_s = int(g["home_score"])
+        ae = int((g.get("away_heb") or [0, 0])[1] or 0)
+        he = int((g.get("home_heb") or [0, 0])[1] or 0)
+
+        for nm, e_cnt, s_self, s_opp in (
+            ((g.get("away_name") or "").strip(), ae, a_s, h_s),
+            ((g.get("home_name") or "").strip(), he, h_s, a_s),
+        ):
+            if not nm:
+                continue
+            t = _get_t(yr, nm, lg)
+            t["g"] += 1
+            t["e"] += e_cnt
+            won = s_self > s_opp
+            lost = s_self < s_opp
+            if won:
+                t["w"] += 1
+            elif lost:
+                t["l"] += 1
+            if e_cnt == 0:
+                t["zero_e_g"] += 1
+                if won:
+                    t["zero_e_w"] += 1
+            elif e_cnt >= 2:
+                t["two_plus_g"] += 1
+                if won:
+                    t["two_plus_w"] += 1
+
+            if s_self != s_opp:
+                bk = "0" if e_cnt == 0 else ("1" if e_cnt == 1 else ("2" if e_cnt == 2 else "3+"))
+                err_win_buckets[bk][0] += 1
+                if won:
+                    err_win_buckets[bk][1] += 1
+
+    # 2) Batting boxscores -> batter ROE effective OBP, team ROE forced, defending team DP & pos errors
+    bat_acc: dict[str, dict[str, float]] = defaultdict(lambda: defaultdict(float))
+    for fp in sorted(OUT_GAMES.glob("game_bat_*.json")):
+        for r in json.loads(fp.read_text(encoding="utf-8")):
+            gid = int(r.get("game_idx") or 0)
+            g = games_lookup.get(gid)
+            if not g or g.get("is_forfeit_candidate"):
+                continue
+            yr = int(g.get("season") or 0)
+            lg = (g.get("league_norm") or "").strip()
+            bat_nm = (g.get("away_name") if r.get("side") == "away" else g.get("home_name") or "").strip()
+            def_nm = (g.get("home_name") if r.get("side") == "away" else g.get("away_name") or "").strip()
+
+            roe_v = int(r.get("roe") or 0)
+            dp_v = int(r.get("dp") or 0)
+            if bat_nm and yr > 0 and roe_v > 0:
+                _get_t(yr, bat_nm, lg)["roe_forced"] += roe_v
+            if def_nm and yr > 0 and dp_v > 0:
+                _get_t(yr, def_nm, lg)["dp_turned"] += dp_v
+
+            if def_nm and yr > 0:
+                for p in r.get("pas") or []:
+                    if isinstance(p, list) and len(p) >= 6 and p[1] == "ROE":
+                        zone = str(p[3] or "UNK")
+                        ec = str(p[5] or "")
+                        if zone != "UNK":
+                            team_pos_err[(yr, def_nm)][zone] += 1
+                        if ec:
+                            team_type_err[(yr, def_nm)]["throw" if "-" in ec else "field"] += 1
+                        elif zone != "UNK":
+                            team_type_err[(yr, def_nm)]["field"] += 1
+
+            pid = resolve_pid(r.get("player_id"))
+            pa = float(r.get("pa") or 0)
+            if pid and pa > 0:
+                b = bat_acc[pid]
+                b["pa"] += pa
+                b["ab"] += float(r.get("ab") or 0)
+                b["h"] += float(r.get("h") or 0)
+                b["bb"] += float(r.get("bb") or 0)
+                b["hbp"] += float(r.get("hbp") or 0)
+                b["sf"] += float(r.get("sf") or 0)
+                b["roe"] += float(roe_v)
+                b["ifh"] += float(r.get("ifh") or 0)
+
+    # 3) Pitching boxscores -> pitcher unearned luck & team runs/ER
+    pit_acc: dict[str, dict[str, float]] = defaultdict(lambda: defaultdict(float))
+    for fp in sorted(OUT_GAMES.glob("game_pit_*.json")):
+        for r in json.loads(fp.read_text(encoding="utf-8")):
+            gid = int(r.get("game_idx") or 0)
+            g = games_lookup.get(gid)
+            if not g or g.get("is_forfeit_candidate"):
+                continue
+            yr = int(g.get("season") or 0)
+            def_nm = (g.get("away_name") if r.get("side") == "away" else g.get("home_name") or "").strip()
+            outs = int(r.get("outs") or 0)
+            runs = int(r.get("r") or 0)
+            er = int(r.get("er") or 0)
+            if def_nm and yr > 0:
+                team_pit_runs[(yr, def_nm)][0] += runs
+                team_pit_runs[(yr, def_nm)][1] += er
+            pid = resolve_pid(r.get("player_id"))
+            if pid and outs > 0:
+                p = pit_acc[pid]
+                p["outs"] += float(outs)
+                p["r"] += float(runs)
+                p["er"] += float(er)
+
+    # Build league win-rate curve
+    curve_labels = {
+        "0": "무실책 (0E)",
+        "1": "1실책",
+        "2": "2실책",
+        "3+": "3실책 이상",
+    }
+    league_curve = []
+    for k in ("0", "1", "2", "3+"):
+        gc, wc = err_win_buckets[k]
+        league_curve.append({
+            "key": k,
+            "label": curve_labels[k],
+            "g": gc,
+            "w": wc,
+            "winPct": round((wc / max(1, gc)) * 100.0, 1),
+        })
+
+    # Position & inning distributions from parsed error_summary.json if available
+    err_sum_path = PUB_DATA / "games" / "error_summary.json"
+    err_sum = json.loads(err_sum_path.read_text(encoding="utf-8")) if err_sum_path.exists() else {}
+    pos_raw = err_sum.get("by_pos") or {}
+    pos_tot = max(1, sum(int(v) for v in pos_raw.values()))
+    pos_breakdown = [
+        {"pos": pos, "count": int(cnt), "pct": round((int(cnt) / pos_tot) * 100.0, 1)}
+        for pos, cnt in sorted(pos_raw.items(), key=lambda x: -int(x[1]))
+    ]
+    inn_raw = err_sum.get("by_inning") or {}
+    inn_tot = max(1, sum(int(v) for v in inn_raw.values()))
+    inning_risk = [
+        {"inning": int(k), "count": int(inn_raw[k]), "pct": round((int(inn_raw[k]) / inn_tot) * 100.0, 1)}
+        for k in sorted(inn_raw.keys(), key=lambda x: int(x))
+        if int(k) <= 7
+    ]
+    type_raw = err_sum.get("by_type") or {}
+    known_type_tot = max(1, int(type_raw.get("field", 0)) + int(type_raw.get("throw", 0)))
+    type_share = {
+        "fieldPct": round((int(type_raw.get("field", 0)) / known_type_tot) * 100.0, 1),
+        "throwPct": round((int(type_raw.get("throw", 0)) / known_type_tot) * 100.0, 1),
+    }
+
+    # Team defense stats per (season, team) + automatic division titles
+    team_def_by_season: dict[str, dict[str, Any]] = defaultdict(dict)
+    max_g_by_sd: dict[tuple[int, str], int] = defaultdict(int)
+    for (yr, nm), t in team_acc.items():
+        if t["g"] > max_g_by_sd[(yr, t["div"])]:
+            max_g_by_sd[(yr, t["div"])] = t["g"]
+
+    candidates_by_sd: dict[tuple[int, str], list[dict[str, Any]]] = defaultdict(list)
+    for (yr, nm), t in team_acc.items():
+        g_cnt = t["g"]
+        if g_cnt <= 0:
+            continue
+        r_tot, er_tot = team_pit_runs.get((yr, nm), [0, 0])
+        unearned_pct = round((max(0, r_tot - er_tot) / r_tot) * 100.0, 1) if r_tot > 0 else None
+        pos_c = team_pos_err.get((yr, nm), Counter())
+        pos_known = sum(pos_c.values())
+        weak_pos = [p for p, c in pos_c.most_common(2) if pos_known >= 3 and c >= 2]
+        t_type = team_type_err.get((yr, nm), Counter())
+        t_known = t_type["field"] + t_type["throw"]
+        throw_pct = round((t_type["throw"] / t_known) * 100.0, 1) if t_known >= 3 else None
+
+        entry = {
+            "div": t["div"],
+            "g": g_cnt,
+            "e": t["e"],
+            "ePerG": round(t["e"] / g_cnt, 2),
+            "zeroErrG": t["zero_e_g"],
+            "zeroErrW": t["zero_e_w"],
+            "zeroErrWinPct": round((t["zero_e_w"] / t["zero_e_g"]) * 100.0, 1) if t["zero_e_g"] > 0 else None,
+            "twoPlusG": t["two_plus_g"],
+            "twoPlusW": t["two_plus_w"],
+            "twoPlusWinPct": round((t["two_plus_w"] / t["two_plus_g"]) * 100.0, 1) if t["two_plus_g"] > 0 else None,
+            "roeForced": t["roe_forced"],
+            "roeForcedPerG": round(t["roe_forced"] / g_cnt, 2),
+            "dpTurned": t["dp_turned"],
+            "dpPerG": round(t["dp_turned"] / g_cnt, 2),
+            "unearnedPct": unearned_pct,
+            "weakPos": weak_pos,
+            "throwPct": throw_pct,
+            "posCounts": dict(pos_c.most_common(5)),
+            "titles": [],
+        }
+        team_def_by_season[str(yr)][nm] = entry
+        if t["div"] in ("북원", "영서") and g_cnt >= max(5, max_g_by_sd[(yr, t["div"])] // 2):
+            candidates_by_sd[(yr, t["div"])].append({"team": nm, **entry})
+
+    team_titles_hall: list[dict[str, Any]] = []
+    for (yr, div), rows in sorted(candidates_by_sd.items(), key=lambda x: (-x[0][0], x[0][1])):
+        if len(rows) < 3:
+            continue
+        # 1) 짠물 수비왕 (lowest ePerG)
+        best_def = min(rows, key=lambda r: (r["ePerG"], -r["zeroErrG"], -r["g"]))
+        t_lbl = "짠물 수비왕"
+        team_def_by_season[str(yr)][best_def["team"]]["titles"].append(f"🛡️ {yr} {div} {t_lbl}")
+        team_titles_hall.append({
+            "season": yr,
+            "div": div,
+            "award": "짠물 수비왕",
+            "emoji": "🛡️",
+            "team": best_def["team"],
+            "metric": f"경기당 {best_def['ePerG']:.2f}실책",
+        })
+
+        # 2) 무실책 필승 구단 (best zeroErrWinPct with >= 4 zero-error games, >= 75% win)
+        zero_pool = [r for r in rows if r["zeroErrG"] >= 4 and (r["zeroErrWinPct"] or 0) >= 75.0]
+        if zero_pool:
+            best_z = max(zero_pool, key=lambda r: (r["zeroErrWinPct"] or 0, r["zeroErrW"], r["zeroErrG"]))
+            z_tag = "무실책 전승" if best_z["zeroErrW"] == best_z["zeroErrG"] else "무실책 필승"
+            team_def_by_season[str(yr)][best_z["team"]]["titles"].append(f"🏆 {yr} {div} {z_tag}")
+            team_titles_hall.append({
+                "season": yr,
+                "div": div,
+                "award": z_tag,
+                "emoji": "🏆",
+                "team": best_z["team"],
+                "metric": f"{best_z['zeroErrW']}승 {best_z['zeroErrG'] - best_z['zeroErrW']}패 ({best_z['zeroErrWinPct']:.0f}%)",
+            })
+
+        # 3) 내야 압박 1위 (highest roeForcedPerG)
+        best_roe = max(rows, key=lambda r: (r["roeForcedPerG"], r["roeForced"]))
+        if best_roe["roeForced"] > 0:
+            team_def_by_season[str(yr)][best_roe["team"]]["titles"].append(f"⚡ {yr} {div} 내야 압박 1위")
+            team_titles_hall.append({
+                "season": yr,
+                "div": div,
+                "award": "내야 압박 1위",
+                "emoji": "⚡",
+                "team": best_roe["team"],
+                "metric": f"경기당 {best_roe['roeForcedPerG']:.2f}회 유발",
+            })
+
+        # 4) 더블플레이 명가 (highest dpPerG)
+        best_dp = max(rows, key=lambda r: (r["dpPerG"], r["dpTurned"]))
+        if best_dp["dpTurned"] > 0:
+            team_def_by_season[str(yr)][best_dp["team"]]["titles"].append(f"🔄 {yr} {div} 병살타 명가")
+            team_titles_hall.append({
+                "season": yr,
+                "div": div,
+                "award": "병살타 명가",
+                "emoji": "🔄",
+                "team": best_dp["team"],
+                "metric": f"경기당 {best_dp['dpPerG']:.2f}개 (총 {best_dp['dpTurned']}개)",
+            })
+
+        # 5) 투수 도우미 1위 (lowest unearnedPct)
+        ue_pool = [r for r in rows if r["unearnedPct"] is not None]
+        if ue_pool:
+            best_ue = min(ue_pool, key=lambda r: (r["unearnedPct"], r["ePerG"]))
+            team_def_by_season[str(yr)][best_ue["team"]]["titles"].append(f"🧤 {yr} {div} 투수 도우미")
+            team_titles_hall.append({
+                "season": yr,
+                "div": div,
+                "award": "투수 도우미",
+                "emoji": "🧤",
+                "team": best_ue["team"],
+                "metric": f"비자책 비중 {best_ue['unearnedPct']:.1f}%",
+            })
+
+    # Individual positive error metrics
+    batter_roe: dict[str, Any] = {}
+    for pid, b in bat_acc.items():
+        pa = b["pa"]
+        den = b["ab"] + b["bb"] + b["hbp"] + b["sf"]
+        if pa < 15 or den <= 0:
+            continue
+        obp_off = (b["h"] + b["bb"] + b["hbp"]) / den
+        obp_eff = min(1.0, (b["h"] + b["bb"] + b["hbp"] + b["roe"]) / den)
+        batter_roe[pid] = {
+            "pa": int(pa),
+            "roe": int(b["roe"]),
+            "ifh": int(b["ifh"]),
+            "roePct": round((b["roe"] / pa) * 100.0, 1),
+            "obpOff": round(obp_off, 3),
+            "obpEff": round(obp_eff, 3),
+            "obpGain": round(obp_eff - obp_off, 3),
+        }
+
+    pitcher_luck: dict[str, Any] = {}
+    for pid, p in pit_acc.items():
+        outs = p["outs"]
+        r_v = p["r"]
+        er_v = p["er"]
+        if outs < 15 or r_v <= 0:
+            continue
+        ue = max(0.0, r_v - er_v)
+        pitcher_luck[pid] = {
+            "ipOuts": int(outs),
+            "r": int(r_v),
+            "er": int(er_v),
+            "unearned": int(ue),
+            "unearnedPct": round((ue / r_v) * 100.0, 1),
+            "era7": round((er_v * 21.0) / outs, 2),
+            "ra7": round((r_v * 21.0) / outs, 2),
+        }
+
+    return {
+        "leagueCurve": league_curve,
+        "posBreakdown": pos_breakdown,
+        "inningRisk": inning_risk,
+        "typeShare": type_share,
+        "teamDefenseBySeason": dict(sorted(team_def_by_season.items())),
+        "teamTitlesHall": team_titles_hall,
+        "batterRoe": batter_roe,
+        "pitcherLuck": pitcher_luck,
+    }
+
+
 def verify_payload_sanity(payload: dict[str, Any]) -> None:
     def _walk(obj: Any, path: str = "root") -> None:
         if isinstance(obj, float):
@@ -1846,6 +2202,7 @@ def main() -> int:
     conformal_res = build_conformal_gbdt_ops(batter_quality_by_year)
     we_res = build_win_expectancy(games_lookup, pregame_elo_by_gid)
     scouting_res = build_boxscore_scouting_ml(games_lookup)
+    error_res = build_error_analytics(games_lookup)
 
     payload = {
         "meta": {
@@ -1859,6 +2216,7 @@ def main() -> int:
         "conformalOps": conformal_res,
         "winExpectancy": we_res,
         "batterScouting": scouting_res,
+        "errorAnalytics": error_res,
     }
     verify_payload_sanity(payload)
 
@@ -1877,6 +2235,10 @@ def main() -> int:
     print(f"Conformal GBDT OPS CV: {conformal_res['cv']}, beatsBaseline={conformal_res['beatsBaseline']}")
     print(f"Win Expectancy Validation: {we_res['validation']}")
     print(f"Batter Scouting ML: batters={len(scouting_res['batters'])}, dnaClusters={scouting_res['dnaClusters']}")
+    print(
+        f"Error Analytics: teamTitles={len(error_res['teamTitlesHall'])}, "
+        f"batterRoe={len(error_res['batterRoe'])}, pitcherLuck={len(error_res['pitcherLuck'])}"
+    )
     print(f"Top Comebacks: {we_res['comebackTop']}")
     print(
         f"Saved game_ml_insights.json: raw={len(compact)/1024:.1f}KB, gzip={gz_size/1024:.1f}KB"

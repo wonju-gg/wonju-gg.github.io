@@ -193,6 +193,71 @@ export interface GameMlInsightsData {
       }
     >;
   };
+  errorAnalytics?: {
+    leagueCurve: { key: string; label: string; g: number; w: number; winPct: number }[];
+    posBreakdown: { pos: string; count: number; pct: number }[];
+    inningRisk: { inning: number; count: number; pct: number }[];
+    typeShare: { fieldPct: number; throwPct: number };
+    teamDefenseBySeason: Record<
+      string,
+      Record<
+        string,
+        {
+          div: string;
+          g: number;
+          e: number;
+          ePerG: number;
+          zeroErrG: number;
+          zeroErrW: number;
+          zeroErrWinPct: number | null;
+          twoPlusG: number;
+          twoPlusW: number;
+          twoPlusWinPct: number | null;
+          roeForced: number;
+          roeForcedPerG: number;
+          dpTurned: number;
+          dpPerG: number;
+          unearnedPct: number | null;
+          weakPos: string[];
+          throwPct: number | null;
+          posCounts: Record<string, number>;
+          titles: string[];
+        }
+      >
+    >;
+    teamTitlesHall: {
+      season: number;
+      div: string;
+      award: string;
+      emoji: string;
+      team: string;
+      metric: string;
+    }[];
+    batterRoe: Record<
+      string,
+      {
+        pa: number;
+        roe: number;
+        ifh: number;
+        roePct: number;
+        obpOff: number;
+        obpEff: number;
+        obpGain: number;
+      }
+    >;
+    pitcherLuck: Record<
+      string,
+      {
+        ipOuts: number;
+        r: number;
+        er: number;
+        unearned: number;
+        unearnedPct: number;
+        era7: number;
+        ra7: number;
+      }
+    >;
+  };
 }
 
 export interface StadiumSummary {
@@ -277,7 +342,7 @@ const cache: {
   stadiums?: Promise<Record<string, StadiumSummary> | null>;
 } = {};
 
-const DATA_CACHE_TAG = '20261221_02';
+const DATA_CACHE_TAG = '20261221_04';
 
 async function fetchJsonPath<T>(relPath: string): Promise<T | null> {
   const sep = relPath.includes('?') ? '&' : '?';

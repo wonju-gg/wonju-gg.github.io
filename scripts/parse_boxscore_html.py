@@ -474,8 +474,20 @@ def parse_single_pa(raw_token: str) -> dict[str, Any]:
         outcome = "2B"
     elif "1루타" in core or core == "단타" or core_u == "1B":
         outcome = "1B"
+    elif core in ("부정타격",):
+        outcome = "OUT_OTHER"
+        flags.append("ILLEGAL_BAT")
+    elif core in ("타자타구",):
+        outcome = "OUT_OTHER"
+        flags.append("HIT_BY_BALL")
     else:
         body = core
+        # 인정 2루타 접두 '인' 처리 (예: 인좌월2, 인좌중2, 인좌선2, 인우월2, 인우선2)
+        if body.startswith("인") and len(body) >= 4 and body.endswith("2"):
+            sub_body = body[1:]
+            if any(sub_body.startswith(p) for p, *_ in DIR_PREFIXES):
+                flags.append("GRD")
+                body = sub_body
         for p, d, z, ow, lh in DIR_PREFIXES:
             if body.startswith(p) and len(body) > len(p):
                 direction, zone, over_wall, line_hit = d, z, ow, lh
@@ -504,6 +516,9 @@ def parse_single_pa(raw_token: str) -> dict[str, Any]:
             outcome = "3B"
         elif (direction is not None and body == "2") or body == "2안" or body.endswith("안2"):
             outcome = "2B"
+            if "GRD" in flags:
+                over_wall = False
+                bb_type = "LD" if line_hit else "FB"
         elif "번안" in body:
             outcome = "1B"
             bb_type = "BNT"
@@ -537,7 +552,7 @@ def parse_single_pa(raw_token: str) -> dict[str, Any]:
             else:
                 outcome = "FB"
                 bb_type = "FB"
-        elif "땅" in body or "굴" in body:
+        elif "땅" in body or "굴" in body or (zone == "P" and body == "앞"):
             outcome = "GB"
             bb_type = "GB"
         elif "번트" in body or body == "번":

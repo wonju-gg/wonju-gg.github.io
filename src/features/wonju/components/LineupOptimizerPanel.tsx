@@ -8,6 +8,7 @@ import {
   MapPin,
   Play,
   RotateCcw,
+  Shield,
   ShieldAlert,
   Sparkles,
   Swords,
@@ -756,6 +757,9 @@ const ACTIVE_STADIUMS = ['태장1구장', '태장2구장', '태장3구장'] as c
           activeYear={activeYear}
           statWindow={statWindow}
           eraBasis={eraBasis}
+          errorAnalytics={gameMl?.errorAnalytics}
+          activeStadiumName={selectedStadium}
+          stadiumErrorPerGame={stadiums?.[selectedStadium]?.e_per_game ?? null}
           onAssignFieldBatter={assignFieldBatter}
           onAssignPitcher={assignPitcher}
           onSwapFieldPositions={swapFieldPositions}
@@ -1341,6 +1345,13 @@ const ACTIVE_STADIUMS = ['태장1구장', '태장2구장', '태장3구장'] as c
               return `고른 스프레이 (좌 ${lfPct}% · 우 ${rfPct}%)`;
             };
 
+            const oppSeasonLookup = activeYear && activeYear !== 'ALL' ? String(activeYear) : '2026';
+            const oppDef =
+              gameMl?.errorAnalytics?.teamDefenseBySeason?.[oppSeasonLookup]?.[oppBoardRow.team] ||
+              gameMl?.errorAnalytics?.teamDefenseBySeason?.['2026']?.[oppBoardRow.team] ||
+              gameMl?.errorAnalytics?.teamDefenseBySeason?.['2025']?.[oppBoardRow.team] ||
+              null;
+
             const tips: string[] = [];
             if (acePitcher) {
               const bbRate = acePitcher.stats.outs > 0 ? (acePitcher.stats.bb * 21) / acePitcher.stats.outs : 0;
@@ -1352,6 +1363,13 @@ const ACTIVE_STADIUMS = ['태장1구장', '태장2구장', '태장3구장'] as c
               if (aceLoad && aceLoad.avgNp != null && aceLoad.avgNp >= 75) {
                 tips.push(`평균 투구 수 ${aceLoad.avgNp.toFixed(0)}구로 투구 부담이 큰 유형 — 커트와 공 고르기로 조기 강판 유도`);
               }
+            }
+            if (oppDef && oppDef.weakPos.length > 0 && oppDef.ePerG >= 0.9) {
+              tips.push(
+                `상대 수비 실책(경기당 ${oppDef.ePerG.toFixed(2)}개)이 ${oppDef.weakPos.join('·')} 방면에 집중` +
+                  (oppDef.throwPct != null && oppDef.throwPct >= 45 ? ` (송구 실책 ${oppDef.throwPct.toFixed(0)}%)` : '') +
+                  ' — 해당 방향 강습 땅볼·번트 및 적극 주루 압박 유리'
+              );
             }
             if ((oppBoardRow.teamEra ?? 0) >= 6.0) {
               tips.push(`상대 팀 ERA ${oppBoardRow.teamEra.toFixed(2)} — 장타 위주 빅이닝 공략 가능`);
@@ -1416,6 +1434,18 @@ const ACTIVE_STADIUMS = ['태장1구장', '태장2구장', '태장3구장'] as c
                     </button>
                   )}
                 </div>
+
+                {oppDef && (
+                  <div className="flex flex-wrap items-center justify-between gap-2 bg-canvas/75 border border-line/60 rounded-lg px-3 py-2 text-[11px]">
+                    <span className="text-ink-2">
+                      상대 수비 프로필: 경기당 <strong className="text-white">{oppDef.ePerG.toFixed(2)}실책</strong>
+                      {oppDef.weakPos.length > 0 ? ` · 주요 구멍 ${oppDef.weakPos.join('·')}` : ''}
+                    </span>
+                    <span className="font-mono text-ink-3">
+                      무실책 승률 {oppDef.zeroErrWinPct != null ? `${oppDef.zeroErrWinPct.toFixed(0)}%` : '—'} · 병살 {oppDef.dpPerG.toFixed(2)}/G
+                    </span>
+                  </div>
+                )}
 
                 <div className="bg-amber-500/5 border border-amber-500/25 rounded-lg p-3 space-y-1">
                   <div className="text-[11px] font-bold text-amber-300">팀 공략 핵심 요약</div>
@@ -1540,6 +1570,26 @@ const ACTIVE_STADIUMS = ['태장1구장', '태장2구장', '태장3구장'] as c
                       <Calendar className="w-3 h-3 inline mr-1 text-sky-400" />
                       투수 휴식 참고: 단기(1~5일) 휴식 등판 시 ERA <span className="font-mono text-rose-300">{shortRest.era7.toFixed(2)}</span> vs 정상(6~8일) 휴식{' '}
                       <span className="font-mono text-emerald-300">{fullRest.era7.toFixed(2)}</span>
+                    </p>
+                  )}
+                  {gameMl?.errorAnalytics?.leagueCurve && gameMl.errorAnalytics.leagueCurve.length >= 4 && (
+                    <p className="text-ink-3">
+                      <Shield className="w-3 h-3 inline mr-1 text-amber-400" />
+                      실책 승률 영향: 무실책 승률{' '}
+                      <span className="font-mono text-emerald-300">
+                        {gameMl.errorAnalytics.leagueCurve[0].winPct}%
+                      </span>{' '}
+                      vs 3실책+{' '}
+                      <span className="font-mono text-rose-300">
+                        {gameMl.errorAnalytics.leagueCurve[3].winPct}%
+                      </span>
+                      {gameMl.errorAnalytics.inningRisk?.length
+                        ? ` · 1~4회 실책 집중 ${Math.round(
+                            gameMl.errorAnalytics.inningRisk
+                              .filter((x) => x.inning <= 4)
+                              .reduce((s, x) => s + x.pct, 0)
+                          )}%`
+                        : ''}
                     </p>
                   )}
                 </div>

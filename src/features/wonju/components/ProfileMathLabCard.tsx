@@ -67,9 +67,21 @@ export function ProfileMathLabCard({
   const dtwList = playerType === 'BATTER' ? forecasts?.dtwLegends?.[playerId] : null;
   const batterQ = playerType === 'BATTER' ? gameMl?.batterQuality?.[playerId] : null;
   const batterS = playerType === 'BATTER' ? gameMl?.batterScouting?.batters?.[playerId] : null;
+  const batterRoe = playerType === 'BATTER' ? gameMl?.errorAnalytics?.batterRoe?.[playerId] : null;
   const pitcherL = playerType === 'PITCHER' ? gameMl?.pitcherLoad?.[playerId] : null;
+  const pitcherLuck = playerType === 'PITCHER' ? gameMl?.errorAnalytics?.pitcherLuck?.[playerId] : null;
 
-  if (!fc && !cf && !mip && !batterQ && !batterS && !pitcherL && (!dtwList || dtwList.length === 0)) {
+  if (
+    !fc &&
+    !cf &&
+    !mip &&
+    !batterQ &&
+    !batterS &&
+    !batterRoe &&
+    !pitcherL &&
+    !pitcherLuck &&
+    (!dtwList || dtwList.length === 0)
+  ) {
     return null;
   }
 
@@ -631,6 +643,37 @@ export function ProfileMathLabCard({
             </div>
           )}
 
+          {batterRoe && (
+            <div className="bg-canvas/80 border border-line/70 rounded-xl p-3.5 space-y-2">
+              <div className="flex items-center justify-between gap-2">
+                <h3 className="text-xs font-extrabold text-white">수비 압박 · 체감 출루율 (실책유발)</h3>
+                <span className="text-[11px] font-mono text-emerald-300 font-bold">
+                  상대 실책유발 {batterRoe.roe}회 ({batterRoe.roePct}%)
+                </span>
+              </div>
+              <div className="grid grid-cols-3 gap-2 text-center">
+                <div className="bg-card-2 rounded-lg p-2">
+                  <p className="text-[11px] text-ink-3">공식 출루율</p>
+                  <p className="text-sm font-black font-mono text-slate-200 tabular-nums">
+                    {formatRate(batterRoe.obpOff)}
+                  </p>
+                </div>
+                <div className="bg-card-2 rounded-lg p-2">
+                  <p className="text-[11px] text-ink-3">체감 출루율(ROE+)</p>
+                  <p className="text-sm font-black font-mono text-amber-300 tabular-nums">
+                    {formatRate(batterRoe.obpEff)}
+                  </p>
+                </div>
+                <div className="bg-card-2 rounded-lg p-2">
+                  <p className="text-[11px] text-ink-3">숨은 출루 보너스</p>
+                  <p className="text-sm font-black font-mono text-emerald-300 tabular-nums">
+                    +{formatRate(batterRoe.obpGain)}
+                  </p>
+                </div>
+              </div>
+            </div>
+          )}
+
           {pitcherL && (
             <div className="bg-canvas/80 border border-line/70 rounded-xl p-3.5 space-y-2.5">
               <div className="flex items-center justify-between gap-2">
@@ -660,6 +703,46 @@ export function ProfileMathLabCard({
                   <p className="text-[11px] text-ink-3">단축휴식 등판</p>
                   <p className="text-sm font-black font-mono text-rose-300 tabular-nums">
                     {pitcherL.shortRestPct != null ? `${pitcherL.shortRestPct}%` : '—'}
+                  </p>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {pitcherLuck && (
+            <div className="bg-canvas/80 border border-line/70 rounded-xl p-3.5 space-y-2">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h3 className="text-xs font-extrabold text-white">수비 실책 피해 지수 (비자책 불운 보정)</h3>
+                <span
+                  className={`text-[11px] px-2 py-0.5 rounded-full border font-bold ${
+                    pitcherLuck.unearnedPct >= 30
+                      ? 'bg-sky-500/15 border-sky-400/35 text-sky-300'
+                      : 'bg-emerald-500/15 border-emerald-400/35 text-emerald-300'
+                  }`}
+                >
+                  {pitcherLuck.unearnedPct >= 30 ? '수비 도움 부족 · 실력 대비 불운' : '수비 호흡 양호'}
+                </span>
+              </div>
+              <div className="grid grid-cols-3 gap-2 text-center">
+                <div className="bg-card-2 rounded-lg p-2">
+                  <p className="text-[11px] text-ink-3">비자책 실점 비중</p>
+                  <p className="text-sm font-black font-mono text-sky-300 tabular-nums">
+                    {pitcherLuck.unearnedPct.toFixed(1)}%
+                  </p>
+                  <p className="text-[11px] font-mono text-ink-3">
+                    {pitcherLuck.unearned}/{pitcherLuck.r}점
+                  </p>
+                </div>
+                <div className="bg-card-2 rounded-lg p-2">
+                  <p className="text-[11px] text-ink-3">7회 환산 총실점</p>
+                  <p className="text-sm font-black font-mono text-rose-300 tabular-nums">
+                    {pitcherLuck.ra7.toFixed(2)}
+                  </p>
+                </div>
+                <div className="bg-card-2 rounded-lg p-2">
+                  <p className="text-[11px] text-ink-3">무실책 자책 ERA</p>
+                  <p className="text-sm font-black font-mono text-emerald-300 tabular-nums">
+                    {pitcherLuck.era7.toFixed(2)}
                   </p>
                 </div>
               </div>

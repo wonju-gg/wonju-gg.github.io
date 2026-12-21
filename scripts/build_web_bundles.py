@@ -20,7 +20,26 @@ OUT_GAMES = ROOT / "data" / "out" / "games"
 ALIAS_PATH = ROOT / "config" / "player-aliases.json"
 WEB_DIR = PUB_DATA / "web"
 RECENT_CUTOFF_YEAR = 2025
-FULL_HR_BOXSCORE_SEASONS = {"2008", "2009", "2020", "2026"}
+GAME_INDEX_PATH = ROOT / "data" / "raw" / "schedule" / "game_index.json"
+OUT_INDEX_PATH = OUT_GAMES / "index.json"
+
+
+def resolve_full_hr_seasons() -> set[str]:
+    base = {"2008", "2009", "2010", "2011", "2019", "2020", "2021", "2022", "2023", "2024", "2025", "2026"}
+    if not GAME_INDEX_PATH.exists() or not OUT_INDEX_PATH.exists():
+        return base
+    sched = json.loads(GAME_INDEX_PATH.read_text(encoding="utf-8")).get("seasons", {})
+    parsed = json.loads(OUT_INDEX_PATH.read_text(encoding="utf-8")).get("game_counts", {})
+    full: set[str] = set()
+    for yr, s_info in sched.items():
+        s_cnt = len(s_info.get("game_ids") or s_info.get("games") or {})
+        p_cnt = int(parsed.get(yr) or 0)
+        if s_cnt > 0 and p_cnt >= s_cnt:
+            full.add(str(yr))
+    return full or base
+
+
+FULL_HR_BOXSCORE_SEASONS = resolve_full_hr_seasons()
 
 
 def load_hr_breakdown() -> dict[tuple[str, str, str], tuple[int, int]]:

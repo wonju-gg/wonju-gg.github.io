@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import { RefreshCw, Search, Shield, Sparkles, UserCheck } from 'lucide-react';
 import { formatInnings, formatRate } from '../domain';
-import type { PlayerBoxMeta } from '../math/mathData';
+import type { GameMlInsightsData, PlayerBoxMeta } from '../math/mathData';
 import { TierBadge } from './Shared';
 
 export type FieldPosCode = 'P' | 'C' | '1B' | '2B' | '3B' | 'SS' | 'LF' | 'CF' | 'RF' | 'DH';
@@ -124,6 +124,9 @@ interface FieldLineupBoardProps {
   activeYear: string;
   statWindow: '2yr' | '1yr';
   eraBasis: number;
+  errorAnalytics?: GameMlInsightsData['errorAnalytics'] | null;
+  activeStadiumName?: string;
+  stadiumErrorPerGame?: number | null;
   onAssignFieldBatter: (pos: FieldPosCode, playerId: string) => void;
   onAssignPitcher: (role: 'P' | 'RP', playerId: string) => void;
   onSwapFieldPositions: (posA: FieldPosCode, posB: FieldPosCode) => void;
@@ -144,6 +147,9 @@ export function FieldLineupBoard({
   activeYear,
   statWindow,
   eraBasis,
+  errorAnalytics,
+  activeStadiumName,
+  stadiumErrorPerGame,
   onAssignFieldBatter,
   onAssignPitcher,
   onSwapFieldPositions,
@@ -440,6 +446,37 @@ export function FieldLineupBoard({
           </span>
           <span className="hidden sm:inline">노드 드래그로 포지션 맞바꾸기 가능</span>
         </div>
+
+        {(() => {
+          const posKey = selectedPos === 'RP' ? 'P' : selectedPos;
+          const posStat = errorAnalytics?.posBreakdown?.find((p) => p.pos === posKey);
+          const isHotInfield = posKey === 'SS' || posKey === '3B' || posKey === '2B';
+          if (!posStat && stadiumErrorPerGame == null) return null;
+          return (
+            <div className="flex flex-wrap items-center justify-between gap-2 bg-canvas/75 border border-line/60 rounded-lg px-2.5 py-1.5 text-[11px]">
+              <span className="text-ink-2">
+                {posStat ? (
+                  <>
+                    원주 리그 <strong className="text-white">{selectedMeta.label}</strong> 실책 비중{' '}
+                    <strong className={isHotInfield ? 'text-amber-300' : 'text-sky-300'}>{posStat.pct}%</strong>
+                    {posKey === 'SS' || posKey === '3B'
+                      ? ' · 좌측 내야 포구·송구 안정 최우선'
+                      : posKey === '2B' || posKey === '1B'
+                        ? ' · 병살 연결·1루 포구 집중 구역'
+                        : ' · 외야 중계 및 홈 송구 백업 구역'}
+                  </>
+                ) : (
+                  `${selectedMeta.label} 수비 배치`
+                )}
+              </span>
+              {activeStadiumName && stadiumErrorPerGame != null && (
+                <span className="font-mono text-rose-300 font-bold shrink-0">
+                  {activeStadiumName} 평균 실책 {stadiumErrorPerGame.toFixed(1)}개/G
+                </span>
+              )}
+            </div>
+          );
+        })()}
       </div>
 
       {/* 우측: 선택한 포지션에 바로 선수 꽂아넣기 */}

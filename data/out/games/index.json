@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-21T03:10:54Z",
+  "generated_at": "2026-12-21T03:47:57Z",
   "pa_tuple_schema": [
     "inning",
     "outcome",
@@ -18,11 +18,12 @@
     "2011",
     "2020",
     "2021",
+    "2024",
     "2025",
     "2026"
   ],
   "has_unknown_season": false,
-  "total_games": 1699,
+  "total_games": 2005,
   "game_counts": {
     "2008": 119,
     "2009": 132,
@@ -30,18 +31,19 @@
     "2011": 279,
     "2020": 441,
     "2021": 16,
+    "2024": 306,
     "2025": 240,
     "2026": 241
   },
   "league_counts": {
-    "북원": 1112,
+    "북원": 1265,
     "원주시 야구연합회 (2011 토요리그)": 120,
-    "영서": 467
+    "영서": 620
   },
   "stage_counts": {},
   "stadium_count": 13,
   "club_count": 69,
-  "player_count": 2070,
+  "player_count": 2148,
   "pa_token_coverage_pct": 99.98,
   "field_availability_by_year": {
     "2008": {
@@ -145,6 +147,23 @@
       "has_pit_er": 16,
       "has_pit_bf": 16,
       "has_pit_season_era_snap": 16
+    },
+    "2024": {
+      "games": 306,
+      "has_time": 306,
+      "has_stadium": 306,
+      "has_linescore": 306,
+      "has_linescore_heb": 306,
+      "has_game_sum": 306,
+      "has_batting": 306,
+      "has_pitching": 306,
+      "has_positions": 302,
+      "has_pa_tokens": 306,
+      "has_season_avg_snap": 306,
+      "has_pit_np": 306,
+      "has_pit_er": 306,
+      "has_pit_bf": 306,
+      "has_pit_season_era_snap": 298
     },
     "2025": {
       "games": 240,

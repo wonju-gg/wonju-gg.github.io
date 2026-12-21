@@ -1,0 +1,27 @@
+{
+  "activeCutoffSeasons": 2,
+  "batter": {
+    "milestones": [
+      { "key": "h", "label": "통산 안타", "unit": "개", "targets": [50, 100, 150, 200, 300, 500], "maxRemainForTicker": 10 },
+      { "key": "hr", "label": "통산 통합홈런", "unit": "개", "targets": [10, 20, 30, 50], "maxRemainForTicker": 3 },
+      { "key": "hrOtf", "label": "장외홈런(집계시즌)", "unit": "호", "targets": [1, 5, 10], "maxRemainForTicker": 1 },
+      { "key": "rbi", "label": "통산 타점", "unit": "점", "targets": [50, 100, 150, 200, 300], "maxRemainForTicker": 10 },
+      { "key": "r", "label": "통산 득점", "unit": "점", "targets": [50, 100, 150, 200, 300], "maxRemainForTicker": 10 },
+      { "key": "sb", "label": "통산 도루", "unit": "개", "targets": [30, 50, 100, 150], "maxRemainForTicker": 6 },
+      { "key": "g", "label": "출전 경기", "unit": "경기", "targets": [100, 150, 200], "maxRemainForTicker": 8 }
+    ]
+  },
+  "pitcher": {
+    "milestones": [
+      { "key": "innings", "label": "통산 투구이닝", "unit": "이닝", "targets": [50, 100, 150, 200, 300, 500], "maxRemainForTicker": 9 },
+      { "key": "so", "label": "통산 탈삼진", "unit": "K", "targets": [50, 100, 150, 200, 300, 500], "maxRemainForTicker": 12 },
+      { "key": "w", "label": "통산 승리", "unit": "승", "targets": [10, 20, 30, 50], "maxRemainForTicker": 3 },
+      { "key": "sv", "label": "통산 세이브", "unit": "세이브", "targets": [5, 10, 20], "maxRemainForTicker": 2 },
+      { "key": "g", "label": "통산 등판", "unit": "경기", "targets": [50, 100, 150], "maxRemainForTicker": 6 }
+    ]
+  },
+  "badges": {
+    "oneClubMinSeasons": 5,
+    "ironSeasonMinYears": 10
+  }
+}

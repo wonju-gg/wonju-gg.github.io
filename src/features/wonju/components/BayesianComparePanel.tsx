@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Activity, ArrowLeftRight, Sparkles } from 'lucide-react';
+import { Activity, ArrowLeftRight, Camera, Sparkles } from 'lucide-react';
 import {
   compareBatterDirichletWithRope,
   compareBetaWithRope,
@@ -20,6 +20,8 @@ import {
   type MathPriorsData,
 } from '../math/mathData';
 import { computeBatterStats, computePitcherStats, formatRate } from '../domain';
+import { renderDuelShareCard, type GeneratedShareCard } from '../shareCard';
+import { ShareCardPreviewModal } from './ShareCardPreviewModal';
 
 const DEFAULT_WOBA_WEIGHTS = { BB_HBP: 0.72, '1B': 0.89, '2B': 1.27, '3B': 1.62, HR: 2.1 };
 
@@ -74,6 +76,7 @@ export function BayesianSameRolePanel({
   const [batterMetric, setBatterMetric] = useState<'obp' | 'avg' | 'woba' | 'ops'>('obp');
   const [pitcherMetric, setPitcherMetric] = useState<'era' | 'fip' | 'whip'>('era');
   const [applyL4, setApplyL4] = useState(false);
+  const [previewCard, setPreviewCard] = useState<GeneratedShareCard | null>(null);
 
   useEffect(() => {
     let alive = true;
@@ -505,6 +508,125 @@ export function BayesianSameRolePanel({
           >
             BF: {analysis.cmp.bfLabel}
           </span>
+
+          <button
+            type="button"
+            onClick={() => {
+              const sA = pickSeasonForPeriod(playerA?.seasons, period);
+              const sB = pickSeasonForPeriod(playerB?.seasons, period);
+              const subMetrics =
+                compareType === 'BATTER'
+                  ? [
+                      {
+                        label: '타율 (AVG)',
+                        a: formatRate(statsA.avg),
+                        b: formatRate(statsB.avg),
+                        winner: (statsA.avg > statsB.avg ? 'A' : statsB.avg > statsA.avg ? 'B' : 'TIE') as 'A' | 'B' | 'TIE',
+                      },
+                      {
+                        label: '출루율 (OBP)',
+                        a: formatRate(statsA.obp),
+                        b: formatRate(statsB.obp),
+                        winner: (statsA.obp > statsB.obp ? 'A' : statsB.obp > statsA.obp ? 'B' : 'TIE') as 'A' | 'B' | 'TIE',
+                      },
+                      {
+                        label: '장타율 (SLG)',
+                        a: formatRate(statsA.slg),
+                        b: formatRate(statsB.slg),
+                        winner: (statsA.slg > statsB.slg ? 'A' : statsB.slg > statsA.slg ? 'B' : 'TIE') as 'A' | 'B' | 'TIE',
+                      },
+                      {
+                        label: 'OPS',
+                        a: statsA.ops.toFixed(3),
+                        b: statsB.ops.toFixed(3),
+                        winner: (statsA.ops > statsB.ops ? 'A' : statsB.ops > statsA.ops ? 'B' : 'TIE') as 'A' | 'B' | 'TIE',
+                      },
+                    ]
+                  : [
+                      {
+                        label: `ERA (${eraBasis}회)`,
+                        a: statsA.eraSafe != null ? statsA.eraSafe.toFixed(2) : '—',
+                        b: statsB.eraSafe != null ? statsB.eraSafe.toFixed(2) : '—',
+                        winner:
+                          statsA.eraSafe != null && statsB.eraSafe != null
+                            ? statsA.eraSafe < statsB.eraSafe
+                              ? ('A' as const)
+                              : statsB.eraSafe < statsA.eraSafe
+                                ? ('B' as const)
+                                : ('TIE' as const)
+                            : ('TIE' as const),
+                      },
+                      {
+                        label: 'WHIP',
+                        a: statsA.whipSafe != null ? statsA.whipSafe.toFixed(2) : '—',
+                        b: statsB.whipSafe != null ? statsB.whipSafe.toFixed(2) : '—',
+                        winner:
+                          statsA.whipSafe != null && statsB.whipSafe != null
+                            ? statsA.whipSafe < statsB.whipSafe
+                              ? ('A' as const)
+                              : statsB.whipSafe < statsA.whipSafe
+                                ? ('B' as const)
+                                : ('TIE' as const)
+                            : ('TIE' as const),
+                      },
+                      {
+                        label: '9이닝 탈삼진',
+                        a: statsA.k9Safe != null ? statsA.k9Safe.toFixed(1) : '—',
+                        b: statsB.k9Safe != null ? statsB.k9Safe.toFixed(1) : '—',
+                        winner:
+                          statsA.k9Safe != null && statsB.k9Safe != null
+                            ? statsA.k9Safe > statsB.k9Safe
+                              ? ('A' as const)
+                              : statsB.k9Safe > statsA.k9Safe
+                                ? ('B' as const)
+                                : ('TIE' as const)
+                            : ('TIE' as const),
+                      },
+                      {
+                        label: 'FIP (참고)',
+                        a: statsA.fip != null ? statsA.fip.toFixed(2) : '—',
+                        b: statsB.fip != null ? statsB.fip.toFixed(2) : '—',
+                        winner:
+                          statsA.fip != null && statsB.fip != null
+                            ? statsA.fip < statsB.fip
+                              ? ('A' as const)
+                              : statsB.fip < statsA.fip
+                                ? ('B' as const)
+                                : ('TIE' as const)
+                            : ('TIE' as const),
+                      },
+                    ];
+
+              const card = renderDuelShareCard({
+                mode: 'SAME_ROLE',
+                role: compareType,
+                periodLabel: period === 'ALL' ? '역대 통산' : `${period} 시즌`,
+                metricLabel: analysis.label,
+                nameA: playerA.name,
+                teamA: sA?.team || '소속 미상',
+                leagueA: sA?.league || '원주 리그',
+                tierA: '',
+                valA: analysis.formatVal(analysis.meanA),
+                sampleA: `${analysis.nA}${analysis.unit}`,
+                nameB: playerB.name,
+                teamB: sB?.team || '소속 미상',
+                leagueB: sB?.league || '원주 리그',
+                tierB: '',
+                valB: analysis.formatVal(analysis.meanB),
+                sampleB: `${analysis.nB}${analysis.unit}`,
+                pAGtB: analysis.cmp.pAWin,
+                pRope: analysis.cmp.pTie,
+                pBGtA: analysis.cmp.pBWin,
+                bfLabel: `BF: ${analysis.cmp.bfLabel}`,
+                subMetrics,
+              });
+              if (card) setPreviewCard(card);
+            }}
+            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-amber-400/15 hover:bg-amber-400/25 border border-amber-400/35 text-[11px] font-bold text-amber-200 whitespace-nowrap transition-colors"
+          >
+            <Camera className="w-3 h-3 text-amber-300" />
+            결투 카드
+          </button>
         </div>
       </div>
 
@@ -693,6 +815,7 @@ export function BayesianSameRolePanel({
           <span>100% (완전히 다른 플레이 분포)</span>
         </div>
       </div>
+      <ShareCardPreviewModal card={previewCard} onClose={() => setPreviewCard(null)} />
     </section>
   );
 }
@@ -721,6 +844,7 @@ export function CrossMatchupPanel({ batter, pitcher, period, mlInsights }: Cross
   const [priors, setPriors] = useState<MathPriorsData | null>(null);
   const [forecasts, setForecasts] = useState<MathForecastsData | null>(null);
   const [applyL4, setApplyL4] = useState(true);
+  const [previewCard, setPreviewCard] = useState<GeneratedShareCard | null>(null);
 
   useEffect(() => {
     let alive = true;
@@ -849,19 +973,55 @@ export function CrossMatchupPanel({ batter, pitcher, period, mlInsights }: Cross
           </div>
         </div>
 
-        {sim.diffStrata && (
-          <label className="inline-flex items-center gap-1.5 bg-canvas px-2.5 py-1.5 rounded-lg cursor-pointer select-none border border-line/70">
-            <input
-              type="checkbox"
-              checked={applyL4}
-              onChange={(e) => setApplyL4(e.target.checked)}
-              className="accent-brand w-3.5 h-3.5"
-            />
-            <span className="text-[11px] font-bold text-slate-200 whitespace-nowrap">
-              타 리그 L4 환산 ({sim.deltaEff >= 0 ? '+' : ''}{sim.deltaEff.toFixed(3)} OPS)
-            </span>
-          </label>
-        )}
+        <div className="flex flex-wrap items-center gap-2">
+          {sim.diffStrata && (
+            <label className="inline-flex items-center gap-1.5 bg-canvas px-2.5 py-1.5 rounded-lg cursor-pointer select-none border border-line/70">
+              <input
+                type="checkbox"
+                checked={applyL4}
+                onChange={(e) => setApplyL4(e.target.checked)}
+                className="accent-brand w-3.5 h-3.5"
+              />
+              <span className="text-[11px] font-bold text-slate-200 whitespace-nowrap">
+                타 리그 L4 환산 ({sim.deltaEff >= 0 ? '+' : ''}{sim.deltaEff.toFixed(3)} OPS)
+              </span>
+            </label>
+          )}
+
+          <button
+            type="button"
+            onClick={() => {
+              const sB = pickSeasonForPeriod(batter?.seasons, sim.bFallback ? 'ALL' : period);
+              const sP = pickSeasonForPeriod(pitcher?.seasons, sim.pFallback ? 'ALL' : period);
+              const card = renderDuelShareCard({
+                mode: 'CROSS',
+                periodLabel: period === 'ALL' ? '역대 통산' : `${period} 시즌`,
+                batterName: batter.name,
+                batterTeam: sB?.team || '소속 미상',
+                batterLeague: sB?.league || '원주 리그',
+                batterSample: `${sim.bPa}타석`,
+                pitcherName: pitcher.name,
+                pitcherTeam: sP?.team || '소속 미상',
+                pitcherLeague: sP?.league || '원주 리그',
+                pitcherSample: `${sim.pIp}이닝`,
+                onBasePct,
+                outPct,
+                projAvg: formatRate(sim.proj100.avg),
+                projObp: formatRate(sim.proj100.obp),
+                projSlg: formatRate(sim.proj100.slg),
+                projOps: sim.proj100.ops.toFixed(3),
+                hrPct: `${(sim.matchup[3] * 100).toFixed(1)}%`,
+                bbPct: `${(sim.matchup[4] * 100).toFixed(1)}%`,
+                soPct: `${(sim.matchup[5] * 100).toFixed(1)}%`,
+              });
+              if (card) setPreviewCard(card);
+            }}
+            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-amber-400/15 hover:bg-amber-400/25 border border-amber-400/35 text-[11px] font-bold text-amber-200 whitespace-nowrap transition-colors"
+          >
+            <Camera className="w-3 h-3 text-amber-300" />
+            결투 카드
+          </button>
+        </div>
       </div>
 
       {(sim.bFallback || sim.pFallback) && (
@@ -1017,6 +1177,7 @@ export function CrossMatchupPanel({ batter, pitcher, period, mlInsights }: Cross
           </p>
         </div>
       </div>
+      <ShareCardPreviewModal card={previewCard} onClose={() => setPreviewCard(null)} />
     </section>
   );
 }

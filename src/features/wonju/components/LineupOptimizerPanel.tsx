@@ -3,6 +3,7 @@ import {
   ArrowDown,
   ArrowUp,
   Calendar,
+  Camera,
   GripVertical,
   MapPin,
   Play,
@@ -41,7 +42,13 @@ import {
   matchesLeagueFilter,
   type BatterBaselines,
 } from '../domain';
+import {
+  renderLineupShareCard,
+  renderMatchupPreviewCard,
+  type GeneratedShareCard,
+} from '../shareCard';
 import { TierBadge } from './Shared';
+import { ShareCardPreviewModal } from './ShareCardPreviewModal';
 
 interface LineupResult {
   baselineRuns: number;
@@ -107,13 +114,15 @@ export function LineupOptimizerPanel({
   eraBasis: number;
   onOpenPlayer: (id: string, type?: 'BATTER' | 'PITCHER') => void;
 }) {
+const ACTIVE_STADIUMS = ['태장1구장', '태장2구장', '태장3구장'] as const;
+
   const [priors, setPriors] = useState<MathPriorsData | null>(null);
   const [graph, setGraph] = useState<MathGraphData | null>(null);
   const [forecasts, setForecasts] = useState<MathForecastsData | null>(null);
   const [gameMl, setGameMl] = useState<GameMlInsightsData | null>(null);
   const [stadiums, setStadiums] = useState<Record<string, StadiumSummary> | null>(null);
   const [sprayAll, setSprayAll] = useState<Record<string, Record<string, SprayBucket>> | null>(null);
-  const [selectedStadium, setSelectedStadium] = useState<string>('태장2구장');
+  const [selectedStadium, setSelectedStadium] = useState<string>('태장1구장');
   const [selectedTimeBucket, setSelectedTimeBucket] = useState<'아침' | '낮' | '오후'>('낮');
   const [weInning, setWeInning] = useState<number>(5);
   const [weIsBottom, setWeIsBottom] = useState<boolean>(true);
@@ -129,6 +138,7 @@ export function LineupOptimizerPanel({
   const [result, setResult] = useState<LineupResult | null>(null);
   const [oppLeague, setOppLeague] = useState<string>(leagueFilter);
   const [opponentTeam, setOpponentTeam] = useState('');
+  const [previewCard, setPreviewCard] = useState<GeneratedShareCard | null>(null);
   const workerRef = useRef<Worker | null>(null);
 
   useEffect(() => {
@@ -140,10 +150,8 @@ export function LineupOptimizerPanel({
     loadStadiums().then((d) => {
       if (!alive || !d) return;
       setStadiums(d);
-      if (!d['태장2구장']) {
-        const top = Object.values(d).sort((a, b) => b.games - a.games)[0];
-        if (top) setSelectedStadium(top.stadium_norm || top.stadium);
-      }
+      const firstActive = ACTIVE_STADIUMS.find((name) => Boolean(d[name]));
+      if (firstActive) setSelectedStadium(firstActive);
     });
     loadSpraySummary().then((d) => alive && d && setSprayAll(d));
     return () => {
@@ -516,6 +524,56 @@ export function LineupOptimizerPanel({
               <Play className="w-3.5 h-3.5" />
               {running ? '최적 타순 탐색 중...' : '최적 타순 탐색'}
             </button>
+
+            <button
+              type="button"
+              disabled={lineupRows.length === 0}
+              onClick={() => {
+                const orderedRows =
+                  result?.bestOrder && result.bestOrder.length === lineupRows.length
+                    ? result.bestOrder.map((idx) => lineupRows[idx]).filter(Boolean)
+                    : lineupRows;
+                const card = renderLineupShareCard({
+                  team: summary?.team || '팀 미상',
+                  league: summary?.league || '원주 리그',
+                  seasonLabel: activeYear === 'ALL' ? '역대 통산' : `${activeYear} 시즌`,
+                  statWindowLabel:
+                    activeYear === 'ALL' || statWindow === '1yr'
+                      ? `${activeYear === 'ALL' ? '통산' : activeYear} 기록 기준`
+                      : `${activeYear}+${Number(activeYear) - 1} 가중`,
+                  slotCount,
+                  baselineRuns: result?.baselineRuns ?? null,
+                  bestRuns: result?.bestRuns ?? null,
+                  rows: orderedRows.map((r: any, idx: number) => {
+                    const hrVal = Number(r.stats?.hr || 0);
+                    const hrOtf = r.stats?.hrOtf != null ? Number(r.stats.hrOtf) : null;
+                    const hrG = r.stats?.hrG != null ? Number(r.stats.hrG) : null;
+                    const fmtHr = (v: number) => Number(v.toFixed(1)).toString();
+                    const hrNote =
+                      hrVal > 0
+                        ? hrOtf != null || hrG != null
+                          ? `${fmtHr(hrVal)}HR(장외${fmtHr(hrOtf ?? 0)}·G${fmtHr(hrG ?? 0)})`
+                          : `${fmtHr(hrVal)}HR`
+                        : null;
+                    return {
+                      order: idx + 1,
+                      name: r.player.name,
+                      backNumber: r.player.backNumber,
+                      tier: r.tier || 'UNRANKED',
+                      avg: formatRate(r.stats?.avg ?? 0),
+                      ops: (r.stats?.ops ?? 0).toFixed(3),
+                      pa: Math.round(r.rawPa ?? r.stats?.pa ?? 0),
+                      hrNote,
+                    };
+                  }),
+                });
+                if (card) setPreviewCard(card);
+              }}
+              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-amber-400/15 hover:bg-amber-400/25 disabled:opacity-50 border border-amber-400/40 text-xs font-extrabold text-amber-200 whitespace-nowrap transition"
+            >
+              <Camera className="w-3.5 h-3.5 text-amber-300" />
+              오더 카드
+            </button>
           </div>
         </div>
 
@@ -874,6 +932,89 @@ export function LineupOptimizerPanel({
                   </option>
                 ))}
               </select>
+              {myBoardRow && oppBoardRow && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    const isCareer = activeYear === 'ALL';
+                    const pickKeyBat = (teamName: string) => {
+                      const cand = (batters || [])
+                        .map((p: any) => {
+                          const recs = (p.seasons || []).filter(
+                            (s: any) => s.team === teamName && (isCareer || String(s.year) === activeYear)
+                          );
+                          if (recs.length === 0) return null;
+                          const st = computeBatterStats(recs, batterBaselines);
+                          return st && st.pa > 0 ? { name: p.name, st } : null;
+                        })
+                        .filter(Boolean) as { name: string; st: any }[];
+                      cand.sort((a, b) => (b.st.pa >= 8 ? 1 : 0) - (a.st.pa >= 8 ? 1 : 0) || b.st.ops - a.st.ops);
+                      return cand[0] ? `${cand[0].name} (OPS ${cand[0].st.ops.toFixed(3)})` : null;
+                    };
+                    const pickKeyPit = (teamName: string) => {
+                      const cand = (pitchers || [])
+                        .map((p: any) => {
+                          const recs = (p.seasons || []).filter(
+                            (s: any) => s.team === teamName && (isCareer || String(s.year) === activeYear)
+                          );
+                          if (recs.length === 0) return null;
+                          const st = computePitcherStats(recs, eraBasis);
+                          return st && st.outs > 0 ? { name: p.name, st } : null;
+                        })
+                        .filter(Boolean) as { name: string; st: any }[];
+                      cand.sort((a, b) => b.st.outs - a.st.outs || (a.st.eraSafe ?? 99) - (b.st.eraSafe ?? 99));
+                      return cand[0]
+                        ? `${cand[0].name} (${formatInnings(cand[0].st.outs)}이닝 · ERA ${
+                            cand[0].st.eraSafe != null ? cand[0].st.eraSafe.toFixed(2) : '—'
+                          })`
+                        : null;
+                    };
+                    const myPwr = gameMl?.teamPower?.[myBoardRow.team];
+                    const oppPwr = gameMl?.teamPower?.[oppBoardRow.team];
+                    const winA =
+                      myPwr && oppPwr
+                        ? Math.round((1 / (1 + Math.pow(10, (oppPwr.elo - myPwr.elo) / 400))) * 100)
+                        : null;
+                    const winB = winA != null ? Math.max(0, 100 - winA) : null;
+                    const stInfo = stadiums?.[selectedStadium];
+                    const park = gameMl?.parkFactors?.stadiums?.[selectedStadium];
+                    const stadNote = stInfo
+                      ? `${selectedStadium} · ${selectedTimeBucket}${
+                          park ? ` · 득점팩터 ${park.parkFactor.toFixed(1)}` : ''
+                        }`
+                      : null;
+
+                    const card = renderMatchupPreviewCard({
+                      seasonLabel: activeYear === 'ALL' ? '역대 통산' : `${activeYear} 시즌`,
+                      teamA: myBoardRow.team,
+                      leagueA: myBoardRow.league || summary?.league || '원주 리그',
+                      teamB: oppBoardRow.team,
+                      leagueB: oppBoardRow.league || '원주 리그',
+                      eloA: myPwr?.elo ?? null,
+                      eloB: oppPwr?.elo ?? null,
+                      winProbA: winA,
+                      winProbB: winB,
+                      srsA: myPwr?.srs ?? null,
+                      srsB: oppPwr?.srs ?? null,
+                      opsA: myBoardRow.teamOps ?? null,
+                      opsB: oppBoardRow.teamOps ?? null,
+                      eraA: myBoardRow.teamEra ?? null,
+                      eraB: oppBoardRow.teamEra ?? null,
+                      eraBasis,
+                      keyBatterA: pickKeyBat(myBoardRow.team),
+                      keyPitcherA: pickKeyPit(myBoardRow.team),
+                      keyBatterB: pickKeyBat(oppBoardRow.team),
+                      keyPitcherB: pickKeyPit(oppBoardRow.team),
+                      stadiumNote: stadNote,
+                    });
+                    if (card) setPreviewCard(card);
+                  }}
+                  className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-brand/15 hover:bg-brand/25 border border-brand/35 text-[11px] font-bold text-brand-soft whitespace-nowrap transition-colors"
+                >
+                  <Camera className="w-3 h-3" />
+                  프리뷰 카드
+                </button>
+              )}
             </div>
           </div>
 
@@ -1165,12 +1306,14 @@ export function LineupOptimizerPanel({
 
           {(() => {
             const stadiumList = stadiums
-              ? Object.values(stadiums)
-                  .filter((s) => s.games >= 5)
-                  .sort((a, b) => b.games - a.games)
+              ? ACTIVE_STADIUMS.map((name) => stadiums[name]).filter(Boolean)
               : [];
             const activeStadium =
-              stadiums?.[selectedStadium] || stadiumList[0] || null;
+              (ACTIVE_STADIUMS.includes(selectedStadium as (typeof ACTIVE_STADIUMS)[number])
+                ? stadiums?.[selectedStadium]
+                : undefined) ||
+              stadiumList[0] ||
+              null;
             const activeName = activeStadium?.stadium_norm || activeStadium?.stadium || selectedStadium;
             const parkInfo = gameMl?.parkFactors?.stadiums?.[activeName];
             const timeInfo = gameMl?.parkFactors?.timeBuckets?.[selectedTimeBucket];
@@ -1390,6 +1533,7 @@ export function LineupOptimizerPanel({
           })()}
         </section>
       )}
+      <ShareCardPreviewModal card={previewCard} onClose={() => setPreviewCard(null)} />
     </div>
   );
 }

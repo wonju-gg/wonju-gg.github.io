@@ -1,13 +1,15 @@
 import { useEffect, useMemo, useState } from 'react';
-import { ArrowLeft, Check, Download, Hash, Link2, Search, Sparkles, Swords, TrendingUp, Trophy } from 'lucide-react';
-import { copyShareUrl, downloadProfileShareCard } from '../shareCard';
+import { ArrowLeft, Award, Camera, Check, Flag, Hash, Link2, Search, Sparkles, Swords, TrendingUp, Trophy } from 'lucide-react';
+import { copyShareUrl, renderProfileShareCard, type GeneratedShareCard } from '../shareCard';
 import { TIER_META, type TierGrade, computeArchetype, computePkmnStatBars, formatRate, getDexBarColor, getDexValueColor, type BatterBaselines, type PitcherBaselines } from '../domain';
 import { getPlayerTitleAwards } from '../records';
+import { computePlayerBadges, computePlayerMilestones } from '../milestones';
 import { loadPlayersMeta, type PlayerBoxMeta } from '../math/mathData';
 import { TopListCard } from './Chrome';
 import { ArchetypeChip, DivisionChip, PlayerSearchSelect, TeamBadge, TierBadge } from './Shared';
 import { ProfileMathLabCard } from './ProfileMathLabCard';
 import { SprayChartCard } from './SprayChartCard';
+import { ShareCardPreviewModal } from './ShareCardPreviewModal';
 
 const POS_LABEL_MAP: Record<string, string> = {
   투: '투수',
@@ -75,6 +77,7 @@ export default function ProfileView({
   pitcherBaselines
 }: ProfileViewProps) {
   const [copied, setCopied] = useState(false);
+  const [previewCard, setPreviewCard] = useState<GeneratedShareCard | null>(null);
   const [playersMetaMap, setPlayersMetaMap] = useState<Record<string, PlayerBoxMeta> | null>(null);
 
   useEffect(() => {
@@ -118,6 +121,24 @@ export default function ProfileView({
       eraBasis
     });
   }, [selectedPlayer, batters, pitchers, batterBaselines, pitcherBaselines, eraBasis]);
+
+  const milestones = useMemo(() => {
+    if (!selectedPlayer) return null;
+    return computePlayerMilestones(selectedPlayer.type, selectedPlayer.seasons);
+  }, [selectedPlayer]);
+
+  const playerBadges = useMemo(() => {
+    if (!selectedPlayer) return [];
+    return computePlayerBadges({
+      playerId: selectedPlayer.id,
+      type: selectedPlayer.type,
+      seasons: selectedPlayer.seasons,
+      batters,
+      pitchers,
+      mvpCount: boxMeta?.mvpCount || 0,
+      isTwoWayMeta: Boolean(boxMeta?.isTwoWay),
+    });
+  }, [selectedPlayer, batters, pitchers, boxMeta]);
 
   const handleCopy = async () => {
     const ok = await copyShareUrl();
@@ -236,7 +257,7 @@ export default function ProfileView({
                   onClick={() => {
                     const s = profileData.activeStats;
                     const arch = computeArchetype(selectedPlayer.type, s);
-                    downloadProfileShareCard({
+                    const card = renderProfileShareCard({
                       name: selectedPlayer.name,
                       backNumber: selectedPlayer.backNumber,
                       type: selectedPlayer.type,
@@ -247,6 +268,8 @@ export default function ProfileView({
                       wScore: profileData.tierScore,
                       scout2080: profileData.scout2080,
                       archetype: arch.label,
+                      badges: playerBadges.map((b) => b.label),
+                      milestonesSummary: milestones?.summaryText || null,
                       metrics:
                         selectedPlayer.type === 'BATTER'
                           ? [
@@ -262,11 +285,12 @@ export default function ProfileView({
                               { label: '탈삼진 / 승', value: `${s.so}K·${s.w}승` }
                             ]
                     });
+                    if (card) setPreviewCard(card);
                   }}
                   className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-amber-400/15 hover:bg-amber-400/25 border border-amber-400/40 text-xs font-bold text-amber-200 transition-colors"
                 >
-                  <Download className="w-3.5 h-3.5 text-amber-300" />
-                  기록 카드 저장
+                  <Camera className="w-3.5 h-3.5 text-amber-300" />
+                  도감 카드 캡처
                 </button>
                 <button
                   onClick={handleCopy}
@@ -390,6 +414,37 @@ export default function ProfileView({
                         {titleAwards.length > 8 && (
                           <span className="text-[11px] text-ink-3 font-semibold">외 {titleAwards.length - 8}회</span>
                         )}
+                      </div>
+                    )}
+
+                    {playerBadges.length > 0 && (
+                      <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
+                        <span className="text-[11px] text-sky-300 font-bold inline-flex items-center gap-1 mr-0.5 shrink-0">
+                          <Award className="w-3.5 h-3.5" /> 도감 업적:
+                        </span>
+                        {playerBadges.map((b) => {
+                          const toneCls =
+                            b.tone === 'rose'
+                              ? 'bg-rose-500/15 border-rose-400/35 text-rose-200'
+                              : b.tone === 'emerald'
+                              ? 'bg-emerald-500/15 border-emerald-400/35 text-emerald-200'
+                              : b.tone === 'amber'
+                              ? 'bg-amber-400/15 border-amber-400/35 text-amber-200'
+                              : b.tone === 'violet'
+                              ? 'bg-violet-500/15 border-violet-400/35 text-violet-200'
+                              : b.tone === 'cyan'
+                              ? 'bg-cyan-500/15 border-cyan-400/35 text-cyan-200'
+                              : 'bg-sky-500/15 border-sky-400/35 text-sky-200';
+                          return (
+                            <span
+                              key={b.id}
+                              title={b.desc}
+                              className={`inline-flex items-center px-2 py-0.5 rounded-md border text-[11px] font-bold whitespace-nowrap ${toneCls}`}
+                            >
+                              {b.label}
+                            </span>
+                          );
+                        })}
                       </div>
                     )}
                   </div>
@@ -520,6 +575,49 @@ export default function ProfileView({
                 )}
               </div>
             </section>
+
+            {/* 통산 마일스톤 카운트다운 */}
+            {milestones && milestones.upcoming.length > 0 && (
+              <section className="bg-card border border-line/80 rounded-xl p-4 sm:p-5 space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-2">
+                    <Flag className="w-4 h-4 text-emerald-400 shrink-0" />
+                    <h2 className="text-sm font-extrabold text-white">통산 마일스톤 카운트다운</h2>
+                  </div>
+                  <div className="flex items-center gap-2 text-[11px]">
+                    {milestones.achievedCount > 0 && (
+                      <span className="px-2 py-0.5 rounded-full bg-amber-400/15 border border-amber-400/35 text-amber-200 font-bold tabular-nums">
+                        달성 완료 {milestones.achievedCount}건
+                      </span>
+                    )}
+                    <span className="text-ink-3">2008~2026 통산 누적 기준</span>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
+                  {milestones.upcoming.slice(0, 4).map((m) => (
+                    <div key={m.key} className="bg-canvas/80 border border-line/70 rounded-xl p-3 space-y-2">
+                      <div className="flex items-center justify-between gap-1 text-xs">
+                        <span className="font-bold text-slate-200 truncate">{m.label}</span>
+                        <span className="font-mono font-black text-emerald-300 tabular-nums shrink-0">{m.pct}%</span>
+                      </div>
+                      <div className="h-2 w-full rounded-full bg-card-2 overflow-hidden">
+                        <div
+                          className="h-full rounded-full bg-gradient-to-r from-brand to-emerald-400 transition-all duration-500"
+                          style={{ width: `${m.pct}%` }}
+                        />
+                      </div>
+                      <div className="flex items-center justify-between gap-1 text-[11px] font-mono tabular-nums">
+                        <span className="text-ink-2">
+                          현재 {m.currentDisplay}{m.unit} / {m.nextTarget}{m.unit}
+                        </span>
+                        <span className="font-bold text-amber-300 shrink-0">-{m.remainingDisplay}</span>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </section>
+            )}
 
             {/* 능력치 종합(6스탯) + 최근 시즌 추이 */}
             <section className="grid grid-cols-1 lg:grid-cols-12 gap-5">
@@ -893,6 +991,7 @@ export default function ProfileView({
                 </table>
               </div>
             </section>
+            <ShareCardPreviewModal card={previewCard} onClose={() => setPreviewCard(null)} />
           </div>
   );
 }

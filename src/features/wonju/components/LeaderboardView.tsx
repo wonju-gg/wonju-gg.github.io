@@ -1,10 +1,11 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import {
   Calendar,
   ChevronDown,
   ChevronLeft,
   ChevronRight,
   ChevronUp,
+  Flag,
   HelpCircle,
   Info,
   LayoutGrid,
@@ -22,6 +23,7 @@ import {
   getDexBarColor,
   getDexValueColor
 } from '../domain';
+import { buildUpcomingMilestonesBoard } from '../milestones';
 import { Pill, RankNumber, TopListCard } from './Chrome';
 import {
   ArchetypeChip,
@@ -122,6 +124,7 @@ export default function LeaderboardView({
 }: LeaderboardViewProps) {
   const [batterTopTab, setBatterTopTab] = useState<'북원' | '영서'>('북원');
   const [pitcherTopTab, setPitcherTopTab] = useState<'북원' | '영서'>('북원');
+  const [milestoneTab, setMilestoneTab] = useState<'북원' | '영서'>('북원');
   const [mobileFiltersOpen, setMobileFiltersOpen] = useState(false);
 
   const topTabs = [
@@ -132,6 +135,11 @@ export default function LeaderboardView({
   const topBatterRows = dashboardTop4?.batters?.[batterTopTab] ?? topHighlights.topBatters.slice(0, 4);
   const topPitcherRows = dashboardTop4?.pitchers?.[pitcherTopTab] ?? topHighlights.topPitchers.slice(0, 4);
   const topSeasonLabel = dashboardTop4?.season || '2026';
+
+  const upcomingMilestones = useMemo(
+    () => buildUpcomingMilestonesBoard(batters, pitchers, Number(topSeasonLabel) || 2026),
+    [batters, pitchers, topSeasonLabel]
+  );
 
   const duplicateNames = (() => {
     const counts = new Map<string, number>();
@@ -254,6 +262,65 @@ export default function LeaderboardView({
                 />
               )}
             </section>
+
+            {/* 현역 통산 마일스톤 달성 임박 보드 (북원 2부 / 영서 3부 분리) */}
+            {(upcomingMilestones['북원'].length > 0 || upcomingMilestones['영서'].length > 0) && (
+              <section className="bg-card border border-line/80 rounded-xl p-3.5 sm:p-4 space-y-2.5">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-2 min-w-0">
+                    <Flag className="w-4 h-4 text-emerald-400 shrink-0" />
+                    <h2 className="text-xs sm:text-sm font-extrabold text-white truncate">
+                      통산 기록 달성 임박 <span className="text-[11px] font-normal text-ink-3">(최근 2시즌 활동 기준)</span>
+                    </h2>
+                  </div>
+                  <div className="inline-flex bg-canvas p-0.5 rounded-lg shrink-0">
+                    {topTabs.map((t) => (
+                      <button
+                        key={t.id}
+                        type="button"
+                        onClick={() => setMilestoneTab(t.id as '북원' | '영서')}
+                        className={`px-2.5 py-1 rounded-md text-[11px] font-bold whitespace-nowrap transition-colors ${
+                          milestoneTab === t.id ? 'bg-brand text-white' : 'text-ink-3 hover:text-white'
+                        }`}
+                      >
+                        {t.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                {upcomingMilestones[milestoneTab].length > 0 ? (
+                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
+                    {upcomingMilestones[milestoneTab].map((m) => (
+                      <button
+                        key={`${m.playerId}-${m.type}-${m.milestoneLabel}`}
+                        type="button"
+                        onClick={() => openPlayerProfile(m.playerId, m.type)}
+                        className="bg-canvas/80 hover:bg-card-2 border border-line/70 rounded-xl px-3 py-2 text-left transition-colors flex items-center justify-between gap-2"
+                      >
+                        <div className="min-w-0">
+                          <div className="flex items-center gap-1.5">
+                            <span className="text-xs font-black text-white truncate">{m.playerName}</span>
+                            <span className="text-[11px] text-ink-3 truncate">{m.team}</span>
+                          </div>
+                          <p className="text-[11px] text-ink-2 mt-0.5 truncate">
+                            {m.milestoneLabel} <strong className="text-emerald-300">{m.target}{m.unit}</strong>까지
+                          </p>
+                        </div>
+                        <div className="text-right shrink-0">
+                          <span className="inline-block px-2 py-0.5 rounded-md bg-amber-400/15 border border-amber-400/35 text-[11px] font-mono font-black text-amber-300 tabular-nums">
+                            -{m.remainingDisplay}
+                          </span>
+                          <p className="text-[11px] font-mono text-ink-3 mt-0.5 tabular-nums">현재 {m.currentDisplay}</p>
+                        </div>
+                      </button>
+                    ))}
+                  </div>
+                ) : (
+                  <p className="text-xs text-ink-3 py-1">현재 선택된 리그에 근접 마일스톤 후보가 없습니다.</p>
+                )}
+              </section>
+            )}
 
             {/* 필터 툴바 */}
             <section className="bg-card rounded-xl p-4 space-y-3">

@@ -213,13 +213,13 @@ export function FieldLineupBoard({
 
   const handleFieldNodeClick = (pos: GroundSlotKey) => {
     if (pickedPlayer) {
-      if ((pos === 'P' || pos === 'RP') && pickedPlayer.kind === 'PITCHER') {
+      if (pos === 'P' || pos === 'RP') {
         onAssignPitcher(pos, pickedPlayer.id);
         setPickedPlayer(null);
         setSelectedPos(pos);
         return;
       }
-      if (pos !== 'P' && pos !== 'RP' && pickedPlayer.kind === 'BATTER') {
+      if (pickedPlayer.kind === 'BATTER') {
         onAssignFieldBatter(pos, pickedPlayer.id);
         setPickedPlayer(null);
         setSelectedPos(pos);
@@ -246,20 +246,23 @@ export function FieldLineupBoard({
 
     const subText = isP
       ? pitEntry
-        ? `${formatInnings(pitEntry.stats.outs)}회 · ${pitEntry.stats.eraSafe != null ? pitEntry.stats.eraSafe.toFixed(2) : '—'}`
-        : '투수 선택'
+        ? pitEntry.stats.outs > 0
+          ? `${formatInnings(pitEntry.stats.outs)}회 · ${pitEntry.stats.eraSafe != null ? pitEntry.stats.eraSafe.toFixed(2) : '—'}`
+          : '야수 등판'
+        : '선수 선택'
       : isRP
         ? pitEntry
-          ? `${formatInnings(pitEntry.stats.outs)}회 · ${pitEntry.stats.eraSafe != null ? pitEntry.stats.eraSafe.toFixed(2) : '—'}`
-          : '계투 선택'
+          ? pitEntry.stats.outs > 0
+            ? `${formatInnings(pitEntry.stats.outs)}회 · ${pitEntry.stats.eraSafe != null ? pitEntry.stats.eraSafe.toFixed(2) : '—'}`
+            : '야수 등판'
+          : '선수 선택'
         : batEntry
           ? `${batEntry.order}번 · ${batEntry.row.stats.ops.toFixed(3)}`
           : '터치해 배치';
 
     const canDropHere =
       pickedPlayer &&
-      ((pickedPlayer.kind === 'PITCHER' && (isP || isRP)) ||
-        (pickedPlayer.kind === 'BATTER' && !isRP));
+      (isP || isRP || pickedPlayer.kind === 'BATTER');
 
     return (
       <button
@@ -273,9 +276,9 @@ export function FieldLineupBoard({
           const droppedId = e.dataTransfer.getData('text/wonju-player-id');
           const droppedKind = e.dataTransfer.getData('text/wonju-player-kind');
           if (droppedId) {
-            if ((pos === 'P' || pos === 'RP') && droppedKind === 'PITCHER') {
+            if (pos === 'P' || pos === 'RP') {
               onAssignPitcher(pos, droppedId);
-            } else if (pos !== 'RP' && droppedKind !== 'PITCHER') {
+            } else if (droppedKind !== 'PITCHER') {
               onAssignFieldBatter(pos as FieldPosCode, droppedId);
             }
             setDragPos(null);
@@ -448,12 +451,12 @@ export function FieldLineupBoard({
                 {selectedMeta.label}
               </span>
               <h3 className="text-xs sm:text-sm font-extrabold text-white truncate">
-                {isPitcherSlot ? '투수 로스터에서 선택' : '타자 로스터에서 선택'}
+                {isPitcherSlot ? '팀 전체 로스터에서 선택' : '타자 로스터에서 선택'}
               </h3>
             </div>
             <p className="text-[11px] text-ink-3 mt-0.5">
               {isPitcherSlot
-                ? `클릭하면 그라운드 '${selectedMeta.label}' 자리에 바로 배치됩니다.`
+                ? `투수 기록 보유자가 상단에 표시되며, 로스터 전체 선수 누구나 '${selectedMeta.label}'로 배치할 수 있습니다.`
                 : `해당 포지션 경험 선수가 상단에 표시됩니다. 클릭하면 즉시 '${selectedMeta.label}'에 배치됩니다.`}
             </p>
           </div>
@@ -465,7 +468,7 @@ export function FieldLineupBoard({
             type="text"
             value={searchText}
             onChange={(e) => setSearchText(e.target.value)}
-            placeholder={isPitcherSlot ? '투수 이름/등번호 검색...' : '선수 이름/등번호 검색...'}
+            placeholder={isPitcherSlot ? '선수 이름/등번호 검색 (로스터 전체)...' : '선수 이름/등번호 검색...'}
             className="w-full h-8 pl-8 pr-3 rounded-lg bg-card text-xs text-white placeholder:text-ink-3 border border-line/70 outline-none focus:border-brand"
           />
         </div>
@@ -473,7 +476,7 @@ export function FieldLineupBoard({
         <div className="flex-1 space-y-1.5 max-h-[300px] sm:max-h-[340px] overflow-y-auto pr-1">
           {isPitcherSlot ? (
             candidatePitchers.length === 0 ? (
-              <p className="py-8 text-center text-xs text-ink-3">등록된 팀 투수 기록이 없습니다.</p>
+              <p className="py-8 text-center text-xs text-ink-3">검색 조건에 맞는 팀 선수가 없습니다.</p>
             ) : (
               candidatePitchers.map((p: any) => {
                 const isCurRole =
@@ -485,6 +488,7 @@ export function FieldLineupBoard({
                     : selectedPos === 'RP' && p.player.id === starterPitcherId
                       ? '선발 배정'
                       : null;
+                const hasPit = (p.stats?.outs || 0) > 0;
 
                 return (
                   <button
@@ -503,9 +507,18 @@ export function FieldLineupBoard({
                     }`}
                   >
                     <div className="min-w-0">
-                      <div className="flex items-center gap-1.5">
+                      <div className="flex items-center gap-1.5 flex-wrap">
                         <span className="text-xs font-extrabold text-white truncate">{p.player.name}</span>
-                        <TierBadge tier={p.tier} size="sm" />
+                        <TierBadge tier={hasPit ? p.tier : p.batterTier || 'UNRANKED'} size="sm" />
+                        <span
+                          className={`px-1.5 py-0.5 rounded text-[10px] font-bold ${
+                            hasPit
+                              ? 'bg-sky-500/15 border border-sky-400/35 text-sky-300'
+                              : 'bg-slate-800 text-ink-3'
+                          }`}
+                        >
+                          {hasPit ? '투수 경력' : '야수 로스터'}
+                        </span>
                         {otherRole && (
                           <span className="px-1.5 py-0.5 rounded bg-slate-700 text-[10px] font-bold text-slate-200">
                             {otherRole}
@@ -513,8 +526,13 @@ export function FieldLineupBoard({
                         )}
                       </div>
                       <p className="text-[11px] font-mono text-ink-3 tabular-nums mt-0.5">
-                        {formatInnings(p.stats.outs)}이닝 · ERA({eraBasis}회){' '}
-                        {p.stats.eraSafe != null ? p.stats.eraSafe.toFixed(2) : '—'} · 탈삼진 {p.stats.so}
+                        {hasPit
+                          ? `${formatInnings(p.stats.outs)}이닝 · ERA(${eraBasis}회) ${
+                              p.stats.eraSafe != null ? p.stats.eraSafe.toFixed(2) : '—'
+                            } · 탈삼진 ${p.stats.so}`
+                          : p.batterOps != null
+                            ? `투수 등판 기록 없음 · 타자 OPS ${Number(p.batterOps).toFixed(3)}`
+                            : '투수 등판 기록 없음'}
                       </p>
                     </div>
                     <span

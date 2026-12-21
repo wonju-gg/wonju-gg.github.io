@@ -325,7 +325,9 @@ export default function TeamView({
                 <p className="text-[11px] text-ink-2 tabular-nums">
                   안타 {summary.teamBatting.h.toLocaleString()} · 홈런 {summary.teamBatting.hr}
                   {(summary.teamBatting.hrOtf != null || summary.teamBatting.hrG != null) && summary.teamBatting.hr > 0
-                    ? ` (장외 ${summary.teamBatting.hrOtf ?? 0} · G ${summary.teamBatting.hrG ?? 0})`
+                    ? ` (장외 ${summary.teamBatting.hrOtf ?? 0} · G ${summary.teamBatting.hrG ?? 0}${
+                        summary.teamBatting.hrUnclassified > 0 ? ` · 미분류 ${summary.teamBatting.hrUnclassified}` : ''
+                      })`
                     : ''}
                   {' '}· 득점 {summary.teamBatting.r.toLocaleString()} · 도루 {summary.teamBatting.sb}
                   {summary.teamGames ? ` · 팀 경기 ${summary.teamGames}` : ''}

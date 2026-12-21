@@ -269,27 +269,35 @@ export function SprayChartCard({ playerId, playerName, playerType, period }: Spr
   const scopes = useMemo(() => {
     const map = playerType === 'BATTER' ? sprayAll?.[playerId] : pitBipAll?.[playerId];
     if (!map) return [];
-    return Object.keys(map).sort((a, b) => (a === 'career' ? -1 : b === 'career' ? 1 : Number(b) - Number(a)));
+    return Object.keys(map)
+      .filter((k) => {
+        const dirMap = map[k]?.dir || {};
+        return Object.values(dirMap).reduce<number>((a, b) => a + (Number(b) || 0), 0) > 0;
+      })
+      .sort((a, b) => (a === 'career' ? -1 : b === 'career' ? 1 : Number(b) - Number(a)));
   }, [pitBipAll, playerId, playerType, sprayAll]);
 
   useEffect(() => {
     if (scopes.length === 0) return;
     if (period !== 'ALL' && scopes.includes(period)) {
       setSelectedScope(period);
-    } else if (!scopes.includes(selectedScope)) {
+    } else {
       setSelectedScope(scopes[0]);
     }
-  }, [period, scopes, selectedScope]);
+  }, [period, playerId, playerType, scopes]);
 
   const activeData = useMemo(() => {
     const map = playerType === 'BATTER' ? sprayAll?.[playerId] : pitBipAll?.[playerId];
     if (!map) return null;
+    const careerDir = (map.career || Object.values(map)[0])?.dir || {};
+    const careerTotalDir = Object.values(careerDir).reduce<number>((a, b) => a + (Number(b) || 0), 0);
+    if (careerTotalDir < 3) return null;
     const sc = (map[selectedScope] || map.career || Object.values(map)[0]) as SprayBucket | PitcherBipBucket | undefined;
     if (!sc) return null;
 
     const dir: Record<string, number> = sc.dir || {};
     const totalDir = Object.values(dir).reduce<number>((a, b) => a + (Number(b) || 0), 0);
-    if (totalDir < 3) return null;
+    if (totalDir < 1) return null;
 
     const bb = sc.bb_type || {};
     const gb = bb.GB || 0;
@@ -499,8 +507,8 @@ export function SprayChartCard({ playerId, playerName, playerType, period }: Spr
           </div>
 
           {scopes.length > 1 && (
-            <div className="flex flex-wrap items-center gap-1 bg-canvas p-1 rounded-lg">
-              {scopes.slice(0, 5).map((scKey) => (
+            <div className="flex flex-wrap items-center gap-1 bg-canvas p-1 rounded-lg max-w-full">
+              {scopes.map((scKey) => (
                 <button
                   key={scKey}
                   type="button"

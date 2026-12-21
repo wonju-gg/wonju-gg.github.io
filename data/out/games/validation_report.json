@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-20T12:56:27Z",
+  "generated_at": "2026-12-21T01:53:10Z",
   "pa_tuple_schema": [
     "inning",
     "outcome",
@@ -39,7 +39,7 @@
   "stage_counts": {},
   "stadium_count": 13,
   "club_count": 68,
-  "player_count": 1970,
+  "player_count": 1973,
   "pa_token_coverage_pct": 99.99,
   "field_availability_by_year": {
     "2008": {

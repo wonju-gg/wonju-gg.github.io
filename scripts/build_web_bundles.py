@@ -60,12 +60,15 @@ def strip_batter(
     yr = str(out.get("season") or "")
     pid = aliases.get(str(out.get("player_id") or ""), str(out.get("player_id") or ""))
     lg = str(out.get("league_name") or "")
-    fam = "북원" if "북원" in lg else ("영서" if "영서" in lg else lg)
+    fam = "북원" if "북원" in lg else ("영서" if "영서" in lg else ("토요" if "토요" in lg else lg))
     if (pid, yr, fam) in hr_map:
         otf, g_cnt = hr_map[(pid, yr, fam)]
-        if otf + g_cnt == hr_total:
+        if 0 < otf + g_cnt <= hr_total:
             out["hr_otf"] = otf
             out["hr_g"] = g_cnt
+        elif hr_total == 0 and otf + g_cnt == 0 and yr in FULL_HR_BOXSCORE_SEASONS:
+            out["hr_otf"] = 0
+            out["hr_g"] = 0
     elif hr_total == 0 and yr in FULL_HR_BOXSCORE_SEASONS:
         out["hr_otf"] = 0
         out["hr_g"] = 0

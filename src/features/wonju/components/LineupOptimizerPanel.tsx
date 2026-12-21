@@ -310,25 +310,46 @@ const ACTIVE_STADIUMS = ['태장1구장', '태장2구장', '태장3구장'] as c
   }, [summary?.team, activeYear, slotCount, roster]);
 
   const pitcherRoster = useMemo(() => {
-    const base = summary?.pitcherRoster || [];
-    if (base.length > 0) return base;
-    if (!summary?.team || pitchers.length === 0) return [];
-    const list: any[] = [];
-    for (const player of pitchers) {
-      const recs = (player.seasons || []).filter(
-        (s: any) =>
-          s.team === summary.team &&
-          (activeYear === 'ALL' || String(s.year) === activeYear) &&
-          matchesLeagueFilter(s, leagueFilter),
-      );
-      if (recs.length === 0) continue;
-      const stats = computePitcherStats(recs, eraBasis);
-      if (stats.outs <= 0) continue;
-      list.push({ player, stats, tier: 'UNRANKED' });
+    let recorded: any[] = summary?.pitcherRoster || [];
+    if (recorded.length === 0 && summary?.team && pitchers.length > 0) {
+      const list: any[] = [];
+      for (const player of pitchers) {
+        const recs = (player.seasons || []).filter(
+          (s: any) =>
+            s.team === summary.team &&
+            (activeYear === 'ALL' || String(s.year) === activeYear) &&
+            matchesLeagueFilter(s, leagueFilter),
+        );
+        if (recs.length === 0) continue;
+        const stats = computePitcherStats(recs, eraBasis);
+        if (stats.outs <= 0) continue;
+        list.push({ player, stats, tier: 'UNRANKED' });
+      }
+      list.sort((a, b) => b.stats.outs - a.stats.outs || (a.stats.eraSafe ?? 99) - (b.stats.eraSafe ?? 99));
+      recorded = list;
     }
-    list.sort((a, b) => b.stats.outs - a.stats.outs || (a.stats.eraSafe ?? 99) - (b.stats.eraSafe ?? 99));
-    return list;
-  }, [activeYear, eraBasis, leagueFilter, pitchers, summary?.pitcherRoster, summary?.team]);
+
+    const recordedIds = new Set<string>();
+    const combined = recorded.map((p: any) => {
+      recordedIds.add(p.player.id);
+      return { ...p, hasPitchStats: (p.stats?.outs || 0) > 0 };
+    });
+
+    for (const r of roster) {
+      if (recordedIds.has(r.player.id)) continue;
+      recordedIds.add(r.player.id);
+      combined.push({
+        player: r.player,
+        stats: { outs: 0, so: 0, eraSafe: null },
+        tier: 'UNRANKED',
+        batterTier: r.tier,
+        batterOps: r.stats?.ops ?? null,
+        hasPitchStats: false,
+      });
+    }
+
+    return combined;
+  }, [activeYear, eraBasis, leagueFilter, pitchers, roster, summary?.pitcherRoster, summary?.team]);
 
   useEffect(() => {
     if (pitcherRoster.length === 0) return;
@@ -585,7 +606,11 @@ const ACTIVE_STADIUMS = ['태장1구장', '태장2구장', '태장3구장'] as c
   const reliefPitcherObj = pitcherRoster.find((p: any) => p.player.id === reliefPitcherId) || null;
 
   const formatPitCardInfo = (p: any) =>
-    `${formatInnings(p.stats.outs)}이닝 · ERA ${p.stats.eraSafe != null ? p.stats.eraSafe.toFixed(2) : '—'}`;
+    p.stats?.outs > 0
+      ? `${formatInnings(p.stats.outs)}이닝 · ERA ${p.stats.eraSafe != null ? p.stats.eraSafe.toFixed(2) : '—'}`
+      : p.batterOps != null
+        ? `야수 등판 · OPS ${Number(p.batterOps).toFixed(3)}`
+        : '등판 기록 없음';
 
   return (
     <div className="space-y-5">
@@ -686,10 +711,11 @@ const ACTIVE_STADIUMS = ['태장1구장', '태장2구장', '태장3구장'] as c
                     const hrOtf = r.stats?.hrOtf != null ? Number(r.stats.hrOtf) : null;
                     const hrG = r.stats?.hrG != null ? Number(r.stats.hrG) : null;
                     const fmtHr = (v: number) => Number(v.toFixed(1)).toString();
+                    const hrUnclass = Math.max(0, hrVal - ((hrOtf ?? 0) + (hrG ?? 0)));
                     const hrNote =
                       hrVal > 0
                         ? hrOtf != null || hrG != null
-                          ? `${fmtHr(hrVal)}HR(장외${fmtHr(hrOtf ?? 0)}·G${fmtHr(hrG ?? 0)})`
+                          ? `${fmtHr(hrVal)}HR(장외${fmtHr(hrOtf ?? 0)}·G${fmtHr(hrG ?? 0)}${hrUnclass >= 0.05 ? `·미분류${fmtHr(hrUnclass)}` : ''})`
                           : `${fmtHr(hrVal)}HR`
                         : null;
                     const posCode = fieldPositions[r.player.id];
@@ -751,11 +777,13 @@ const ACTIVE_STADIUMS = ['태장1구장', '태장2구장', '태장3구장'] as c
                   className="bg-transparent text-xs font-bold text-white outline-none cursor-pointer truncate text-right"
                 >
                   {pitcherRoster.length === 0 ? (
-                    <option value="" className="bg-card">등판 투수 없음</option>
+                    <option value="" className="bg-card">팀 로스터 없음</option>
                   ) : (
                     pitcherRoster.map((p: any) => (
                       <option key={p.player.id} value={p.player.id} className="bg-card text-white">
-                        {p.player.name} ({formatInnings(p.stats.outs)}이닝 · ERA {p.stats.eraSafe?.toFixed(2) ?? '—'})
+                        {p.stats.outs > 0
+                          ? `${p.player.name} (${formatInnings(p.stats.outs)}이닝 · ERA ${p.stats.eraSafe?.toFixed(2) ?? '—'})`
+                          : `${p.player.name} (야수 로스터 · 등판기록 없음)`}
                       </option>
                     ))
                   )}
@@ -772,7 +800,9 @@ const ACTIVE_STADIUMS = ['태장1구장', '태장2구장', '태장3구장'] as c
                   <option value="" className="bg-card text-ink-3">미배정</option>
                   {pitcherRoster.map((p: any) => (
                     <option key={p.player.id} value={p.player.id} className="bg-card text-white">
-                      {p.player.name} ({formatInnings(p.stats.outs)}이닝 · ERA {p.stats.eraSafe?.toFixed(2) ?? '—'})
+                      {p.stats.outs > 0
+                        ? `${p.player.name} (${formatInnings(p.stats.outs)}이닝 · ERA ${p.stats.eraSafe?.toFixed(2) ?? '—'})`
+                        : `${p.player.name} (야수 로스터 · 등판기록 없음)`}
                     </option>
                   ))}
                 </select>

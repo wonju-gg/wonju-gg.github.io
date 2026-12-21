@@ -305,7 +305,10 @@ export default function CompareView({
                       ...(compareData.a.stats.hrOtf != null && compareData.b.stats.hrOtf != null
                         ? [
                             { label: '장외홈런 (담장넘김)', a: compareData.a.stats.hrOtf, b: compareData.b.stats.hrOtf, fmt: (v: number) => `${v}개`, lowerBetter: false },
-                            { label: 'G홈런 (그라운드)', a: compareData.a.stats.hrG ?? 0, b: compareData.b.stats.hrG ?? 0, fmt: (v: number) => `${v}개`, lowerBetter: false }
+                            { label: 'G홈런 (그라운드)', a: compareData.a.stats.hrG ?? 0, b: compareData.b.stats.hrG ?? 0, fmt: (v: number) => `${v}개`, lowerBetter: false },
+                            ...(compareData.a.stats.hrUnclassified > 0 || compareData.b.stats.hrUnclassified > 0
+                              ? [{ label: '미분류 홈런 (스코어북 미수록)', a: compareData.a.stats.hrUnclassified, b: compareData.b.stats.hrUnclassified, fmt: (v: number) => `${v}개`, lowerBetter: false }]
+                              : [])
                           ]
                         : []),
                       { label: '총루타', a: compareData.a.stats.tb, b: compareData.b.stats.tb, fmt: (v: number) => `${v}루타`, lowerBetter: false },

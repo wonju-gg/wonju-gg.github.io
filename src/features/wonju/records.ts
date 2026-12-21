@@ -20,7 +20,7 @@ export const RECORD_FAMILIES: RecordFamily[] = ['북원', '영서'];
 export const CAREER_RATE_MIN_PA = 300;
 const SEASON_FALLBACK_MIN_PA = TIER_RULES.batter.qualification.minPaSeason;
 
-export type RecordCategoryKey = 'avg' | 'h' | 'hr' | 'hrOtf' | 'hrG' | 'rbi' | 'r' | 'sb' | 'obp' | 'ops';
+export type RecordCategoryKey = 'avg' | 'h' | 'hr' | 'rbi' | 'r' | 'sb' | 'obp' | 'ops';
 
 export type RecordCategory = {
   key: RecordCategoryKey;
@@ -33,8 +33,6 @@ export const RECORD_CATEGORIES: RecordCategory[] = [
   { key: 'avg', label: '타율', isRate: true, format: formatRate },
   { key: 'h', label: '안타', isRate: false, format: (v) => String(v) },
   { key: 'hr', label: '통합홈런', isRate: false, format: (v) => String(v) },
-  { key: 'hrOtf', label: '장외홈런', isRate: false, format: (v) => String(v) },
-  { key: 'hrG', label: 'G홈런', isRate: false, format: (v) => String(v) },
   { key: 'rbi', label: '타점', isRate: false, format: (v) => String(v) },
   { key: 'r', label: '득점', isRate: false, format: (v) => String(v) },
   { key: 'sb', label: '도루', isRate: false, format: (v) => String(v) },
@@ -126,17 +124,21 @@ export function rankEntries(entries: RecordEntry[], category: RecordCategory, li
     .sort((a, b) => compareWithTieBreakers(a, b, category.key, 'desc'));
 
   const ranked: RankedEntry[] = [];
-  let lastValue: number | null = null;
-  let lastRank = 0;
-  for (let i = 0; i < eligible.length; i += 1) {
+  let i = 0;
+  while (i < eligible.length) {
     if (limit != null && i >= limit) break;
     const value = (eligible[i].stats as any)[category.key] as number;
-    const sameAsPrev = lastValue != null && Math.abs(value - lastValue) < 1e-9;
-    const rank = sameAsPrev ? lastRank : i + 1;
-    lastValue = value;
-    lastRank = rank;
-    const ties = eligible.filter((e) => Math.abs((e.stats as any)[category.key] - value) < 1e-9).length - 1;
-    ranked.push({ ...eligible[i], rank, ties });
+    let j = i + 1;
+    while (j < eligible.length && Math.abs(((eligible[j].stats as any)[category.key] as number) - value) < 1e-9) {
+      j += 1;
+    }
+    const rank = i + 1;
+    const ties = j - i - 1;
+    for (let k = i; k < j; k += 1) {
+      if (limit != null && ranked.length >= limit) break;
+      ranked.push({ ...eligible[k], rank, ties });
+    }
+    i = j;
   }
   return ranked;
 }
@@ -412,6 +414,9 @@ const TITLE_PITCHER_KEYS: PitcherRecordCategory[] = PITCHER_RECORD_CATEGORIES.fi
   (c) => c.key !== 'npTotal'
 );
 
+const BATTER_AWARDS_CACHE = new WeakMap<any[], Map<string, PlayerTitleAward[]>>();
+const PITCHER_AWARDS_CACHE = new WeakMap<any[], Map<string, PlayerTitleAward[]>>();
+
 export function getPlayerTitleAwards(params: {
   playerId: string;
   type: 'BATTER' | 'PITCHER';
@@ -422,49 +427,161 @@ export function getPlayerTitleAwards(params: {
   eraBasis?: number;
 }): PlayerTitleAward[] {
   const { playerId, type, batters, pitchers, batterBaselines, pitcherBaselines, eraBasis = 7 } = params;
-  const awards: PlayerTitleAward[] = [];
 
   if (type === 'BATTER') {
-    const entries = buildSeasonEntries(batters, batterBaselines);
-    const byComp = new Map<string, RecordEntry[]>();
-    for (const e of entries) {
-      if (!isBoardFamily(e.family)) continue;
-      const k = `${e.year}|${e.competition}`;
-      const arr = byComp.get(k);
-      if (arr) arr.push(e);
-      else byComp.set(k, [e]);
+    let cacheMap = BATTER_AWARDS_CACHE.get(batters);
+    if (!cacheMap) {
+      cacheMap = new Map();
+      BATTER_AWARDS_CACHE.set(batters, cacheMap);
     }
+    const cached = cacheMap.get(playerId);
+    if (cached) return cached;
+
+    const targetPlayer = batters.find((p) => p.id === playerId);
+    if (!targetPlayer) return [];
+
+    const targetKeys = new Set<string>();
+    for (const rec of targetPlayer.seasons || []) {
+      const fam = leagueFamily(rec.league || '');
+      if (isBoardFamily(fam)) targetKeys.add(`${rec.year}|${rec.league}`);
+    }
+    if (targetKeys.size === 0) {
+      cacheMap.set(playerId, []);
+      return [];
+    }
+
+    const byComp = new Map<string, RecordEntry[]>();
+    for (const player of batters) {
+      const groups = new Map<string, any[]>();
+      for (const rec of player.seasons || []) {
+        const key = `${rec.year}|${rec.league}`;
+        if (!targetKeys.has(key)) continue;
+        const list = groups.get(key);
+        if (list) list.push(rec);
+        else groups.set(key, [rec]);
+      }
+      for (const [key, records] of groups) {
+        const [year, competition] = key.split('|');
+        const stats = computeBatterStats(records, batterBaselines);
+        const entry: RecordEntry = {
+          player,
+          year,
+          competition,
+          family: leagueFamily(competition),
+          team: pickTeams(records).join(' / '),
+          period: year,
+          stats,
+          qualified: stats.officialQualified ?? stats.pa >= SEASON_FALLBACK_MIN_PA
+        };
+        const arr = byComp.get(key);
+        if (arr) arr.push(entry);
+        else byComp.set(key, [entry]);
+      }
+    }
+
+    const awards: PlayerTitleAward[] = [];
     for (const [k, list] of byComp) {
-      if (!list.some((e) => e.player.id === playerId)) continue;
+      const mine = list.find((e) => e.player.id === playerId);
+      if (!mine) continue;
       const [year, competition] = k.split('|');
       for (const cat of TITLE_BATTER_KEYS) {
-        const ranked = rankEntries(list, cat);
-        if (ranked.some((r) => r.rank === 1 && r.player.id === playerId)) {
-          awards.push({ year, competition, label: cat.label });
+        if (!isEligible(mine, cat)) continue;
+        const myVal = (mine.stats as any)[cat.key] as number;
+        let isTop = true;
+        for (const e of list) {
+          if (!isEligible(e, cat)) continue;
+          const v = (e.stats as any)[cat.key] as number;
+          if (v > myVal + 1e-9) {
+            isTop = false;
+            break;
+          }
         }
+        if (isTop) awards.push({ year, competition, label: cat.label });
       }
     }
-  } else {
-    const entries = buildPitcherSeasonEntries(pitchers, eraBasis, pitcherBaselines);
-    const byComp = new Map<string, PitcherRecordEntry[]>();
-    for (const e of entries) {
-      if (!isBoardFamily(e.family)) continue;
-      const k = `${e.year}|${e.competition}`;
-      const arr = byComp.get(k);
-      if (arr) arr.push(e);
-      else byComp.set(k, [e]);
+
+    awards.sort((a, b) => Number(b.year) - Number(a.year));
+    cacheMap.set(playerId, awards);
+    return awards;
+  }
+
+  let cacheMap = PITCHER_AWARDS_CACHE.get(pitchers);
+  if (!cacheMap) {
+    cacheMap = new Map();
+    PITCHER_AWARDS_CACHE.set(pitchers, cacheMap);
+  }
+  const cacheKey = `${eraBasis}:${playerId}`;
+  const cached = cacheMap.get(cacheKey);
+  if (cached) return cached;
+
+  const targetPlayer = pitchers.find((p) => p.id === playerId);
+  if (!targetPlayer) return [];
+
+  const targetKeys = new Set<string>();
+  for (const rec of targetPlayer.seasons || []) {
+    const fam = leagueFamily(rec.league || '');
+    if (isBoardFamily(fam)) targetKeys.add(`${rec.year}|${rec.league}`);
+  }
+  if (targetKeys.size === 0) {
+    cacheMap.set(cacheKey, []);
+    return [];
+  }
+
+  const byComp = new Map<string, PitcherRecordEntry[]>();
+  for (const player of pitchers) {
+    const groups = new Map<string, any[]>();
+    for (const rec of player.seasons || []) {
+      const key = `${rec.year}|${rec.league}`;
+      if (!targetKeys.has(key)) continue;
+      const list = groups.get(key);
+      if (list) list.push(rec);
+      else groups.set(key, [rec]);
     }
-    for (const [k, list] of byComp) {
-      if (!list.some((e) => e.player.id === playerId)) continue;
-      const [year, competition] = k.split('|');
-      for (const cat of TITLE_PITCHER_KEYS) {
-        const ranked = rankPitcherEntries(list, cat);
-        if (ranked.some((r) => r.rank === 1 && r.player.id === playerId)) {
-          awards.push({ year, competition, label: cat.label });
-        }
-      }
+    for (const [key, records] of groups) {
+      const [year, competition] = key.split('|');
+      const stats = computePitcherStats(records, eraBasis, pitcherBaselines);
+      const reqOuts = records.every((r) => r.requiredOuts != null)
+        ? records.reduce((a, r) => a + r.requiredOuts, 0)
+        : null;
+      const officialQualified = reqOuts != null ? stats.outs >= reqOuts : null;
+      const entry: PitcherRecordEntry = {
+        player,
+        year,
+        competition,
+        family: leagueFamily(competition),
+        team: pickPitcherTeams(records).join(' / '),
+        period: year,
+        stats,
+        qualified: officialQualified ?? stats.outs >= SEASON_FALLBACK_MIN_OUTS
+      };
+      const arr = byComp.get(key);
+      if (arr) arr.push(entry);
+      else byComp.set(key, [entry]);
     }
   }
 
-  return awards.sort((a, b) => Number(b.year) - Number(a.year));
+  const awards: PlayerTitleAward[] = [];
+  for (const [k, list] of byComp) {
+    const mine = list.find((e) => e.player.id === playerId);
+    if (!mine) continue;
+    const [year, competition] = k.split('|');
+    for (const cat of TITLE_PITCHER_KEYS) {
+      if (!isPitcherEligible(mine, cat)) continue;
+      const myVal = (mine.stats as any)[cat.key] as number;
+      let isTop = true;
+      for (const e of list) {
+        if (!isPitcherEligible(e, cat)) continue;
+        const v = (e.stats as any)[cat.key] as number;
+        if (cat.dir === 'asc' ? v < myVal - 1e-9 : v > myVal + 1e-9) {
+          isTop = false;
+          break;
+        }
+      }
+      if (isTop) awards.push({ year, competition, label: cat.label });
+    }
+  }
+
+  awards.sort((a, b) => Number(b.year) - Number(a.year));
+  cacheMap.set(cacheKey, awards);
+  return awards;
 }

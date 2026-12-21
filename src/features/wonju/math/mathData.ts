@@ -255,57 +255,66 @@ const cache: {
   stadiums?: Promise<Record<string, StadiumSummary> | null>;
 } = {};
 
-const DATA_CACHE_TAG = '20261220_02';
+const DATA_CACHE_TAG = '20261220_03';
 
 async function fetchJsonPath<T>(relPath: string): Promise<T | null> {
-  try {
-    const sep = relPath.includes('?') ? '&' : '?';
-    const res = await fetch(`${import.meta.env.BASE_URL}data/${relPath}${sep}v=${DATA_CACHE_TAG}`);
-    if (!res.ok) return null;
-    return (await res.json()) as T;
-  } catch {
-    return null;
+  const sep = relPath.includes('?') ? '&' : '?';
+  const url = `${import.meta.env.BASE_URL}data/${relPath}${sep}v=${DATA_CACHE_TAG}`;
+  for (let attempt = 0; attempt < 2; attempt += 1) {
+    try {
+      const res = await fetch(url);
+      if (res.ok) return (await res.json()) as T;
+    } catch {
+      // retry once
+    }
   }
+  return null;
+}
+
+function cachedLoad<K extends keyof typeof cache>(
+  key: K,
+  relPath: string
+): NonNullable<(typeof cache)[K]> {
+  if (!cache[key]) {
+    const p = fetchJsonPath<any>(relPath).then((data) => {
+      if (data == null) cache[key] = undefined;
+      return data;
+    });
+    cache[key] = p as (typeof cache)[K];
+  }
+  return cache[key] as NonNullable<(typeof cache)[K]>;
 }
 
 export function loadMathPriors(): Promise<MathPriorsData | null> {
-  if (!cache.priors) cache.priors = fetchJsonPath<MathPriorsData>('math/math_priors.json');
-  return cache.priors;
+  return cachedLoad('priors', 'math/math_priors.json');
 }
 
 export function loadMathForecasts(): Promise<MathForecastsData | null> {
-  if (!cache.forecasts) cache.forecasts = fetchJsonPath<MathForecastsData>('math/math_forecasts.json');
-  return cache.forecasts;
+  return cachedLoad('forecasts', 'math/math_forecasts.json');
 }
 
 export function loadMathGraph(): Promise<MathGraphData | null> {
-  if (!cache.graph) cache.graph = fetchJsonPath<MathGraphData>('math/math_graph.json');
-  return cache.graph;
+  return cachedLoad('graph', 'math/math_graph.json');
 }
 
 export function loadGameMlInsights(): Promise<GameMlInsightsData | null> {
-  if (!cache.gameMl) cache.gameMl = fetchJsonPath<GameMlInsightsData>('math/game_ml_insights.json');
-  return cache.gameMl;
+  return cachedLoad('gameMl', 'math/game_ml_insights.json');
 }
 
 export function loadSpraySummary(): Promise<Record<string, Record<string, SprayBucket>> | null> {
-  if (!cache.spray) cache.spray = fetchJsonPath<Record<string, Record<string, SprayBucket>>>('games/spray_summary.json');
-  return cache.spray;
+  return cachedLoad('spray', 'games/spray_summary.json');
 }
 
 export function loadPlayersMeta(): Promise<Record<string, PlayerBoxMeta> | null> {
-  if (!cache.playersMeta) cache.playersMeta = fetchJsonPath<Record<string, PlayerBoxMeta>>('games/players_meta.json');
-  return cache.playersMeta;
+  return cachedLoad('playersMeta', 'games/players_meta.json');
 }
 
 export function loadPitcherBipSolo(): Promise<Record<string, Record<string, PitcherBipBucket>> | null> {
-  if (!cache.pitcherBip) cache.pitcherBip = fetchJsonPath<Record<string, Record<string, PitcherBipBucket>>>('games/pitcher_bip_solo.json');
-  return cache.pitcherBip;
+  return cachedLoad('pitcherBip', 'games/pitcher_bip_solo.json');
 }
 
 export function loadStadiums(): Promise<Record<string, StadiumSummary> | null> {
-  if (!cache.stadiums) cache.stadiums = fetchJsonPath<Record<string, StadiumSummary>>('games/stadiums.json');
-  return cache.stadiums;
+  return cachedLoad('stadiums', 'games/stadiums.json');
 }
 
 /** Resolve best stratum key (e.g. "2026|37") from season & league metadata */

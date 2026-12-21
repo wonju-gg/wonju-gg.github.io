@@ -31,6 +31,8 @@ RAW_BOXSCORE_DIR = ROOT / "data" / "raw" / "boxscore"
 GAME_INDEX_PATH = RAW_SCHEDULE_DIR / "game_index.json"
 CHAIN_MANIFEST_PATH = RAW_BOXSCORE_DIR / "chain_manifest.json"
 BATTER_SEASONS_PATH = ROOT / "public" / "data" / "batter_seasons.json"
+PITCHER_SEASONS_PATH = ROOT / "public" / "data" / "pitcher_seasons.json"
+ALIAS_PATH = ROOT / "config" / "player-aliases.json"
 
 OUT_DIR = ROOT / "data" / "out" / "games"
 PUB_DIR = ROOT / "public" / "data" / "games"
@@ -1180,30 +1182,49 @@ def compute_game_flow(
 # ----------------------------------------------------------------------------
 # Source Discovery & Cross-Validation Lookups
 # ----------------------------------------------------------------------------
+def load_player_aliases() -> dict[str, str]:
+    if not ALIAS_PATH.is_file():
+        return {}
+    try:
+        raw = json.loads(ALIAS_PATH.read_text(encoding="utf-8"))
+        return dict(raw.get("aliases") or {})
+    except (ValueError, OSError):
+        return {}
+
+
 def load_reference_seasons() -> tuple[
     dict[tuple[int, str], set[str]],
     dict[tuple[int, str], Counter[str]],
     dict[str, Counter[str]],
+    dict[tuple[int, str, str], set[str]],
+    dict[str, str],
 ]:
+    aliases = load_player_aliases()
     by_year_club: dict[tuple[int, str], set[str]] = defaultdict(set)
     by_year_player: dict[tuple[int, str], Counter[str]] = defaultdict(Counter)
     player_clubs: dict[str, Counter[str]] = defaultdict(Counter)
-    if not BATTER_SEASONS_PATH.is_file():
-        return by_year_club, by_year_player, player_clubs
-    try:
-        rows = json.loads(BATTER_SEASONS_PATH.read_text(encoding="utf-8"))
-        for r in rows:
-            pid = str(r.get("player_id") or "")
-            cid = str(r.get("club_id") or "")
-            yr = r.get("season")
-            if pid and cid and yr is not None:
-                yr_i = int(yr)
-                by_year_club[(yr_i, cid)].add(pid)
-                by_year_player[(yr_i, pid)][cid] += 1
-                player_clubs[pid][cid] += 1
-    except (ValueError, OSError):
-        pass
-    return by_year_club, by_year_player, player_clubs
+    by_scn: dict[tuple[int, str, str], set[str]] = defaultdict(set)
+    for src_path in (BATTER_SEASONS_PATH, PITCHER_SEASONS_PATH):
+        if not src_path.is_file():
+            continue
+        try:
+            rows = json.loads(src_path.read_text(encoding="utf-8"))
+            for r in rows:
+                raw_pid = str(r.get("player_id") or "")
+                pid = aliases.get(raw_pid, raw_pid)
+                cid = str(r.get("club_id") or "")
+                name = str(r.get("name") or "").strip()
+                yr = r.get("season")
+                if pid and cid and yr is not None:
+                    yr_i = int(yr)
+                    by_year_club[(yr_i, cid)].add(pid)
+                    by_year_player[(yr_i, pid)][cid] += 1
+                    player_clubs[pid][cid] += 1
+                    if name:
+                        by_scn[(yr_i, cid, name)].add(pid)
+        except (ValueError, OSError):
+            pass
+    return by_year_club, by_year_player, player_clubs, by_scn, aliases
 
 
 def discover_sources() -> list[dict[str, Any]]:
@@ -1380,8 +1401,17 @@ def main() -> int:
         print(f"파싱할 boxscore HTML이 없습니다: {RAW_BOXSCORE_DIR}", file=sys.stderr)
         return 1
 
-    by_year_club, by_year_player, player_clubs = load_reference_seasons()
-    print(f"Found {len(sources)} HTML files (batter_seasons ref loaded: {bool(by_year_club)})", flush=True)
+    by_year_club, by_year_player, player_clubs, by_scn, aliases = load_reference_seasons()
+    print(f"Found {len(sources)} HTML files (batter_seasons ref loaded: {bool(by_year_club)}, aliases: {len(aliases)})", flush=True)
+
+    def resolve_pid(raw_pid: str | None, yr_int: int | None, cid: str, name: str) -> str | None:
+        if raw_pid:
+            return aliases.get(raw_pid, raw_pid)
+        if yr_int is not None and cid and name:
+            cands = by_scn.get((yr_int, cid, name.strip()))
+            if cands and len(cands) == 1:
+                return next(iter(cands))
+        return None
 
     games_by_year: dict[str, list[dict[str, Any]]] = defaultdict(list)
     bat_by_year: dict[str, list[dict[str, Any]]] = defaultdict(list)
@@ -1608,8 +1638,11 @@ def main() -> int:
             touch_club(home_cid, home_name, yr_key, home_hdr["emblem_url"])
 
             if mvp_pid:
+                mvp_pid = aliases.get(mvp_pid, mvp_pid)
                 p_mvp = touch_player(mvp_pid, "", "", yr_key, None, game_date)
                 p_mvp["mvp"] += 1
+            if assess_pids:
+                assess_pids = [aliases.get(ap, ap) for ap in assess_pids]
 
             away_heb_eff, away_heb_src = eff_hebs["away"]
             home_heb_eff, home_heb_src = eff_hebs["home"]
@@ -1771,7 +1804,8 @@ def main() -> int:
                             "raws": [p["raw"] for p in r["pas_full"]],
                         })
 
-                    pid = r["player_id"]
+                    pid = resolve_pid(r["player_id"], season, cid, r["name"])
+                    r["player_id"] = pid
                     if pid:
                         pm = touch_player(pid, r["name"], cid, yr_key, r["back_num"], game_date)
                         pm["g_bat"] += 1
@@ -1805,7 +1839,7 @@ def main() -> int:
                             add_spray(spray_acc[pid], yr_key, pa)
                             add_spray(spray_acc[pid], "career", pa)
                             if pa["outcome"] == "HR":
-                                fam_key = "북원" if "북원" in lg_norm else ("영서" if "영서" in lg_norm else lg_norm)
+                                fam_key = "북원" if "북원" in lg_norm else ("영서" if "영서" in lg_norm else ("토요" if "토요" in lg_norm else lg_norm))
                                 is_g_hr = "ITPHR" in pa["flags"]
                                 hr_breakdown_acc[(pid, yr_key, fam_key)][1 if is_g_hr else 0] += 1
                                 if is_g_hr:
@@ -1859,7 +1893,8 @@ def main() -> int:
                         and r["h"] == 0 and r["bb"] == 0 and r["hbp"] == 0
                         and opp_team_e == 0
                     )
-                    pid = r["player_id"]
+                    pid = resolve_pid(r["player_id"], season, cid, r["name"])
+                    r["player_id"] = pid
                     if pid:
                         pm = touch_player(pid, r["name"], cid, yr_key, r["back_num"], game_date)
                         pm["g_pit"] += 1

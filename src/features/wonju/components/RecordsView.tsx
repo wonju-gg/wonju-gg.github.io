@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { ChevronDown, Info } from 'lucide-react';
-import { formatInnings, formatRate, type BatterBaselines, type PitcherBaselines } from '../domain';
+import { formatInnings, formatRate, leagueFamily, type BatterBaselines, type PitcherBaselines } from '../domain';
 import { loadMathPriors, type MathPriorsData } from '../math/mathData';
 import {
   CAREER_PITCHER_MIN_OUTS,
@@ -172,7 +172,7 @@ function buildColumns(
             align: 'right',
             render: (r) => {
               const hasSplit = r.stats.hrOtf != null || r.stats.hrG != null;
-              const isHrCat = category.key === 'hr' || category.key === 'hrOtf' || category.key === 'hrG';
+              const isHrCat = category.key === 'hr';
               return (
                 <div className="inline-flex flex-col items-end">
                   <span className="text-amber-300 font-bold tabular-nums">
@@ -180,9 +180,8 @@ function buildColumns(
                   </span>
                   {isHrCat && hasSplit && (
                     <span className="text-[11px] font-mono text-ink-3 whitespace-nowrap">
-                      {category.key === 'hr'
-                        ? `장외${r.stats.hrOtf ?? 0} · G${r.stats.hrG ?? 0}`
-                        : `전체 ${r.stats.hr} (장외${r.stats.hrOtf ?? 0}·G${r.stats.hrG ?? 0})`}
+                      장외{r.stats.hrOtf ?? 0} · G{r.stats.hrG ?? 0}
+                      {r.stats.hrUnclassified > 0 ? ` · 미분류${r.stats.hrUnclassified}` : ''}
                     </span>
                   )}
                 </div>
@@ -444,19 +443,58 @@ export default function RecordsView({
       else cur.ysWoba = b.lgWoba;
       byYear.set(y, cur);
     }
-    for (const [key, p] of pitcherBaselines) {
-      const [y, grp] = key.split('|');
-      const fam = grp === '37' || grp === '북원' ? '북원' : grp === '38' || grp === '영서' ? '영서' : null;
-      if (!y || !fam) continue;
+    const pitBuckets = new Map<string, { qualOuts: number; qualEr: number; allOuts: number; allEr: number }>();
+    for (const p of pitchers) {
+      for (const s of p.seasons || []) {
+        if ((s.outs || 0) <= 0) continue;
+        const fam = leagueFamily(String(s.league || ''));
+        if (fam !== '북원' && fam !== '영서') continue;
+        const k = `${s.year}|${fam}`;
+        const cur = pitBuckets.get(k) || { qualOuts: 0, qualEr: 0, allOuts: 0, allEr: 0 };
+        cur.allOuts += s.outs || 0;
+        cur.allEr += s.er || 0;
+        if (s.officialQualified === true) {
+          cur.qualOuts += s.outs || 0;
+          cur.qualEr += s.er || 0;
+        }
+        pitBuckets.set(k, cur);
+      }
+    }
+    for (const [k, agg] of pitBuckets) {
+      const [y, fam] = k.split('|');
+      const useOuts = agg.qualOuts > 0 ? agg.qualOuts : agg.allOuts;
+      const useEr = agg.qualOuts > 0 ? agg.qualEr : agg.allEr;
+      if (useOuts <= 0) continue;
+      const era7 = (useEr * 21) / useOuts;
       const cur = byYear.get(y) || { year: y };
-      if (fam === '북원') cur.bwEra = p.avgEra7;
-      else cur.ysEra = p.avgEra7;
+      if (fam === '북원') cur.bwEra = era7;
+      else cur.ysEra = era7;
       byYear.set(y, cur);
     }
+
+    if (pitBuckets.size === 0) {
+      for (const [key, p] of pitcherBaselines) {
+        const [y, grp] = key.split('|');
+        const fam = grp === '37' || grp === '북원' ? '북원' : grp === '38' || grp === '영서' ? '영서' : null;
+        if (!y || !fam) continue;
+        const cur = byYear.get(y) || { year: y };
+        if (fam === '북원') cur.bwEra = p.avgEra7;
+        else cur.ysEra = p.avgEra7;
+        byYear.set(y, cur);
+      }
+    }
+
     if (mathPriors?.markov) {
       const bwCodes = new Set<string>();
       const ysCodes = new Set<string>();
       for (const p of batters) {
+        for (const s of p.seasons) {
+          if (!s.leagueGroupCode) continue;
+          if (String(s.league || '').includes('북원')) bwCodes.add(`${s.year}|${s.leagueGroupCode}`);
+          if (String(s.league || '').includes('영서')) ysCodes.add(`${s.year}|${s.leagueGroupCode}`);
+        }
+      }
+      for (const p of pitchers) {
         for (const s of p.seasons) {
           if (!s.leagueGroupCode) continue;
           if (String(s.league || '').includes('북원')) bwCodes.add(`${s.year}|${s.leagueGroupCode}`);
@@ -479,7 +517,7 @@ export default function RecordsView({
       }
     }
     return [...byYear.values()].sort((a, b) => Number(b.year) - Number(a.year));
-  }, [baselines, pitcherBaselines, batters, mathPriors]);
+  }, [baselines, pitcherBaselines, batters, pitchers, mathPriors]);
 
   const category = RECORD_CATEGORIES.find((c) => c.key === categoryKey) || RECORD_CATEGORIES[0];
   const pitcherCategory = PITCHER_RECORD_CATEGORIES.find((c) => c.key === pitcherCatKey) || PITCHER_RECORD_CATEGORIES[0];
@@ -715,13 +753,6 @@ export default function RecordsView({
                   </button>
                 ))}
           </div>
-          {position === 'BATTER' && (category.key === 'hrOtf' || category.key === 'hrG') && (
-            <p className="text-[11px] text-ink-2 bg-canvas/70 border border-line/60 rounded-lg px-3 py-2">
-              ※ <strong className="text-white">{category.label}</strong> 순위 및 개인 타이틀은 스코어북(박스스코어) 수록 연도 실측 기준입니다.
-              (우월홈·좌월홈 등 담장 넘긴 홈런 = <span className="text-rose-300 font-semibold">장외홈런</span>, G홈·중월G홈·4G ={' '}
-              <span className="text-teal-300 font-semibold">G홈런</span> · 미수록 시즌 제외)
-            </p>
-          )}
         </section>
 
         {position === 'BATTER' ? (

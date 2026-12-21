@@ -754,6 +754,7 @@ export default function LeaderboardView({
                                       {(stats.hrOtf != null || stats.hrG != null) && stats.hr > 0 && (
                                         <span className="block text-[11px] font-normal text-ink-3 whitespace-nowrap">
                                           장외{stats.hrOtf ?? 0}·G{stats.hrG ?? 0}
+                                          {stats.hrUnclassified > 0 ? `·미분류${stats.hrUnclassified}` : ''}
                                         </span>
                                       )}
                                     </td>

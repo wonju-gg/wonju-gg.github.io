@@ -881,6 +881,7 @@ export default function ProfileView({
                               {(s.computed.hrOtf != null || s.computed.hrG != null) && s.hr > 0 && (
                                 <span className="block text-[11px] font-normal text-ink-3 whitespace-nowrap">
                                   장외{s.computed.hrOtf ?? 0}·G{s.computed.hrG ?? 0}
+                                  {s.computed.hrUnclassified > 0 ? `·미분류${s.computed.hrUnclassified}` : ''}
                                 </span>
                               )}
                             </td>
@@ -942,7 +943,7 @@ export default function ProfileView({
                             {(profileData.careerStats.hrOtf != null || profileData.careerStats.hrG != null) && profileData.careerStats.hr > 0 && (
                               <span className="block text-[11px] font-normal text-ink-3 whitespace-nowrap">
                                 장외{profileData.careerStats.hrOtf ?? 0}·G{profileData.careerStats.hrG ?? 0}
-                                {profileData.careerStats.hrUnclassified > 0 ? `·미${profileData.careerStats.hrUnclassified}` : ''}
+                                {profileData.careerStats.hrUnclassified > 0 ? `·미분류${profileData.careerStats.hrUnclassified}` : ''}
                               </span>
                             )}
                           </td>

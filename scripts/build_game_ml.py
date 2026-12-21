@@ -785,7 +785,7 @@ def build_conformal_gbdt_ops(batter_quality: dict[str, Any]) -> dict[str, Any]:
         eff_by_py[(pid, yr)] = eff
 
         lg_name = str(r.get("league_name") or "")
-        fam = "북원" if "북원" in lg_name else ("영서" if "영서" in lg_name else lg_name)
+        fam = "북원" if "북원" in lg_name else ("영서" if "영서" in lg_name else ("토요" if "토요" in lg_name else lg_name))
         if (pid, str(yr), fam) in hr_split_map:
             otf_c, g_c = hr_split_map[(pid, str(yr), fam)]
             if otf_c + g_c == int(hr):

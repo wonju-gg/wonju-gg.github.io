@@ -1548,12 +1548,14 @@ def build_boxscore_scouting_ml(games_lookup: dict[int, dict[str, Any]]) -> dict[
             )
 
             d = tot[pid]
+            d["g"] += 1.0
             d["pa"] += pa
             d["ab"] += ab
             d["h"] += h
             d["d2"] += d2
             d["d3"] += d3
             d["hr"] += hr
+            d["rbi"] += float(r.get("rbi") or 0)
             d["bb_hbp"] += ubb + hbp
             d["so"] += so
             d["gb"] += float(r.get("gb") or 0)
@@ -1561,9 +1563,20 @@ def build_boxscore_scouting_ml(games_lookup: dict[int, dict[str, Any]]) -> dict[
             d["fb"] += float(r.get("fb") or 0)
             d["pu"] += float(r.get("pu") or 0)
             d["ifh"] += float(r.get("ifh") or 0)
+            d["bunt"] += float(r.get("bunt") or 0)
+            d["sh"] += float(r.get("sh") or 0)
+            d["sf"] += sf
             d["ow"] += float(r.get("over_wall") or 0)
             d["lh"] += float(r.get("line_hit") or 0)
             d["sb"] += float(r.get("sb_ev") or r.get("sb") or 0)
+            d["cs"] += float(r.get("cs_ev") or 0)
+            if r.get("is_multi_hit") or h >= 2:
+                d["multi_hit"] += 1.0
+            dc = r.get("dir_cnt") or {}
+            d["dir_left"] += float(dc.get("LF", 0) + dc.get("LC", 0))
+            d["dir_center"] += float(dc.get("CF", 0))
+            d["dir_right"] += float(dc.get("RF", 0) + dc.get("RC", 0))
+            d["dir_if"] += float(dc.get("IF", 0))
             d["w_num"] += w_num
             d["w_den"] += w_den
 
@@ -1598,28 +1611,6 @@ def build_boxscore_scouting_ml(games_lookup: dict[int, dict[str, Any]]) -> dict[
                 if tb:
                     time_split[(pid, tb)][0] += w_num
                     time_split[(pid, tb)][1] += w_den
-                gd = (gmeta.get("game_date") or "").strip()
-                if gd:
-                    game_rows.append((gd, gid, pid, w_num, w_den))
-
-    # 3) Chronological rest-day splits
-    rest_split: dict[str, dict[str, list[float]]] = defaultdict(
-        lambda: {"short": [0.0, 0.0], "rested": [0.0, 0.0]}
-    )
-    game_rows.sort(key=lambda x: (x[0], x[1]))
-    last_gd: dict[str, date] = {}
-    for gd_str, _, pid, w_num, w_den in game_rows:
-        try:
-            cur_d = date.fromisoformat(gd_str)
-        except ValueError:
-            continue
-        prev_d = last_gd.get(pid)
-        if prev_d is not None:
-            dr = (cur_d - prev_d).days
-            bk = "short" if dr <= 5 else "rested"
-            rest_split[pid][bk][0] += w_num
-            rest_split[pid][bk][1] += w_den
-        last_gd[pid] = cur_d
 
     # 4) GMM DNA Clustering & Style Peers (batters with pa >= 20 & bb_known >= 8)
     dna_pids: list[str] = []
@@ -1782,20 +1773,81 @@ def build_boxscore_scouting_ml(games_lookup: dict[int, dict[str, Any]]) -> dict[
         if best_t is not None:
             entry["bestTime"] = {"name": best_t[0], "delta": round(best_t[1], 3), "pa": best_t[2]}
 
-        # Rest-day elasticity (0~5d vs 6d+)
-        rs = rest_split.get(pid)
-        if rs and rs["short"][1] >= 8 and rs["rested"][1] >= 10:
-            sw = (rs["short"][0] + PRIOR_SPLIT * p_woba) / (rs["short"][1] + PRIOR_SPLIT)
-            rw = (rs["rested"][0] + PRIOR_SPLIT * p_woba) / (rs["rested"][1] + PRIOR_SPLIT)
-            dl_r = sw - rw
-            rtag = (
-                "단기전·더블헤더 강세"
-                if dl_r >= 0.025
-                else ("충분 휴식 후 고효율" if dl_r <= -0.025 else "휴식 무관 꾸준형")
-            )
-            entry["shortWoba"] = round(sw, 3)
-            entry["restedWoba"] = round(rw, 3)
-            entry["restTag"] = rtag
+        # 3) Spray direction & hitting field propensity
+        of_tot = d["dir_left"] + d["dir_center"] + d["dir_right"]
+        if of_tot >= 6:
+            lp = int(round((d["dir_left"] / of_tot) * 100.0))
+            cp = int(round((d["dir_center"] / of_tot) * 100.0))
+            rp = max(0, 100 - lp - cp)
+            ofp = int(round((of_tot / max(1.0, of_tot + d["dir_if"])) * 100.0))
+            if lp >= 48:
+                stag = "좌측 집중 당겨치기형"
+            elif rp >= 38:
+                stag = "우측 밀어치기·반대타구형"
+            elif cp >= 42:
+                stag = "센터 라인 정타형"
+            else:
+                stag = "전방향 스프레이 히터"
+            entry["sprayStyle"] = {
+                "leftPct": lp,
+                "centerPct": cp,
+                "rightPct": rp,
+                "ofPct": ofp,
+                "tag": stag,
+            }
+
+        # 4) Multi-hit explosion & RBI production (minimum 5 games)
+        g_v = int(d["g"])
+        if g_v >= 5:
+            mh_cnt = int(d["multi_hit"])
+            mh_pct = round((mh_cnt / g_v) * 100.0, 1)
+            rbi_g = round(d["rbi"] / g_v, 2)
+            if mh_pct >= 35.0 and rbi_g >= 1.0:
+                mtag = "폭발적 몰아치기 해결사"
+            elif mh_pct >= 30.0:
+                mtag = "멀티히트 몰아치기형"
+            elif rbi_g >= 0.9:
+                mtag = "찬스에 강한 타점 머신"
+            elif mh_pct >= 18.0:
+                mtag = "꾸준한 안타 기여형"
+            else:
+                mtag = "출루·연결 우선형"
+            entry["multiHit"] = {
+                "games": g_v,
+                "cnt": mh_cnt,
+                "pct": mh_pct,
+                "rbiPerG": rbi_g,
+                "tag": mtag,
+            }
+
+            # 5) Speed & situational execution
+            sb_c = int(d["sb"])
+            cs_c = int(d["cs"])
+            ifh_c = int(d["ifh"])
+            bnt_c = int(d["bunt"])
+            sac_c = int(d["sh"] + d["sf"])
+            sb_att = sb_c + cs_c
+            sb_pct = int(round((sb_c / sb_att) * 100.0)) if sb_att >= 3 else None
+            if sb_c + cs_c + ifh_c + bnt_c + sac_c >= 2:
+                if sb_c >= 8 and (sb_pct is None or sb_pct >= 75):
+                    sptag = "주루로 흔드는 스피드스타"
+                elif ifh_c >= 5 or bnt_c >= 3:
+                    sptag = "내야 압박 · 번트 스페셜리스트"
+                elif sac_c >= 4:
+                    sptag = "팀 배팅 · 진루타 헌신형"
+                elif sb_c >= 3:
+                    sptag = "기회 노리는 기동력 주자"
+                else:
+                    sptag = "기동력 · 작전 병행형"
+                entry["speedOps"] = {
+                    "sb": sb_c,
+                    "cs": cs_c,
+                    "sbPct": sb_pct,
+                    "ifh": ifh_c,
+                    "sac": sac_c,
+                    "bunt": bnt_c,
+                    "tag": sptag,
+                }
 
         if entry:
             scouting[pid] = entry

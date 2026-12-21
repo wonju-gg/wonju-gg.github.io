@@ -190,6 +190,29 @@ export interface GameMlInsightsData {
         shortWoba?: number;
         restedWoba?: number;
         restTag?: string;
+        sprayStyle?: {
+          leftPct: number;
+          centerPct: number;
+          rightPct: number;
+          ofPct: number;
+          tag: string;
+        };
+        multiHit?: {
+          games: number;
+          cnt: number;
+          pct: number;
+          rbiPerG: number;
+          tag: string;
+        };
+        speedOps?: {
+          sb: number;
+          cs: number;
+          sbPct: number | null;
+          ifh: number;
+          sac: number;
+          bunt: number;
+          tag: string;
+        };
       }
     >;
   };
@@ -342,7 +365,7 @@ const cache: {
   stadiums?: Promise<Record<string, StadiumSummary> | null>;
 } = {};
 
-const DATA_CACHE_TAG = '20261221_04';
+const DATA_CACHE_TAG = '20261221_05';
 
 async function fetchJsonPath<T>(relPath: string): Promise<T | null> {
   const sep = relPath.includes('?') ? '&' : '?';

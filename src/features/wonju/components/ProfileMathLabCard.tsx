@@ -170,21 +170,21 @@ export function ProfileMathLabCard({
             <Sparkles className="w-4 h-4 text-brand-soft" />
           </div>
           <div>
-            <h2 className="text-sm sm:text-base font-black text-white">Math Lab 고급 스카우팅 분석</h2>
+            <h2 className="text-sm sm:text-base font-black text-white">AI 스카우팅 리포트</h2>
             <p className="text-[11px] text-ink-3">
-              2027 컴포넌트 예측(CQR) · OU-Kalman 추세 · GMM 타구DNA · 이닝 클러치 · 구장 궁합 · Ridge xwOBA · DTW 레전드
+              내년 예상 성적 · 진짜 실력 추세 · 타구 방향 · 몰아치기 · 타구 품질 · 닮은 레전드
             </p>
           </div>
         </div>
 
-        {/* BH-FDR q < 0.10 통과 시에만 노출되는 통계 검증 급성장(MIP) 배지 */}
+        {/* 통계적으로 유의미한 급성장 시즌에만 노출되는 배지 */}
         {mip && (
           <span
-            title={`전년(${mip.prevYear}) 대비 +${mip.delta.toFixed(3)} OPS (z=${mip.z}, BH-FDR q=${mip.q})`}
+            title={`전년(${mip.prevYear}) 대비 OPS +${mip.delta.toFixed(3)} 상승 (통계 검증 z=${mip.z}, BH-FDR q=${mip.q})`}
             className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-gradient-to-r from-amber-500/20 to-rose-500/20 border border-amber-400/50 text-xs font-black text-amber-200 whitespace-nowrap"
           >
             <Award className="w-3.5 h-3.5 text-amber-300" />
-            통계 검증 급성장 MIP ({mip.year} · Δ+{mip.delta.toFixed(3)} · q={mip.q})
+            올 시즌 급성장 선정 ({mip.year} · 전년 대비 +{mip.delta.toFixed(3)})
           </span>
         )}
       </div>
@@ -243,7 +243,7 @@ export function ProfileMathLabCard({
               )}
             </div>
             <div className="bg-canvas/85 border border-amber-400/35 rounded-lg p-3 text-center">
-              <p className="text-[11px] text-amber-200 font-semibold">예상 OPS (90% CQR)</p>
+              <p className="text-[11px] text-amber-200 font-semibold">예상 OPS (안정 예측 범위)</p>
               <p className="text-lg sm:text-xl font-black font-mono text-amber-300 tabular-nums mt-0.5">
                 {cf.mu.toFixed(3)}
               </p>
@@ -268,16 +268,23 @@ export function ProfileMathLabCard({
           )}
 
           {cvMain && (
-            <p className="text-[11px] text-ink-3 leading-relaxed">
-              ※ 검증 기준(n={cvMain.n}): 다변량 컴포넌트 GBDT(wMAE {cvMain.wMAE.toFixed(3)} · wRMSE {cvMain.wRMSE.toFixed(3)})
-              {beatsBaseline && cvKalman
-                ? `가 OU-Kalman(${cvKalman.wMAE.toFixed(3)}) 대비 오차를 줄였으며,`
-                : cvKalman
-                  ? ` · OU-Kalman(wMAE ${cvKalman.wMAE.toFixed(3)}) 기준으로 세부 타·출·장을 예측하며,`
-                  : ' 기반으로 세부 타·출·장을 예측하며,'}{' '}
-              {(cvMain.intervalMethod || 'cqr').toUpperCase()} 적응형 90% 구간 실측 커버리지는{' '}
-              <span className="font-mono text-white">{(cvMain.cov90 * 100).toFixed(1)}%</span>입니다.
-            </p>
+            <div className="text-[11px] text-ink-3 leading-relaxed space-y-1">
+              <p>
+                원주리그 타자 {cvMain.n}명의 실제 시즌으로 검증한 결과,{' '}
+                <strong className="text-white">{(cvMain.cov90 * 100).toFixed(1)}%</strong>가 AI 예상 범위 안에 적중했습니다.
+              </p>
+              <details className="text-[11px] text-ink-3">
+                <summary className="cursor-pointer hover:text-ink-2 select-none inline-flex items-center gap-1">
+                  ⓘ AI 예측 모델 상세 검증 수치 보기
+                </summary>
+                <p className="mt-1 pl-3 border-l border-line/70">
+                  다변량 컴포넌트 GBDT (wMAE {cvMain.wMAE.toFixed(3)} · wRMSE {cvMain.wRMSE.toFixed(3)})
+                  {cvKalman ? ` · OU-Kalman 평균 회귀 필터 (wMAE ${cvKalman.wMAE.toFixed(3)})` : ''} ·{' '}
+                  {(cvMain.intervalMethod || 'cqr').toUpperCase()} 적응형 90% 구간 실측 커버리지{' '}
+                  {(cvMain.cov90 * 100).toFixed(1)}%
+                </p>
+              </details>
+            </div>
           )}
         </div>
       )}
@@ -291,7 +298,7 @@ export function ProfileMathLabCard({
                 <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
                   <span className="font-extrabold text-white inline-flex items-center gap-1.5">
                     <TrendingUp className="w-3.5 h-3.5 text-cyan-400" />
-                    OU-Kalman 기량 추세 &amp; {nextYear} 예측 밴드
+                    진짜 실력 추세 &amp; {nextYear} 예상 범위
                   </span>
                   {nextMu != null && nextLo != null && nextHi != null && (
                     <span className="text-[11px] font-mono text-cyan-300 tabular-nums">
@@ -332,7 +339,7 @@ export function ProfileMathLabCard({
                       <g key={p.year}>
                         {p.raw != null && (
                           <circle cx={cx} cy={mapY(p.raw)} r="3.2" fill="#f59e0b" opacity="0.85">
-                            <title>{`${p.year} 실제 보정 OPS: ${p.raw.toFixed(3)}`}</title>
+                            <title>{`${p.year} 실제 시즌 OPS: ${p.raw.toFixed(3)}`}</title>
                           </circle>
                         )}
                         <circle
@@ -343,10 +350,10 @@ export function ProfileMathLabCard({
                           stroke="#131418"
                           strokeWidth="1.5"
                         >
-                          <title>{`${p.year} ${p.isNext ? 'AI 예상 OPS' : '잠재 기량'}: ${p.mu.toFixed(3)} (90% ${p.lo.toFixed(3)}~${p.hi.toFixed(3)})`}</title>
+                          <title>{`${p.year} ${p.isNext ? 'AI 예상 OPS' : '진짜 실력 추세'}: ${p.mu.toFixed(3)} (예상 범위 ${p.lo.toFixed(3)}~${p.hi.toFixed(3)})`}</title>
                         </circle>
                         <text x={cx} y={svgH - 6} textAnchor="middle" fill={p.isNext ? '#fbbf24' : '#9e9eb1'} fontSize="10" fontWeight={p.isNext ? 'bold' : 'normal'}>
-                          {p.isNext ? `${String(p.year).slice(2)}예측` : `${String(p.year).slice(2)}년`}
+                          {p.isNext ? `${String(p.year).slice(2)}예상` : `${String(p.year).slice(2)}년`}
                         </text>
                       </g>
                     );
@@ -355,12 +362,12 @@ export function ProfileMathLabCard({
 
                 <div className="flex flex-wrap items-center gap-3 text-[11px] text-ink-3">
                   <span className="inline-flex items-center gap-1">
-                    <span className="w-2.5 h-2.5 rounded-full bg-sky-400 inline-block" /> OU-Kalman 잠재 기량
+                    <span className="w-2.5 h-2.5 rounded-full bg-sky-400 inline-block" /> 진짜 실력 추세선 (기복 보정)
                   </span>
                   <span className="inline-flex items-center gap-1">
-                    <span className="w-2.5 h-2.5 rounded-full bg-amber-400 inline-block" /> 시즌 관측치 / {nextYear} AI 예측
+                    <span className="w-2.5 h-2.5 rounded-full bg-amber-400 inline-block" /> 실제 시즌 성적 / {nextYear} 예상치
                   </span>
-                  <span>음영: 90% 신뢰 구간</span>
+                  <span>음영: 10번 중 9번 들어오는 예상 범위</span>
                 </div>
 
                 {/* 하단 4종 실전 스카우팅 진단 요약 스트립 */}
@@ -382,7 +389,7 @@ export function ProfileMathLabCard({
                   return (
                     <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 pt-2.5 border-t border-line/60 text-center">
                       <div className="bg-card-2 rounded-lg p-2">
-                        <p className="text-[11px] text-ink-3">기량 흐름 진단</p>
+                        <p className="text-[11px] text-ink-3">최근 실력 흐름</p>
                         <p
                           className={`text-xs font-extrabold mt-0.5 ${
                             gapTrend == null
@@ -397,10 +404,10 @@ export function ProfileMathLabCard({
                           {gapTrend == null
                             ? '추세 추적중'
                             : gapTrend >= 0.08
-                              ? '상승세 · 잠재 상회'
+                              ? '상승세 · 평균 이상'
                               : gapTrend <= -0.08
                                 ? '저평가 · 반등 여지↑'
-                                : '기량 일관 유지'}
+                                : '기복 없이 꾸준함'}
                         </p>
                         <p className="text-[11px] font-mono text-ink-3 mt-0.5 tabular-nums">
                           {rawRef != null ? `최근 ${rawRef.toFixed(3)}` : '—'}
@@ -408,7 +415,7 @@ export function ProfileMathLabCard({
                       </div>
 
                       <div className="bg-card-2 rounded-lg p-2">
-                        <p className="text-[11px] text-ink-3">커리어 피크</p>
+                        <p className="text-[11px] text-ink-3">최고 전성기 시즌</p>
                         <p className="text-sm font-black font-mono text-amber-300 mt-0.5 tabular-nums">
                           {peakSeason ? peakSeason.ops.toFixed(3) : '—'}
                         </p>
@@ -418,7 +425,7 @@ export function ProfileMathLabCard({
                       </div>
 
                       <div className="bg-card-2 rounded-lg p-2">
-                        <p className="text-[11px] text-ink-3">예측 안정도 (90%)</p>
+                        <p className="text-[11px] text-ink-3">기량 안정도</p>
                         <p className="text-sm font-black font-mono text-cyan-300 mt-0.5 tabular-nums">
                           {bandHalf != null ? `±${bandHalf.toFixed(3)}` : '—'}
                         </p>
@@ -430,7 +437,7 @@ export function ProfileMathLabCard({
                       <div className="bg-card-2 rounded-lg p-2">
                         <p className="text-[11px] text-ink-3">선구안 · 50타석</p>
                         <p className="text-sm font-black font-mono text-emerald-300 mt-0.5 tabular-nums">
-                          {bbkVal != null ? `BB/K ${bbkVal}` : '—'}
+                          {bbkVal != null ? `볼넷/삼진 ${bbkVal}` : '—'}
                         </p>
                         <p className="text-[11px] font-mono text-ink-3 mt-0.5 tabular-nums">
                           {cf?.exp50
@@ -446,13 +453,13 @@ export function ProfileMathLabCard({
               </div>
             )}
 
-            {/* 박스스코어 실전 ML 스카우팅 (GMM DNA · 클러치 · 구장/컨디션 궁합) */}
+            {/* 실전 박스스코어 타격 스타일 · 상황 궁합 */}
             {batterS && (
               <div className="bg-canvas/80 border border-line/70 rounded-xl p-3.5 sm:p-4 space-y-2.5">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <span className="text-xs font-extrabold text-white inline-flex items-center gap-1.5">
                     <Flame className="w-3.5 h-3.5 text-amber-400" />
-                    박스스코어 실전 ML 성향 · 상황 궁합
+                    실전 박스스코어 타격 스타일 · 상황 궁합
                   </span>
                   <div className="flex flex-wrap items-center gap-1.5">
                     {batterS.dnaTag && (
@@ -471,10 +478,10 @@ export function ProfileMathLabCard({
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
                   {batterS.clutchTag && batterS.earlyWoba != null && batterS.lateWoba != null && (
                     <div className="bg-card-2 rounded-lg p-2.5 space-y-0.5">
-                      <p className="text-[11px] text-ink-3">이닝 클러치 성향</p>
+                      <p className="text-[11px] text-ink-3">이닝별 집중력</p>
                       <p className="text-xs font-extrabold text-amber-200">{batterS.clutchTag}</p>
                       <p className="text-[11px] font-mono text-ink-2 tabular-nums">
-                        1~3회 {formatRate(batterS.earlyWoba)} · 4~7회 {formatRate(batterS.lateWoba)}
+                        초반(1~3회) {formatRate(batterS.earlyWoba)} · 후반(4~7회) {formatRate(batterS.lateWoba)}
                       </p>
                     </div>
                   )}
@@ -482,14 +489,14 @@ export function ProfileMathLabCard({
                   {(batterS.bestPark || batterS.bestTime) && (
                     <div className="bg-card-2 rounded-lg p-2.5 space-y-0.5">
                       <p className="text-[11px] text-ink-3 inline-flex items-center gap-1">
-                        <MapPin className="w-3 h-3 text-sky-400" /> 구장 · 시간대 궁합
+                        <MapPin className="w-3 h-3 text-sky-400" /> 잘 맞는 구장 · 시간대
                       </p>
                       <p className="text-xs font-extrabold text-sky-200">
                         {batterS.bestPark ? `${batterS.bestPark.name} (${batterS.bestPark.delta >= 0 ? '+' : ''}${batterS.bestPark.delta.toFixed(3)})` : '구장 표본 수집중'}
                       </p>
                       <p className="text-[11px] font-mono text-ink-2 tabular-nums">
                         {batterS.bestTime
-                          ? `${batterS.bestTime.name} 경기 (${batterS.bestTime.delta >= 0 ? '+' : ''}${batterS.bestTime.delta.toFixed(3)} wOBA)`
+                          ? `${batterS.bestTime.name} 경기 (${batterS.bestTime.delta >= 0 ? '+' : ''}${batterS.bestTime.delta.toFixed(3)} 출루생산)`
                           : batterS.bestPark
                             ? `${batterS.bestPark.pa}타석 실측`
                             : '—'}
@@ -497,20 +504,62 @@ export function ProfileMathLabCard({
                     </div>
                   )}
 
-                  {batterS.restTag && batterS.shortWoba != null && batterS.restedWoba != null && (
-                    <div className="bg-card-2 rounded-lg p-2.5 space-y-0.5">
-                      <p className="text-[11px] text-ink-3">경기 간격 · 체력 반응</p>
-                      <p className="text-xs font-extrabold text-emerald-200">{batterS.restTag}</p>
+                  {batterS.sprayStyle && (
+                    <div className="bg-card-2 rounded-lg p-2.5 space-y-1">
+                      <p className="text-[11px] text-ink-3">타구 방향 · 스윙 성향</p>
+                      <p className="text-xs font-extrabold text-emerald-200">{batterS.sprayStyle.tag}</p>
+                      <div className="h-1.5 rounded-full overflow-hidden flex bg-canvas/80">
+                        <div className="bg-sky-400" style={{ width: `${batterS.sprayStyle.leftPct}%` }} />
+                        <div className="bg-emerald-400" style={{ width: `${batterS.sprayStyle.centerPct}%` }} />
+                        <div className="bg-amber-400" style={{ width: `${batterS.sprayStyle.rightPct}%` }} />
+                      </div>
                       <p className="text-[11px] font-mono text-ink-2 tabular-nums">
-                        0~5일 {formatRate(batterS.shortWoba)} · 6일+ {formatRate(batterS.restedWoba)}
+                        좌 {batterS.sprayStyle.leftPct}% · 중 {batterS.sprayStyle.centerPct}% · 우 {batterS.sprayStyle.rightPct}%
                       </p>
                     </div>
                   )}
                 </div>
 
+                {(batterS.multiHit || batterS.speedOps) && (
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                    {batterS.multiHit && (
+                      <div className="bg-card-2 rounded-lg p-2.5 flex items-center justify-between gap-2">
+                        <div className="min-w-0">
+                          <p className="text-[11px] text-ink-3">멀티히트 · 해결사 폭발력</p>
+                          <p className="text-xs font-extrabold text-rose-200 truncate">{batterS.multiHit.tag}</p>
+                        </div>
+                        <div className="text-right shrink-0 font-mono tabular-nums">
+                          <p className="text-xs font-black text-white">2안타+ {batterS.multiHit.pct}%</p>
+                          <p className="text-[10px] text-ink-3">
+                            {batterS.multiHit.cnt}/{batterS.multiHit.games}G · 경기당 {batterS.multiHit.rbiPerG.toFixed(2)}타점
+                          </p>
+                        </div>
+                      </div>
+                    )}
+
+                    {batterS.speedOps && (
+                      <div className="bg-card-2 rounded-lg p-2.5 flex items-center justify-between gap-2">
+                        <div className="min-w-0">
+                          <p className="text-[11px] text-ink-3">기동력 · 작전 기여</p>
+                          <p className="text-xs font-extrabold text-cyan-200 truncate">{batterS.speedOps.tag}</p>
+                        </div>
+                        <div className="text-right shrink-0 font-mono tabular-nums">
+                          <p className="text-xs font-black text-white">
+                            도루 {batterS.speedOps.sb}회
+                            {batterS.speedOps.sbPct != null ? ` (${batterS.speedOps.sbPct}%)` : ''}
+                          </p>
+                          <p className="text-[10px] text-ink-3">
+                            내야안타 {batterS.speedOps.ifh} · 번트·희생 {batterS.speedOps.bunt + batterS.speedOps.sac}
+                          </p>
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                )}
+
                 {batterS.dnaPeers && batterS.dnaPeers.length > 0 && (
                   <div className="flex flex-wrap items-center gap-1.5 pt-1 text-[11px]">
-                    <span className="text-ink-3 mr-0.5">타구질·선구 DNA 닮은꼴:</span>
+                    <span className="text-ink-3 mr-0.5">플레이 스타일 닮은꼴:</span>
                     {batterS.dnaPeers.map(([peerId, simPct]) => {
                       const peer = batterLookup.get(peerId);
                       return (
@@ -532,14 +581,14 @@ export function ProfileMathLabCard({
           </div>
         )}
 
-        {/* 2. 우측: DTW 레전드 (체감형 성적·유사도) + Ridge 타구질 / 투구부하 */}
+        {/* 2. 우측: 성장 그래프 닮은 레전드 + 타구 품질 진단 / 투구부하 */}
         <div className={`${allBandPts.length >= 2 || batterS ? 'lg:col-span-5' : 'lg:col-span-12'} space-y-3`}>
           {dtwList && dtwList.length > 0 && (
             <div className="bg-canvas/80 border border-line/70 rounded-xl p-3.5 space-y-2">
               <div className="flex items-center justify-between gap-2">
                 <h3 className="text-xs font-extrabold text-white flex items-center gap-1.5">
                   <Compass className="w-3.5 h-3.5 text-emerald-400" />
-                  DTW 닮은 성장 곡선 레전드 TOP 3
+                  성장 그래프가 비슷한 원주 레전드 TOP 3
                 </h3>
                 <span className="text-[11px] text-ink-3">클릭해 도감 이동</span>
               </div>
@@ -553,7 +602,7 @@ export function ProfileMathLabCard({
                     <button
                       key={lid}
                       type="button"
-                      title={`DTW 거리 ${dist.toFixed(3)} · 성장 궤적 유사도 ${simPct}%`}
+                      title={`연도별 성장 궤적 유사도 ${simPct}% (DTW 거리 ${dist.toFixed(3)})`}
                       onClick={() => onOpenPlayer(lid, 'BATTER')}
                       className="w-full px-3 py-2 rounded-lg bg-card-2 hover:bg-white/[0.06] flex items-center justify-between gap-2 text-left transition-colors"
                     >
@@ -568,7 +617,7 @@ export function ProfileMathLabCard({
                         {legStats && (
                           <p className="text-[11px] font-mono text-ink-2 tabular-nums">
                             통산 OPS <strong className="text-amber-300">{legStats.ops.toFixed(3)}</strong> · 타율 {formatRate(legStats.avg)} · {legStats.hr}홈런
-                            {legPeak ? ` (피크 '${legPeak.year.slice(2)} ${legPeak.ops.toFixed(2)})` : ''}
+                            {legPeak ? ` (최고 '${legPeak.year.slice(2)} ${legPeak.ops.toFixed(2)})` : ''}
                           </p>
                         )}
                       </div>
@@ -586,7 +635,7 @@ export function ProfileMathLabCard({
             <div className="bg-canvas/80 border border-line/70 rounded-xl p-3.5 space-y-2.5">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="flex items-center gap-2">
-                  <h3 className="text-xs font-extrabold text-white">박스스코어 타구질 · 기대 성적 (Ridge)</h3>
+                  <h3 className="text-xs font-extrabold text-white">타구 품질 진단 · 운 vs 실력 비교</h3>
                   {batterQ.xwobaPct != null && (
                     <span className="text-[11px] px-2 py-0.5 rounded bg-amber-500/15 text-amber-300 font-bold tabular-nums">
                       상위 {Math.max(1, Math.round(100 - batterQ.xwobaPct))}%
@@ -608,25 +657,25 @@ export function ProfileMathLabCard({
                     }`}
                   >
                     {(batterQ.luckZ ?? 0) <= -0.9 || batterQ.luckGap <= -0.025
-                      ? `타구질 대비 불운 (Δ${batterQ.luckGap.toFixed(3)}${batterQ.luckZ != null ? `, z=${batterQ.luckZ.toFixed(1)}` : ''}) · 반등 기대`
+                      ? `잘 맞은 타구 대비 불운 (${batterQ.luckGap.toFixed(3)}) · 반등 유력`
                       : (batterQ.luckZ ?? 0) >= 0.9 || batterQ.luckGap >= 0.025
-                        ? `정타 대비 고효율 (Δ+${batterQ.luckGap.toFixed(3)}${batterQ.luckZ != null ? `, z=+${batterQ.luckZ.toFixed(1)}` : ''}) · 행운 동반`
-                        : `실력·결과 일치 (Δ${batterQ.luckGap >= 0 ? '+' : ''}${batterQ.luckGap.toFixed(3)}${batterQ.luckZ != null ? `, z=${batterQ.luckZ >= 0 ? '+' : ''}${batterQ.luckZ.toFixed(1)}` : ''})`}
+                        ? `타구질 대비 고효율 (+${batterQ.luckGap.toFixed(3)}) · 행운 동반`
+                        : `타구 품질과 실제 성적 일치 (${batterQ.luckGap >= 0 ? '+' : ''}${batterQ.luckGap.toFixed(3)})`}
                   </span>
                 </div>
               )}
 
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-center">
                 <div className="bg-card-2 rounded-lg p-2">
-                  <p className="text-[11px] text-ink-3">기대 xwOBA</p>
+                  <p className="text-[11px] text-ink-3">타구질 기대 wOBA</p>
                   <p className="text-sm font-black font-mono text-amber-300 tabular-nums">{formatRate(batterQ.xwoba)}</p>
                   <p className="text-[11px] font-mono text-ink-3">실제 {formatRate(batterQ.woba)}</p>
                 </div>
                 <div className="bg-card-2 rounded-lg p-2">
-                  <p className="text-[11px] text-ink-3">기대 xBA</p>
+                  <p className="text-[11px] text-ink-3">타구질 기대 타율</p>
                   <p className="text-sm font-black font-mono text-white tabular-nums">{formatRate(batterQ.xba)}</p>
                   {batterQ.xslg != null && (
-                    <p className="text-[11px] font-mono text-ink-3">xSLG {formatRate(batterQ.xslg)}</p>
+                    <p className="text-[11px] font-mono text-ink-3">기대장타 {formatRate(batterQ.xslg)}</p>
                   )}
                 </div>
                 <div className="bg-card-2 rounded-lg p-2">

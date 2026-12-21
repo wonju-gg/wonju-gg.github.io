@@ -98,16 +98,17 @@
   },
   "11752": {
     "club_id": "11752",
-    "latest_name": "원야회 영서",
+    "latest_name": "원야회S",
     "names_seen": [
+      "원야회S",
       "원야회 영서",
-      "원야회",
-      "원야회S"
+      "원야회"
     ],
     "seasons_seen": [
       "2011",
       "2020",
       "2021",
+      "2025",
       "2026"
     ],
     "latest_emblem_url": "https://file.gameone.kr/symbol/club/symbol11752.jpg",
@@ -125,6 +126,7 @@
     "seasons_seen": [
       "2020",
       "2021",
+      "2025",
       "2026"
     ],
     "latest_emblem_url": "https://file.gameone.kr/symbol/club/symbol12335.jpg",
@@ -164,6 +166,7 @@
       "2010",
       "2011",
       "2020",
+      "2025",
       "2026"
     ],
     "latest_emblem_url": "https://file.gameone.kr/symbol/club/symbol1319.jpg",
@@ -181,6 +184,7 @@
     "seasons_seen": [
       "2020",
       "2021",
+      "2025",
       "2026"
     ],
     "latest_emblem_url": "https://file.gameone.kr/symbol/club/20200203164224_297_thumb.png",
@@ -202,6 +206,7 @@
       "2010",
       "2011",
       "2020",
+      "2025",
       "2026"
     ],
     "latest_emblem_url": "https://file.gameone.kr/symbol/club/20200129195544_538_thumb.jpg",
@@ -220,6 +225,7 @@
     "seasons_seen": [
       "2020",
       "2021",
+      "2025",
       "2026"
     ],
     "latest_emblem_url": "https://file.gameone.kr/symbol/club/20240103102932_588_thumb.png",
@@ -247,19 +253,21 @@
   },
   "16157": {
     "club_id": "16157",
-    "latest_name": "브라더스",
+    "latest_name": "청춘야구단",
     "names_seen": [
-      "브라더스",
-      "청춘야구단"
+      "청춘야구단",
+      "브라더스"
     ],
     "seasons_seen": [
       "2020",
       "2021",
+      "2025",
       "2026"
     ],
     "latest_emblem_url": "https://file.gameone.kr/symbol/club/20260523125944_752_thumb.jpg",
     "emblems": [
       "https://file.gameone.kr/symbol/club/20190308140718_902_thumb.png",
+      "https://file.gameone.kr/symbol/club/20250205092149_022_thumb.jpg",
       "https://file.gameone.kr/symbol/club/20260304151602_626_thumb.jpg",
       "https://file.gameone.kr/symbol/club/20260523125944_752_thumb.jpg"
     ],
@@ -274,6 +282,7 @@
     "seasons_seen": [
       "2020",
       "2021",
+      "2025",
       "2026"
     ],
     "latest_emblem_url": "https://file.gameone.kr/symbol/club/20180102202751_064_thumb.jpg",
@@ -291,6 +300,7 @@
     "seasons_seen": [
       "2020",
       "2021",
+      "2025",
       "2026"
     ],
     "latest_emblem_url": "https://file.gameone.kr/symbol/club/20200129195512_976_thumb.jpg",
@@ -358,7 +368,8 @@
     ],
     "seasons_seen": [
       "2020",
-      "2021"
+      "2021",
+      "2025"
     ],
     "latest_emblem_url": "https://file.gameone.kr/symbol/club/20160315110654_739_thumb.png",
     "emblems": [
@@ -413,6 +424,7 @@
       "2011",
       "2020",
       "2021",
+      "2025",
       "2026"
     ],
     "latest_emblem_url": "https://file.gameone.kr/symbol/club/symbol2557.jpg",
@@ -435,6 +447,7 @@
       "2011",
       "2020",
       "2021",
+      "2025",
       "2026"
     ],
     "latest_emblem_url": "https://file.gameone.kr/symbol/club/20250406010421_607_thumb.png",
@@ -450,8 +463,8 @@
     "latest_name": "원주화이어",
     "names_seen": [
       "원주화이어",
-      "WJ.화이어",
-      "청춘야구단A"
+      "청춘야구단A",
+      "WJ.화이어"
     ],
     "seasons_seen": [
       "2008",
@@ -459,11 +472,13 @@
       "2010",
       "2011",
       "2020",
+      "2025",
       "2026"
     ],
     "latest_emblem_url": "https://file.gameone.kr/symbol/club/20260304125852_354_thumb.jpg",
     "emblems": [
       "https://file.gameone.kr/symbol/club/symbol3217.jpg",
+      "https://file.gameone.kr/symbol/club/20250120124915_642_thumb.jpg",
       "https://file.gameone.kr/symbol/club/20260304125852_354_thumb.jpg"
     ],
     "same_name_club_ids": []
@@ -509,6 +524,7 @@
     ],
     "seasons_seen": [
       "2020",
+      "2025",
       "2026"
     ],
     "latest_emblem_url": "https://file.gameone.kr/symbol/club/20171120155225_609_thumb.png",
@@ -542,6 +558,7 @@
     "seasons_seen": [
       "2020",
       "2021",
+      "2025",
       "2026"
     ],
     "latest_emblem_url": "https://file.gameone.kr/symbol/club/5a2f5d4c846891c14g8snu_thumb.png",
@@ -578,6 +595,7 @@
       "2011",
       "2020",
       "2021",
+      "2025",
       "2026"
     ],
     "latest_emblem_url": "https://file.gameone.kr/symbol/club/symbol3290.jpg",
@@ -599,6 +617,7 @@
       "2011",
       "2020",
       "2021",
+      "2025",
       "2026"
     ],
     "latest_emblem_url": "https://file.gameone.kr/symbol/club/20251223091705_825_thumb.jpg",
@@ -690,8 +709,8 @@
     "latest_name": "원주 블루윙스",
     "names_seen": [
       "원주 블루윙스",
-      "원주블루윙스",
-      "원주 블루몬스터"
+      "원주 블루몬스터",
+      "원주블루윙스"
     ],
     "seasons_seen": [
       "2008",
@@ -700,6 +719,7 @@
       "2011",
       "2020",
       "2021",
+      "2025",
       "2026"
     ],
     "latest_emblem_url": "https://file.gameone.kr/symbol/club/20220324194328_475_thumb.jpg",
@@ -718,6 +738,7 @@
     "seasons_seen": [
       "2020",
       "2021",
+      "2025",
       "2026"
     ],
     "latest_emblem_url": "https://file.gameone.kr/symbol/club/20190227115507_854_thumb.jpg",
@@ -763,14 +784,15 @@
   },
   "37216": {
     "club_id": "37216",
-    "latest_name": "우리동네야구부",
+    "latest_name": "원주 가디언즈",
     "names_seen": [
-      "우리동네야구부",
-      "원주 가디언즈"
+      "원주 가디언즈",
+      "우리동네야구부"
     ],
     "seasons_seen": [
       "2020",
       "2021",
+      "2025",
       "2026"
     ],
     "latest_emblem_url": "https://file.gameone.kr/symbol/club/20251109230201_026_thumb.jpg",
@@ -788,6 +810,7 @@
     ],
     "seasons_seen": [
       "2020",
+      "2025",
       "2026"
     ],
     "latest_emblem_url": "https://file.gameone.kr/symbol/club/20191214205935_938_thumb.jpg",
@@ -805,6 +828,7 @@
     "seasons_seen": [
       "2020",
       "2021",
+      "2025",
       "2026"
     ],
     "latest_emblem_url": "https://file.gameone.kr/symbol/club/20260303193041_755_thumb.jpg",
@@ -841,12 +865,28 @@
     ],
     "seasons_seen": [
       "2021",
+      "2025",
       "2026"
     ],
     "latest_emblem_url": "https://file.gameone.kr/symbol/club/20231218130319_464_thumb.png",
     "emblems": [
       "https://file.gameone.kr/symbol/club/20210210154353_990_thumb.png",
       "https://file.gameone.kr/symbol/club/20231218130319_464_thumb.png"
+    ],
+    "same_name_club_ids": []
+  },
+  "39032": {
+    "club_id": "39032",
+    "latest_name": "상지대 야구단",
+    "names_seen": [
+      "상지대 야구단"
+    ],
+    "seasons_seen": [
+      "2025"
+    ],
+    "latest_emblem_url": "https://file.gameone.kr/symbol/club/20210215101109_148_thumb.jpg",
+    "emblems": [
+      "https://file.gameone.kr/symbol/club/20210215101109_148_thumb.jpg"
     ],
     "same_name_club_ids": []
   },
@@ -857,6 +897,7 @@
       "노블레스"
     ],
     "seasons_seen": [
+      "2025",
       "2026"
     ],
     "latest_emblem_url": "https://file.gameone.kr/symbol/club/20230613131350_509_thumb.png",
@@ -869,13 +910,16 @@
     "club_id": "42133",
     "latest_name": "원주크레인스",
     "names_seen": [
-      "원주크레인스"
+      "원주크레인스",
+      "원주트윈스"
     ],
     "seasons_seen": [
+      "2025",
       "2026"
     ],
     "latest_emblem_url": "https://file.gameone.kr/symbol/club/20260712010553_062_thumb.jpg",
     "emblems": [
+      "https://file.gameone.kr/symbol/club/20230920211520_952_thumb.png",
       "https://file.gameone.kr/symbol/club/20260712010553_062_thumb.jpg"
     ],
     "same_name_club_ids": []
@@ -887,6 +931,7 @@
       "SexyGuys"
     ],
     "seasons_seen": [
+      "2025",
       "2026"
     ],
     "latest_emblem_url": "https://file.gameone.kr/symbol/club/20231115132559_173_thumb.jpg",
@@ -902,6 +947,7 @@
       "파파특공대"
     ],
     "seasons_seen": [
+      "2025",
       "2026"
     ],
     "latest_emblem_url": "https://file.gameone.kr/symbol/club/20240315173834_578_thumb.jpg",
@@ -917,6 +963,7 @@
       "한 팬서스"
     ],
     "seasons_seen": [
+      "2025",
       "2026"
     ],
     "latest_emblem_url": "https://file.gameone.kr/symbol/club/20250616155208_769_thumb.jpg",
@@ -937,6 +984,7 @@
       "2010",
       "2011",
       "2020",
+      "2025",
       "2026"
     ],
     "latest_emblem_url": "https://file.gameone.kr/symbol/club/symbol466.jpg",
@@ -1067,6 +1115,7 @@
       "2011",
       "2020",
       "2021",
+      "2025",
       "2026"
     ],
     "latest_emblem_url": "https://file.gameone.kr/symbol/club/20161116162244_326_thumb.png",
@@ -1101,6 +1150,7 @@
       "2011",
       "2020",
       "2021",
+      "2025",
       "2026"
     ],
     "latest_emblem_url": "https://file.gameone.kr/symbol/club/20251210160550_889_thumb.jpg",

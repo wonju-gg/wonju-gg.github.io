@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-21T01:53:10Z",
+  "generated_at": "2026-12-21T03:10:54Z",
   "pa_tuple_schema": [
     "inning",
     "outcome",
@@ -18,10 +18,11 @@
     "2011",
     "2020",
     "2021",
+    "2025",
     "2026"
   ],
   "has_unknown_season": false,
-  "total_games": 1459,
+  "total_games": 1699,
   "game_counts": {
     "2008": 119,
     "2009": 132,
@@ -29,18 +30,19 @@
     "2011": 279,
     "2020": 441,
     "2021": 16,
+    "2025": 240,
     "2026": 241
   },
   "league_counts": {
-    "북원": 992,
+    "북원": 1112,
     "원주시 야구연합회 (2011 토요리그)": 120,
-    "영서": 347
+    "영서": 467
   },
   "stage_counts": {},
   "stadium_count": 13,
-  "club_count": 68,
-  "player_count": 1973,
-  "pa_token_coverage_pct": 99.99,
+  "club_count": 69,
+  "player_count": 2070,
+  "pa_token_coverage_pct": 99.98,
   "field_availability_by_year": {
     "2008": {
       "games": 119,
@@ -144,6 +146,23 @@
       "has_pit_bf": 16,
       "has_pit_season_era_snap": 16
     },
+    "2025": {
+      "games": 240,
+      "has_time": 240,
+      "has_stadium": 240,
+      "has_linescore": 240,
+      "has_linescore_heb": 240,
+      "has_game_sum": 240,
+      "has_batting": 234,
+      "has_pitching": 234,
+      "has_positions": 234,
+      "has_pa_tokens": 230,
+      "has_season_avg_snap": 234,
+      "has_pit_np": 234,
+      "has_pit_er": 234,
+      "has_pit_bf": 234,
+      "has_pit_season_era_snap": 230
+    },
     "2026": {
       "games": 241,
       "has_time": 241,
@@ -162,10 +181,14 @@
       "has_pit_season_era_snap": 222
     }
   },
-  "total_pa_parsed": 89013,
+  "total_pa_parsed": 103112,
   "unknown_pa_tokens_top80": [
     [
       "부정타격",
+      4
+    ],
+    [
+      "인좌월2",
       3
     ],
     [
@@ -173,19 +196,19 @@
       2
     ],
     [
-      "인우월2",
-      1
+      "인좌월2,도루",
+      2
     ],
     [
-      "인좌월2,도루",
-      1
+      "투앞R",
+      2
+    ],
+    [
+      "인우월2",
+      2
     ],
     [
       "인좌중2",
-      1
-    ],
-    [
-      "인좌월2",
       1
     ],
     [
@@ -193,14 +216,14 @@
       1
     ]
   ],
-  "club_dt_emblem_mismatch_count": 1459,
+  "club_dt_emblem_mismatch_count": 1699,
   "club_player_vote_fallback_count": 0,
   "club_player_vote_fallback_sample": [],
   "linescore_heb_blank_legacy_count": 1474,
   "unverified_season_count": 0,
   "ab_h_mismatch_count": 0,
   "ab_h_mismatch_sample": [],
-  "pa_ab_mismatch_count": 10,
+  "pa_ab_mismatch_count": 17,
   "pa_ab_mismatch_sample": [
     {
       "game_idx": 1224513,
@@ -229,6 +252,113 @@
       "raws": [
         "삼진",
         "타자타구"
+      ]
+    },
+    {
+      "game_idx": 1648866,
+      "season": 2025,
+      "side": "away",
+      "name": "두선호",
+      "ab": 4,
+      "d_ab": 3,
+      "h": 3,
+      "d_h": 2,
+      "raws": [
+        "삼진",
+        "좌전안",
+        "인좌월2,도루",
+        "좌전안"
+      ]
+    },
+    {
+      "game_idx": 1657418,
+      "season": 2025,
+      "side": "away",
+      "name": "이남훈",
+      "ab": 3,
+      "d_ab": 2,
+      "h": 0,
+      "d_h": 0,
+      "raws": [
+        "삼진",
+        "낫아웃+,견제사",
+        "투앞R"
+      ]
+    },
+    {
+      "game_idx": 1657418,
+      "season": 2025,
+      "side": "home",
+      "name": "김성배",
+      "ab": 2,
+      "d_ab": 1,
+      "h": 0,
+      "d_h": 0,
+      "raws": [
+        "포파플",
+        "투앞R"
+      ]
+    },
+    {
+      "game_idx": 1657423,
+      "season": 2025,
+      "side": "home",
+      "name": "변종훈",
+      "ab": 2,
+      "d_ab": 1,
+      "h": 1,
+      "d_h": 0,
+      "raws": [
+        "삼진",
+        "인좌월2"
+      ]
+    },
+    {
+      "game_idx": 1657460,
+      "season": 2025,
+      "side": "away",
+      "name": "이무림",
+      "ab": 4,
+      "d_ab": 3,
+      "h": 2,
+      "d_h": 1,
+      "raws": [
+        "좌전안",
+        "중플",
+        "인좌월2",
+        "3파플"
+      ]
+    },
+    {
+      "game_idx": 1661534,
+      "season": 2025,
+      "side": "away",
+      "name": "오영훈",
+      "ab": 4,
+      "d_ab": 3,
+      "h": 1,
+      "d_h": 1,
+      "raws": [
+        "삼진",
+        "부정타격",
+        "좌안,도루",
+        "3땅"
+      ]
+    },
+    {
+      "game_idx": 1661534,
+      "season": 2025,
+      "side": "home",
+      "name": "나인환",
+      "ab": 4,
+      "d_ab": 3,
+      "h": 4,
+      "d_h": 3,
+      "raws": [
+        "중월3",
+        "우안,도루",
+        "중안",
+        "인우월2"
       ]
     },
     {

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Compass, ShieldAlert } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Compass, ShieldAlert } from 'lucide-react';
 import {
   loadPitcherBipSolo,
   loadSpraySummary,
@@ -277,6 +277,19 @@ export function SprayChartCard({ playerId, playerName, playerType, period }: Spr
       .sort((a, b) => (a === 'career' ? -1 : b === 'career' ? 1 : Number(b) - Number(a)));
   }, [pitBipAll, playerId, playerType, sprayAll]);
 
+  const scopeCounts = useMemo(() => {
+    const map = playerType === 'BATTER' ? sprayAll?.[playerId] : pitBipAll?.[playerId];
+    const counts: Record<string, number> = {};
+    if (!map) return counts;
+    for (const k of scopes) {
+      const dirMap = map[k]?.dir || {};
+      counts[k] = Object.values(dirMap).reduce<number>((a, b) => a + (Number(b) || 0), 0);
+    }
+    return counts;
+  }, [pitBipAll, playerId, playerType, scopes, sprayAll]);
+
+  const yearScopes = useMemo(() => scopes.filter((s) => s !== 'career'), [scopes]);
+
   useEffect(() => {
     if (scopes.length === 0) return;
     if (period !== 'ALL' && scopes.includes(period)) {
@@ -507,20 +520,123 @@ export function SprayChartCard({ playerId, playerName, playerType, period }: Spr
           </div>
 
           {scopes.length > 1 && (
-            <div className="flex flex-wrap items-center gap-1 bg-canvas p-1 rounded-lg max-w-full">
-              {scopes.map((scKey) => (
-                <button
-                  key={scKey}
-                  type="button"
-                  onClick={() => setSelectedScope(scKey)}
-                  className={`px-2.5 py-1 rounded-md text-xs font-bold whitespace-nowrap transition-colors ${
-                    selectedScope === scKey ? 'bg-brand text-white' : 'text-ink-2 hover:text-white'
-                  }`}
-                >
-                  {scKey === 'career' ? '전체' : `${scKey}년`}
-                </button>
-              ))}
-            </div>
+            yearScopes.length <= 3 ? (
+              <div className="flex flex-wrap items-center gap-1 bg-canvas p-1 rounded-lg border border-line/60 max-w-full">
+                {scopes.map((scKey) => (
+                  <button
+                    key={scKey}
+                    type="button"
+                    onClick={() => {
+                      setSelectedScope(scKey);
+                      setHoverDot(null);
+                    }}
+                    className={`px-2.5 py-1 rounded-md text-xs font-bold whitespace-nowrap transition-colors ${
+                      selectedScope === scKey ? 'bg-brand text-white' : 'text-ink-2 hover:text-white'
+                    }`}
+                  >
+                    {scKey === 'career' ? '전체' : `${scKey}년`}
+                  </button>
+                ))}
+              </div>
+            ) : (
+              <div className="inline-flex items-center gap-1 bg-canvas p-1 rounded-lg border border-line/60">
+                {scopes.includes('career') && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSelectedScope('career');
+                      setHoverDot(null);
+                    }}
+                    className={`px-2.5 py-1 rounded-md text-xs font-bold whitespace-nowrap transition-colors ${
+                      selectedScope === 'career' ? 'bg-brand text-white' : 'text-ink-2 hover:text-white'
+                    }`}
+                  >
+                    통산 전체
+                  </button>
+                )}
+
+                {(() => {
+                  const curIdx = yearScopes.indexOf(selectedScope);
+                  const olderTarget =
+                    selectedScope === 'career'
+                      ? yearScopes[0]
+                      : curIdx >= 0 && curIdx < yearScopes.length - 1
+                        ? yearScopes[curIdx + 1]
+                        : null;
+                  const newerTarget =
+                    selectedScope !== 'career' && curIdx > 0 ? yearScopes[curIdx - 1] : null;
+                  const isYearActive = selectedScope !== 'career';
+                  return (
+                    <div className="inline-flex items-center gap-0.5">
+                      <button
+                        type="button"
+                        disabled={!olderTarget}
+                        onClick={() => {
+                          if (olderTarget) {
+                            setSelectedScope(olderTarget);
+                            setHoverDot(null);
+                          }
+                        }}
+                        aria-label="이전 시즌"
+                        title={olderTarget ? `${olderTarget}년 보기` : '가장 오래된 시즌입니다'}
+                        className={`p-1 rounded-md transition-colors ${
+                          olderTarget
+                            ? 'text-ink-2 hover:text-white hover:bg-card-2'
+                            : 'text-ink-3/35 cursor-not-allowed'
+                        }`}
+                      >
+                        <ChevronLeft className="w-3.5 h-3.5" />
+                      </button>
+
+                      <select
+                        aria-label="타구 스프레이 차트 연도 선택"
+                        value={isYearActive ? selectedScope : 'career'}
+                        onChange={(e) => {
+                          setSelectedScope(e.target.value);
+                          setHoverDot(null);
+                        }}
+                        className={`rounded-md px-2.5 py-1 text-xs font-bold outline-none cursor-pointer transition-colors ${
+                          isYearActive
+                            ? 'bg-brand text-white'
+                            : 'bg-card-2 text-slate-200 hover:text-white'
+                        }`}
+                      >
+                        {scopes.includes('career') && (
+                          <option value="career" className="bg-card text-slate-200">
+                            연도별 ({yearScopes.length}시즌)
+                          </option>
+                        )}
+                        {yearScopes.map((yr) => (
+                          <option key={yr} value={yr} className="bg-card text-slate-200">
+                            {yr}년 · {scopeCounts[yr] ?? 0}타구
+                          </option>
+                        ))}
+                      </select>
+
+                      <button
+                        type="button"
+                        disabled={!newerTarget}
+                        onClick={() => {
+                          if (newerTarget) {
+                            setSelectedScope(newerTarget);
+                            setHoverDot(null);
+                          }
+                        }}
+                        aria-label="다음 시즌"
+                        title={newerTarget ? `${newerTarget}년 보기` : '최신 시즌입니다'}
+                        className={`p-1 rounded-md transition-colors ${
+                          newerTarget
+                            ? 'text-ink-2 hover:text-white hover:bg-card-2'
+                            : 'text-ink-3/35 cursor-not-allowed'
+                        }`}
+                      >
+                        <ChevronRight className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                  );
+                })()}
+              </div>
+            )
           )}
         </div>
       </div>

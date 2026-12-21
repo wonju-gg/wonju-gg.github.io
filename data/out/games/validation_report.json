@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-21T03:47:57Z",
+  "generated_at": "2026-12-21T04:27:39Z",
   "pa_tuple_schema": [
     "inning",
     "outcome",
@@ -18,12 +18,13 @@
     "2011",
     "2020",
     "2021",
+    "2023",
     "2024",
     "2025",
     "2026"
   ],
   "has_unknown_season": false,
-  "total_games": 2005,
+  "total_games": 2398,
   "game_counts": {
     "2008": 119,
     "2009": 132,
@@ -31,19 +32,20 @@
     "2011": 279,
     "2020": 441,
     "2021": 16,
+    "2023": 393,
     "2024": 306,
     "2025": 240,
     "2026": 241
   },
   "league_counts": {
-    "북원": 1265,
+    "북원": 1418,
     "원주시 야구연합회 (2011 토요리그)": 120,
-    "영서": 620
+    "영서": 860
   },
   "stage_counts": {},
   "stadium_count": 13,
   "club_count": 69,
-  "player_count": 2148,
+  "player_count": 2214,
   "pa_token_coverage_pct": 99.98,
   "field_availability_by_year": {
     "2008": {
@@ -148,6 +150,23 @@
       "has_pit_bf": 16,
       "has_pit_season_era_snap": 16
     },
+    "2023": {
+      "games": 393,
+      "has_time": 393,
+      "has_stadium": 393,
+      "has_linescore": 393,
+      "has_linescore_heb": 393,
+      "has_game_sum": 393,
+      "has_batting": 393,
+      "has_pitching": 393,
+      "has_positions": 392,
+      "has_pa_tokens": 393,
+      "has_season_avg_snap": 393,
+      "has_pit_np": 393,
+      "has_pit_er": 393,
+      "has_pit_bf": 393,
+      "has_pit_season_era_snap": 384
+    },
     "2024": {
       "games": 306,
       "has_time": 306,
@@ -200,7 +219,7 @@
       "has_pit_season_era_snap": 222
     }
   },
-  "total_pa_parsed": 121835,
+  "total_pa_parsed": 145922,
   "unknown_pa_tokens_top80": [
     [
       "부정타격",
@@ -211,12 +230,12 @@
       5
     ],
     [
-      "인좌월2,도루",
+      "타자타구",
       3
     ],
     [
-      "타자타구",
-      2
+      "인좌월2,도루",
+      3
     ],
     [
       "투앞R",
@@ -225,6 +244,10 @@
     [
       "인우월2",
       2
+    ],
+    [
+      "인좌선2",
+      1
     ],
     [
       "인우선2",
@@ -239,14 +262,14 @@
       1
     ]
   ],
-  "club_dt_emblem_mismatch_count": 2005,
+  "club_dt_emblem_mismatch_count": 2398,
   "club_player_vote_fallback_count": 0,
   "club_player_vote_fallback_sample": [],
   "linescore_heb_blank_legacy_count": 1474,
   "unverified_season_count": 0,
   "ab_h_mismatch_count": 0,
   "ab_h_mismatch_sample": [],
-  "pa_ab_mismatch_count": 22,
+  "pa_ab_mismatch_count": 24,
   "pa_ab_mismatch_sample": [
     {
       "game_idx": 1224513,
@@ -275,6 +298,37 @@
       "raws": [
         "삼진",
         "타자타구"
+      ]
+    },
+    {
+      "game_idx": 1529953,
+      "season": 2023,
+      "side": "away",
+      "name": "최인수",
+      "ab": 4,
+      "d_ab": 3,
+      "h": 2,
+      "d_h": 2,
+      "raws": [
+        "타자타구",
+        "중안,도루",
+        "우안",
+        "1땅"
+      ]
+    },
+    {
+      "game_idx": 1549403,
+      "season": 2023,
+      "side": "away",
+      "name": "신기석",
+      "ab": 3,
+      "d_ab": 2,
+      "h": 1,
+      "d_h": 0,
+      "raws": [
+        "투땅",
+        "2땅",
+        "인좌선2"
       ]
     },
     {
@@ -583,8 +637,15 @@
       ]
     }
   ],
-  "sum_mismatch_count": 1,
+  "sum_mismatch_count": 2,
   "sum_mismatch_sample": [
+    {
+      "game_idx": 1522455,
+      "side": "both",
+      "check": "game_sum_hr",
+      "a": 3,
+      "b": 4
+    },
     {
       "game_idx": 1710376,
       "side": "both",

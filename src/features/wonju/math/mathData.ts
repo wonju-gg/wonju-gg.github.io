@@ -174,6 +174,25 @@ export interface GameMlInsightsData {
       minWinPct: number;
     }[];
   };
+  batterScouting?: {
+    dnaClusters: Record<string, number>;
+    batters: Record<
+      string,
+      {
+        dnaTag?: string;
+        dnaPeers?: [string, number][];
+        earlyWoba?: number;
+        lateWoba?: number;
+        clutchTag?: string;
+        bestRole?: string;
+        bestPark?: { name: string; delta: number; pa: number };
+        bestTime?: { name: string; delta: number; pa: number };
+        shortWoba?: number;
+        restedWoba?: number;
+        restTag?: string;
+      }
+    >;
+  };
 }
 
 export interface StadiumSummary {
@@ -258,7 +277,7 @@ const cache: {
   stadiums?: Promise<Record<string, StadiumSummary> | null>;
 } = {};
 
-const DATA_CACHE_TAG = '20261221_01';
+const DATA_CACHE_TAG = '20261221_02';
 
 async function fetchJsonPath<T>(relPath: string): Promise<T | null> {
   const sep = relPath.includes('?') ? '&' : '?';

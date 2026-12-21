@@ -13,6 +13,7 @@ import json
 import math
 import re
 from collections import Counter, defaultdict
+from datetime import date
 from pathlib import Path
 from typing import Any
 
@@ -22,6 +23,8 @@ from scipy.sparse.linalg import lsqr
 from scipy.stats import norm
 from sklearn.ensemble import HistGradientBoostingClassifier, HistGradientBoostingRegressor
 from sklearn.linear_model import LogisticRegression, Ridge
+from sklearn.mixture import GaussianMixture
+from sklearn.preprocessing import StandardScaler
 
 ROOT = Path(__file__).resolve().parents[1]
 OUT_GAMES = ROOT / "data" / "out" / "games"
@@ -1487,6 +1490,322 @@ def build_win_expectancy(
     }
 
 
+# ----------------------------------------------------------------------------
+# 7. Boxscore Batter Scouting ML (GMM DNA + Peers, Inning/Slot, Park/Time, Rest)
+# ----------------------------------------------------------------------------
+ACTIVE_STADIUMS = {"태장1구장", "태장2구장", "태장3구장"}
+PA_OUTCOME_WOBA = {
+    "BB": 0.72,
+    "HBP": 0.72,
+    "1B": 0.89,
+    "2B": 1.27,
+    "3B": 1.62,
+    "HR": 2.10,
+}
+NON_PA_OUTCOMES_SET = {"EMPTY", "BR_ONLY", "SUB", "UNKNOWN", "IBB", "SH"}
+
+
+def build_boxscore_scouting_ml(games_lookup: dict[int, dict[str, Any]]) -> dict[str, Any]:
+    tot: dict[str, dict[str, float]] = defaultdict(lambda: defaultdict(float))
+    inn_split: dict[str, dict[str, list[float]]] = defaultdict(
+        lambda: {"early": [0.0, 0.0], "late": [0.0, 0.0]}
+    )
+    slot_split: dict[str, dict[str, list[float]]] = defaultdict(
+        lambda: {"top": [0.0, 0.0], "mid": [0.0, 0.0], "bot": [0.0, 0.0]}
+    )
+    park_split: dict[tuple[str, str], list[float]] = defaultdict(lambda: [0.0, 0.0])
+    time_split: dict[tuple[str, str], list[float]] = defaultdict(lambda: [0.0, 0.0])
+    game_rows: list[tuple[str, int, str, float, float]] = []  # (game_date, gid, pid, wnum, wden)
+
+    for fp in sorted(OUT_GAMES.glob("game_bat_*.json")):
+        rows = json.loads(fp.read_text(encoding="utf-8"))
+        for r in rows:
+            pid = resolve_pid(r.get("player_id"))
+            if not pid:
+                continue
+            pa = float(r.get("pa") or 0)
+            if pa <= 0:
+                continue
+            ab = float(r.get("ab") or 0)
+            h = float(r.get("h") or 0)
+            s1 = float(r.get("s1") or 0)
+            d2 = float(r.get("d2") or 0)
+            d3 = float(r.get("d3") or 0)
+            hr = float(r.get("hr") or 0)
+            bb = float(r.get("bb") or 0)
+            ibb = float(r.get("ibb") or 0)
+            hbp = float(r.get("hbp") or 0)
+            so = float(r.get("so") or 0)
+            sf = float(r.get("sf") or 0)
+            ubb = max(0.0, bb - ibb)
+            w_den = ab + ubb + hbp + sf
+            w_num = (
+                0.72 * (ubb + hbp)
+                + 0.89 * s1
+                + 1.27 * d2
+                + 1.62 * d3
+                + 2.10 * hr
+            )
+
+            d = tot[pid]
+            d["pa"] += pa
+            d["ab"] += ab
+            d["h"] += h
+            d["d2"] += d2
+            d["d3"] += d3
+            d["hr"] += hr
+            d["bb_hbp"] += ubb + hbp
+            d["so"] += so
+            d["gb"] += float(r.get("gb") or 0)
+            d["ld"] += float(r.get("ld") or 0)
+            d["fb"] += float(r.get("fb") or 0)
+            d["pu"] += float(r.get("pu") or 0)
+            d["ifh"] += float(r.get("ifh") or 0)
+            d["ow"] += float(r.get("over_wall") or 0)
+            d["lh"] += float(r.get("line_hit") or 0)
+            d["sb"] += float(r.get("sb_ev") or r.get("sb") or 0)
+            d["w_num"] += w_num
+            d["w_den"] += w_den
+
+            # 1) Inning splits from parsed PA tuples
+            for p_item in r.get("pas") or []:
+                if not isinstance(p_item, list) or len(p_item) < 2:
+                    continue
+                inn_v = p_item[0]
+                oc = str(p_item[1] or "")
+                if oc in NON_PA_OUTCOMES_SET or not isinstance(inn_v, int):
+                    continue
+                val = PA_OUTCOME_WOBA.get(oc, 0.0)
+                bucket = "early" if inn_v <= 3 else "late"
+                inn_split[pid][bucket][0] += val
+                inn_split[pid][bucket][1] += 1.0
+
+            # 2) Batting slot split
+            slot = r.get("slot")
+            if isinstance(slot, int) and 1 <= slot <= 9 and w_den > 0:
+                s_bk = "top" if slot <= 2 else ("mid" if slot <= 5 else "bot")
+                slot_split[pid][s_bk][0] += w_num
+                slot_split[pid][s_bk][1] += w_den
+
+            gid = int(r.get("game_idx") or 0)
+            gmeta = games_lookup.get(gid)
+            if gmeta and w_den > 0:
+                stad = norm_stadium_alias(gmeta.get("stadium_norm") or gmeta.get("stadium"))
+                if stad in ACTIVE_STADIUMS:
+                    park_split[(pid, stad)][0] += w_num
+                    park_split[(pid, stad)][1] += w_den
+                tb = (gmeta.get("time_bucket") or "").strip()
+                if tb:
+                    time_split[(pid, tb)][0] += w_num
+                    time_split[(pid, tb)][1] += w_den
+                gd = (gmeta.get("game_date") or "").strip()
+                if gd:
+                    game_rows.append((gd, gid, pid, w_num, w_den))
+
+    # 3) Chronological rest-day splits
+    rest_split: dict[str, dict[str, list[float]]] = defaultdict(
+        lambda: {"short": [0.0, 0.0], "rested": [0.0, 0.0]}
+    )
+    game_rows.sort(key=lambda x: (x[0], x[1]))
+    last_gd: dict[str, date] = {}
+    for gd_str, _, pid, w_num, w_den in game_rows:
+        try:
+            cur_d = date.fromisoformat(gd_str)
+        except ValueError:
+            continue
+        prev_d = last_gd.get(pid)
+        if prev_d is not None:
+            dr = (cur_d - prev_d).days
+            bk = "short" if dr <= 5 else "rested"
+            rest_split[pid][bk][0] += w_num
+            rest_split[pid][bk][1] += w_den
+        last_gd[pid] = cur_d
+
+    # 4) GMM DNA Clustering & Style Peers (batters with pa >= 20 & bb_known >= 8)
+    dna_pids: list[str] = []
+    dna_vecs: list[list[float]] = []
+    dna_pas: list[float] = []
+    for pid, d in sorted(tot.items()):
+        pa = d["pa"]
+        ab = max(1.0, d["ab"])
+        bb_k = d["gb"] + d["ld"] + d["fb"] + d["pu"]
+        if pa < 20 or bb_k < 8:
+            continue
+        vec = [
+            (d["gb"] + 3.0 * 0.35) / (bb_k + 3.0),
+            (d["ld"] + 3.0 * 0.08) / (bb_k + 3.0),
+            (d["fb"] + 3.0 * 0.30) / (bb_k + 3.0),
+            (d["d2"] + 2.0 * d["d3"] + 3.0 * d["hr"]) / ab,
+            d["bb_hbp"] / pa,
+            d["so"] / pa,
+            (d["sb"] + d["ifh"]) / pa,
+            (d["ow"] + d["lh"]) / pa,
+        ]
+        dna_pids.append(pid)
+        dna_vecs.append(vec)
+        dna_pas.append(pa)
+
+    dna_tag_map: dict[str, str] = {}
+    dna_peers_map: dict[str, list[list[Any]]] = {}
+    cluster_summary: dict[str, int] = {}
+
+    if len(dna_vecs) >= 40:
+        X_dna = np.array(dna_vecs, dtype=np.float64)
+        scaler = StandardScaler()
+        Z_dna = scaler.fit_transform(X_dna)
+        n_comp = min(5, max(3, len(dna_vecs) // 25))
+        gmm = GaussianMixture(n_components=n_comp, covariance_type="diag", random_state=42)
+        labels = gmm.fit_predict(Z_dna)
+
+        # Assign distinct Korean archetype names to each GMM centroid greedily by z-score signature
+        centroids = np.array([Z_dna[labels == c].mean(axis=0) for c in range(n_comp)])
+        # Features: 0=gb, 1=ld, 2=fb, 3=iso, 4=bb, 5=k, 6=speed(sb+ifh), 7=ow+lh
+        archetype_scores = [
+            ("배럴 장타·거포형", lambda z: z[3] + 0.8 * z[7] + 0.5 * z[2] - 0.5 * z[0]),
+            ("눈야구·출루 머신", lambda z: z[4] - 0.6 * z[5] + 0.2 * z[1]),
+            ("라인드라이브 정교형", lambda z: z[1] + 0.4 * z[7] - 0.5 * z[5]),
+            ("기동력·내야압박형", lambda z: z[6] + 0.7 * z[0] - 0.3 * z[3]),
+            ("밸런스 컨택형", lambda z: -float(np.linalg.norm(z))),
+        ]
+        used_c: set[int] = set()
+        cluster_names: dict[int, str] = {}
+        for arch_name, scorer in archetype_scores:
+            best_c = None
+            best_s = -1e9
+            for c in range(n_comp):
+                if c in used_c:
+                    continue
+                sc_v = float(scorer(centroids[c]))
+                if sc_v > best_s:
+                    best_s = sc_v
+                    best_c = c
+            if best_c is not None:
+                used_c.add(best_c)
+                cluster_names[best_c] = arch_name
+        for c in range(n_comp):
+            if c not in cluster_names:
+                cluster_names[c] = "밸런스 컨택형"
+
+        # Unit-normalize Z_dna for fast cosine similarity peer matching among pa >= 30 batters
+        norms = np.linalg.norm(Z_dna, axis=1, keepdims=True)
+        Z_unit = Z_dna / np.maximum(norms, 1e-6)
+        pool_idx = [i for i, pa_v in enumerate(dna_pas) if pa_v >= 30]
+        Z_pool = Z_unit[pool_idx] if pool_idx else Z_unit
+
+        for idx, pid in enumerate(dna_pids):
+            c_id = int(labels[idx])
+            tag = cluster_names[c_id]
+            dna_tag_map[pid] = tag
+            cluster_summary[tag] = cluster_summary.get(tag, 0) + 1
+
+            sims = Z_pool @ Z_unit[idx]
+            order = np.argsort(-sims)
+            peers: list[list[Any]] = []
+            for pos in order:
+                orig_j = pool_idx[int(pos)] if pool_idx else int(pos)
+                peer_pid = dna_pids[orig_j]
+                if peer_pid == pid:
+                    continue
+                sim_val = float(sims[int(pos)])
+                sim_pct = int(max(50, min(99, round((sim_val + 1.0) * 50.0))))
+                peers.append([peer_pid, sim_pct])
+                if len(peers) >= 2:
+                    break
+            if peers:
+                dna_peers_map[pid] = peers
+
+    # Assemble compact per-batter scouting payload
+    scouting: dict[str, Any] = {}
+    PRIOR_SPLIT = 15.0
+    PRIOR_PARK = 18.0
+    for pid, d in tot.items():
+        if d["pa"] < 15 or d["w_den"] <= 0:
+            continue
+        p_woba = d["w_num"] / d["w_den"]
+        entry: dict[str, Any] = {}
+        if pid in dna_tag_map:
+            entry["dnaTag"] = dna_tag_map[pid]
+        if pid in dna_peers_map:
+            entry["dnaPeers"] = dna_peers_map[pid]
+
+        # Inning split (early 1~3 vs late 4~7+)
+        is_p = inn_split.get(pid)
+        if is_p and is_p["early"][1] >= 8 and is_p["late"][1] >= 8:
+            e_w = (is_p["early"][0] + PRIOR_SPLIT * p_woba) / (is_p["early"][1] + PRIOR_SPLIT)
+            l_w = (is_p["late"][0] + PRIOR_SPLIT * p_woba) / (is_p["late"][1] + PRIOR_SPLIT)
+            delta_il = l_w - e_w
+            if delta_il >= 0.030:
+                ctag = "후반 해결사형 (4~7회↑)"
+            elif delta_il <= -0.030:
+                ctag = "초반 기선제압형 (1~3회↑)"
+            else:
+                ctag = "전 이닝 꾸준형"
+            entry["earlyWoba"] = round(e_w, 3)
+            entry["lateWoba"] = round(l_w, 3)
+            entry["clutchTag"] = ctag
+
+        # Best batting slot role
+        ab_v = max(1.0, d["ab"])
+        iso_v = (d["d2"] + 2.0 * d["d3"] + 3.0 * d["hr"]) / ab_v
+        obp_v = (d["h"] + d["bb_hbp"]) / max(1.0, d["pa"])
+        spd_v = (d["sb"] + d["ifh"]) / max(1.0, d["pa"])
+        if iso_v >= 0.175 and (d["hr"] >= 2 or d["ow"] >= 2 or (d["d2"] + d["d3"]) >= 4):
+            entry["bestRole"] = "3~5번 중심 클린업"
+        elif spd_v >= 0.18 or (obp_v >= 0.43 and d["bb_hbp"] / max(1.0, d["pa"]) >= 0.14):
+            entry["bestRole"] = "1·2번 테이블세터"
+        elif p_woba >= 0.41:
+            entry["bestRole"] = "상위·중심 전천후"
+        else:
+            entry["bestRole"] = "6~9번 하위 연결형"
+
+        # Best active Taejang stadium (pa >= 10)
+        best_p = None
+        for (p_pid, stad), (wn, wd) in park_split.items():
+            if p_pid != pid or wd < 10:
+                continue
+            sw = (wn + PRIOR_PARK * p_woba) / (wd + PRIOR_PARK)
+            dl = sw - p_woba
+            if best_p is None or dl > best_p[1]:
+                best_p = (stad, dl, int(wd))
+        if best_p is not None:
+            entry["bestPark"] = {"name": best_p[0], "delta": round(best_p[1], 3), "pa": best_p[2]}
+
+        # Best time bucket (pa >= 10)
+        best_t = None
+        for (t_pid, tb), (wn, wd) in time_split.items():
+            if t_pid != pid or wd < 10:
+                continue
+            sw = (wn + PRIOR_PARK * p_woba) / (wd + PRIOR_PARK)
+            dl = sw - p_woba
+            if best_t is None or dl > best_t[1]:
+                best_t = (tb, dl, int(wd))
+        if best_t is not None:
+            entry["bestTime"] = {"name": best_t[0], "delta": round(best_t[1], 3), "pa": best_t[2]}
+
+        # Rest-day elasticity (0~5d vs 6d+)
+        rs = rest_split.get(pid)
+        if rs and rs["short"][1] >= 8 and rs["rested"][1] >= 10:
+            sw = (rs["short"][0] + PRIOR_SPLIT * p_woba) / (rs["short"][1] + PRIOR_SPLIT)
+            rw = (rs["rested"][0] + PRIOR_SPLIT * p_woba) / (rs["rested"][1] + PRIOR_SPLIT)
+            dl_r = sw - rw
+            rtag = (
+                "단기전·더블헤더 강세"
+                if dl_r >= 0.025
+                else ("충분 휴식 후 고효율" if dl_r <= -0.025 else "휴식 무관 꾸준형")
+            )
+            entry["shortWoba"] = round(sw, 3)
+            entry["restedWoba"] = round(rw, 3)
+            entry["restTag"] = rtag
+
+        if entry:
+            scouting[pid] = entry
+
+    return {
+        "dnaClusters": cluster_summary,
+        "batters": scouting,
+    }
+
+
 def verify_payload_sanity(payload: dict[str, Any]) -> None:
     def _walk(obj: Any, path: str = "root") -> None:
         if isinstance(obj, float):
@@ -1526,6 +1845,7 @@ def main() -> int:
     fatigue_res = build_pitcher_fatigue()
     conformal_res = build_conformal_gbdt_ops(batter_quality_by_year)
     we_res = build_win_expectancy(games_lookup, pregame_elo_by_gid)
+    scouting_res = build_boxscore_scouting_ml(games_lookup)
 
     payload = {
         "meta": {
@@ -1538,6 +1858,7 @@ def main() -> int:
         **fatigue_res,
         "conformalOps": conformal_res,
         "winExpectancy": we_res,
+        "batterScouting": scouting_res,
     }
     verify_payload_sanity(payload)
 
@@ -1555,6 +1876,7 @@ def main() -> int:
     print(f"xwOBA CV: {payload['xwobaCv']}")
     print(f"Conformal GBDT OPS CV: {conformal_res['cv']}, beatsBaseline={conformal_res['beatsBaseline']}")
     print(f"Win Expectancy Validation: {we_res['validation']}")
+    print(f"Batter Scouting ML: batters={len(scouting_res['batters'])}, dnaClusters={scouting_res['dnaClusters']}")
     print(f"Top Comebacks: {we_res['comebackTop']}")
     print(
         f"Saved game_ml_insights.json: raw={len(compact)/1024:.1f}KB, gzip={gz_size/1024:.1f}KB"

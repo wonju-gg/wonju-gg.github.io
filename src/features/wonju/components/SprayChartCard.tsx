@@ -887,48 +887,56 @@ export function SprayChartCard({ playerId, playerName, playerType, period }: Spr
           </div>
 
           {/* 타구 유형 (GB / LD / FB / PU) */}
-          {bbTotal > 0 && (
-            <div className="space-y-2 bg-canvas/70 border border-line/60 rounded-xl p-3">
-              <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-                <span className="font-extrabold text-ink-2">타구 유형 (판정 타구 {bbTotal}개)</span>
-                {batterExtra && (
-                  <div className="flex flex-wrap gap-1.5 text-[11px] font-mono">
-                    {(batterExtra.hr_otf ?? 0) > 0 && (
-                      <span className="px-2 py-0.5 rounded bg-rose-500/15 border border-rose-400/30 text-rose-300 font-bold">
-                        장외홈런 {batterExtra.hr_otf}
-                      </span>
-                    )}
-                    {(batterExtra.hr_g ?? 0) > 0 && (
-                      <span className="px-2 py-0.5 rounded bg-teal-500/15 border border-teal-400/30 text-teal-300 font-bold">
-                        G홈런 {batterExtra.hr_g}
-                      </span>
-                    )}
-                    {batterExtra.ifh > 0 && <span className="px-2 py-0.5 rounded bg-card-2 text-emerald-300">내야안타 {batterExtra.ifh}</span>}
-                    {batterExtra.lh > 0 && <span className="px-2 py-0.5 rounded bg-card-2 text-sky-300">선상타구 {batterExtra.lh}</span>}
-                    {batterExtra.ow > 0 && <span className="px-2 py-0.5 rounded bg-card-2 text-amber-300">외야넘김 {batterExtra.ow}</span>}
-                  </div>
-                )}
-              </div>
-              <div className="h-3 w-full rounded-full overflow-hidden flex bg-card-2 border border-line/60">
-                {[
-                  { val: gb, color: 'bg-emerald-400' },
-                  { val: ld, color: 'bg-sky-400' },
-                  { val: fb, color: 'bg-amber-400' },
-                  { val: pu, color: 'bg-rose-400' },
-                ].map((seg, i) =>
-                  seg.val > 0 ? (
-                    <div key={i} className={`h-full ${seg.color}`} style={{ width: `${(seg.val / bbTotal) * 100}%` }} />
-                  ) : null,
-                )}
-              </div>
-              <div className="flex flex-wrap gap-x-4 gap-y-1 text-[11px] font-mono text-ink-2">
-                <span><span className="inline-block w-2 h-2 rounded-full bg-emerald-400 mr-1" />땅볼(GB) {Math.round((gb / bbTotal) * 100)}%</span>
-                <span><span className="inline-block w-2 h-2 rounded-full bg-sky-400 mr-1" />직선(LD) {Math.round((ld / bbTotal) * 100)}%</span>
-                <span><span className="inline-block w-2 h-2 rounded-full bg-amber-400 mr-1" />뜬공(FB) {Math.round((fb / bbTotal) * 100)}%</span>
-                <span><span className="inline-block w-2 h-2 rounded-full bg-rose-400 mr-1" />내야뜬공(PU) {Math.round((pu / bbTotal) * 100)}%</span>
-              </div>
+          <div className="space-y-2 bg-canvas/70 border border-line/60 rounded-xl p-3">
+            <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+              <span className="font-extrabold text-ink-2">
+                타구 유형 {bbTotal > 0 ? `(판정 타구 ${bbTotal}개)` : '(구질 표본 대기)'}
+              </span>
+              {batterExtra && (
+                <div className="flex flex-wrap gap-1.5 text-[11px] font-mono">
+                  {(batterExtra.hr_otf ?? 0) > 0 && (
+                    <span className="px-2 py-0.5 rounded bg-rose-500/15 border border-rose-400/30 text-rose-300 font-bold">
+                      장외홈런 {batterExtra.hr_otf}
+                    </span>
+                  )}
+                  {(batterExtra.hr_g ?? 0) > 0 && (
+                    <span className="px-2 py-0.5 rounded bg-teal-500/15 border border-teal-400/30 text-teal-300 font-bold">
+                      G홈런 {batterExtra.hr_g}
+                    </span>
+                  )}
+                  {batterExtra.ifh > 0 && <span className="px-2 py-0.5 rounded bg-card-2 text-emerald-300">내야안타 {batterExtra.ifh}</span>}
+                  {batterExtra.lh > 0 && <span className="px-2 py-0.5 rounded bg-card-2 text-sky-300">선상타구 {batterExtra.lh}</span>}
+                  {batterExtra.ow > 0 && <span className="px-2 py-0.5 rounded bg-card-2 text-amber-300">외야넘김 {batterExtra.ow}</span>}
+                </div>
+              )}
             </div>
-          )}
+            {bbTotal > 0 ? (
+              <>
+                <div className="h-3 w-full rounded-full overflow-hidden flex bg-card-2 border border-line/60">
+                  {[
+                    { val: gb, color: 'bg-emerald-400' },
+                    { val: ld, color: 'bg-sky-400' },
+                    { val: fb, color: 'bg-amber-400' },
+                    { val: pu, color: 'bg-rose-400' },
+                  ].map((seg, i) =>
+                    seg.val > 0 ? (
+                      <div key={i} className={`h-full ${seg.color}`} style={{ width: `${(seg.val / bbTotal) * 100}%` }} />
+                    ) : null,
+                  )}
+                </div>
+                <div className="flex flex-wrap gap-x-4 gap-y-1 text-[11px] font-mono text-ink-2">
+                  <span><span className="inline-block w-2 h-2 rounded-full bg-emerald-400 mr-1" />땅볼(GB) {Math.round((gb / bbTotal) * 100)}%</span>
+                  <span><span className="inline-block w-2 h-2 rounded-full bg-sky-400 mr-1" />직선(LD) {Math.round((ld / bbTotal) * 100)}%</span>
+                  <span><span className="inline-block w-2 h-2 rounded-full bg-amber-400 mr-1" />뜬공(FB) {Math.round((fb / bbTotal) * 100)}%</span>
+                  <span><span className="inline-block w-2 h-2 rounded-full bg-rose-400 mr-1" />내야뜬공(PU) {Math.round((pu / bbTotal) * 100)}%</span>
+                </div>
+              </>
+            ) : (
+              <p className="text-[11px] text-ink-3 py-1">
+                이 시즌에는 세부 구질(땅볼·직선·뜬공) 판정 표본이 적습니다. 위 연도 선택에서 전체 또는 다른 시즌을 확인해 주세요.
+              </p>
+            )}
+          </div>
         </div>
       </div>
     </section>

@@ -1,6 +1,5 @@
 import { useMemo, useState } from 'react';
 import { ArrowLeftRight, Award, BarChart3, Check, Link2, Swords } from 'lucide-react';
-import { copyShareUrl } from '../shareCard';
 import { formatInnings, formatRate } from '../domain';
 import { ArchetypeChip, PlayerSearchSelect, TeamBadge, TierBadge } from './Shared';
 import { BayesianSameRolePanel, CrossMatchupPanel } from './BayesianComparePanel';
@@ -17,6 +16,7 @@ export type CompareViewProps = {
   setComparePlayerB: (id: string) => void;
   swapComparePlayers: (currentA?: string, currentB?: string) => void;
   eraBasis: number;
+  setEraBasis?: (basis: number) => void;
   openPlayerProfile: (id: string, type?: 'BATTER' | 'PITCHER') => void;
   mlInsights?: any;
   batters?: any[];
@@ -35,6 +35,7 @@ export default function CompareView({
   setComparePlayerB,
   swapComparePlayers,
   eraBasis,
+  setEraBasis,
   openPlayerProfile,
   mlInsights,
   batters = [],
@@ -55,6 +56,7 @@ export default function CompareView({
   );
 
   const handleCopy = async () => {
+    const { copyShareUrl } = await import('../shareCard');
     const ok = await copyShareUrl();
     if (ok) {
       setCopied(true);
@@ -75,7 +77,7 @@ export default function CompareView({
                   </div>
                   <div>
                     <h1 className="text-sm sm:text-base font-black text-white">1:1 능력치 & 확률 비교</h1>
-                    <p className="text-[11px] text-ink-2">베이지안 사후분포, ROPE 판정, 투타 가상 맞대결까지 한눈에 비교합니다</p>
+                    <p className="text-[11px] text-ink-2">누가 실제로 더 잘 치고 잘 던지는지 확률과 기록으로 한눈에 비교합니다</p>
                   </div>
                 </div>
 
@@ -118,6 +120,24 @@ export default function CompareView({
                       </option>
                     ))}
                   </select>
+
+                  {!crossMode && compareType === 'PITCHER' && setEraBasis && (
+                    <div className="inline-flex items-center gap-1 bg-canvas p-1 rounded-lg">
+                      <span className="text-[11px] text-ink-2 px-1.5 font-semibold whitespace-nowrap">기준</span>
+                      {[7, 9].map((basis) => (
+                        <button
+                          key={basis}
+                          type="button"
+                          onClick={() => setEraBasis(basis)}
+                          className={`px-2.5 py-1 rounded-md text-xs font-bold whitespace-nowrap transition-colors ${
+                            eraBasis === basis ? 'bg-brand text-white' : 'text-ink-2 hover:text-white'
+                          }`}
+                        >
+                          {basis}이닝
+                        </button>
+                      ))}
+                    </div>
+                  )}
 
                   <button
                     onClick={handleCopy}
@@ -187,7 +207,7 @@ export default function CompareView({
                     <span className="text-xs font-black text-brand-soft">선수 A</span>
                     {compareData.a && (
                       <div className="flex items-center gap-2">
-                        <span className="text-[11px] font-mono text-slate-300">종합 {compareData.a.totalPower}</span>
+                        <span className="text-[11px] font-mono text-slate-300">종합 스탯 {compareData.a.totalPower}</span>
                         <TierBadge tier={compareData.a.tier} size="sm" />
                       </div>
                     )}
@@ -218,7 +238,7 @@ export default function CompareView({
                 </div>
 
                 {compareData.a && compareData.b && (
-                  <div className="md:hidden flex justify-center -my-1.5">
+                  <div className="md:order-3 md:col-span-2 flex justify-center -my-1.5 md:my-0">
                     <button
                       type="button"
                       onClick={() => {
@@ -234,12 +254,12 @@ export default function CompareView({
                   </div>
                 )}
 
-                <div className="bg-card border-2 border-rose-500/50 rounded-xl p-4 sm:p-5 space-y-3">
+                <div className="md:order-2 bg-card border-2 border-rose-500/50 rounded-xl p-4 sm:p-5 space-y-3">
                   <div className="flex items-center justify-between">
                     <span className="text-xs font-black text-rose-400">선수 B</span>
                     {compareData.b && (
                       <div className="flex items-center gap-2">
-                        <span className="text-[11px] font-mono text-slate-300">종합 {compareData.b.totalPower}</span>
+                        <span className="text-[11px] font-mono text-slate-300">종합 스탯 {compareData.b.totalPower}</span>
                         <TierBadge tier={compareData.b.tier} size="sm" />
                       </div>
                     )}

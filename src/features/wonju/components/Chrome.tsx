@@ -176,17 +176,18 @@ export function AppHeader({
               placeholder="선수 이름, 팀 검색..."
               className="w-full h-11 sm:h-12 bg-card-2 border border-transparent focus:border-brand rounded-lg pl-10 sm:pl-11 pr-16 sm:pr-20 text-sm text-white placeholder:text-ink-3 outline-none transition-colors"
             />
-            <span className="absolute right-3.5 sm:right-4 top-1/2 -translate-y-1/2 text-xs sm:text-sm font-black text-coral/90 pointer-events-none">
-              .GG
-            </span>
-            {searchQuery && (
+            {searchQuery ? (
               <button
                 onClick={() => onSearchQueryChange('')}
                 aria-label="검색어 지우기"
-                className="absolute right-10 sm:right-12 top-1/2 -translate-y-1/2 p-1.5 text-ink-3 hover:text-white"
+                className="absolute right-2.5 sm:right-3 top-1/2 -translate-y-1/2 p-1.5 text-ink-3 hover:text-white"
               >
                 <X className="w-4 h-4" />
               </button>
+            ) : (
+              <span className="absolute right-3.5 sm:right-4 top-1/2 -translate-y-1/2 text-xs sm:text-sm font-black text-coral/90 pointer-events-none">
+                .GG
+              </span>
             )}
 
             {searchOpen &&
@@ -395,9 +396,9 @@ export function AppHeader({
         </div>
       </div>
 
-      {/* 3단: 메뉴 탭 (코랄 밑줄) — 데스크톱 상단 고정, 모바일은 5열 균등 배분 + 하단 독 병행 */}
-      <nav className="sm:sticky sm:top-0 z-40 bg-card border-b border-line/70">
-        <div className="max-w-[1240px] mx-auto px-1 sm:px-4 grid grid-cols-5 sm:flex sm:items-stretch sm:gap-5">
+      {/* 3단: 메뉴 탭 (코랄 밑줄) — 데스크톱 상단 고정, 모바일은 하단 고정 독만 표시 */}
+      <nav className="hidden sm:block sm:sticky sm:top-0 z-40 bg-card border-b border-line/70">
+        <div className="max-w-[1240px] mx-auto px-4 flex items-stretch gap-5">
           {NAV_TABS.map((tab) => {
             const Icon = tab.icon;
             const active = activeView === tab.id;

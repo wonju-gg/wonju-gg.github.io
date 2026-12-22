@@ -180,8 +180,9 @@ export default function LeaderboardView({
               <div className="bg-card rounded-xl p-4 flex flex-col">
                 <div className="flex items-center justify-between gap-2">
                   <h2 className="text-lg font-semibold text-white tracking-tight">티어 분포</h2>
-                  <Pill tone={leagueFilter === '영서리그' ? 'emerald' : 'brand'}>
-                    {period === 'ALL' ? '통산' : `${period} 시즌`} · {leagueFilter === '영서리그' ? '영서 3부' : '북원 2부'}
+                  <Pill tone={leagueFilter === '영서리그' ? 'emerald' : leagueFilter === '북원리그' ? 'brand' : 'neutral'}>
+                    {period === 'ALL' ? '통산' : `${period} 시즌`} ·{' '}
+                    {leagueFilter === '영서리그' ? '영서 3부' : leagueFilter === '북원리그' ? '북원 2부' : '전체 리그'}
                   </Pill>
                 </div>
                 <div className="mt-3 grid grid-cols-3 gap-2 text-center">
@@ -872,7 +873,7 @@ export default function LeaderboardView({
                               </td>
 
                               <td className="hidden sm:table-cell py-3 px-2 text-center">
-                                <div className="inline-flex flex-col items-center gap-0.5" title={`종합 ${tierScore}점 · 미국 스카우팅 ${scout2080}/80`}>
+                                <div className="inline-flex flex-col items-center gap-0.5" title={`티어 점수 ${tierScore}점 · 미국 스카우팅 ${scout2080}/80`}>
                                   <TierBadge tier={tier} size="sm" />
                                   {tier !== 'UNRANKED' && (
                                     <span className="text-[11px] font-mono text-ink-3 tabular-nums">{tierScore}점</span>
@@ -1082,7 +1083,7 @@ export default function LeaderboardView({
                         <div>
                           <div className="flex items-center justify-between gap-2 mb-3">
                             <span className="text-[11px] font-mono font-black text-ink-2">
-                              {rank}위 <span className="text-slate-600 font-normal">· 종합 {totalPower}</span>
+                              {rank}위 <span className="text-slate-600 font-normal">· 종합 스탯 {totalPower}</span>
                             </span>
                             <TierBadge tier={tier} size="sm" />
                           </div>

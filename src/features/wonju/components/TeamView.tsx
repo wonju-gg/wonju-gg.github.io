@@ -178,7 +178,7 @@ export default function TeamView({
       });
       return sorted;
     };
-  }, [gameMl, teamSort]);
+  }, [gameMl, teamSort, activeYear]);
 
   const allTeamBoard = useMemo(
     () =>
@@ -194,21 +194,6 @@ export default function TeamView({
       ),
     [batters, pitchers, batterBaselines, pitcherBaselines, activeYear, eraBasis, sortBoardRows]
   );
-
-  const teamBoard = useMemo(() => {
-    if (leagueFilter === '전체 리그') return allTeamBoard;
-    return sortBoardRows(
-      buildTeamLeaderboard({
-        batters,
-        pitchers,
-        batterBaselines,
-        pitcherBaselines,
-        year: activeYear,
-        eraBasis,
-        leagueFilter
-      })
-    );
-  }, [allTeamBoard, batters, pitchers, batterBaselines, pitcherBaselines, activeYear, eraBasis, leagueFilter, sortBoardRows]);
 
   const divisionBoards = useMemo(
     () => ({
@@ -237,6 +222,22 @@ export default function TeamView({
     }),
     [batters, pitchers, batterBaselines, pitcherBaselines, activeYear, eraBasis, sortBoardRows]
   );
+
+  const teamBoard = useMemo(() => {
+    if (leagueFilter === '전체 리그') return allTeamBoard;
+    if (leagueFilter === '북원리그' || leagueFilter === '영서리그') return divisionBoards[leagueFilter];
+    return sortBoardRows(
+      buildTeamLeaderboard({
+        batters,
+        pitchers,
+        batterBaselines,
+        pitcherBaselines,
+        year: activeYear,
+        eraBasis,
+        leagueFilter
+      })
+    );
+  }, [allTeamBoard, divisionBoards, batters, pitchers, batterBaselines, pitcherBaselines, activeYear, eraBasis, leagueFilter, sortBoardRows]);
   const activeDivisionRows = divisionBoards[boardLeague];
 
   const summary = useMemo(

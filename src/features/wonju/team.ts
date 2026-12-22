@@ -68,8 +68,8 @@ export function buildTeamSummary(params: {
     if (recs.length === 0) continue;
     allBatterRecords.push(...recs);
     const stats = computeBatterStats(recs, batterBaselines);
-    const tier = computeBatterTier(stats, isCareer);
     const comp = computeBatterComposite(stats, isCareer);
+    const tier = computeBatterTier(stats, isCareer, comp.score);
     batterRoster.push({
       player,
       stats,
@@ -106,8 +106,8 @@ export function buildTeamSummary(params: {
     if (recs.length === 0) continue;
     allPitcherRecords.push(...recs);
     const stats = computePitcherStats(recs, eraBasis, pitcherBaselines);
-    const tier = computePitcherTier(stats, isCareer, eraBasis);
     const comp = computePitcherComposite(stats, isCareer, eraBasis);
+    const tier = computePitcherTier(stats, isCareer, eraBasis, comp.score);
     pitcherRoster.push({
       player,
       stats,

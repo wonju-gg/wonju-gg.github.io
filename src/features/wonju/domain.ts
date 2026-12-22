@@ -28,7 +28,7 @@ export function groupBatterSeasons(records: any[]) {
         batsThrows: '원주시 사회인야구 기록',
         seasons: []
       };
-      playersById.set(record.player_id, player);
+      playersById.set(playerId, player);
     }
 
     player.seasons.push({
@@ -89,7 +89,7 @@ export function groupPitcherSeasons(records: any[]) {
         era_eligible: false,
         seasons: []
       };
-      playersById.set(record.player_id, player);
+      playersById.set(playerId, player);
     }
 
     const baseStats = Object.fromEntries(statFields.map((field) => [field, Number(record[field]) || 0]));
@@ -882,15 +882,15 @@ export function isPitcherQualified(stats: any, isCareer: boolean): boolean {
   return (stats.outs || 0) >= TIER_RULES.pitcher.qualification.minOutsSeason && stats.eraEligible !== false;
 }
 
-export function computeBatterTier(stats: any, isCareer: boolean): TierGrade {
+export function computeBatterTier(stats: any, isCareer: boolean, precomputedScore?: number): TierGrade {
   if (!isBatterQualified(stats, isCareer)) return 'UNRANKED';
-  const { score } = computeBatterComposite(stats, isCareer);
+  const score = precomputedScore ?? computeBatterComposite(stats, isCareer).score;
   return gradeFromWScore(score);
 }
 
-export function computePitcherTier(stats: any, isCareer: boolean, eraBasis = 7): TierGrade {
+export function computePitcherTier(stats: any, isCareer: boolean, eraBasis = 7, precomputedScore?: number): TierGrade {
   if (!isPitcherQualified(stats, isCareer)) return 'UNRANKED';
-  const { score } = computePitcherComposite(stats, isCareer, eraBasis);
+  const score = precomputedScore ?? computePitcherComposite(stats, isCareer, eraBasis).score;
   return gradeFromWScore(score);
 }
 

@@ -31,7 +31,9 @@
       "6": 7
     },
     "qualifiedMultiplier": 2,
-    "eraMinAppearanceRatio": 0.5
+    "eraMinAppearanceRatio": 0.5,
+    "playoffMinGameDivisor": 3,
+    "rulesRevision": "2026-02-28"
   },
   "tieBreakers": {
     "avg": ["pa_desc", "ab_desc", "g_desc"],

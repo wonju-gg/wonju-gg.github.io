@@ -158,6 +158,7 @@ export function FieldLineupBoard({
   onAssignPitcher,
   onSwapFieldPositions,
   onAutoAssignAll,
+  onOpenPlayer,
 }: FieldLineupBoardProps) {
   const [selectedPos, setSelectedPos] = useState<GroundSlotKey>('SS');
   const [pickedPlayer, setPickedPlayer] = useState<{ id: string; kind: 'BATTER' | 'PITCHER' } | null>(null);
@@ -544,7 +545,35 @@ export function FieldLineupBoard({
               <span className="ml-1.5 text-ink-3 lg:hidden">· 아래에서 교체 선수 선택 ↓</span>
             )}
           </span>
-          <span className="hidden sm:inline text-ink-3">드래그로 포지션 맞바꾸기 가능</span>
+          <div className="flex items-center gap-2">
+            {onOpenPlayer && (() => {
+              const target =
+                selectedPos === 'P'
+                  ? starterPit
+                    ? { id: starterPit.player.id, type: 'PITCHER' as const }
+                    : posToBatter.get('P')
+                      ? { id: posToBatter.get('P')!.row.player.id, type: 'BATTER' as const }
+                      : null
+                  : selectedPos === 'RP'
+                    ? reliefPit
+                      ? { id: reliefPit.player.id, type: 'PITCHER' as const }
+                      : null
+                    : posToBatter.get(selectedPos)
+                      ? { id: posToBatter.get(selectedPos)!.row.player.id, type: 'BATTER' as const }
+                      : null;
+              if (!target) return null;
+              return (
+                <button
+                  type="button"
+                  onClick={() => onOpenPlayer(target.id, target.type)}
+                  className="text-[11px] font-bold text-brand-soft hover:text-white hover:underline whitespace-nowrap"
+                >
+                  도감 보기 →
+                </button>
+              );
+            })()}
+            <span className="hidden sm:inline text-ink-3">드래그로 포지션 맞바꾸기 가능</span>
+          </div>
         </div>
 
         {(() => {

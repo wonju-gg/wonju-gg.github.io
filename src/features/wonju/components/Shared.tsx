@@ -500,7 +500,6 @@ export function PlayerSearchSelect({
                       <TeamBadge team={latest?.team || '팀 미상'} />
                     </div>
                   </div>
-                  <span className="text-[11px] font-mono text-slate-500 shrink-0">#{p.id.slice(0, 6)}</span>
                 </button>
               );
             })
@@ -526,6 +525,10 @@ export function TierGuideModal({ open, onClose }: { open: boolean; onClose: () =
   const reqPa = officialGames * (LEAGUE_RULES.gameRules.qualifiedMultiplier || 2);
   const reqIp = officialGames * (LEAGUE_RULES.gameRules.qualifiedMultiplier || 2);
   const minPitchAppearances = Math.floor(officialGames * (LEAGUE_RULES.gameRules.eraMinAppearanceRatio || 0.5));
+  const playoffDivisor = LEAGUE_RULES.gameRules.playoffMinGameDivisor || 3;
+  const minPlayoffGamesCeil = Math.ceil(officialGames / playoffDivisor);
+  const minPlayoffGamesFloor = Math.floor(officialGames / playoffDivisor);
+  const hasPlayoffRoundingGap = officialGames % playoffDivisor !== 0;
 
   const batterWeights = [
     { name: '출루+장타 (OPS)', weight: '35%', avg: '시즌 1.066 · 통산 .976', desc: '살아나가는 능력과 장타력을 합친 타격 핵심' },
@@ -709,7 +712,7 @@ export function TierGuideModal({ open, onClose }: { open: boolean; onClose: () =
               <h3 className="text-sm font-extrabold text-white">4. 우리 팀 WBSA 공식 규정타석·규정이닝 계산기</h3>
               <span className="text-[11px] text-ink-3">정식경기 = 총경기 − 몰수경기 · 7이닝 기본({pt.basisInnings}회)</span>
             </div>
-            <div className="grid grid-cols-2 sm:grid-cols-5 gap-2.5 items-center">
+            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2.5 items-center">
               <label className="bg-card rounded-lg p-2.5 border border-line/70">
                 <span className="block text-[11px] text-ink-3 mb-1">팀 총경기</span>
                 <input
@@ -736,20 +739,37 @@ export function TierGuideModal({ open, onClose }: { open: boolean; onClose: () =
                 <p className="text-[11px] text-ink-3">정식경기</p>
                 <p className="text-base font-black text-white font-mono tabular-nums mt-0.5">{officialGames}경기</p>
               </div>
+              <div className="bg-card rounded-lg p-2.5 text-center border border-cyan-400/25">
+                <p className="text-[11px] text-cyan-200">PO(7강) 최소</p>
+                <p className="text-base font-black text-cyan-300 font-mono tabular-nums mt-0.5">
+                  {hasPlayoffRoundingGap ? `${minPlayoffGamesFloor}~${minPlayoffGamesCeil}G` : `${minPlayoffGamesCeil}경기`}
+                </p>
+              </div>
               <div className="bg-card rounded-lg p-2.5 text-center border border-amber-400/25">
                 <p className="text-[11px] text-amber-200">타자 규정타석</p>
                 <p className="text-base font-black text-amber-300 font-mono tabular-nums mt-0.5">{reqPa} 타석</p>
               </div>
-              <div className="bg-card rounded-lg p-2.5 text-center border border-emerald-400/25 col-span-2 sm:col-span-1">
+              <div className="bg-card rounded-lg p-2.5 text-center border border-emerald-400/25">
                 <p className="text-[11px] text-emerald-200">투수 규정 / 등판</p>
                 <p className="text-sm font-black text-emerald-300 font-mono tabular-nums mt-0.5">
                   {reqIp}이닝 · {minPitchAppearances}G+
                 </p>
               </div>
             </div>
-            <p className="text-[11px] text-ink-3">
-              • 방어율상 자격은 규정이닝(<strong className="text-slate-300">{reqIp}.0이닝</strong>) 충족과 동시에 정식경기의 1/2 이상(<strong className="text-slate-300">{minPitchAppearances}경기 이상</strong>, 소수점 버림) 투수 등판 시 인정됩니다.
-            </p>
+            <div className="space-y-1 text-[11px] text-ink-3 leading-relaxed">
+              <p>
+                • <strong className="text-cyan-300">플레이오프(7강) 출전(제9조 1항 ④)</strong>: 북원·영서 모두 정식경기의 1/3 이상 출전기록 필요
+                {hasPlayoffRoundingGap
+                  ? <> (요강에 소수점 처리 미명시 → 안전 기준 <strong className="text-slate-200">{minPlayoffGamesCeil}경기</strong>, 버림 시 {minPlayoffGamesFloor}경기 · 협회 확인 필요).</>
+                  : <> (<strong className="text-slate-200">{minPlayoffGamesCeil}경기 이상</strong>).</>}
+              </p>
+              <p>
+                • <strong className="text-emerald-300">방어율상(제10조 4항 ③)</strong>: 규정이닝(<strong className="text-slate-300">{reqIp}.0이닝</strong>) 충족 + 리그 정식경기 1/2 이상(<strong className="text-slate-300">{minPitchAppearances}경기 이상</strong>, 소수점 버림) 투수 등판.
+              </p>
+              <p>
+                • 정식경기 성립 전 몰수승 당일 출전 자격 선수는 출전으로 인정(제10조 4항 ⑩), 기록실 오더 제출 후 교체 선수는 미인정(제7조 5항) · 기준: WBSA 대회요강({LEAGUE_RULES.gameRules.rulesRevision} 개정).
+              </p>
+            </div>
           </div>
         </div>
       </div>

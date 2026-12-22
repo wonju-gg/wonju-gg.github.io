@@ -21,7 +21,7 @@ import {
   type MathPriorsData,
 } from '../math/mathData';
 import { computeBatterStats, computePitcherStats, formatRate } from '../domain';
-import { renderDuelShareCard, type GeneratedShareCard } from '../shareCard';
+import type { GeneratedShareCard } from '../shareCard';
 import { ShareCardPreviewModal } from './ShareCardPreviewModal';
 
 const DEFAULT_WOBA_WEIGHTS = { BB_HBP: 0.72, '1B': 0.89, '2B': 1.27, '3B': 1.62, HR: 2.1 };
@@ -311,6 +311,8 @@ export function BayesianSameRolePanel({
     const ipA = Math.max(0, (statsA.outs || 0) / 3.0);
     const ipB = Math.max(0, (statsB.outs || 0) / 3.0);
 
+    const basisScale = Math.max(1, eraBasis) / 7;
+
     if (pitcherMetric === 'fip') {
       const hrA = Math.max(0, statsA.hr || 0);
       const bbA = Math.max(0, (statsA.bb || 0) - (statsA.ibb || 0) + (statsA.hbp || 0));
@@ -356,9 +358,9 @@ export function BayesianSameRolePanel({
 
       return {
         mode: 'PITCHER' as const,
-        modelLabel: '3-성분 독립 Gamma-Poisson FIP(7이닝)',
-        label: '수비무관 평균자책점 FIP (7이닝)',
-        ropeLabel: `±${rope.toFixed(2)}`,
+        modelLabel: `3-성분 독립 Gamma-Poisson FIP(${eraBasis}이닝)`,
+        label: `수비무관 평균자책점 FIP (${eraBasis}이닝)`,
+        ropeLabel: `±${(rope * basisScale).toFixed(2)}`,
         diffStrata,
         effDelta: 0,
         cmp: {
@@ -369,17 +371,17 @@ export function BayesianSameRolePanel({
           bfLabel: sim.bfLabel,
           bfTone: sim.bfTone,
         },
-        meanA: sim.meanA,
-        meanB: sim.meanB,
-        ci90A: sim.ci90A,
-        ci90B: sim.ci90B,
+        meanA: sim.meanA * basisScale,
+        meanB: sim.meanB * basisScale,
+        ci90A: [sim.ci90A[0] * basisScale, sim.ci90A[1] * basisScale] as [number, number],
+        ci90B: [sim.ci90B[0] * basisScale, sim.ci90B[1] * basisScale] as [number, number],
         nA: Math.round(ipA * 10) / 10,
         nB: Math.round(ipB * 10) / 10,
         unit: '이닝',
-        minX: sim.minX,
-        maxX: sim.maxX,
-        curveA: sim.curveA,
-        curveB: sim.curveB,
+        minX: sim.minX * basisScale,
+        maxX: sim.maxX * basisScale,
+        curveA: sim.curveA.map((p) => ({ x: p.x * basisScale, y: p.y / basisScale })),
+        curveB: sim.curveB.map((p) => ({ x: p.x * basisScale, y: p.y / basisScale })),
         formatVal: (v: number) => v.toFixed(2),
         jsd,
         jsdPct,
@@ -417,22 +419,22 @@ export function BayesianSameRolePanel({
     return {
       mode: 'PITCHER' as const,
       modelLabel: 'Gamma-Poisson 사후분포',
-      label: '평균자책점 ERA (7이닝)',
-      ropeLabel: `±${rope.toFixed(2)}`,
+      label: `평균자책점 ERA (${eraBasis}이닝)`,
+      ropeLabel: `±${(rope * basisScale).toFixed(2)}`,
       diffStrata,
       effDelta: 0,
       cmp,
-      meanA,
-      meanB,
-      ci90A: [Math.max(0, meanA - 1.645 * sdA), meanA + 1.645 * sdA] as [number, number],
-      ci90B: [Math.max(0, meanB - 1.645 * sdB), meanB + 1.645 * sdB] as [number, number],
+      meanA: meanA * basisScale,
+      meanB: meanB * basisScale,
+      ci90A: [Math.max(0, meanA - 1.645 * sdA) * basisScale, (meanA + 1.645 * sdA) * basisScale] as [number, number],
+      ci90B: [Math.max(0, meanB - 1.645 * sdB) * basisScale, (meanB + 1.645 * sdB) * basisScale] as [number, number],
       nA: Math.round(((statsA.outs || 0) / 3) * 10) / 10,
       nB: Math.round(((statsB.outs || 0) / 3) * 10) / 10,
       unit: '이닝',
-      minX,
-      maxX,
-      curveA,
-      curveB,
+      minX: minX * basisScale,
+      maxX: maxX * basisScale,
+      curveA: curveA.map((p) => ({ x: p.x * basisScale, y: p.y / basisScale })),
+      curveB: curveB.map((p) => ({ x: p.x * basisScale, y: p.y / basisScale })),
       formatVal: (v: number) => v.toFixed(2),
       jsd,
       jsdPct,
@@ -568,7 +570,8 @@ export function BayesianSameRolePanel({
 
           <button
             type="button"
-            onClick={() => {
+            onClick={async () => {
+              const { renderDuelShareCard } = await import('../shareCard');
               const sA = pickSeasonForPeriod(playerA?.seasons, period);
               const sB = pickSeasonForPeriod(playerB?.seasons, period);
               const subMetrics =
@@ -1047,7 +1050,8 @@ export function CrossMatchupPanel({ batter, pitcher, period, mlInsights }: Cross
 
           <button
             type="button"
-            onClick={() => {
+            onClick={async () => {
+              const { renderDuelShareCard } = await import('../shareCard');
               const sB = pickSeasonForPeriod(batter?.seasons, sim.bFallback ? 'ALL' : period);
               const sP = pickSeasonForPeriod(pitcher?.seasons, sim.pFallback ? 'ALL' : period);
               const card = renderDuelShareCard({

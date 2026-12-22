@@ -167,8 +167,6 @@ export default function App() {
           subtitle="어려운 영어 기록 대신 쉬운 한글 지표로 한눈에 확인하세요. 항목 이름을 누르면 정렬되고, 마우스를 올리면 설명이 뜹니다."
         >
           <Pill tone="brand">{period === 'ALL' ? `통산 (${seasonSpanLabel})` : `${period} 시즌`}</Pill>
-          <Pill tone="neutral">북원 2부</Pill>
-          <Pill tone="neutral">영서 3부</Pill>
           {pinnedTeam && (
             <button
               type="button"
@@ -180,22 +178,6 @@ export default function App() {
           )}
           {dataStatus === 'live' && !archiveLoaded && (
             <Pill tone="emerald">과거 시즌(2008~2024) 동기화 중...</Pill>
-          )}
-          {featuredSearchChips.length > 0 && (
-            <div className="w-full pt-2 flex flex-wrap items-center gap-1.5">
-              <span className="text-[11px] font-bold text-amber-300 mr-0.5 whitespace-nowrap">추천 검색</span>
-              {featuredSearchChips.slice(0, 4).map((chip) => (
-                <button
-                  key={`hero-chip-${chip.id}-${chip.type}`}
-                  type="button"
-                  onClick={() => openPlayerProfile(chip.id, chip.type)}
-                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-card/85 hover:bg-card-2 border border-line/80 hover:border-coral/60 text-[11px] text-slate-200 transition-colors"
-                >
-                  <span className="font-bold text-white">{chip.name}</span>
-                  {chip.tag && <span className="text-[11px] font-mono text-brand-soft">{chip.tag}</span>}
-                </button>
-              ))}
-            </div>
           )}
         </PageHero>
       )}
@@ -307,6 +289,7 @@ export default function App() {
                 setComparePlayerB={setComparePlayerB}
                 swapComparePlayers={swapComparePlayers}
                 eraBasis={eraBasis}
+                setEraBasis={setEraBasis}
                 openPlayerProfile={openPlayerProfile}
                 mlInsights={mlInsights}
                 batters={batters}
@@ -328,7 +311,7 @@ export default function App() {
             </span>
           </div>
           <p className="text-[10px] text-ink-3/85 text-center sm:text-left leading-relaxed">
-            본 서비스는 원주시야구소프트볼협회 공식 홈페이지가 아닌 동호인 데이터 분석 플랫폼이며, W-Score·티어·AI 예측·수비 지표는 협회 공식 시상·징계 기준이 아닙니다.
+            본 서비스는 원주시야구소프트볼협회 공식 홈페이지가 아닌 동호인 데이터 분석 플랫폼이며, 티어 점수·티어·AI 예측·수비 지표는 협회 공식 시상·징계 기준이 아닙니다.
             원천 기록은 게임원(Gameone) 공개 경기기록을 기반으로 가공되었으며, 기록 정정·비공개 요청은 소속 팀 또는{' '}
             <a
               href="https://github.com/wonju-gg/wonju-gg.github.io/issues"

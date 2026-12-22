@@ -43,11 +43,7 @@ import {
   matchesLeagueFilter,
   type BatterBaselines,
 } from '../domain';
-import {
-  renderLineupShareCard,
-  renderMatchupPreviewCard,
-  type GeneratedShareCard,
-} from '../shareCard';
+import type { GeneratedShareCard } from '../shareCard';
 import {
   BATTING_POS_CODES,
   FIELD_POS_META,
@@ -677,7 +673,8 @@ const ACTIVE_STADIUMS = ['태장1구장', '태장2구장', '태장3구장'] as c
             <button
               type="button"
               disabled={lineupRows.length === 0}
-              onClick={() => {
+              onClick={async () => {
+                const { renderLineupShareCard } = await import('../shareCard');
                 const orderedRows =
                   result?.bestOrder && result.bestOrder.length === lineupRows.length
                     ? result.bestOrder.map((idx) => lineupRows[idx]).filter(Boolean)
@@ -817,7 +814,6 @@ const ACTIVE_STADIUMS = ['태장1구장', '태장2구장', '태장3구장'] as c
               <p className="py-8 text-center text-xs text-ink-3">타자 로스터 기록이 부족합니다.</p>
             ) : (
               lineupRows.map((row: any, idx: number) => {
-                const isBestMoved = result && result.bestOrder[idx] !== idx;
                 const posCode = fieldPositions[row.player.id] || 'DH';
                 return (
                   <div
@@ -903,7 +899,6 @@ const ACTIVE_STADIUMS = ['태장1구장', '태장2구장', '태장3구장'] as c
                         <ArrowDown className="w-3.5 h-3.5" />
                       </button>
                     </div>
-                    {isBestMoved && <span className="hidden" />}
                   </div>
                 );
               })
@@ -1072,7 +1067,8 @@ const ACTIVE_STADIUMS = ['태장1구장', '태장2구장', '태장3구장'] as c
               {myBoardRow && oppBoardRow && (
                 <button
                   type="button"
-                  onClick={() => {
+                  onClick={async () => {
+                    const { renderMatchupPreviewCard } = await import('../shareCard');
                     const isCareer = activeYear === 'ALL';
                     const pickKeyBat = (teamName: string) => {
                       const cand = (batters || [])

@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
-import { ArrowLeft, Award, Camera, Check, Flag, Hash, Link2, Search, Sparkles, Swords, TrendingUp, Trophy } from 'lucide-react';
-import { copyShareUrl, renderProfileShareCard, type GeneratedShareCard } from '../shareCard';
+import { ArrowLeft, Award, Camera, Check, Flag, Link2, Search, Sparkles, Swords, TrendingUp, Trophy } from 'lucide-react';
+import LEAGUE_RULES from '../../../../config/league-rules.json';
+import type { GeneratedShareCard } from '../shareCard';
 import { TIER_META, type TierGrade, computeArchetype, computePkmnStatBars, formatRate, getDexBarColor, getDexValueColor, type BatterBaselines, type PitcherBaselines } from '../domain';
 import { getPlayerTitleAwards } from '../records';
 import { computePlayerBadges, computePlayerMilestones } from '../milestones';
@@ -145,6 +146,7 @@ export default function ProfileView({
   }, [selectedPlayer, batters, pitchers, boxMeta]);
 
   const handleCopy = async () => {
+    const { copyShareUrl } = await import('../shareCard');
     const ok = await copyShareUrl();
     if (ok) {
       setCopied(true);
@@ -258,7 +260,8 @@ export default function ProfileView({
                   1:1 비교
                 </button>
                 <button
-                  onClick={() => {
+                  onClick={async () => {
+                    const { renderProfileShareCard } = await import('../shareCard');
                     const s = profileData.activeStats;
                     const arch = computeArchetype(selectedPlayer.type, s);
                     const card = renderProfileShareCard({
@@ -342,7 +345,7 @@ export default function ProfileView({
                           className="inline-flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[11px] font-mono font-bold text-amber-200 bg-canvas/85 px-2.5 py-1 rounded-xl sm:rounded-full border border-amber-400/30"
                           title={`${TIER_META[profileData.tier as TierGrade]?.desc || ""} (표본 반영률 ${profileData.reliability}%)`}
                         >
-                          <span className="whitespace-nowrap">종합 {profileData.tierScore}점</span>
+                          <span className="whitespace-nowrap">티어 점수 {profileData.tierScore}점</span>
                           <span className="text-ink-3">·</span>
                           <span className="text-brand-soft whitespace-nowrap">스카우팅 {profileData.scout2080}/80</span>
                           <span className="hidden sm:inline text-ink-3">·</span>
@@ -350,10 +353,6 @@ export default function ProfileView({
                         </span>
                       )}
                       <ArchetypeChip type={selectedPlayer.type} stats={profileData.activeStats} />
-                      <span className="inline-flex items-center gap-1 text-[11px] font-mono text-ink-2 bg-canvas/80 px-2 py-0.5 rounded-lg border border-line whitespace-nowrap">
-                        <Hash className="w-3 h-3 text-ink-3" />
-                        {selectedPlayer.id.slice(0, 10)}
-                      </span>
                     </div>
 
                     <div className="mt-2.5 flex flex-wrap items-center gap-2 text-xs text-ink-2">
@@ -602,6 +601,121 @@ export default function ProfileView({
               </div>
             </section>
 
+            {/* 시즌 규정 · 7강(PO) 출전 자격 체크 (단일 시즌 + 팀 정식경기 정보 존재 시) */}
+            {profilePeriod !== 'ALL' && (() => {
+              const yrRecs = (selectedPlayer.seasons || []).filter((s: any) => String(s.year) === String(profilePeriod));
+              const gamesVals = yrRecs.map((s: any) => s.teamGames).filter((v: any): v is number => typeof v === 'number' && v > 0);
+              if (gamesVals.length === 0) return null;
+              const isMultiTeam = yrRecs.length > 1;
+              const officialGames = Math.max(...gamesVals);
+              const poDiv = LEAGUE_RULES.gameRules.playoffMinGameDivisor || 3;
+              const poFloor = Math.floor(officialGames / poDiv);
+              const poCeil = Math.ceil(officialGames / poDiv);
+              const poHasGap = officialGames % poDiv !== 0;
+              const curG = Number(profileData.activeStats.g || 0);
+              const poRemain = Math.max(0, poCeil - curG);
+              const poPct = Math.min(100, Math.round((curG / Math.max(1, poCeil)) * 100));
+
+              const mult = LEAGUE_RULES.gameRules.qualifiedMultiplier || 2;
+              const reqPa = profileData.activeStats.requiredPa != null ? Number(profileData.activeStats.requiredPa) : officialGames * mult;
+              const curPa = Number(profileData.activeStats.pa || 0);
+              const paRemain = Math.max(0, reqPa - curPa);
+              const paPct = Math.min(100, Math.round((curPa / Math.max(1, reqPa)) * 100));
+
+              const reqOuts = officialGames * mult * 3;
+              const curOuts = Number(profileData.activeStats.outs || 0);
+              const outsRemain = Math.max(0, reqOuts - curOuts);
+              const ipPct = Math.min(100, Math.round((curOuts / Math.max(1, reqOuts)) * 100));
+              const reqEraG = Math.floor(officialGames * (LEAGUE_RULES.gameRules.eraMinAppearanceRatio || 0.5));
+              const eraGRemain = Math.max(0, reqEraG - curG);
+              const eraGPct = Math.min(100, Math.round((curG / Math.max(1, reqEraG)) * 100));
+
+              const fmtRemOuts = (o: number) => `${Math.floor(o / 3)}${o % 3 === 1 ? '.1' : o % 3 === 2 ? '.2' : '.0'}`;
+
+              return (
+                <section className="bg-card border border-line/80 rounded-xl p-4 sm:p-5 space-y-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <h2 className="text-sm font-extrabold text-white">
+                      {profilePeriod} 시즌 규정 · 7강(PO) 출전 자격 체크
+                    </h2>
+                    <span className="text-[11px] font-mono text-ink-2 tabular-nums">
+                      정식경기 {officialGames}경기 기준 · WBSA 요강({LEAGUE_RULES.gameRules.rulesRevision})
+                    </span>
+                  </div>
+                  <div className={`grid grid-cols-1 gap-2.5 ${selectedPlayer.type === 'PITCHER' ? 'sm:grid-cols-3' : 'sm:grid-cols-2'}`}>
+                    <div className="bg-canvas/85 border border-line/70 rounded-xl p-3 space-y-1.5">
+                      <div className="flex items-center justify-between text-[11px]">
+                        <span className="font-bold text-cyan-200">PO(7강) 최소 출전 (제9조)</span>
+                        <span className={`font-mono font-bold tabular-nums ${poRemain === 0 ? 'text-emerald-300' : 'text-cyan-300'}`}>
+                          {poRemain === 0 ? '안전 기준 충족' : `${poRemain}경기 더 필요`}
+                        </span>
+                      </div>
+                      <div className="h-2 rounded-full bg-card-2 overflow-hidden">
+                        <div className={`h-full rounded-full ${poRemain === 0 ? 'bg-emerald-400' : 'bg-cyan-400'}`} style={{ width: `${poPct}%` }} />
+                      </div>
+                      <p className="text-[11px] font-mono text-ink-3 tabular-nums">
+                        현재 {curG}경기 / {poHasGap ? `${poFloor}~${poCeil}경기 (안전 ${poCeil})` : `${poCeil}경기`}
+                      </p>
+                    </div>
+
+                    {selectedPlayer.type === 'BATTER' ? (
+                      <div className="bg-canvas/85 border border-line/70 rounded-xl p-3 space-y-1.5">
+                        <div className="flex items-center justify-between text-[11px]">
+                          <span className="font-bold text-amber-200">타자 규정타석 (제10조)</span>
+                          <span className={`font-mono font-bold tabular-nums ${paRemain === 0 ? 'text-emerald-300' : 'text-amber-300'}`}>
+                            {paRemain === 0 ? '충족' : `${paRemain}타석 남음`}
+                          </span>
+                        </div>
+                        <div className="h-2 rounded-full bg-card-2 overflow-hidden">
+                          <div className={`h-full rounded-full ${paRemain === 0 ? 'bg-emerald-400' : 'bg-amber-400'}`} style={{ width: `${paPct}%` }} />
+                        </div>
+                        <p className="text-[11px] font-mono text-ink-3 tabular-nums">
+                          현재 {curPa}타석 / {reqPa}타석
+                        </p>
+                      </div>
+                    ) : (
+                      <>
+                        <div className="bg-canvas/85 border border-line/70 rounded-xl p-3 space-y-1.5">
+                          <div className="flex items-center justify-between text-[11px]">
+                            <span className="font-bold text-amber-200">투수 규정이닝 (제10조)</span>
+                            <span className={`font-mono font-bold tabular-nums ${outsRemain === 0 ? 'text-emerald-300' : 'text-amber-300'}`}>
+                              {outsRemain === 0 ? '충족' : `${fmtRemOuts(outsRemain)}이닝 남음`}
+                            </span>
+                          </div>
+                          <div className="h-2 rounded-full bg-card-2 overflow-hidden">
+                            <div className={`h-full rounded-full ${outsRemain === 0 ? 'bg-emerald-400' : 'bg-amber-400'}`} style={{ width: `${ipPct}%` }} />
+                          </div>
+                          <p className="text-[11px] font-mono text-ink-3 tabular-nums">
+                            현재 {profileData.activeStats.ipDisplay}이닝 / {officialGames * mult}.0이닝
+                          </p>
+                        </div>
+                        <div className="bg-canvas/85 border border-line/70 rounded-xl p-3 space-y-1.5">
+                          <div className="flex items-center justify-between text-[11px]">
+                            <span className="font-bold text-emerald-200">방어율상 등판 1/2+ (버림)</span>
+                            <span className={`font-mono font-bold tabular-nums ${eraGRemain === 0 ? 'text-emerald-300' : 'text-amber-300'}`}>
+                              {eraGRemain === 0 ? '충족' : `${eraGRemain}경기 더 등판`}
+                            </span>
+                          </div>
+                          <div className="h-2 rounded-full bg-card-2 overflow-hidden">
+                            <div className={`h-full rounded-full ${eraGRemain === 0 ? 'bg-emerald-400' : 'bg-brand'}`} style={{ width: `${eraGPct}%` }} />
+                          </div>
+                          <p className="text-[11px] font-mono text-ink-3 tabular-nums">
+                            현재 {curG}경기 / {reqEraG}경기 이상
+                          </p>
+                        </div>
+                      </>
+                    )}
+                  </div>
+                  <p className="text-[11px] text-ink-3 leading-relaxed">
+                    ※ {selectedPlayer.type === 'BATTER' ? '타자' : '투수'} 기록지 기준 참고치입니다.
+                    {poHasGap && ' 제9조 1항 ④는 소수점 처리 미명시로 올림(안전 기준) 기준이며 협회 최종 확인이 필요합니다.'}
+                    {isMultiTeam && ' 해당 시즌 복수 팀/리그 기록이 있어 소속 팀별 분리 확인이 필요합니다.'}
+                    {' '}몰수승 당일 출전 인정(제10조 4항 ⑩)·오더 제출 후 교체 미인정(제7조 5항)·투타 겸업 동일 경기 중복은 게임원/협회 기록 기준으로 확인하세요.
+                  </p>
+                </section>
+              );
+            })()}
+
             {/* 통산 마일스톤 카운트다운 */}
             {milestones && milestones.upcoming.length > 0 && (() => {
               const msPred = mathForecasts?.milestoneForecasts?.[selectedPlayer.id];
@@ -681,7 +795,7 @@ export default function ProfileView({
                     능력치 종합 분석 ({profilePeriod === 'ALL' ? '통산' : `${profilePeriod} 시즌`})
                   </h2>
                   <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-canvas border border-line text-xs">
-                    <span className="text-ink-2 font-semibold">종합 점수</span>
+                    <span className="text-ink-2 font-semibold">종합 스탯</span>
                     <span className="font-mono font-black text-cyan-300 tabular-nums">{profileData.totalPower}</span>
                   </div>
                 </div>

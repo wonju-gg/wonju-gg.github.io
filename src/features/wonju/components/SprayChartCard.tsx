@@ -1,4 +1,4 @@
-import { memo, useEffect, useMemo, useState } from 'react';
+import { memo, useCallback, useEffect, useMemo, useState } from 'react';
 import { ChevronLeft, ChevronRight, Compass, ShieldAlert } from 'lucide-react';
 import {
   loadPitcherBipSolo,
@@ -245,6 +245,138 @@ function generateFieldDots(bips: Record<string, number> | undefined, pid: string
   return dots;
 }
 
+const STATIC_STADIUM_PATHS = {
+  outerTurf: buildStadiumPath(0, -137, -43),
+  warningTrack: buildArcBandPath(-13, 0, -137, -43),
+  grassTurf: buildStadiumPath(-13, -137, -43),
+  infieldArc: `M${polar(CX, CY, 94, -135)[0].toFixed(1)},${polar(CX, CY, 94, -135)[1].toFixed(1)} A94,94 0 0 1 ${polar(CX, CY, 94, -45)[0].toFixed(1)},${polar(CX, CY, 94, -45)[1].toFixed(1)} L${CX},${CY} Z`,
+  mowedArcs: [126, 162, 198].map((r) => {
+    const [x0, y0] = polar(CX, CY, r, -135);
+    const [x1, y1] = polar(CX, CY, r, -45);
+    return { r, d: `M${x0.toFixed(1)},${y0.toFixed(1)} A${r},${r} 0 0 1 ${x1.toFixed(1)},${y1.toFixed(1)}` };
+  }),
+  sectors: OF_SECTORS.map((sec) => {
+    const [lx, ly] = polar(CX, CY, wallRadius((sec.deg0 + sec.deg1) / 2) - 21, (sec.deg0 + sec.deg1) / 2);
+    return { ...sec, d: buildSectorPath(sec.deg0, sec.deg1, 92), lx, ly };
+  }),
+  lfEnd: polar(CX, CY, wallRadius(-135) + 26, -135),
+  rfEnd: polar(CX, CY, wallRadius(-45) + 26, -45),
+};
+
+const StaticStadiumLayer = memo(function StaticStadiumLayer({ playerId }: { playerId: string }) {
+  return (
+    <g>
+      <defs>
+        <radialGradient id={`turf-${playerId}`} cx="50%" cy="86%" r="72%">
+          <stop offset="0%" stopColor="#134e4a" />
+          <stop offset="65%" stopColor="#0f3d3e" />
+          <stop offset="100%" stopColor="#0b2c2f" />
+        </radialGradient>
+        <radialGradient id={`dirt-${playerId}`} cx="50%" cy="72%" r="60%">
+          <stop offset="0%" stopColor="#854d27" stopOpacity="0.48" />
+          <stop offset="100%" stopColor="#713f12" stopOpacity="0.30" />
+        </radialGradient>
+      </defs>
+
+      <path d={STATIC_STADIUM_PATHS.outerTurf} fill="#0b1322" stroke="#475569" strokeWidth="1.6" />
+      <path d={STATIC_STADIUM_PATHS.grassTurf} fill={`url(#turf-${playerId})`} />
+      <path d={STATIC_STADIUM_PATHS.warningTrack} fill="#78350f" fillOpacity="0.32" />
+
+      {STATIC_STADIUM_PATHS.mowedArcs.map((arc) => (
+        <path
+          key={arc.r}
+          d={arc.d}
+          fill="none"
+          stroke="#2dd4bf"
+          strokeOpacity="0.10"
+          strokeWidth="1"
+        />
+      ))}
+
+      <path
+        d={STATIC_STADIUM_PATHS.infieldArc}
+        fill={`url(#dirt-${playerId})`}
+        stroke="#d97706"
+        strokeOpacity="0.32"
+        strokeWidth="1"
+      />
+
+      <polygon
+        points={`${CX},${CY - 82} ${CX + 42},${CY - 40} ${CX},${CY + 2} ${CX - 42},${CY - 40}`}
+        fill="#0f4746"
+        stroke="#e2e8f0"
+        strokeOpacity="0.32"
+        strokeWidth="1"
+      />
+
+      <circle cx={CX} cy={CY - 42} r="7.5" fill="#92400e" fillOpacity="0.55" stroke="#d97706" strokeOpacity="0.45" strokeWidth="0.9" />
+      <rect x={CX - 2.5} y={CY - 42.8} width="5" height="1.6" fill="#e2e8f0" rx="0.5" />
+      <circle cx={CX} cy={CY} r="13" fill="#92400e" fillOpacity="0.45" stroke="#d97706" strokeOpacity="0.35" strokeWidth="0.9" />
+
+      <line x1={CX} y1={CY} x2={STATIC_STADIUM_PATHS.lfEnd[0]} y2={STATIC_STADIUM_PATHS.lfEnd[1]} stroke="#cbd5e1" strokeOpacity="0.48" strokeWidth="1.2" />
+      <line x1={CX} y1={CY} x2={STATIC_STADIUM_PATHS.rfEnd[0]} y2={STATIC_STADIUM_PATHS.rfEnd[1]} stroke="#cbd5e1" strokeOpacity="0.48" strokeWidth="1.2" />
+
+      <rect x={CX - 3} y={CY - 85} width="6" height="6" transform={`rotate(45 ${CX} ${CY - 82})`} fill="#f8fafc" />
+      <rect x={CX + 39} y={CY - 43} width="6" height="6" transform={`rotate(45 ${CX + 42} ${CY - 40})`} fill="#f8fafc" />
+      <rect x={CX - 45} y={CY - 43} width="6" height="6" transform={`rotate(45 ${CX - 42} ${CY - 40})`} fill="#f8fafc" />
+      <polygon points={`${CX},${CY + 3} ${CX - 3.5},${CY} ${CX - 3.5},${CY - 3.5} ${CX + 3.5},${CY - 3.5} ${CX + 3.5},${CY}`} fill="#f8fafc" />
+
+      {STATIC_STADIUM_PATHS.sectors.map((sec) => (
+        <text
+          key={`lbl-${sec.key}`}
+          x={sec.lx}
+          y={sec.ly}
+          textAnchor="middle"
+          dominantBaseline="central"
+          fill="#94a3b8"
+          fillOpacity="0.72"
+          fontSize="9.5"
+          fontWeight="700"
+          className="pointer-events-none"
+        >
+          {sec.label}
+        </text>
+      ))}
+    </g>
+  );
+});
+
+const StaticDotsLayer = memo(function StaticDotsLayer({
+  dots,
+  onHoverDot,
+  onToggleDot,
+}: {
+  dots: FieldDot[];
+  onHoverDot: (dot: FieldDot | null) => void;
+  onToggleDot: (dot: FieldDot) => void;
+}) {
+  return (
+    <g>
+      {dots.map((dot) => {
+        const meta = OUTCOME_META[dot.outcome];
+        return (
+          <circle
+            key={dot.id}
+            cx={dot.x}
+            cy={dot.y}
+            r={meta.radius}
+            fill={meta.fill}
+            fillOpacity={dot.outcome === 'OUT' ? 0.65 : 0.94}
+            stroke={meta.stroke}
+            strokeWidth={dot.outcome === 'HR_G' ? 1.4 : 1.1}
+            className="cursor-pointer"
+            onMouseEnter={() => onHoverDot(dot)}
+            onMouseLeave={() => onHoverDot(null)}
+            onClick={() => onToggleDot(dot)}
+          >
+            <title>{dot.label}</title>
+          </circle>
+        );
+      })}
+    </g>
+  );
+});
+
 export const SprayChartCard = memo(function SprayChartCard({ playerId, playerName, playerType, period }: SprayChartCardProps) {
   const [sprayAll, setSprayAll] = useState<Record<string, Record<string, SprayBucket>> | null>(null);
   const [pitBipAll, setPitBipAll] = useState<Record<string, Record<string, PitcherBipBucket>> | null>(null);
@@ -438,12 +570,22 @@ export const SprayChartCard = memo(function SprayChartCard({ playerId, playerNam
     };
   }, [pitBipAll, playerId, playerType, selectedScope, sprayAll]);
 
-  const stadiumPaths = useMemo(() => {
-    const outerTurf = buildStadiumPath(0, -137, -43);
-    const warningTrack = buildArcBandPath(-13, 0, -137, -43);
-    const grassTurf = buildStadiumPath(-13, -137, -43);
-    return { outerTurf, warningTrack, grassTurf };
+  const handleHoverDot = useCallback((dot: FieldDot | null) => {
+    setHoverDot(dot);
   }, []);
+
+  const handleToggleDot = useCallback((dot: FieldDot) => {
+    setHoverDot((prev) => (prev?.id === dot.id ? null : dot));
+  }, []);
+
+  const visibleDots = useMemo(() => {
+    if (!activeData) return [];
+    return activeData.dots.filter((d) => {
+      if (dotMode === 'hits' && d.outcome === 'OUT') return false;
+      if (outcomeFilter && d.outcome !== outcomeFilter) return false;
+      return true;
+    });
+  }, [activeData, dotMode, outcomeFilter]);
 
   if (!activeData) return null;
 
@@ -459,19 +601,10 @@ export const SprayChartCard = memo(function SprayChartCard({ playerId, playerNam
     shiftDesc,
     shiftTone,
     batterExtra,
-    dots,
     countsByOutcome,
     totalHits,
   } = activeData;
 
-  const visibleDots = dots.filter((d) => {
-    if (dotMode === 'hits' && d.outcome === 'OUT') return false;
-    if (outcomeFilter && d.outcome !== outcomeFilter) return false;
-    return true;
-  });
-
-  const [lfEndX, lfEndY] = polar(CX, CY, wallRadius(-135) + 26, -135);
-  const [rfEndX, rfEndY] = polar(CX, CY, wallRadius(-45) + 26, -45);
   const legendItems: BipOutcome[] =
     dotMode === 'hits'
       ? ['1B', '2B', '3B', 'HR_OTF', 'HR_G']
@@ -646,46 +779,15 @@ export const SprayChartCard = memo(function SprayChartCard({ playerId, playerNam
         <div className="lg:col-span-6 bg-canvas/90 border border-line/70 rounded-xl p-3 sm:p-4 space-y-2.5">
           <div className="flex flex-col sm:flex-row items-center gap-3">
             <svg viewBox="0 0 380 340" className="w-full max-w-[360px] h-auto select-none">
-              <defs>
-                <radialGradient id={`turf-${playerId}`} cx="50%" cy="86%" r="72%">
-                  <stop offset="0%" stopColor="#134e4a" />
-                  <stop offset="65%" stopColor="#0f3d3e" />
-                  <stop offset="100%" stopColor="#0b2c2f" />
-                </radialGradient>
-                <radialGradient id={`dirt-${playerId}`} cx="50%" cy="72%" r="60%">
-                  <stop offset="0%" stopColor="#854d27" stopOpacity="0.48" />
-                  <stop offset="100%" stopColor="#713f12" stopOpacity="0.30" />
-                </radialGradient>
-              </defs>
-
-              {/* Outer wall contour & warning track */}
-              <path d={stadiumPaths.outerTurf} fill="#0b1322" stroke="#475569" strokeWidth="1.6" />
-              <path d={stadiumPaths.grassTurf} fill={`url(#turf-${playerId})`} />
-              <path d={stadiumPaths.warningTrack} fill="#78350f" fillOpacity="0.32" />
-
-              {/* Mowed grass arcs */}
-              {[126, 162, 198].map((r) => {
-                const [x0, y0] = polar(CX, CY, r, -135);
-                const [x1, y1] = polar(CX, CY, r, -45);
-                return (
-                  <path
-                    key={r}
-                    d={`M${x0.toFixed(1)},${y0.toFixed(1)} A${r},${r} 0 0 1 ${x1.toFixed(1)},${y1.toFixed(1)}`}
-                    fill="none"
-                    stroke="#2dd4bf"
-                    strokeOpacity="0.10"
-                    strokeWidth="1"
-                  />
-                );
-              })}
+              <StaticStadiumLayer playerId={playerId} />
 
               {/* Subtle outfield zone wedges (interactive highlight on hover) */}
-              {OF_SECTORS.map((sec) => {
+              {STATIC_STADIUM_PATHS.sectors.map((sec) => {
                 const isHot = hoverZone === sec.key;
                 return (
                   <path
                     key={sec.key}
-                    d={buildSectorPath(sec.deg0, sec.deg1, 92)}
+                    d={sec.d}
                     fill={isHot ? '#38bdf8' : 'transparent'}
                     fillOpacity={isHot ? 0.14 : 0}
                     stroke="#94a3b8"
@@ -697,84 +799,25 @@ export const SprayChartCard = memo(function SprayChartCard({ playerId, playerNam
                 );
               })}
 
-              {/* Curved infield dirt arc */}
-              <path
-                d={`M${polar(CX, CY, 94, -135)[0].toFixed(1)},${polar(CX, CY, 94, -135)[1].toFixed(1)} A94,94 0 0 1 ${polar(CX, CY, 94, -45)[0].toFixed(1)},${polar(CX, CY, 94, -45)[1].toFixed(1)} L${CX},${CY} Z`}
-                fill={`url(#dirt-${playerId})`}
-                stroke="#d97706"
-                strokeOpacity="0.32"
-                strokeWidth="1"
-              />
+              <g opacity={hoverZone || hoverDot ? 0.35 : 1} className="transition-opacity duration-150">
+                <StaticDotsLayer
+                  dots={visibleDots}
+                  onHoverDot={handleHoverDot}
+                  onToggleDot={handleToggleDot}
+                />
+              </g>
 
-              {/* Inner infield grass diamond */}
-              <polygon
-                points={`${CX},${CY - 82} ${CX + 42},${CY - 40} ${CX},${CY + 2} ${CX - 42},${CY - 40}`}
-                fill="#0f4746"
-                stroke="#e2e8f0"
-                strokeOpacity="0.32"
-                strokeWidth="1"
-              />
-
-              {/* Pitcher mound + home dirt circle */}
-              <circle cx={CX} cy={CY - 42} r="7.5" fill="#92400e" fillOpacity="0.55" stroke="#d97706" strokeOpacity="0.45" strokeWidth="0.9" />
-              <rect x={CX - 2.5} y={CY - 42.8} width="5" height="1.6" fill="#e2e8f0" rx="0.5" />
-              <circle cx={CX} cy={CY} r="13" fill="#92400e" fillOpacity="0.45" stroke="#d97706" strokeOpacity="0.35" strokeWidth="0.9" />
-
-              {/* Foul lines */}
-              <line x1={CX} y1={CY} x2={lfEndX} y2={lfEndY} stroke="#cbd5e1" strokeOpacity="0.48" strokeWidth="1.2" />
-              <line x1={CX} y1={CY} x2={rfEndX} y2={rfEndY} stroke="#cbd5e1" strokeOpacity="0.48" strokeWidth="1.2" />
-
-              {/* Bases */}
-              <rect x={CX - 3} y={CY - 85} width="6" height="6" transform={`rotate(45 ${CX} ${CY - 82})`} fill="#f8fafc" />
-              <rect x={CX + 39} y={CY - 43} width="6" height="6" transform={`rotate(45 ${CX + 42} ${CY - 40})`} fill="#f8fafc" />
-              <rect x={CX - 45} y={CY - 43} width="6" height="6" transform={`rotate(45 ${CX - 42} ${CY - 40})`} fill="#f8fafc" />
-              <polygon points={`${CX},${CY + 3} ${CX - 3.5},${CY} ${CX - 3.5},${CY - 3.5} ${CX + 3.5},${CY - 3.5} ${CX + 3.5},${CY}`} fill="#f8fafc" />
-
-              {/* Subtle wall sector labels */}
-              {OF_SECTORS.map((sec) => {
-                const [lx, ly] = polar(CX, CY, wallRadius((sec.deg0 + sec.deg1) / 2) - 21, (sec.deg0 + sec.deg1) / 2);
-                return (
-                  <text
-                    key={`lbl-${sec.key}`}
-                    x={lx}
-                    y={ly}
-                    textAnchor="middle"
-                    dominantBaseline="central"
-                    fill="#94a3b8"
-                    fillOpacity="0.72"
-                    fontSize="9.5"
-                    fontWeight="700"
-                    className="pointer-events-none"
-                  >
-                    {sec.label}
-                  </text>
-                );
-              })}
-
-              {/* Real batted-ball dots */}
-              {visibleDots.map((dot) => {
-                const meta = OUTCOME_META[dot.outcome];
-                const isSelected = hoverDot?.id === dot.id;
-                const dimmed = Boolean((hoverZone && dot.dirKey !== hoverZone) || (hoverDot && !isSelected));
-                return (
-                  <circle
-                    key={dot.id}
-                    cx={dot.x}
-                    cy={dot.y}
-                    r={isSelected ? meta.radius + 1.8 : meta.radius}
-                    fill={meta.fill}
-                    fillOpacity={dimmed ? 0.2 : dot.outcome === 'OUT' ? 0.65 : 0.94}
-                    stroke={isSelected ? '#ffffff' : meta.stroke}
-                    strokeWidth={isSelected ? 1.8 : dot.outcome === 'HR_G' ? 1.4 : 1.1}
-                    className="cursor-pointer transition-all duration-150"
-                    onMouseEnter={() => setHoverDot(dot)}
-                    onMouseLeave={() => setHoverDot(null)}
-                    onClick={() => setHoverDot(isSelected ? null : dot)}
-                  >
-                    <title>{dot.label}</title>
-                  </circle>
-                );
-              })}
+              {hoverDot && (
+                <circle
+                  cx={hoverDot.x}
+                  cy={hoverDot.y}
+                  r={OUTCOME_META[hoverDot.outcome].radius + 2.2}
+                  fill={OUTCOME_META[hoverDot.outcome].fill}
+                  stroke="#ffffff"
+                  strokeWidth={2}
+                  className="pointer-events-none"
+                />
+              )}
             </svg>
 
             {/* Right legend inside field card (Savant style) */}

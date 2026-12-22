@@ -163,15 +163,17 @@ export function getYearBoards(
   category: RecordCategory,
   limit: number
 ): YearBoard[] {
-  const scoped = entries.filter((e) => e.year === year && e.family === family);
-  const competitions = [...new Set(scoped.map((e) => e.competition))].sort((a, b) => a.localeCompare(b, 'ko'));
+  const byCompetition = new Map<string, RecordEntry[]>();
+  for (const e of entries) {
+    if (e.year !== year || e.family !== family) continue;
+    const list = byCompetition.get(e.competition);
+    if (list) list.push(e);
+    else byCompetition.set(e.competition, [e]);
+  }
+  const competitions = [...byCompetition.keys()].sort((a, b) => a.localeCompare(b, 'ko'));
   return competitions.map((competition) => ({
     competition,
-    rows: rankEntries(
-      scoped.filter((e) => e.competition === competition),
-      category,
-      limit
-    )
+    rows: rankEntries(byCompetition.get(competition)!, category, limit)
   }));
 }
 
@@ -183,16 +185,17 @@ export function getYearLeaders(
   family: RecordFamily,
   category: RecordCategory
 ): YearLeader[] {
-  const scoped = entries.filter((e) => e.family === family);
-  const keys = [...new Set(scoped.map((e) => `${e.year}|${e.competition}`))];
+  const byKey = new Map<string, RecordEntry[]>();
+  for (const e of entries) {
+    if (e.family !== family) continue;
+    const key = `${e.year}|${e.competition}`;
+    const list = byKey.get(key);
+    if (list) list.push(e);
+    else byKey.set(key, [e]);
+  }
   const leaders: YearLeader[] = [];
-  for (const key of keys) {
-    const [year, competition] = key.split('|');
-    const top = rankEntries(
-      scoped.filter((e) => e.year === year && e.competition === competition),
-      category,
-      1
-    )[0];
+  for (const list of byKey.values()) {
+    const top = rankEntries(list, category, 1)[0];
     if (top) leaders.push(top);
   }
   return leaders.sort(
@@ -373,15 +376,16 @@ export function getPitcherYearBoards(
   category: PitcherRecordCategory,
   limit: number
 ) {
-  const subset = entries.filter((e) => e.year === year && e.family === family);
-  const competitions = [...new Set(subset.map((e) => e.competition))];
-  return competitions.map((competition) => ({
+  const byCompetition = new Map<string, PitcherRecordEntry[]>();
+  for (const e of entries) {
+    if (e.year !== year || e.family !== family) continue;
+    const list = byCompetition.get(e.competition);
+    if (list) list.push(e);
+    else byCompetition.set(e.competition, [e]);
+  }
+  return [...byCompetition.entries()].map(([competition, list]) => ({
     competition,
-    rows: rankPitcherEntries(
-      subset.filter((e) => e.competition === competition),
-      category,
-      limit
-    )
+    rows: rankPitcherEntries(list, category, limit)
   }));
 }
 
@@ -390,17 +394,24 @@ export function getPitcherYearLeaders(
   family: RecordFamily,
   category: PitcherRecordCategory
 ): RankedPitcherEntry[] {
-  const subset = entries.filter((e) => e.family === family);
-  const keys = [...new Set(subset.map((e) => `${e.year}|${e.competition}`))];
+  const byKey = new Map<string, PitcherRecordEntry[]>();
+  for (const e of entries) {
+    if (e.family !== family) continue;
+    const key = `${e.year}|${e.competition}`;
+    const list = byKey.get(key);
+    if (list) list.push(e);
+    else byKey.set(key, [e]);
+  }
   const leaders: RankedPitcherEntry[] = [];
-  for (const k of keys) {
-    const [year, competition] = k.split('|');
-    const ranked = rankPitcherEntries(
-      subset.filter((e) => e.year === year && e.competition === competition),
-      category
-    );
+  for (const list of byKey.values()) {
+    const ranked = rankPitcherEntries(list, category);
     if (ranked.length === 0) continue;
-    leaders.push({ ...ranked[0], ties: ranked.filter((r) => r.rank === 1).length - 1 });
+    let firstPlaceCount = 0;
+    for (const r of ranked) {
+      if (r.rank === 1) firstPlaceCount += 1;
+      else break;
+    }
+    leaders.push({ ...ranked[0], ties: firstPlaceCount - 1 });
   }
   return leaders.sort((a, b) => {
     const yDiff = Number(b.year) - Number(a.year);
@@ -421,6 +432,17 @@ const TITLE_PITCHER_KEYS: PitcherRecordCategory[] = PITCHER_RECORD_CATEGORIES.fi
 
 const BATTER_AWARDS_CACHE = new WeakMap<any[], Map<string, PlayerTitleAward[]>>();
 const PITCHER_AWARDS_CACHE = new WeakMap<any[], Map<string, PlayerTitleAward[]>>();
+const PLAYER_INDEX_CACHE = new WeakMap<any[], Map<string, any>>();
+
+function getPlayerById(players: any[], playerId: string) {
+  let index = PLAYER_INDEX_CACHE.get(players);
+  if (!index) {
+    index = new Map<string, any>();
+    for (const p of players) index.set(p.id, p);
+    PLAYER_INDEX_CACHE.set(players, index);
+  }
+  return index.get(playerId);
+}
 
 export function getPlayerTitleAwards(params: {
   playerId: string;
@@ -442,7 +464,7 @@ export function getPlayerTitleAwards(params: {
     const cached = cacheMap.get(playerId);
     if (cached) return cached;
 
-    const targetPlayer = batters.find((p) => p.id === playerId);
+    const targetPlayer = getPlayerById(batters, playerId);
     if (!targetPlayer) return [];
 
     const targetKeys = new Set<string>();
@@ -519,7 +541,7 @@ export function getPlayerTitleAwards(params: {
   const cached = cacheMap.get(cacheKey);
   if (cached) return cached;
 
-  const targetPlayer = pitchers.find((p) => p.id === playerId);
+  const targetPlayer = getPlayerById(pitchers, playerId);
   if (!targetPlayer) return [];
 
   const targetKeys = new Set<string>();

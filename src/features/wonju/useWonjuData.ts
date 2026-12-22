@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   MOCK_BATTERS,
   MOCK_PITCHERS,
@@ -8,6 +8,37 @@ import {
 
 export type WonjuDataStatus = 'loading' | 'live' | 'empty' | 'fallback';
 
+function mergeGroupedPlayers(recent: any[], archive: any[], isPitcher: boolean): any[] {
+  const byId = new Map<string, any>();
+  for (const player of recent) byId.set(player.id, player);
+
+  for (const arcPlayer of archive) {
+    const existing = byId.get(arcPlayer.id);
+    if (!existing) {
+      byId.set(arcPlayer.id, arcPlayer);
+      continue;
+    }
+    const seasons = [...existing.seasons, ...arcPlayer.seasons].sort(
+      (a: any, b: any) =>
+        Number(b.year) - Number(a.year) ||
+        (b.g || 0) - (a.g || 0) ||
+        (isPitcher ? (b.outs || 0) - (a.outs || 0) : (b.pa || 0) - (a.pa || 0))
+    );
+    const latestWithNum = seasons.find((s: any) => s.backNumber != null);
+    byId.set(arcPlayer.id, {
+      ...existing,
+      name: seasons[0]?.name || existing.name,
+      backNumber: latestWithNum?.backNumber ?? existing.backNumber ?? arcPlayer.backNumber,
+      ...(isPitcher
+        ? { era_eligible: existing.era_eligible || arcPlayer.era_eligible }
+        : {}),
+      seasons
+    });
+  }
+
+  return [...byId.values()];
+}
+
 export function useWonjuData() {
   const [playerData, setPlayerData] = useState<{ batters: any[]; pitchers: any[] }>({
     batters: MOCK_BATTERS,
@@ -15,12 +46,21 @@ export function useWonjuData() {
   });
   const [dataStatus, setDataStatus] = useState<WonjuDataStatus>('loading');
   const [archiveLoaded, setArchiveLoaded] = useState(false);
+  const [archiveLoading, setArchiveLoading] = useState(false);
+  const [archiveCutoffYear, setArchiveCutoffYear] = useState<number>(2025);
   const [lastUpdated, setLastUpdated] = useState<string | null>(null);
   const [mlInsights, setMlInsights] = useState<any>(null);
   const [loadWarning, setLoadWarning] = useState<string | null>(null);
 
+  const metaRef = useRef<{ ver: string; batters: any[]; pitchers: any[] } | null>(null);
+  const archivePromiseRef = useRef<Promise<void> | null>(null);
+  const mountedRef = useRef(true);
+  const controllerRef = useRef<AbortController | null>(null);
+
   useEffect(() => {
+    mountedRef.current = true;
     const controller = new AbortController();
+    controllerRef.current = controller;
 
     const fetchJson = async (fileName: string, cacheMode: RequestCache = 'default') => {
       const response = await fetch(`${import.meta.env.BASE_URL}data/${fileName}`, {
@@ -45,36 +85,22 @@ export function useWonjuData() {
           if (!Array.isArray(recent?.b) || !Array.isArray(recent?.p)) {
             throw new Error('Invalid recent bundle');
           }
+          if (typeof recent.cutoffYear === 'number' && Number.isFinite(recent.cutoffYear)) {
+            setArchiveCutoffYear(recent.cutoffYear);
+          }
           const recentBatters = groupBatterSeasons(recent.b);
           const recentPitchers = groupPitcherSeasons(recent.p);
+          metaRef.current = { ver, batters: recentBatters, pitchers: recentPitchers };
           setPlayerData({ batters: recentBatters, pitchers: recentPitchers });
           setDataStatus(recentBatters.length === 0 && recentPitchers.length === 0 ? 'empty' : 'live');
 
-          // Immediately stream historical archive + ML insights in background
+          // Load ML insights in background; defer seasons_archive.json (9.2MB) until requested
           fetchJson(`ml_insights.json?v=${ver}`)
             .then(setMlInsights)
             .catch((err) => {
               if (err?.name === 'AbortError') return;
               console.warn('ml_insights.json 로드 실패:', err);
               setLoadWarning((prev) => prev || '고급 분석(ML) 데이터를 불러오지 못했습니다. 기본 기록은 정상 이용 가능합니다.');
-            });
-          fetchJson(`web/seasons_archive.json?v=${ver}`)
-            .then((arc) => {
-              if (!Array.isArray(arc?.b) || !Array.isArray(arc?.p)) {
-                setLoadWarning('과거 시즌(2008~2024) 데이터 형식이 올바르지 않아 최신 시즌만 표시합니다.');
-                setArchiveLoaded(true);
-                return;
-              }
-              const allBatters = groupBatterSeasons([...recent.b, ...arc.b]);
-              const allPitchers = groupPitcherSeasons([...recent.p, ...arc.p]);
-              setPlayerData({ batters: allBatters, pitchers: allPitchers });
-              setArchiveLoaded(true);
-            })
-            .catch((err) => {
-              if (err?.name === 'AbortError') return;
-              console.warn('seasons_archive.json 로드 실패:', err);
-              setLoadWarning('과거 시즌(2008~2024) 기록을 불러오지 못해 최신 시즌 기록만 표시합니다.');
-              setArchiveLoaded(true);
             });
           return;
         } catch (recentErr: any) {
@@ -110,8 +136,63 @@ export function useWonjuData() {
       }
     })();
 
-    return () => controller.abort();
+    return () => {
+      mountedRef.current = false;
+      controller.abort();
+    };
   }, []);
 
-  return { ...playerData, dataStatus, archiveLoaded, lastUpdated, mlInsights, loadWarning };
+  const ensureArchiveLoaded = useCallback((): Promise<void> => {
+    if (archiveLoaded) return Promise.resolve();
+    if (archivePromiseRef.current) return archivePromiseRef.current;
+    const base = metaRef.current;
+    if (!base) return Promise.resolve();
+
+    setArchiveLoading(true);
+    const signal = controllerRef.current?.signal;
+    const promise = fetch(`${import.meta.env.BASE_URL}data/web/seasons_archive.json?v=${base.ver}`, { signal })
+      .then((res) => {
+        if (!res.ok) throw new Error(`web/seasons_archive.json request failed: ${res.status}`);
+        return res.json();
+      })
+      .then((arc) => {
+        if (!mountedRef.current) return;
+        if (!Array.isArray(arc?.b) || !Array.isArray(arc?.p)) {
+          setLoadWarning('과거 시즌(2008~2024) 데이터 형식이 올바르지 않아 최신 시즌만 표시합니다.');
+          setArchiveLoaded(true);
+          return;
+        }
+        const arcBatters = groupBatterSeasons(arc.b);
+        const arcPitchers = groupPitcherSeasons(arc.p);
+        setPlayerData({
+          batters: mergeGroupedPlayers(base.batters, arcBatters, false),
+          pitchers: mergeGroupedPlayers(base.pitchers, arcPitchers, true)
+        });
+        setArchiveLoaded(true);
+      })
+      .catch((err) => {
+        if (err?.name === 'AbortError' || !mountedRef.current) return;
+        console.warn('seasons_archive.json 로드 실패:', err);
+        setLoadWarning('과거 시즌(2008~2024) 기록을 불러오지 못해 최신 시즌 기록만 표시합니다.');
+        setArchiveLoaded(true);
+      })
+      .finally(() => {
+        if (mountedRef.current) setArchiveLoading(false);
+      });
+
+    archivePromiseRef.current = promise;
+    return promise;
+  }, [archiveLoaded]);
+
+  return {
+    ...playerData,
+    dataStatus,
+    archiveLoaded,
+    archiveLoading,
+    archiveCutoffYear,
+    ensureArchiveLoaded,
+    lastUpdated,
+    mlInsights,
+    loadWarning
+  };
 }

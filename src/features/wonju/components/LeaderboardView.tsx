@@ -1071,8 +1071,9 @@ export default function LeaderboardView({
                   pagedRows.map((row: any, idx: number) => {
                     const { player, team, league, leagueGroupCode, era_eligible, stats, tier, tierScore, scout2080 } = row;
                     const rank = (safePage - 1) * pageSize + idx + 1;
-                    const miniBars = computePkmnStatBars(player, stats, eraBasis).slice(0, 3);
-                    const totalPower = computePkmnStatBars(player, stats, eraBasis).reduce((a, b) => a + b.value, 0);
+                    const allBars = computePkmnStatBars(player, stats, eraBasis);
+                    const miniBars = allBars.slice(0, 3);
+                    const totalPower = allBars.reduce((a, b) => a + b.value, 0);
 
                     return (
                       <div

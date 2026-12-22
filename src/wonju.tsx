@@ -23,7 +23,7 @@ export default function App() {
     batters,
     pitchers,
     dataStatus,
-    archiveLoaded,
+    archiveLoading,
     loadWarning,
     lastUpdated,
     allPlayers,
@@ -182,7 +182,7 @@ export default function App() {
               ★ 내 팀: {pinnedTeam}
             </button>
           )}
-          {dataStatus === 'live' && !archiveLoaded && (
+          {dataStatus === 'live' && archiveLoading && (
             <Pill tone="emerald">과거 시즌(2008~2024) 동기화 중...</Pill>
           )}
         </PageHero>

@@ -83,7 +83,28 @@ function writeUrlState(
 }
 
 export function useWonjuPage() {
-  const { batters, pitchers, dataStatus, archiveLoaded, lastUpdated, mlInsights, loadWarning } = useWonjuData();
+  const {
+    batters,
+    pitchers,
+    dataStatus,
+    archiveLoaded,
+    archiveLoading,
+    archiveCutoffYear,
+    ensureArchiveLoaded,
+    lastUpdated,
+    mlInsights,
+    loadWarning
+  } = useWonjuData();
+  const batterById = useMemo(() => {
+    const map = new Map<string, any>();
+    for (const p of batters) map.set(p.id, p);
+    return map;
+  }, [batters]);
+  const pitcherById = useMemo(() => {
+    const map = new Map<string, any>();
+    for (const p of pitchers) map.set(p.id, p);
+    return map;
+  }, [pitchers]);
   const allPlayers = useMemo(() => [...batters, ...pitchers], [batters, pitchers]);
   // 연도 × 리그 계열별 기준선 (wRC+ 추정용). 타자 데이터가 바뀔 때만 1회 계산
   const baselines = useMemo(() => buildBatterBaselines(batters), [batters]);
@@ -113,8 +134,8 @@ export function useWonjuPage() {
   const [showGlossary, setShowGlossary] = useState(false);
   const [showTierGuide, setShowTierGuide] = useState(false);
 
-  // 랭킹 필터 상태
-  const [period, setPeriod] = useState('ALL');
+  // 랭킹 필터 상태 (초기 랜딩은 최신 시즌으로 시작해 9.2MB 아카이브 즉시 다운로드를 피한다)
+  const [period, setPeriod] = useState('2026');
   const [positionTab, setPositionTab] = useState<'BATTER' | 'PITCHER'>('BATTER');
   const [leagueFilter, setLeagueFilter] = useState('북원리그');
   const [tierFilter, setTierFilter] = useState<'ALL' | TierGrade>('ALL');
@@ -148,13 +169,38 @@ export function useWonjuPage() {
 
   const leagueOptions = LEAGUE_FILTER_OPTIONS.filter((lg) => lg !== '전체 리그');
 
+  // 통산·과거 시즌·상세 뷰 진입 시에만 9.2MB 과거 시즌 번들 지연 로드
+  useEffect(() => {
+    if (dataStatus !== 'live' || archiveLoaded) return;
+    const isPastYear = period !== 'ALL' && Number(period) < archiveCutoffYear;
+    const needsArchive =
+      period === 'ALL' ||
+      isPastYear ||
+      activeView === 'records' ||
+      activeView === 'profile' ||
+      activeView === 'compare' ||
+      activeView === 'team';
+    if (needsArchive) {
+      void ensureArchiveLoaded();
+    }
+  }, [activeView, archiveCutoffYear, archiveLoaded, dataStatus, ensureArchiveLoaded, period]);
+
+  // 초기 기본 연도(2026)가 데이터셋에 없으면 최신 연도로 자동 보정
+  useEffect(() => {
+    if (dataStatus !== 'live' || period === 'ALL') return;
+    if (!seasonOptions.includes(period)) {
+      const latest = seasonOptions.find((s) => s !== 'ALL');
+      if (latest) setPeriod(latest);
+    }
+  }, [dataStatus, period, seasonOptions]);
+
   useEffect(() => {
     if (dataStatus !== 'live' || allPlayers.length === 0) return;
 
     const urlPlayer = initialUrl.current.player ? resolvePlayerId(initialUrl.current.player) : null;
     const urlA = initialUrl.current.a ? resolvePlayerId(initialUrl.current.a) : null;
     const urlB = initialUrl.current.b ? resolvePlayerId(initialUrl.current.b) : null;
-    const hasPlayer = (id: string | null) => Boolean(id && allPlayers.some((p) => p.id === id));
+    const hasPlayer = (id: string | null) => Boolean(id && (batterById.has(id) || pitcherById.has(id)));
 
     if (!urlHydratedRef.current.player) {
       if (hasPlayer(urlPlayer)) {
@@ -172,14 +218,14 @@ export function useWonjuPage() {
       if ((readyA && readyB) || archiveLoaded) {
         const resolvedA = hasPlayer(urlA) ? (urlA as string) : '';
         const resolvedB = hasPlayer(urlB) ? (urlB as string) : '';
-        const playerAObj = resolvedA ? allPlayers.find((p) => p.id === resolvedA) : null;
+        const playerAObj = resolvedA ? batterById.get(resolvedA) || pitcherById.get(resolvedA) : null;
         setCompareType(playerAObj?.type || (batters.length > 0 ? 'BATTER' : 'PITCHER'));
         setComparePlayerAState(resolvedA);
         setComparePlayerBState(resolvedB);
         urlHydratedRef.current.compare = true;
       }
     }
-  }, [allPlayers, archiveLoaded, batters, dataStatus]);
+  }, [allPlayers.length, archiveLoaded, batterById, batters.length, dataStatus, pitcherById]);
 
   useEffect(() => {
     function handleClickOutside(e: MouseEvent) {
@@ -654,21 +700,21 @@ export function useWonjuPage() {
   // ==========================================================================
   const selectedPlayer = useMemo(() => {
     if (!selectedPlayerId) return null;
-    const batterMatch = batters.find((p) => p.id === selectedPlayerId);
-    const pitcherMatch = pitchers.find((p) => p.id === selectedPlayerId);
+    const batterMatch = batterById.get(selectedPlayerId);
+    const pitcherMatch = pitcherById.get(selectedPlayerId);
     if (profileType === 'PITCHER') {
       return pitcherMatch || batterMatch || null;
     }
     return batterMatch || pitcherMatch || null;
-  }, [batters, pitchers, profileType, selectedPlayerId]);
+  }, [batterById, pitcherById, profileType, selectedPlayerId]);
 
   const hasBatterProfile = useMemo(
-    () => Boolean(selectedPlayer && batters.some((p) => p.id === selectedPlayer.id)),
-    [batters, selectedPlayer]
+    () => Boolean(selectedPlayer && batterById.has(selectedPlayer.id)),
+    [batterById, selectedPlayer]
   );
   const hasPitcherProfile = useMemo(
-    () => Boolean(selectedPlayer && pitchers.some((p) => p.id === selectedPlayer.id)),
-    [pitchers, selectedPlayer]
+    () => Boolean(selectedPlayer && pitcherById.has(selectedPlayer.id)),
+    [pitcherById, selectedPlayer]
   );
 
   const profileData = useMemo(() => {
@@ -771,6 +817,7 @@ export function useWonjuPage() {
     openTeamView,
     dataStatus,
     archiveLoaded,
+    archiveLoading,
     loadWarning,
     lastUpdated,
     allPlayers,

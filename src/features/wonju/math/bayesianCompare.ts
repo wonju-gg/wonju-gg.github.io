@@ -341,6 +341,20 @@ function buildKdeCurve(
   return pts;
 }
 
+const MAX_BAYES_CACHE = 48;
+function setBoundedCache<T>(cache: Map<string, T>, key: string, value: T): T {
+  if (cache.size >= MAX_BAYES_CACHE) {
+    const firstKey = cache.keys().next().value;
+    if (firstKey !== undefined) cache.delete(firstKey);
+  }
+  cache.set(key, value);
+  return value;
+}
+
+const BATTER_DIRICHLET_CACHE = new Map<string, ReturnType<typeof compareBatterDirichletWithRope>>();
+const CROSS_MATCHUP_CACHE = new Map<string, ReturnType<typeof simulateBayesianCrossMatchup>>();
+const PITCHER_FIP_CACHE = new Map<string, ReturnType<typeof comparePitcherFipWithRope>>();
+
 export function compareBatterDirichletWithRope(params: {
   alphaA: number[];
   alphaB: number[];
@@ -377,6 +391,10 @@ export function compareBatterDirichletWithRope(params: {
     seedKey,
     nSamples = 2500,
   } = params;
+  const cacheKey = JSON.stringify([alphaA, alphaB, metric, wobaWeights, rope, shiftA, shiftB, seedKey, nSamples]);
+  const cached = BATTER_DIRICHLET_CACHE.get(cacheKey);
+  if (cached) return cached;
+
   const rand = mulberry32(hashSeed(seedKey));
   const valsA = new Float64Array(nSamples);
   const valsB = new Float64Array(nSamples);
@@ -427,7 +445,21 @@ export function compareBatterDirichletWithRope(params: {
   const pBWin = winsB / nSamples;
   const pTie = Math.max(0, 1 - pAWin - pBWin);
 
-  return { pAWin, pTie, pBWin, meanA, meanB, sdA, sdB, ci90A, ci90B, minX, maxX, curveA, curveB };
+  return setBoundedCache(BATTER_DIRICHLET_CACHE, cacheKey, {
+    pAWin,
+    pTie,
+    pBWin,
+    meanA,
+    meanB,
+    sdA,
+    sdB,
+    ci90A,
+    ci90B,
+    minX,
+    maxX,
+    curveA,
+    curveB,
+  });
 }
 
 export function simulateBayesianCrossMatchup(params: {
@@ -445,6 +477,10 @@ export function simulateBayesianCrossMatchup(params: {
   batterEdgeProb: number;
 } {
   const { batterAlpha, pitcherAlpha5, leagueProbs, l4OnBaseShift = 0, seedKey, nSamples = 2000 } = params;
+  const cacheKey = JSON.stringify([batterAlpha, pitcherAlpha5, leagueProbs, l4OnBaseShift, seedKey, nSamples]);
+  const cached = CROSS_MATCHUP_CACHE.get(cacheKey);
+  if (cached) return cached;
+
   const rand = mulberry32(hashSeed(seedKey));
   const lgNonHr = Math.max(1e-6, leagueProbs[0] + leagueProbs[1] + leagueProbs[2]);
   const r1 = leagueProbs[0] / lgNonHr;
@@ -490,13 +526,13 @@ export function simulateBayesianCrossMatchup(params: {
   const q = (arr: Float64Array, p: number): number =>
     arr[Math.min(arr.length - 1, Math.max(0, Math.floor(p * (arr.length - 1))))];
 
-  return {
+  return setBoundedCache(CROSS_MATCHUP_CACHE, cacheKey, {
     avgCi90: [q(avgs, 0.05), q(avgs, 0.95)],
     obpCi90: [q(obps, 0.05), q(obps, 0.95)],
     slgCi90: [q(slgs, 0.05), q(slgs, 0.95)],
     opsCi90: [q(opss, 0.05), q(opss, 0.95)],
     batterEdgeProb: obTotal / nSamples,
-  };
+  });
 }
 
 /** 3-component independent Gamma-Poisson Monte Carlo comparison for Pitcher FIP7 (HR, BB+HBP, SO) */
@@ -558,6 +594,12 @@ export function comparePitcherFipWithRope(params: {
     seedKey,
     nSamples = 2500,
   } = params;
+
+  const cacheKey = JSON.stringify([
+    hrA, bbA, soA, ipA, cFip7A, hrB, bbB, soB, ipB, cFip7B, priors, multA, multB, rope, seedKey, nSamples,
+  ]);
+  const cached = PITCHER_FIP_CACHE.get(cacheKey);
+  if (cached) return cached;
 
   const priorIp = priors.priorIp ?? 7;
   const a0Hr = Math.max(0.4, priors.hrRate * priorIp);
@@ -625,7 +667,7 @@ export function comparePitcherFipWithRope(params: {
   const pBWin = winsB / nSamples;
   const pTie = Math.max(0, 1 - pAWin - pBWin);
 
-  return {
+  return setBoundedCache(PITCHER_FIP_CACHE, cacheKey, {
     pAWin,
     pTie,
     pBWin,
@@ -642,5 +684,5 @@ export function comparePitcherFipWithRope(params: {
     maxX,
     curveA,
     curveB,
-  };
+  });
 }

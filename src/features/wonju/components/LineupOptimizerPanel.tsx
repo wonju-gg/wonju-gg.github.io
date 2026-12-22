@@ -145,28 +145,61 @@ const ACTIVE_STADIUMS = ['태장1구장', '태장2구장', '태장3구장'] as c
   const [oppLeague, setOppLeague] = useState<string>(leagueFilter);
   const [opponentTeam, setOpponentTeam] = useState('');
   const [previewCard, setPreviewCard] = useState<GeneratedShareCard | null>(null);
+  const [extrasRequested, setExtrasRequested] = useState(false);
+  const [extrasLoading, setExtrasLoading] = useState(false);
+  const [sprayRequested, setSprayRequested] = useState(false);
+  const [sprayLoading, setSprayLoading] = useState(false);
   const workerRef = useRef<Worker | null>(null);
   const workerReqIdRef = useRef(0);
 
+  // Entry mount: load only lightweight priors (24KB) and stadiums (9KB)
   useEffect(() => {
     let alive = true;
     loadMathPriors().then((d) => alive && d && setPriors(d));
-    loadMathGraph().then((d) => alive && d && setGraph(d));
-    loadMathForecasts().then((d) => alive && d && setForecasts(d));
-    loadGameMlInsights().then((d) => alive && d && setGameMl(d));
-    loadPlayersMeta().then((d) => alive && d && setPlayersMetaMap(d));
     loadStadiums().then((d) => {
       if (!alive || !d) return;
       setStadiums(d);
       const firstActive = ACTIVE_STADIUMS.find((name) => Boolean(d[name]));
       if (firstActive) setSelectedStadium(firstActive);
     });
-    loadSpraySummary().then((d) => alive && d && setSprayAll(d));
     return () => {
       alive = false;
       workerRef.current?.terminate();
     };
   }, []);
+
+  // Lazy-load ML insights (3.1MB), players_meta (1.9MB), forecasts (354KB), graph (52KB) on demand
+  useEffect(() => {
+    if (!extrasRequested) return;
+    let alive = true;
+    setExtrasLoading(true);
+    Promise.all([
+      loadMathGraph().then((d) => alive && d && setGraph(d)),
+      loadMathForecasts().then((d) => alive && d && setForecasts(d)),
+      loadGameMlInsights().then((d) => alive && d && setGameMl(d)),
+      loadPlayersMeta().then((d) => alive && d && setPlayersMetaMap(d)),
+    ]).finally(() => {
+      if (alive) setExtrasLoading(false);
+    });
+    return () => {
+      alive = false;
+    };
+  }, [extrasRequested]);
+
+  // Lazy-load spray_summary (8.5MB) only when explicitly requested
+  useEffect(() => {
+    if (!sprayRequested || sprayAll) return;
+    let alive = true;
+    setSprayLoading(true);
+    loadSpraySummary()
+      .then((d) => alive && d && setSprayAll(d))
+      .finally(() => {
+        if (alive) setSprayLoading(false);
+      });
+    return () => {
+      alive = false;
+    };
+  }, [sprayAll, sprayRequested]);
 
   useEffect(() => {
     if (leagueFilter !== '전체 리그') {
@@ -611,6 +644,115 @@ const ACTIVE_STADIUMS = ['태장1구장', '태장2구장', '태장3구장'] as c
   const myBoardRow = useMemo(() => boardPool.find((t) => t.team === summary?.team) || null, [boardPool, summary?.team]);
   const oppBoardRow = useMemo(() => oppCandidates.find((t) => t.team === opponentTeam) || null, [oppCandidates, opponentTeam]);
 
+  const opponentScouting = useMemo(() => {
+    if (!oppBoardRow) return null;
+    const isCareer = activeYear === 'ALL';
+    const oppBatters = (batters || [])
+      .map((p: any) => {
+        const recs = (p.seasons || []).filter(
+          (s: any) => s.team === oppBoardRow.team && (isCareer || String(s.year) === activeYear)
+        );
+        if (recs.length === 0) return null;
+        const st = computeBatterStats(recs, batterBaselines);
+        if (!st || st.pa <= 0) return null;
+        return { player: p, stats: st };
+      })
+      .filter(Boolean) as { player: any; stats: any }[];
+
+    oppBatters.sort(
+      (a, b) =>
+        (b.stats.pa >= 8 ? 1 : 0) - (a.stats.pa >= 8 ? 1 : 0) ||
+        b.stats.ops - a.stats.ops ||
+        b.stats.pa - a.stats.pa
+    );
+    const topBat = oppBatters.slice(0, 2);
+
+    const oppPitchers = (pitchers || [])
+      .map((p: any) => {
+        const recs = (p.seasons || []).filter(
+          (s: any) => s.team === oppBoardRow.team && (isCareer || String(s.year) === activeYear)
+        );
+        if (recs.length === 0) return null;
+        const st = computePitcherStats(recs, eraBasis);
+        if (!st || st.outs <= 0) return null;
+        return { player: p, stats: st };
+      })
+      .filter(Boolean) as { player: any; stats: any }[];
+
+    oppPitchers.sort(
+      (a, b) =>
+        b.stats.outs - a.stats.outs ||
+        (a.stats.eraSafe ?? 99) - (b.stats.eraSafe ?? 99)
+    );
+    const acePitcher = oppPitchers[0] || null;
+    const aceLoad = acePitcher ? gameMl?.pitcherLoad?.[acePitcher.player.id] : null;
+
+    const getSprayTip = (pid: string): string | null => {
+      const bucket = sprayAll?.[pid]?.career || sprayAll?.[pid]?.[activeYear];
+      if (!bucket?.dir) return null;
+      const lf = bucket.dir.LF || 0;
+      const cf = bucket.dir.CF || 0;
+      const rf = bucket.dir.RF || 0;
+      const totalDir = lf + cf + rf;
+      if (totalDir < 5) return null;
+      const lfPct = Math.round((lf / totalDir) * 100);
+      const rfPct = Math.round((rf / totalDir) * 100);
+      if (lfPct >= 52) return `좌익수 방향 ${lfPct}% 집중 · 좌측 시프트 권장`;
+      if (rfPct >= 52) return `우익수 방향 ${rfPct}% 집중 · 우측 갭 대비`;
+      return `고른 스프레이 (좌 ${lfPct}% · 우 ${rfPct}%)`;
+    };
+
+    const oppSeasonLookup = activeYear && activeYear !== 'ALL' ? String(activeYear) : '2026';
+    const oppDef =
+      gameMl?.errorAnalytics?.teamDefenseBySeason?.[oppSeasonLookup]?.[oppBoardRow.team] ||
+      gameMl?.errorAnalytics?.teamDefenseBySeason?.['2026']?.[oppBoardRow.team] ||
+      gameMl?.errorAnalytics?.teamDefenseBySeason?.['2025']?.[oppBoardRow.team] ||
+      null;
+
+    const tips: string[] = [];
+    if (acePitcher) {
+      const bbRate = acePitcher.stats.outs > 0 ? (acePitcher.stats.bb * 21) / acePitcher.stats.outs : 0;
+      if (bbRate >= 4.2) {
+        tips.push(`상대 에이스 ${acePitcher.player.name} 선수의 ${eraBasis}이닝당 볼넷이 ${bbRate.toFixed(1)}개로 높은 편 — 초구부터 성급한 스윙보다 존 확인 유리`);
+      } else {
+        tips.push(`상대 에이스 ${acePitcher.player.name} (ERA ${acePitcher.stats.eraSafe?.toFixed(2) ?? '—'})의 제구가 안정적 — 1·2구 적극 공략 및 번트/기동력 흔들기 검토`);
+      }
+      if (aceLoad && aceLoad.avgNp != null && aceLoad.avgNp >= 75) {
+        tips.push(`평균 투구 수 ${aceLoad.avgNp.toFixed(0)}구로 투구 부담이 큰 유형 — 커트와 공 고르기로 조기 강판 유도`);
+      }
+      const tto1 = gameMl?.ttopCurve?.[0];
+      const tto3 = gameMl?.ttopCurve?.[2];
+      if (tto1 && tto3) {
+        tips.push(
+          `원주 완투 기준 타순 3바퀴째(19타자~) 평균 피OPS ${tto3.ops.toFixed(3)} · 삼진율 ${tto3.kPct.toFixed(1)}%(1바퀴 ${tto1.kPct.toFixed(1)}%) — 중반 이후 재공략 노림수 유효`
+        );
+      }
+    }
+    if (oppDef && oppDef.weakPos.length > 0 && oppDef.ePerG >= 0.9) {
+      tips.push(
+        `상대 수비 실책(경기당 ${oppDef.ePerG.toFixed(2)}개)이 ${oppDef.weakPos.join('·')} 방면에 집중` +
+          (oppDef.throwPct != null && oppDef.throwPct >= 45 ? ` (송구 실책 ${oppDef.throwPct.toFixed(0)}%)` : '') +
+          ' — 해당 방향 강습 땅볼·번트 및 적극 주루 압박 유리'
+      );
+    }
+    if ((oppBoardRow.teamEra ?? 0) >= 6.0) {
+      tips.push(`상대 팀 ERA ${oppBoardRow.teamEra.toFixed(2)} — 장타 위주 빅이닝 공략 가능`);
+    } else if (oppBoardRow.teamOps >= 0.9) {
+      tips.push(`상대 팀 OPS ${oppBoardRow.teamOps.toFixed(3)} 강타선 — 주자 모으기 전 핵심 타자 1·2번과의 정면 승부 볼배합 집중`);
+    }
+    if (tips.length === 0) {
+      tips.push('타선·마운드 지표가 균형 잡힌 상대입니다. 상위 타선 출루 후 클린업 연결에 초점을 맞추세요.');
+    }
+
+    return {
+      topBat: topBat.map((item) => ({ ...item, sprayTip: getSprayTip(item.player.id) })),
+      acePitcher,
+      aceLoad,
+      oppDef,
+      tips: tips.slice(0, 3),
+    };
+  }, [activeYear, batterBaselines, batters, eraBasis, gameMl, oppBoardRow, pitchers, sprayAll]);
+
   // SVG convergence curve helper
   const history = result?.history || [];
   const histMin = history.length ? Math.min(...history) - 0.02 : 0;
@@ -1048,6 +1190,28 @@ const ACTIVE_STADIUMS = ['태장1구장', '태장2구장', '태장3구장'] as c
         </div>
       </section>
 
+      {/* 대용량 스카우팅·ML·구장팩터·왕조 데이터 온디맨드 로드 안내 */}
+      {!extrasRequested && (
+        <div className="bg-card/80 border border-line/70 rounded-xl px-4 py-3 flex flex-wrap items-center justify-between gap-2">
+          <div className="text-xs text-ink-2">
+            초기 로딩 속도를 위해 <strong className="text-white">상대 스카우팅·Elo·구장 팩터·승리확률·왕조 데이터</strong>는 필요할 때 불러옵니다.
+          </div>
+          <button
+            type="button"
+            onClick={() => setExtrasRequested(true)}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-brand/20 hover:bg-brand/30 border border-brand/40 text-xs font-bold text-brand-soft whitespace-nowrap transition-colors"
+          >
+            <Sparkles className="w-3.5 h-3.5" />
+            상세 분석 데이터 불러오기
+          </button>
+        </div>
+      )}
+      {extrasLoading && (
+        <div className="bg-card/70 border border-brand/30 rounded-xl px-4 py-2 text-xs text-brand-soft">
+          상세 분석 데이터를 불러오는 중입니다...
+        </div>
+      )}
+
       {/* 2. 팀 vs 팀 전력 비교 & 구단 로스터 연속성(왕조 그래프) */}
       <section className="grid grid-cols-1 lg:grid-cols-12 gap-4">
         <div className="lg:col-span-6 bg-card border border-line/80 rounded-xl p-4 space-y-3">
@@ -1077,7 +1241,10 @@ const ACTIVE_STADIUMS = ['태장1구장', '태장2구장', '태장3구장'] as c
               </div>
               <select
                 value={opponentTeam}
-                onChange={(e) => setOpponentTeam(e.target.value)}
+                onChange={(e) => {
+                  setOpponentTeam(e.target.value);
+                  setExtrasRequested(true);
+                }}
                 aria-label="상대 팀 선택"
                 className="h-8 rounded-lg bg-canvas px-2.5 text-xs font-bold text-white border border-line outline-none max-w-[170px]"
               >
@@ -1307,181 +1474,91 @@ const ACTIVE_STADIUMS = ['태장1구장', '태장2구장', '태장3구장'] as c
             )}
           </div>
 
-          {oppBoardRow ? (() => {
-            const isCareer = activeYear === 'ALL';
-            const oppBatters = (batters || [])
-              .map((p: any) => {
-                const recs = (p.seasons || []).filter(
-                  (s: any) => s.team === oppBoardRow.team && (isCareer || String(s.year) === activeYear)
-                );
-                if (recs.length === 0) return null;
-                const st = computeBatterStats(recs, batterBaselines);
-                if (!st || st.pa <= 0) return null;
-                return { player: p, stats: st };
-              })
-              .filter(Boolean) as { player: any; stats: any }[];
-
-            oppBatters.sort(
-              (a, b) =>
-                (b.stats.pa >= 8 ? 1 : 0) - (a.stats.pa >= 8 ? 1 : 0) ||
-                b.stats.ops - a.stats.ops ||
-                b.stats.pa - a.stats.pa
-            );
-            const topBat = oppBatters.slice(0, 2);
-
-            const oppPitchers = (pitchers || [])
-              .map((p: any) => {
-                const recs = (p.seasons || []).filter(
-                  (s: any) => s.team === oppBoardRow.team && (isCareer || String(s.year) === activeYear)
-                );
-                if (recs.length === 0) return null;
-                const st = computePitcherStats(recs, eraBasis);
-                if (!st || st.outs <= 0) return null;
-                return { player: p, stats: st };
-              })
-              .filter(Boolean) as { player: any; stats: any }[];
-
-            oppPitchers.sort(
-              (a, b) =>
-                b.stats.outs - a.stats.outs ||
-                (a.stats.eraSafe ?? 99) - (b.stats.eraSafe ?? 99)
-            );
-            const acePitcher = oppPitchers[0] || null;
-            const aceLoad = acePitcher ? gameMl?.pitcherLoad?.[acePitcher.player.id] : null;
-
-            const getSprayTip = (pid: string): string | null => {
-              const bucket = sprayAll?.[pid]?.career || sprayAll?.[pid]?.[activeYear];
-              if (!bucket?.dir) return null;
-              const lf = bucket.dir.LF || 0;
-              const cf = bucket.dir.CF || 0;
-              const rf = bucket.dir.RF || 0;
-              const totalDir = lf + cf + rf;
-              if (totalDir < 5) return null;
-              const lfPct = Math.round((lf / totalDir) * 100);
-              const rfPct = Math.round((rf / totalDir) * 100);
-              if (lfPct >= 52) return `좌익수 방향 ${lfPct}% 집중 · 좌측 시프트 권장`;
-              if (rfPct >= 52) return `우익수 방향 ${rfPct}% 집중 · 우측 갭 대비`;
-              return `고른 스프레이 (좌 ${lfPct}% · 우 ${rfPct}%)`;
-            };
-
-            const oppSeasonLookup = activeYear && activeYear !== 'ALL' ? String(activeYear) : '2026';
-            const oppDef =
-              gameMl?.errorAnalytics?.teamDefenseBySeason?.[oppSeasonLookup]?.[oppBoardRow.team] ||
-              gameMl?.errorAnalytics?.teamDefenseBySeason?.['2026']?.[oppBoardRow.team] ||
-              gameMl?.errorAnalytics?.teamDefenseBySeason?.['2025']?.[oppBoardRow.team] ||
-              null;
-
-            const tips: string[] = [];
-            if (acePitcher) {
-              const bbRate = acePitcher.stats.outs > 0 ? (acePitcher.stats.bb * 21) / acePitcher.stats.outs : 0;
-              if (bbRate >= 4.2) {
-                tips.push(`상대 에이스 ${acePitcher.player.name} 선수의 ${eraBasis}이닝당 볼넷이 ${bbRate.toFixed(1)}개로 높은 편 — 초구부터 성급한 스윙보다 존 확인 유리`);
-              } else {
-                tips.push(`상대 에이스 ${acePitcher.player.name} (ERA ${acePitcher.stats.eraSafe?.toFixed(2) ?? '—'})의 제구가 안정적 — 1·2구 적극 공략 및 번트/기동력 흔들기 검토`);
-              }
-              if (aceLoad && aceLoad.avgNp != null && aceLoad.avgNp >= 75) {
-                tips.push(`평균 투구 수 ${aceLoad.avgNp.toFixed(0)}구로 투구 부담이 큰 유형 — 커트와 공 고르기로 조기 강판 유도`);
-              }
-              const tto1 = gameMl?.ttopCurve?.[0];
-              const tto3 = gameMl?.ttopCurve?.[2];
-              if (tto1 && tto3) {
-                tips.push(
-                  `원주 완투 기준 타순 3바퀴째(19타자~) 평균 피OPS ${tto3.ops.toFixed(3)} · 삼진율 ${tto3.kPct.toFixed(1)}%(1바퀴 ${tto1.kPct.toFixed(1)}%) — 중반 이후 재공략 노림수 유효`
-                );
-              }
-            }
-            if (oppDef && oppDef.weakPos.length > 0 && oppDef.ePerG >= 0.9) {
-              tips.push(
-                `상대 수비 실책(경기당 ${oppDef.ePerG.toFixed(2)}개)이 ${oppDef.weakPos.join('·')} 방면에 집중` +
-                  (oppDef.throwPct != null && oppDef.throwPct >= 45 ? ` (송구 실책 ${oppDef.throwPct.toFixed(0)}%)` : '') +
-                  ' — 해당 방향 강습 땅볼·번트 및 적극 주루 압박 유리'
-              );
-            }
-            if ((oppBoardRow.teamEra ?? 0) >= 6.0) {
-              tips.push(`상대 팀 ERA ${oppBoardRow.teamEra.toFixed(2)} — 장타 위주 빅이닝 공략 가능`);
-            } else if (oppBoardRow.teamOps >= 0.9) {
-              tips.push(`상대 팀 OPS ${oppBoardRow.teamOps.toFixed(3)} 강타선 — 주자 모으기 전 핵심 타자 1·2번과의 정면 승부 볼배합 집중`);
-            }
-            if (tips.length === 0) {
-              tips.push('타선·마운드 지표가 균형 잡힌 상대입니다. 상위 타선 출루 후 클린업 연결에 초점을 맞추세요.');
-            }
-
-            return (
-              <div className="space-y-3">
-                <div className="space-y-2">
-                  {topBat.map(({ player, stats }) => {
-                    const tip = getSprayTip(player.id);
-                    return (
-                      <button
-                        key={player.id}
-                        type="button"
-                        onClick={() => onOpenPlayer(player.id, 'BATTER')}
-                        className="w-full text-left bg-canvas/75 hover:bg-card-2 border border-line/60 rounded-lg px-3 py-2 transition-colors"
-                      >
-                        <div className="flex items-center justify-between gap-2">
-                          <div className="flex items-center gap-2 min-w-0">
-                            <span className="text-[11px] px-1.5 py-0.5 rounded bg-rose-500/20 text-rose-300 font-bold">경계 타자</span>
-                            <span className="text-xs font-extrabold text-white truncate">{player.name}</span>
-                          </div>
-                          <span className="text-xs font-mono font-bold text-amber-300 tabular-nums shrink-0">
-                            OPS {stats.ops.toFixed(3)} ({stats.pa}타석)
-                          </span>
-                        </div>
-                        {tip && <p className="text-[11px] text-sky-300 mt-1">{tip}</p>}
-                      </button>
-                    );
-                  })}
-
-                  {acePitcher && (
-                    <button
-                      type="button"
-                      onClick={() => onOpenPlayer(acePitcher.player.id, 'PITCHER')}
-                      className="w-full text-left bg-canvas/75 hover:bg-card-2 border border-line/60 rounded-lg px-3 py-2 transition-colors"
-                    >
-                      <div className="flex items-center justify-between gap-2">
-                        <div className="flex items-center gap-2 min-w-0">
-                          <span className="text-[11px] px-1.5 py-0.5 rounded bg-indigo-500/20 text-indigo-300 font-bold">주력 투수</span>
-                          <span className="text-xs font-extrabold text-white truncate">{acePitcher.player.name}</span>
-                        </div>
-                        <span className="text-xs font-mono font-bold text-emerald-300 tabular-nums shrink-0">
-                          {formatInnings(acePitcher.stats.outs)}이닝 · ERA {acePitcher.stats.eraSafe?.toFixed(2) ?? '—'}
-                        </span>
+          {opponentScouting ? (
+            <div className="space-y-3">
+              {!sprayAll && (
+                <div className="flex items-center justify-between gap-2 bg-canvas/60 border border-line/60 rounded-lg px-3 py-1.5">
+                  <span className="text-[11px] text-ink-3">경계 타자 타구 방향 시프트 팁</span>
+                  <button
+                    type="button"
+                    disabled={sprayLoading}
+                    onClick={() => setSprayRequested(true)}
+                    className="text-[11px] font-bold text-sky-300 hover:text-sky-200 disabled:opacity-50 whitespace-nowrap"
+                  >
+                    {sprayLoading ? '불러오는 중...' : '타구 데이터 불러오기'}
+                  </button>
+                </div>
+              )}
+              <div className="space-y-2">
+                {opponentScouting.topBat.map(({ player, stats, sprayTip }) => (
+                  <button
+                    key={player.id}
+                    type="button"
+                    onClick={() => onOpenPlayer(player.id, 'BATTER')}
+                    className="w-full text-left bg-canvas/75 hover:bg-card-2 border border-line/60 rounded-lg px-3 py-2 transition-colors"
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="flex items-center gap-2 min-w-0">
+                        <span className="text-[11px] px-1.5 py-0.5 rounded bg-rose-500/20 text-rose-300 font-bold">경계 타자</span>
+                        <span className="text-xs font-extrabold text-white truncate">{player.name}</span>
                       </div>
-                      {aceLoad && (aceLoad.avgNp != null || aceLoad.shortRestPct != null) && (
-                        <p className="text-[11px] text-ink-2 mt-1 font-mono">
-                          {aceLoad.avgNp != null
-                            ? `경기당 평균 ${aceLoad.avgNp.toFixed(0)}구 (최대 ${aceLoad.maxNp ?? '—'}구)`
-                            : '투구수 집계 전'}
-                          {aceLoad.shortRestPct != null
-                            ? ` · 단기등판 비율 ${aceLoad.shortRestPct.toFixed(0)}%`
-                            : ''}
-                        </p>
-                      )}
-                    </button>
-                  )}
-                </div>
+                      <span className="text-xs font-mono font-bold text-amber-300 tabular-nums shrink-0">
+                        OPS {stats.ops.toFixed(3)} ({stats.pa}타석)
+                      </span>
+                    </div>
+                    {sprayTip && <p className="text-[11px] text-sky-300 mt-1">{sprayTip}</p>}
+                  </button>
+                ))}
 
-                {oppDef && (
-                  <div className="flex flex-wrap items-center justify-between gap-2 bg-canvas/75 border border-line/60 rounded-lg px-3 py-2 text-[11px]">
-                    <span className="text-ink-2">
-                      상대 수비 프로필: 경기당 <strong className="text-white">{oppDef.ePerG.toFixed(2)}실책</strong>
-                      {oppDef.weakPos.length > 0 ? ` · 주요 구멍 ${oppDef.weakPos.join('·')}` : ''}
-                    </span>
-                    <span className="font-mono text-ink-3">
-                      무실책 승률 {oppDef.zeroErrWinPct != null ? `${oppDef.zeroErrWinPct.toFixed(0)}%` : '—'} · 병살 {oppDef.dpPerG.toFixed(2)}/G
-                    </span>
-                  </div>
+                {opponentScouting.acePitcher && (
+                  <button
+                    type="button"
+                    onClick={() => onOpenPlayer(opponentScouting.acePitcher!.player.id, 'PITCHER')}
+                    className="w-full text-left bg-canvas/75 hover:bg-card-2 border border-line/60 rounded-lg px-3 py-2 transition-colors"
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="flex items-center gap-2 min-w-0">
+                        <span className="text-[11px] px-1.5 py-0.5 rounded bg-indigo-500/20 text-indigo-300 font-bold">주력 투수</span>
+                        <span className="text-xs font-extrabold text-white truncate">{opponentScouting.acePitcher.player.name}</span>
+                      </div>
+                      <span className="text-xs font-mono font-bold text-emerald-300 tabular-nums shrink-0">
+                        {formatInnings(opponentScouting.acePitcher.stats.outs)}이닝 · ERA {opponentScouting.acePitcher.stats.eraSafe?.toFixed(2) ?? '—'}
+                      </span>
+                    </div>
+                    {opponentScouting.aceLoad && (opponentScouting.aceLoad.avgNp != null || opponentScouting.aceLoad.shortRestPct != null) && (
+                      <p className="text-[11px] text-ink-2 mt-1 font-mono">
+                        {opponentScouting.aceLoad.avgNp != null
+                          ? `경기당 평균 ${opponentScouting.aceLoad.avgNp.toFixed(0)}구 (최대 ${opponentScouting.aceLoad.maxNp ?? '—'}구)`
+                          : '투구수 집계 전'}
+                        {opponentScouting.aceLoad.shortRestPct != null
+                          ? ` · 단기등판 비율 ${opponentScouting.aceLoad.shortRestPct.toFixed(0)}%`
+                          : ''}
+                      </p>
+                    )}
+                  </button>
                 )}
-
-                <div className="bg-amber-500/5 border border-amber-500/25 rounded-lg p-3 space-y-1">
-                  <div className="text-[11px] font-bold text-amber-300">팀 공략 핵심 요약</div>
-                  {tips.slice(0, 3).map((t, i) => (
-                    <p key={i} className="text-[11px] text-ink-2 leading-relaxed">• {t}</p>
-                  ))}
-                </div>
               </div>
-            );
-          })() : (
+
+              {opponentScouting.oppDef && (
+                <div className="flex flex-wrap items-center justify-between gap-2 bg-canvas/75 border border-line/60 rounded-lg px-3 py-2 text-[11px]">
+                  <span className="text-ink-2">
+                    상대 수비 프로필: 경기당 <strong className="text-white">{opponentScouting.oppDef.ePerG.toFixed(2)}실책</strong>
+                    {opponentScouting.oppDef.weakPos.length > 0 ? ` · 주요 구멍 ${opponentScouting.oppDef.weakPos.join('·')}` : ''}
+                  </span>
+                  <span className="font-mono text-ink-3">
+                    무실책 승률 {opponentScouting.oppDef.zeroErrWinPct != null ? `${opponentScouting.oppDef.zeroErrWinPct.toFixed(0)}%` : '—'} · 병살 {opponentScouting.oppDef.dpPerG.toFixed(2)}/G
+                  </span>
+                </div>
+              )}
+
+              <div className="bg-amber-500/5 border border-amber-500/25 rounded-lg p-3 space-y-1">
+                <div className="text-[11px] font-bold text-amber-300">팀 공략 핵심 요약</div>
+                {opponentScouting.tips.map((t, i) => (
+                  <p key={i} className="text-[11px] text-ink-2 leading-relaxed">• {t}</p>
+                ))}
+              </div>
+            </div>
+          ) : (
             <p className="text-xs text-ink-3 py-8 text-center">
               좌측 &lsquo;팀 vs 팀 맞대결 비교&rsquo;에서 상대 팀을 선택하면 상대 핵심 타자·투수 및 타구 시프트 공략법이 자동으로 분석됩니다.
             </p>

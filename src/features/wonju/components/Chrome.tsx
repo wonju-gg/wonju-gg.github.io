@@ -1,4 +1,4 @@
-import { useState, type ReactNode, type RefObject } from 'react';
+import { useMemo, useState, type ReactNode, type RefObject } from 'react';
 import { Award, BarChart3, BookOpen, Clock, Eye, Flame, Medal, Search, Sparkles, Star, Swords, Trash2, Trophy, User, Users, X } from 'lucide-react';
 import { computeBatterStats, computePitcherStats, formatInnings, formatRate } from '../domain';
 import type { SearchChipItem } from '../searchSuggestions';
@@ -115,6 +115,25 @@ export function AppHeader({
   onOpenTeam
 }: AppHeaderProps) {
   const updated = formatUpdated(lastUpdated);
+
+  const searchResultRows = useMemo(
+    () =>
+      searchResults.map((p) => {
+        const latest = p.seasons[0];
+        let latestSummary = '';
+        if (latest) {
+          if (p.type === 'BATTER') {
+            const st = computeBatterStats([latest]);
+            latestSummary = `${latest.year} · 타율 ${formatRate(st.avg)} · OPS ${st.ops.toFixed(3)}`;
+          } else {
+            const st = computePitcherStats([latest]);
+            latestSummary = `${latest.year} · ERA ${st.era.toFixed(2)} · ${formatInnings(st.outs)}이닝`;
+          }
+        }
+        return { p, latest, latestSummary };
+      }),
+    [searchResults]
+  );
 
   return (
     <>
@@ -310,19 +329,7 @@ export function AppHeader({
                 ) : (
                   <>
                     <div className="divide-y divide-line/70 max-h-80 overflow-y-auto">
-                      {searchResults.map((p) => {
-                        const latest = p.seasons[0];
-                        let latestSummary = '';
-                        if (latest) {
-                          if (p.type === 'BATTER') {
-                            const st = computeBatterStats([latest]);
-                            latestSummary = `${latest.year} · 타율 ${formatRate(st.avg)} · OPS ${st.ops.toFixed(3)}`;
-                          } else {
-                            const st = computePitcherStats([latest]);
-                            latestSummary = `${latest.year} · ERA ${st.era.toFixed(2)} · ${formatInnings(st.outs)}이닝`;
-                          }
-                        }
-                        return (
+                      {searchResultRows.map(({ p, latest, latestSummary }) => (
                           <button
                             key={`${p.id}-${p.type}`}
                             onClick={() => onOpenPlayer(p.id, p.type)}
@@ -346,8 +353,7 @@ export function AppHeader({
                               {p.type === 'BATTER' ? '타자' : '투수'}
                             </span>
                           </button>
-                        );
-                      })}
+                      ))}
                     </div>
 
                     {relatedSearchChips.length > 0 && (

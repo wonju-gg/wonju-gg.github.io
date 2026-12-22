@@ -1,6 +1,7 @@
 // Web Worker: Exact 7-inning cyclic absorbing Markov chain + Multi-start 2-opt ML Lineup Optimizer
 
 interface LineupReq {
+  requestId?: number;
   probs: number[][]; // K batters x [1B, 2B, 3B, HR, BB_HBP, SO, OUT]
   adv: number;
   pRoe: number;
@@ -9,6 +10,26 @@ interface LineupReq {
   csRates?: number[]; // player-specific EB shrunk CS out prob per on-base PA
   obps?: number[];
   opss?: number[];
+}
+
+// Reusable typed-array workspace to avoid thousands of per-step Float64Array(24) allocations
+let bufK = 0;
+let muBuf = new Float64Array(0);
+let tBuf = new Float64Array(0);
+let curBuf = new Float64Array(0);
+let nxtBuf = new Float64Array(0);
+let uBuf = new Float64Array(0);
+let nuBuf = new Float64Array(0);
+
+function ensureBuffers(K: number) {
+  if (K <= bufK) return;
+  bufK = K;
+  muBuf = new Float64Array(K);
+  tBuf = new Float64Array(K * K);
+  curBuf = new Float64Array(K * 24);
+  nxtBuf = new Float64Array(K * 24);
+  uBuf = new Float64Array(K);
+  nuBuf = new Float64Array(K);
 }
 
 function advanceFreeBase(bases: number): { nb: number; runs: number } {
@@ -30,8 +51,9 @@ function evaluateLineup7(
   defaultSbWp = 0
 ): number {
   const K = order.length;
-  const mu = new Float64Array(K);
-  const T = Array.from({ length: K }, () => new Float64Array(K));
+  ensureBuffers(K);
+  muBuf.fill(0, 0, K);
+  tBuf.fill(0, 0, K * K);
 
   const slotQ: { s: number; runs: number; p: number }[][][] = order.map((idx) => {
     const [p1b, p2b, p3b, phr, pbb, pso, pout] = probs[idx];
@@ -95,19 +117,24 @@ function evaluateLineup7(
     return states;
   });
 
+  const activeLen = K * 24;
   for (let start = 0; start < K; start++) {
-    let cur = Array.from({ length: K }, () => new Float64Array(24));
-    cur[start][0] = 1;
+    let cur = curBuf;
+    let nxt = nxtBuf;
+    cur.fill(0, 0, activeLen);
+    cur[start * 24] = 1;
     let expR = 0;
+    const tRowOffset = start * K;
     for (let step = 0; step < 52; step++) {
-      const nxt = Array.from({ length: K }, () => new Float64Array(24));
+      nxt.fill(0, 0, activeLen);
       let mass = 0;
       for (let slot = 0; slot < K; slot++) {
-        const vec = cur[slot];
+        const vecOffset = slot * 24;
         const trans = slotQ[slot];
+        const nextSlotOffset = ((slot + 1) % K) * 24;
         const nextSlot = (slot + 1) % K;
         for (let s = 0; s < 24; s++) {
-          const w = vec[s];
+          const w = cur[vecOffset + s];
           if (w < 1e-8) continue;
           const edges = trans[s];
           for (let e = 0; e < edges.length; e++) {
@@ -115,36 +142,44 @@ function evaluateLineup7(
             const wp = w * p;
             expR += wp * runs;
             if (ns === 24) {
-              T[start][nextSlot] += wp;
+              tBuf[tRowOffset + nextSlot] += wp;
             } else {
-              nxt[nextSlot][ns] += wp;
+              nxt[nextSlotOffset + ns] += wp;
               mass += wp;
             }
           }
         }
       }
+      const tmp = cur;
       cur = nxt;
+      nxt = tmp;
       if (mass < 1e-5) break;
     }
-    mu[start] = expR;
+    muBuf[start] = expR;
   }
 
-  let u = new Float64Array(K);
+  let u = uBuf;
+  let nu = nuBuf;
+  u.fill(0, 0, K);
   u[0] = 1;
   let totalRuns = 0;
   for (let inn = 0; inn < 7; inn++) {
-    const nu = new Float64Array(K);
+    nu.fill(0, 0, K);
     for (let j = 0; j < K; j++) {
-      totalRuns += u[j] * mu[j];
-      for (let k = 0; k < K; k++) nu[k] += u[j] * T[j][k];
+      const uj = u[j];
+      totalRuns += uj * muBuf[j];
+      const rowOffset = j * K;
+      for (let k = 0; k < K; k++) nu[k] += uj * tBuf[rowOffset + k];
     }
+    const tmp = u;
     u = nu;
+    nu = tmp;
   }
   return totalRuns;
 }
 
 self.onmessage = (ev: MessageEvent<LineupReq>) => {
-  const { probs, adv, pRoe, sbWp = 0, sbRates, csRates, obps, opss } = ev.data;
+  const { requestId, probs, adv, pRoe, sbWp = 0, sbRates, csRates, obps, opss } = ev.data;
   const K = probs.length;
   const baseOrder = Array.from({ length: K }, (_, i) => i);
   const startRuns = evaluateLineup7(baseOrder, probs, adv, pRoe, sbRates, csRates, sbWp);
@@ -196,6 +231,7 @@ self.onmessage = (ev: MessageEvent<LineupReq>) => {
   }
 
   self.postMessage({
+    requestId,
     baselineRuns: Number(startRuns.toFixed(3)),
     bestRuns: Number(bestVal.toFixed(3)),
     gainRuns: Number((bestVal - startRuns).toFixed(3)),

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { memo, useEffect, useMemo, useState } from 'react';
 import { ChevronLeft, ChevronRight, Compass, ShieldAlert } from 'lucide-react';
 import {
   loadPitcherBipSolo,
@@ -245,7 +245,7 @@ function generateFieldDots(bips: Record<string, number> | undefined, pid: string
   return dots;
 }
 
-export function SprayChartCard({ playerId, playerName, playerType, period }: SprayChartCardProps) {
+export const SprayChartCard = memo(function SprayChartCard({ playerId, playerName, playerType, period }: SprayChartCardProps) {
   const [sprayAll, setSprayAll] = useState<Record<string, Record<string, SprayBucket>> | null>(null);
   const [pitBipAll, setPitBipAll] = useState<Record<string, Record<string, PitcherBipBucket>> | null>(null);
   const [selectedScope, setSelectedScope] = useState<string>('career');
@@ -941,4 +941,4 @@ export function SprayChartCard({ playerId, playerName, playerType, period }: Spr
       </div>
     </section>
   );
-}
+});

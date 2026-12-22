@@ -141,10 +141,12 @@ const ACTIVE_STADIUMS = ['태장1구장', '태장2구장', '태장3구장'] as c
   const [dragIdx, setDragIdx] = useState<number | null>(null);
   const [running, setRunning] = useState(false);
   const [result, setResult] = useState<LineupResult | null>(null);
+  const [workerError, setWorkerError] = useState<string | null>(null);
   const [oppLeague, setOppLeague] = useState<string>(leagueFilter);
   const [opponentTeam, setOpponentTeam] = useState('');
   const [previewCard, setPreviewCard] = useState<GeneratedShareCard | null>(null);
   const workerRef = useRef<Worker | null>(null);
+  const workerReqIdRef = useRef(0);
 
   useEffect(() => {
     let alive = true;
@@ -501,8 +503,9 @@ const ACTIVE_STADIUMS = ['태장1구장', '태장2구장', '태장3구장'] as c
 
   const runOptimizer = () => {
     if (lineupRows.length < 3) return;
-    workerRef.current?.terminate();
+    const reqId = ++workerReqIdRef.current;
     setRunning(true);
+    setWorkerError(null);
     setResult(null);
 
     const adv = markovInfo?.adv ?? 0.42;
@@ -542,20 +545,34 @@ const ACTIVE_STADIUMS = ['태장1구장', '태장2구장', '태장3구장'] as c
     const obps = lineupRows.map((r: any) => r.stats.obp || 0);
     const opss = lineupRows.map((r: any) => r.stats.ops || 0);
 
-    const worker = new Worker(new URL('../math/markovLineupWorker.ts', import.meta.url), { type: 'module' });
-    workerRef.current = worker;
-    worker.onmessage = (ev: MessageEvent<LineupResult>) => {
-      setResult(ev.data);
+    try {
+      let worker = workerRef.current;
+      if (!worker) {
+        worker = new Worker(new URL('../math/markovLineupWorker.ts', import.meta.url), { type: 'module' });
+        workerRef.current = worker;
+      }
+      worker.onmessage = (ev: MessageEvent<LineupResult & { requestId?: number }>) => {
+        if (ev.data?.requestId != null && ev.data.requestId !== workerReqIdRef.current) return;
+        setResult(ev.data);
+        setRunning(false);
+      };
+      worker.onerror = (err) => {
+        console.warn('markovLineupWorker 실행 오류:', err);
+        setWorkerError('타순 탐색 엔진 실행 중 오류가 발생했습니다. 잠시 후 다시 시도해 주세요.');
+        setRunning(false);
+        worker?.terminate();
+        workerRef.current = null;
+      };
+      worker.onmessageerror = () => {
+        setWorkerError('타순 탐색 결과를 수신하지 못했습니다. 다시 시도해 주세요.');
+        setRunning(false);
+      };
+      worker.postMessage({ requestId: reqId, probs, adv, pRoe, sbWp: sbLg, sbRates, csRates, obps, opss });
+    } catch (err) {
+      console.warn('markovLineupWorker 생성 실패:', err);
+      setWorkerError('이 환경에서 타순 탐색 워커를 시작할 수 없습니다.');
       setRunning(false);
-      worker.terminate();
-      workerRef.current = null;
-    };
-    worker.onerror = () => {
-      setRunning(false);
-      worker.terminate();
-      workerRef.current = null;
-    };
-    worker.postMessage({ probs, adv, pRoe, sbWp: sbLg, sbRates, csRates, obps, opss });
+    }
   };
 
   const applyBestOrder = () => {
@@ -739,6 +756,12 @@ const ACTIVE_STADIUMS = ['태장1구장', '태장2구장', '태장3구장'] as c
             </button>
           </div>
         </div>
+
+        {workerError && (
+          <div role="alert" className="rounded-lg bg-rose-500/10 border border-rose-400/35 px-3 py-2 text-xs text-rose-200">
+            {workerError}
+          </div>
+        )}
 
         {/* 인터랙티브 야구 그라운드 오더지 + 포지션별/투수 즉시 배치 */}
         <FieldLineupBoard

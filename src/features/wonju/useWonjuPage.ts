@@ -83,7 +83,7 @@ function writeUrlState(
 }
 
 export function useWonjuPage() {
-  const { batters, pitchers, dataStatus, archiveLoaded, lastUpdated, mlInsights } = useWonjuData();
+  const { batters, pitchers, dataStatus, archiveLoaded, lastUpdated, mlInsights, loadWarning } = useWonjuData();
   const allPlayers = useMemo(() => [...batters, ...pitchers], [batters, pitchers]);
   // 연도 × 리그 계열별 기준선 (wRC+ 추정용). 타자 데이터가 바뀔 때만 1회 계산
   const baselines = useMemo(() => buildBatterBaselines(batters), [batters]);
@@ -771,6 +771,7 @@ export function useWonjuPage() {
     openTeamView,
     dataStatus,
     archiveLoaded,
+    loadWarning,
     lastUpdated,
     allPlayers,
     seasonOptions,

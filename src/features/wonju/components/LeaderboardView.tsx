@@ -152,7 +152,7 @@ export default function LeaderboardView({
     [batters, pitchers, topSeasonLabel]
   );
 
-  const duplicateNames = (() => {
+  const duplicateNames = useMemo(() => {
     const counts = new Map<string, number>();
     for (const row of leaderboardRows) {
       const n = row?.player?.name;
@@ -163,7 +163,7 @@ export default function LeaderboardView({
       if (c > 1) dups.add(n);
     }
     return dups;
-  })();
+  }, [leaderboardRows]);
 
   const getPlayerSpanLabel = (player: any) => {
     const years = (player?.seasons || []).map((s: any) => Number(s.year)).filter((y: number) => Number.isFinite(y));

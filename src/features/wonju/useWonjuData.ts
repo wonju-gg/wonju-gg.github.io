@@ -17,6 +17,7 @@ export function useWonjuData() {
   const [archiveLoaded, setArchiveLoaded] = useState(false);
   const [lastUpdated, setLastUpdated] = useState<string | null>(null);
   const [mlInsights, setMlInsights] = useState<any>(null);
+  const [loadWarning, setLoadWarning] = useState<string | null>(null);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -50,10 +51,17 @@ export function useWonjuData() {
           setDataStatus(recentBatters.length === 0 && recentPitchers.length === 0 ? 'empty' : 'live');
 
           // Immediately stream historical archive + ML insights in background
-          fetchJson(`ml_insights.json?v=${ver}`).then(setMlInsights).catch(() => {});
+          fetchJson(`ml_insights.json?v=${ver}`)
+            .then(setMlInsights)
+            .catch((err) => {
+              if (err?.name === 'AbortError') return;
+              console.warn('ml_insights.json 로드 실패:', err);
+              setLoadWarning((prev) => prev || '고급 분석(ML) 데이터를 불러오지 못했습니다. 기본 기록은 정상 이용 가능합니다.');
+            });
           fetchJson(`web/seasons_archive.json?v=${ver}`)
             .then((arc) => {
               if (!Array.isArray(arc?.b) || !Array.isArray(arc?.p)) {
+                setLoadWarning('과거 시즌(2008~2024) 데이터 형식이 올바르지 않아 최신 시즌만 표시합니다.');
                 setArchiveLoaded(true);
                 return;
               }
@@ -62,7 +70,12 @@ export function useWonjuData() {
               setPlayerData({ batters: allBatters, pitchers: allPitchers });
               setArchiveLoaded(true);
             })
-            .catch(() => setArchiveLoaded(true));
+            .catch((err) => {
+              if (err?.name === 'AbortError') return;
+              console.warn('seasons_archive.json 로드 실패:', err);
+              setLoadWarning('과거 시즌(2008~2024) 기록을 불러오지 못해 최신 시즌 기록만 표시합니다.');
+              setArchiveLoaded(true);
+            });
           return;
         } catch (recentErr: any) {
           if (recentErr?.name === 'AbortError') throw recentErr;
@@ -81,7 +94,13 @@ export function useWonjuData() {
         setPlayerData({ batters, pitchers });
         setArchiveLoaded(true);
         setDataStatus(batters.length === 0 && pitchers.length === 0 ? 'empty' : 'live');
-        fetchJson(`ml_insights.json?v=${ver}`).then(setMlInsights).catch(() => {});
+        fetchJson(`ml_insights.json?v=${ver}`)
+          .then(setMlInsights)
+          .catch((err) => {
+            if (err?.name === 'AbortError') return;
+            console.warn('ml_insights.json 로드 실패:', err);
+            setLoadWarning('고급 분석(ML) 데이터를 불러오지 못했습니다. 기본 기록은 정상 이용 가능합니다.');
+          });
       } catch (error: any) {
         if (error?.name !== 'AbortError') {
           console.warn('공개 데이터를 불러오지 못해 예시 데이터를 사용합니다.', error);
@@ -94,5 +113,5 @@ export function useWonjuData() {
     return () => controller.abort();
   }, []);
 
-  return { ...playerData, dataStatus, archiveLoaded, lastUpdated, mlInsights };
+  return { ...playerData, dataStatus, archiveLoaded, lastUpdated, mlInsights, loadWarning };
 }

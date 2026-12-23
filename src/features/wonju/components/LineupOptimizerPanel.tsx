@@ -23,7 +23,7 @@ import {
   loadMathGraph,
   loadMathPriors,
   loadPlayersMeta,
-  loadSpraySummary,
+  loadSprayForPlayers,
   loadStadiums,
   resolveStratumKey,
   type GameMlInsightsData,
@@ -163,6 +163,7 @@ const ACTIVE_STADIUMS = ['태장1구장', '태장2구장', '태장3구장'] as c
   const [assignSummary, setAssignSummary] = useState<DefenseAssignmentResult | null>(null);
   const workerRef = useRef<Worker | null>(null);
   const workerReqIdRef = useRef(0);
+  const sprayAttemptedRef = useRef<Set<string>>(new Set());
 
   // Entry mount: load only lightweight priors (24KB), stadiums (9KB), lineup defense (~110KB)
   useEffect(() => {
@@ -208,21 +209,8 @@ const ACTIVE_STADIUMS = ['태장1구장', '태장2구장', '태장3구장'] as c
     if (panelTab === 'briefing' && !extrasRequested) setExtrasRequested(true);
   }, [panelTab, extrasRequested]);
 
-  // Lazy-load spray_summary (8.5MB) only when explicitly requested
-  useEffect(() => {
-    if (!sprayRequested || sprayAll) return;
-    let alive = true;
-    setSprayLoading(true);
-    loadSpraySummary()
-      .then((d) => alive && d && setSprayAll(d))
-      .finally(() => {
-        if (alive) setSprayLoading(false);
-      });
-    return () => {
-      alive = false;
-    };
-  }, [sprayAll, sprayRequested]);
-
+  // Lazy-load spray shards: 전체 8.5MB 대신 상대 상위 타자(2명)의 ID 샤드만 받는다
+  // (opponentScouting 계산 뒤에 선언된 효과에서 요청)
   useEffect(() => {
     if (leagueFilter !== '전체 리그') {
       setOppLeague(leagueFilter);
@@ -847,6 +835,28 @@ const ACTIVE_STADIUMS = ['태장1구장', '태장2구장', '태장3구장'] as c
       tips: tips.slice(0, 3),
     };
   }, [activeYear, batterBaselines, batters, eraBasis, gameMl, oppBoardRow, pitchers, sprayAll]);
+
+  useEffect(() => {
+    if (!sprayRequested || !opponentScouting) return;
+    const ids = opponentScouting.topBat.map((item) => item.player.id);
+    const missing = ids.filter((id) => !sprayAll?.[id] && !sprayAttemptedRef.current.has(id));
+    if (missing.length === 0) return;
+    missing.forEach((id) => sprayAttemptedRef.current.add(id));
+    let alive = true;
+    setSprayLoading(true);
+    loadSprayForPlayers(missing)
+      .then((d) => {
+        if (!alive) return;
+        // 실패했더라도 버튼이 반복해서 뜨지 않도록 빈 객체로 마감한다
+        setSprayAll((prev) => ({ ...(prev || {}), ...(d || {}) }));
+      })
+      .finally(() => {
+        if (alive) setSprayLoading(false);
+      });
+    return () => {
+      alive = false;
+    };
+  }, [opponentScouting, sprayAll, sprayRequested]);
 
   // SVG convergence curve helper
   const history = result?.history || [];

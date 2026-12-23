@@ -17,6 +17,10 @@ interface ProfileMathLabCardProps {
   batters: any[];
   pitchers?: any[];
   onOpenPlayer: (id: string, type?: 'BATTER' | 'PITCHER') => void;
+  /** 분할 로딩: 해당 선수의 보유 연도가 전부 로드됐는지 */
+  isPlayerYearsComplete?: (id: string) => boolean;
+  /** 디렉터리 선수 최신 정보(이름·최신팀) — 아직 다 로드되지 않은 “닮은 레전드”의 표시용 */
+  playerDirectoryInfo?: (id: string) => { name?: string; team?: string; latestYear?: number } | null;
 }
 
 function getPeakBatterSeason(seasons: any[] | undefined): { year: string; ops: number } | null {
@@ -39,6 +43,8 @@ export function ProfileMathLabCard({
   batters,
   pitchers,
   onOpenPlayer,
+  isPlayerYearsComplete,
+  playerDirectoryInfo,
 }: ProfileMathLabCardProps) {
   const [priors, setPriors] = useState<MathPriorsData | null>(null);
   const [forecasts, setForecasts] = useState<MathForecastsData | null>(null);
@@ -692,8 +698,16 @@ export function ProfileMathLabCard({
               <div className="space-y-1.5">
                 {dtwList.map(([lid, dist, span]) => {
                   const target = batterLookup.get(lid);
-                  const legStats = target?.seasons?.length ? computeBatterStats(target.seasons) : null;
-                  const legPeak = getPeakBatterSeason(target?.seasons);
+                  // 다른 선수의 시즌이 전부 로드되지 않았으면 부분 통산 스탯을 계산하지 않는다
+                  // (디렉터리의 최신 이름·팀으로 표시하고 스탯 줄만 생략)
+                  const complete = isPlayerYearsComplete ? isPlayerYearsComplete(lid) : true;
+                  const dirInfo = playerDirectoryInfo?.(lid) || null;
+                  const legStats = complete && target?.seasons?.length ? computeBatterStats(target.seasons) : null;
+                  const legPeak = complete ? getPeakBatterSeason(target?.seasons) : null;
+                  const legName = complete ? target?.name : dirInfo?.name || target?.name;
+                  const legTeam = complete
+                    ? target?.seasons?.[0]?.team
+                    : dirInfo?.team || target?.seasons?.[0]?.team;
                   const simPct = Math.max(55, Math.min(99, Math.round(Math.exp(-dist * 1.6) * 100)));
                   return (
                     <button
@@ -705,10 +719,10 @@ export function ProfileMathLabCard({
                     >
                       <div className="min-w-0 space-y-0.5">
                         <div className="flex items-center gap-1.5 flex-wrap">
-                          <span className="text-xs font-bold text-white">{target?.name || lid.slice(0, 8)}</span>
+                          <span className="text-xs font-bold text-white">{legName || lid.slice(0, 8)}</span>
                           <span className="text-[11px] text-ink-3">{span}</span>
-                          {target?.seasons?.[0]?.team && (
-                            <span className="text-[11px] text-ink-2 truncate max-w-[120px]">{target.seasons[0].team}</span>
+                          {legTeam && (
+                            <span className="text-[11px] text-ink-2 truncate max-w-[120px]">{legTeam}</span>
                           )}
                         </div>
                         {legStats && (

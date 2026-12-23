@@ -26,6 +26,11 @@ export default function App() {
     pitchers,
     dataStatus,
     archiveLoading,
+    archiveLoaded,
+    loadedYears,
+    ensureYearsLoaded,
+    ensureArchiveLoaded,
+    ensurePlayerYearsLoaded,
     loadWarning,
     lastUpdated,
     allPlayers,
@@ -104,12 +109,17 @@ export default function App() {
     openTeamView,
     handleSort,
     selectedPlayer,
+    selectedPlayerLoading,
+    playerYearsReady,
+    getPlayerDirectoryInfo,
     profileType,
     setProfileType,
     hasBatterProfile,
     hasPitcherProfile,
     profileData,
     compareData,
+    allBatters,
+    allPitchers,
     quickSeasons
   } = useWonjuPage();
 
@@ -185,7 +195,7 @@ export default function App() {
             </button>
           )}
           {dataStatus === 'live' && archiveLoading && (
-            <Pill tone="emerald">과거 시즌(2008~2024) 동기화 중...</Pill>
+            <Pill tone="emerald">과거 시즌 데이터 불러오는 중...</Pill>
           )}
         </PageHero>
       )}
@@ -194,7 +204,20 @@ export default function App() {
       <ErrorBoundary key={activeView} resetKey={activeView} inline>
         <Suspense fallback={<ViewFallback />}>
         {activeView === 'records' ? (
-          <RecordsView batters={batters} pitchers={pitchers} baselines={baselines} pitcherBaselines={pitcherBaselines} eraBasis={eraBasis} onOpenPlayer={openPlayerProfile} />
+          <RecordsView
+            batters={batters}
+            pitchers={pitchers}
+            baselines={baselines}
+            pitcherBaselines={pitcherBaselines}
+            eraBasis={eraBasis}
+            onOpenPlayer={openPlayerProfile}
+            availableYears={seasonOptions.filter((s) => s !== 'ALL')}
+            loadedYears={loadedYears}
+            archiveLoaded={archiveLoaded}
+            archiveLoading={archiveLoading}
+            ensureYears={ensureYearsLoaded}
+            ensureAllYears={ensureArchiveLoaded}
+          />
         ) : activeView === 'goldglove' ? (
           <GoldGloveView onOpenPlayer={openPlayerProfile} />
         ) : activeView === 'team' ? (
@@ -285,6 +308,9 @@ export default function App() {
                 pitchers={pitchers}
                 batterBaselines={baselines}
                 pitcherBaselines={pitcherBaselines}
+                selectedPlayerLoading={selectedPlayerLoading}
+                isPlayerYearsComplete={playerYearsReady}
+                playerDirectoryInfo={getPlayerDirectoryInfo}
               />
             )}
 
@@ -306,6 +332,11 @@ export default function App() {
                 mlInsights={mlInsights}
                 batters={batters}
                 pitchers={pitchers}
+                allBatters={allBatters}
+                allPitchers={allPitchers}
+                ensurePlayerYears={(id: string) => {
+                  void ensurePlayerYearsLoaded(id);
+                }}
               />
             )}
           </main>

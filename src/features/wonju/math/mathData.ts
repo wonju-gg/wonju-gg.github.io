@@ -543,8 +543,47 @@ export function loadGameMlInsights(): Promise<GameMlInsightsData | null> {
   return cachedLoad('gameMl', 'math/game_ml_insights.json');
 }
 
-export function loadSpraySummary(): Promise<Record<string, Record<string, SprayBucket>> | null> {
-  return cachedLoad('spray', 'games/spray_summary.json');
+const sprayShardPromises = new Map<string, Promise<Record<string, Record<string, SprayBucket>> | null>>();
+
+/**
+ * 타구 방향 스프레이 요약은 선수 ID 첫 2자(소문자) 샤드로 분할되어 있다
+ * (public/data/games/spray/{prefix}.json). 전체 8.5MB 대신 필요한 선수의 샤드만 받는다.
+ */
+export function sprayShardPrefix(playerId: string): string {
+  return String(playerId || '')
+    .trim()
+    .slice(0, 2)
+    .toLowerCase();
+}
+
+function loadSprayShard(prefix: string): Promise<Record<string, Record<string, SprayBucket>> | null> {
+  const cached = sprayShardPromises.get(prefix);
+  if (cached) return cached;
+  const promise = fetchJsonPath<Record<string, Record<string, SprayBucket>>>(`games/spray/${prefix}.json`).then(
+    (data) => {
+      if (data == null) sprayShardPromises.delete(prefix); // 실패 시 재시도 가능하게
+      return data;
+    }
+  );
+  sprayShardPromises.set(prefix, promise);
+  return promise;
+}
+
+export async function loadSprayForPlayers(
+  playerIds: string[]
+): Promise<Record<string, Record<string, SprayBucket>> | null> {
+  const prefixes = Array.from(
+    new Set(playerIds.map(sprayShardPrefix).filter((prefix) => prefix.length === 2))
+  );
+  if (prefixes.length === 0) return {};
+  const shards = await Promise.all(prefixes.map((prefix) => loadSprayShard(prefix)));
+  if (shards.every((shard) => shard == null)) return null;
+  const merged: Record<string, Record<string, SprayBucket>> = {};
+  for (const shard of shards) {
+    if (!shard) continue;
+    Object.assign(merged, shard);
+  }
+  return merged;
 }
 
 export function loadPlayersMeta(): Promise<Record<string, PlayerBoxMeta> | null> {

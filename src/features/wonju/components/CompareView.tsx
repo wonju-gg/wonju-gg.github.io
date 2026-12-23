@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { ArrowLeftRight, Award, BarChart3, Check, Link2, Swords } from 'lucide-react';
 import { formatInnings, formatRate } from '../domain';
 import { ArchetypeChip, PlayerSearchSelect, TeamBadge, TierBadge } from './Shared';
@@ -21,6 +21,10 @@ export type CompareViewProps = {
   mlInsights?: any;
   batters?: any[];
   pitchers?: any[];
+  /** 분할 로딩: 미로드 연도 선수 포함 풀(디렉터리)과 선수별 시즌 로더 */
+  allBatters?: any[];
+  allPitchers?: any[];
+  ensurePlayerYears?: (id: string) => void | Promise<void>;
 };
 
 export default function CompareView({
@@ -40,20 +44,42 @@ export default function CompareView({
   mlInsights,
   batters = [],
   pitchers = [],
+  allBatters,
+  allPitchers,
+  ensurePlayerYears
 }: CompareViewProps) {
   const [copied, setCopied] = useState(false);
   const [crossMode, setCrossMode] = useState(false);
   const [matchBatterId, setMatchBatterId] = useState('');
   const [matchPitcherId, setMatchPitcherId] = useState('');
 
+  const allBatterPool = allBatters && allBatters.length > 0 ? allBatters : batters;
+  const allPitcherPool = allPitchers && allPitchers.length > 0 ? allPitchers : pitchers;
+
+  // 검색 선택 목록은 디렉터리 포함 풀을 쓰고, 매치업 계산은 실제 로드된 풀에서 찾는다
+  const matchBatterRow = useMemo(
+    () => allBatterPool.find((p) => p.id === matchBatterId) || batters[0] || allBatterPool[0] || null,
+    [allBatterPool, batters, matchBatterId]
+  );
+  const matchPitcherRow = useMemo(
+    () => allPitcherPool.find((p) => p.id === matchPitcherId) || pitchers[0] || allPitcherPool[0] || null,
+    [allPitcherPool, pitchers, matchPitcherId]
+  );
   const matchBatter = useMemo(
-    () => batters.find((p) => p.id === matchBatterId) || batters[0] || null,
-    [batters, matchBatterId],
+    () => (matchBatterRow ? batters.find((p) => p.id === matchBatterRow.id) || null : null),
+    [batters, matchBatterRow]
   );
   const matchPitcher = useMemo(
-    () => pitchers.find((p) => p.id === matchPitcherId) || pitchers[0] || null,
-    [pitchers, matchPitcherId],
+    () => (matchPitcherRow ? pitchers.find((p) => p.id === matchPitcherRow.id) || null : null),
+    [pitchers, matchPitcherRow]
   );
+
+  // 투타 맞대결 선택 선수의 전체 시즌 로드 보장
+  useEffect(() => {
+    if (!crossMode) return;
+    if (matchBatterRow) void ensurePlayerYears?.(matchBatterRow.id);
+    if (matchPitcherRow) void ensurePlayerYears?.(matchPitcherRow.id);
+  }, [crossMode, matchBatterRow, matchPitcherRow, ensurePlayerYears]);
 
   const handleCopy = async () => {
     const { copyShareUrl } = await import('../shareCard');
@@ -155,9 +181,9 @@ export default function CompareView({
                     <div className="bg-card border-2 border-brand/50 rounded-xl p-5 space-y-3">
                       <div className="flex items-center justify-between">
                         <span className="text-xs font-black text-brand-soft">타자 선택</span>
-                        {matchBatter && (
+                        {matchBatterRow && (
                           <button
-                            onClick={() => openPlayerProfile(matchBatter.id, 'BATTER')}
+                            onClick={() => openPlayerProfile(matchBatterRow.id, 'BATTER')}
                             className="text-xs font-semibold text-brand-soft hover:underline"
                           >
                             도감 상세 →
@@ -165,8 +191,8 @@ export default function CompareView({
                         )}
                       </div>
                       <PlayerSearchSelect
-                        players={batters}
-                        selectedId={matchBatter?.id || ''}
+                        players={allBatterPool}
+                        selectedId={matchBatterRow?.id || ''}
                         onSelect={setMatchBatterId}
                         accent="blue"
                         placeholder="타자 이름, 등번호, 팀명 검색..."
@@ -176,9 +202,9 @@ export default function CompareView({
                     <div className="bg-card border-2 border-rose-500/50 rounded-xl p-5 space-y-3">
                       <div className="flex items-center justify-between">
                         <span className="text-xs font-black text-rose-400">투수 선택</span>
-                        {matchPitcher && (
+                        {matchPitcherRow && (
                           <button
-                            onClick={() => openPlayerProfile(matchPitcher.id, 'PITCHER')}
+                            onClick={() => openPlayerProfile(matchPitcherRow.id, 'PITCHER')}
                             className="text-xs font-semibold text-rose-400 hover:underline"
                           >
                             도감 상세 →
@@ -186,8 +212,8 @@ export default function CompareView({
                         )}
                       </div>
                       <PlayerSearchSelect
-                        players={pitchers}
-                        selectedId={matchPitcher?.id || ''}
+                        players={allPitcherPool}
+                        selectedId={matchPitcherRow?.id || ''}
                         onSelect={setMatchPitcherId}
                         accent="rose"
                         placeholder="투수 이름, 등번호, 팀명 검색..."
@@ -195,8 +221,12 @@ export default function CompareView({
                     </div>
                   </section>
 
-                  {matchBatter && matchPitcher && (
+                  {matchBatter && matchPitcher ? (
                     <CrossMatchupPanel batter={matchBatter} pitcher={matchPitcher} period={comparePeriod} mlInsights={mlInsights} />
+                  ) : (
+                    <section className="bg-card rounded-xl py-10 px-4 text-center text-sm text-ink-2">
+                      선수 시즌 기록을 불러오는 중...
+                    </section>
                   )}
                 </>
               ) : (
@@ -214,7 +244,7 @@ export default function CompareView({
                   </div>
                   <PlayerSearchSelect
                     players={compareData.pool}
-                    selectedId={compareData.a?.player.id || ''}
+                    selectedId={compareData.a?.player.id || compareData.aId || ''}
                     onSelect={setComparePlayerA}
                     accent="blue"
                     placeholder="선수 A 이름, 등번호, 팀명 검색..."
@@ -232,6 +262,8 @@ export default function CompareView({
                         도감 상세 보기 →
                       </button>
                     </div>
+                  ) : compareData.aId ? (
+                    <p className="text-[11px] text-ink-3 pt-1">선수 시즌 기록을 불러오는 중...</p>
                   ) : (
                     <p className="text-[11px] text-ink-3 pt-1">비교할 첫 번째 선수를 검색해 선택하세요.</p>
                   )}
@@ -266,7 +298,7 @@ export default function CompareView({
                   </div>
                   <PlayerSearchSelect
                     players={compareData.pool}
-                    selectedId={compareData.b?.player.id || ''}
+                    selectedId={compareData.b?.player.id || compareData.bId || ''}
                     onSelect={setComparePlayerB}
                     accent="rose"
                     placeholder="선수 B 이름, 등번호, 팀명 검색..."
@@ -284,6 +316,8 @@ export default function CompareView({
                         도감 상세 보기 →
                       </button>
                     </div>
+                  ) : compareData.bId ? (
+                    <p className="text-[11px] text-ink-3 pt-1">선수 시즌 기록을 불러오는 중...</p>
                   ) : (
                     <p className="text-[11px] text-ink-3 pt-1">비교할 두 번째 선수를 검색해 선택하세요.</p>
                   )}
@@ -291,12 +325,19 @@ export default function CompareView({
               </section>
 
               {!compareData.a || !compareData.b ? (
-                <section className="bg-card rounded-xl py-12 px-4 text-center">
-                  <p className="text-sm font-bold text-white">선수 A와 선수 B를 모두 선택해 주세요</p>
-                  <p className="mt-1.5 text-xs text-ink-2">
-                    이름을 입력하면 가장 최신 시즌 기록과 소속팀이 함께 표시되며, 기본적으로 <strong className="text-slate-200">역대 통산</strong> 기록으로 비교합니다.
-                  </p>
-                </section>
+                (compareData.aId && !compareData.a) || (compareData.bId && !compareData.b) ? (
+                  <section className="bg-card rounded-xl py-12 px-4 text-center">
+                    <p className="text-sm font-bold text-white">선수 시즌 기록을 불러오는 중...</p>
+                    <p className="mt-1.5 text-xs text-ink-2">선택한 선수의 전체 시즌 기록을 준비하고 있습니다.</p>
+                  </section>
+                ) : (
+                  <section className="bg-card rounded-xl py-12 px-4 text-center">
+                    <p className="text-sm font-bold text-white">선수 A와 선수 B를 모두 선택해 주세요</p>
+                    <p className="mt-1.5 text-xs text-ink-2">
+                      이름을 입력하면 가장 최신 시즌 기록과 소속팀이 함께 표시되며, 기본적으로 <strong className="text-slate-200">역대 통산</strong> 기록으로 비교합니다.
+                    </p>
+                  </section>
+                )
               ) : (
               <>
               <BayesianSameRolePanel

@@ -55,6 +55,9 @@ export type ProfileViewProps = {
   pitchers: any[];
   batterBaselines: BatterBaselines;
   pitcherBaselines: PitcherBaselines;
+  selectedPlayerLoading?: boolean;
+  isPlayerYearsComplete?: (id: string) => boolean;
+  playerDirectoryInfo?: (id: string) => { name?: string; team?: string; latestYear?: number } | null;
 };
 
 export default function ProfileView({
@@ -79,7 +82,10 @@ export default function ProfileView({
   batters,
   pitchers,
   batterBaselines,
-  pitcherBaselines
+  pitcherBaselines,
+  selectedPlayerLoading = false,
+  isPlayerYearsComplete,
+  playerDirectoryInfo
 }: ProfileViewProps) {
   const [copied, setCopied] = useState(false);
   const [previewCard, setPreviewCard] = useState<GeneratedShareCard | null>(null);
@@ -241,6 +247,16 @@ export default function ProfileView({
       setTimeout(() => setCopied(false), 1800);
     }
   };
+  if (selectedPlayerLoading) {
+    return (
+      <div className="space-y-5">
+        <section className="bg-card rounded-xl p-10 text-center">
+          <h1 className="text-base font-black text-white">선수 시즌 기록 불러오는 중...</h1>
+          <p className="mt-2 text-xs text-ink-2">해당 선수의 시즌별 기록을 불러오고 있습니다.</p>
+        </section>
+      </div>
+    );
+  }
   if (!selectedPlayer || !profileData) {
     return (
       <div className="space-y-5">
@@ -963,6 +979,8 @@ export default function ProfileView({
               batters={batters}
               pitchers={pitchers}
               onOpenPlayer={openPlayerProfile}
+              isPlayerYearsComplete={isPlayerYearsComplete}
+              playerDirectoryInfo={playerDirectoryInfo}
             />
 
             {/* Python 경량 ML 인사이트: 기대 성적 & 닮은꼴 선수 TOP 3 */}

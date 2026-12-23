@@ -1,4 +1,4 @@
-import { useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
 import TIER_RULES from '../../../config/tier-rules.json';
 import {
   MOCK_BATTERS,
@@ -100,8 +100,14 @@ export function useWonjuPage() {
     dataStatus,
     archiveLoaded,
     archiveLoading,
-    archiveCutoffYear,
+    availableYears,
+    loadedYears,
+    playersIndex,
+    playersIndexLoaded,
     ensureArchiveLoaded,
+    ensureYearsLoaded,
+    ensurePlayerYearsLoaded,
+    ensurePlayersIndexLoaded,
     ensureMlInsightsLoaded,
     lastUpdated,
     mlInsights,
@@ -117,19 +123,129 @@ export function useWonjuPage() {
     for (const p of pitchers) map.set(p.id, p);
     return map;
   }, [pitchers]);
-  const allPlayers = useMemo(() => [...batters, ...pitchers], [batters, pitchers]);
+
+  // 아직 로드되지 않은 연도의 선수는 players.json 디렉터리(경량)로 검색·선택만 가능하게 한다.
+  // 선택하면 ensurePlayerYearsLoaded 가 해당 선수의 연도 파일만 받아온다.
+  const directoryPlayers = useMemo(() => {
+    if (!playersIndex) return [];
+    const loadedKeys = new Set<string>();
+    for (const p of batters) loadedKeys.add(`${p.id}|${p.type}`);
+    for (const p of pitchers) loadedKeys.add(`${p.id}|${p.type}`);
+    const out: any[] = [];
+    for (const row of playersIndex.players || []) {
+      if (!Array.isArray(row) || row.length < 6) continue;
+      const id = String(row[0] || '');
+      const name = String(row[1] || '이름 미상');
+      const type: 'BATTER' | 'PITCHER' = row[2] === 'P' ? 'PITCHER' : 'BATTER';
+      const latestYear = row[3];
+      const team = String(row[4] || '팀 정보 없음');
+      const backNumber = row[5] ?? null;
+      const teams = Array.isArray(row[6]) ? row[6] : undefined;
+      if (!id || loadedKeys.has(`${id}|${type}`)) continue;
+      out.push({
+        id,
+        name,
+        backNumber,
+        type,
+        position: type === 'PITCHER' ? '투수' : '타자',
+        batsThrows: '원주시 사회인야구 기록',
+        seasons: [
+          {
+            year: String(latestYear),
+            name,
+            team,
+            league: '',
+            backNumber
+          }
+        ],
+        _directory: true,
+        _teams: teams
+      });
+    }
+    return out;
+  }, [playersIndex, batters, pitchers]);
+  const allPlayers = useMemo(
+    () => [...batters, ...pitchers, ...directoryPlayers],
+    [batters, pitchers, directoryPlayers]
+  );
+  const directoryBatters = useMemo(
+    () => directoryPlayers.filter((p) => p.type === 'BATTER'),
+    [directoryPlayers]
+  );
+  const directoryPitchers = useMemo(
+    () => directoryPlayers.filter((p) => p.type === 'PITCHER'),
+    [directoryPlayers]
+  );
+  const allBatters = useMemo(() => [...batters, ...directoryBatters], [batters, directoryBatters]);
+  const allPitchers = useMemo(() => [...pitchers, ...directoryPitchers], [pitchers, directoryPitchers]);
+  const hasKnownPlayer = useCallback(
+    (id: string | null) =>
+      Boolean(id && (batterById.has(id) || pitcherById.has(id) || directoryPlayers.some((p) => p.id === id))),
+    [batterById, pitcherById, directoryPlayers]
+  );
+  const resolveKnownPlayerType = useCallback(
+    (id: string, preferredType?: 'BATTER' | 'PITCHER'): 'BATTER' | 'PITCHER' => {
+      const hasBatter = batterById.has(id) || directoryPlayers.some((p) => p.id === id && p.type === 'BATTER');
+      const hasPitcher = pitcherById.has(id) || directoryPlayers.some((p) => p.id === id && p.type === 'PITCHER');
+      return preferredType === 'PITCHER' && hasPitcher
+        ? 'PITCHER'
+        : preferredType === 'BATTER' && hasBatter
+        ? 'BATTER'
+        : hasBatter
+        ? 'BATTER'
+        : 'PITCHER';
+    },
+    [batterById, pitcherById, directoryPlayers]
+  );
+  const findKnownPlayer = useCallback(
+    (id: string, preferredType?: 'BATTER' | 'PITCHER'): any => {
+      if (preferredType === 'PITCHER') {
+        return pitcherById.get(id) || directoryPlayers.find((p) => p.id === id && p.type === 'PITCHER') || null;
+      }
+      if (preferredType === 'BATTER') {
+        return batterById.get(id) || directoryPlayers.find((p) => p.id === id && p.type === 'BATTER') || null;
+      }
+      return batterById.get(id) || pitcherById.get(id) || directoryPlayers.find((p) => p.id === id) || null;
+    },
+    [batterById, pitcherById, directoryPlayers]
+  );
+  // 디렉터리의 선수 최신 정보(이름·최신팀) — 부분 로드된 다른 선수의 표시용
+  const playerDirectoryById = useMemo(() => {
+    const map = new Map<string, { name: string; type: 'BATTER' | 'PITCHER'; latestYear: number; team: string; backNumber: any }>();
+    if (!playersIndex) return map;
+    for (const row of playersIndex.players || []) {
+      if (!Array.isArray(row) || row.length < 6) continue;
+      const id = String(row[0] || '');
+      if (!id) continue;
+      const entry = {
+        name: String(row[1] || ''),
+        type: (row[2] === 'P' ? 'PITCHER' : 'BATTER') as 'BATTER' | 'PITCHER',
+        latestYear: Number(row[3]) || 0,
+        team: String(row[4] || ''),
+        backNumber: row[5] ?? null
+      };
+      const prev = map.get(id);
+      if (!prev || (prev.type !== 'BATTER' && entry.type === 'BATTER')) map.set(id, entry);
+    }
+    return map;
+  }, [playersIndex]);
+  const getPlayerDirectoryInfo = useCallback(
+    (id: string) => playerDirectoryById.get(id) || null,
+    [playerDirectoryById]
+  );
   // 연도 × 리그 계열별 기준선 (wRC+ 추정용). 타자 데이터가 바뀔 때만 1회 계산
   const baselines = useMemo(() => buildBatterBaselines(batters), [batters]);
   const pitcherBaselines = useMemo(() => buildPitcherBaselines(pitchers), [pitchers]);
 
-  const seasonOptions = useMemo(
-    () =>
-      [
-        'ALL',
-        ...new Set(allPlayers.flatMap((player) => player.seasons.map((season: any) => String(season.year))))
-      ].sort((a, b) => (a === 'ALL' ? -1 : b === 'ALL' ? 1 : Number(b) - Number(a))),
-    [allPlayers]
-  );
+  // 연도 목록은 매니페스트(또는 레거시 로드 데이터) 기준으로 모든 시즌을 먼저 보여준다
+  const seasonOptions = useMemo(() => {
+    const yearSet = new Set<string>();
+    for (const y of availableYears) yearSet.add(String(y));
+    for (const player of allPlayers) {
+      for (const season of player.seasons || []) yearSet.add(String(season.year));
+    }
+    return ['ALL', ...Array.from(yearSet).sort((a, b) => Number(b) - Number(a))];
+  }, [availableYears, allPlayers]);
 
   const seasonSpanLabel = useMemo(() => {
     const years = seasonOptions.filter((s) => s !== 'ALL').map(Number);
@@ -182,21 +298,63 @@ export function useWonjuPage() {
 
   const leagueOptions = LEAGUE_FILTER_OPTIONS.filter((lg) => lg !== '전체 리그');
 
-  // 통산·과거 시즌·상세 뷰 진입 시에만 9.2MB 과거 시즌 번들 지연 로드
+  // 뷰·연도·선수 단위 지연 로딩 오케스트레이션 (9.4MB 아카이브를 통째로 받지 않는다)
   useEffect(() => {
-    if (dataStatus !== 'live' || archiveLoaded) return;
-    const isPastYear = period !== 'ALL' && Number(period) < archiveCutoffYear;
-    const needsArchive =
-      period === 'ALL' ||
-      isPastYear ||
-      activeView === 'records' ||
-      activeView === 'profile' ||
-      activeView === 'compare' ||
-      activeView === 'team';
-    if (needsArchive) {
-      void ensureArchiveLoaded();
+    if (dataStatus !== 'live') return;
+    if (activeView === 'leaderboard') {
+      if (period === 'ALL') {
+        if (!archiveLoaded) void ensureArchiveLoaded();
+      } else if (period) {
+        void ensureYearsLoaded([Number(period)]);
+      }
+      return;
     }
-  }, [activeView, archiveCutoffYear, archiveLoaded, dataStatus, ensureArchiveLoaded, period]);
+    if (activeView === 'team') {
+      if (!archiveLoaded) void ensureArchiveLoaded();
+      return;
+    }
+    if (activeView === 'profile') {
+      void ensurePlayersIndexLoaded();
+      if (!selectedPlayerId) {
+        // 도감 검색 허브: TOP5는 period 연도만 있으면 된다
+        if (period === 'ALL') {
+          if (!archiveLoaded) void ensureArchiveLoaded();
+        } else if (period) {
+          void ensureYearsLoaded([Number(period)]);
+        }
+      }
+      return;
+    }
+    if (activeView === 'compare') {
+      void ensurePlayersIndexLoaded();
+      if (comparePeriod === 'ALL') {
+        if (comparePlayerA) void ensurePlayerYearsLoaded(comparePlayerA);
+        if (comparePlayerB) void ensurePlayerYearsLoaded(comparePlayerB);
+      } else if (comparePeriod) {
+        void ensureYearsLoaded([Number(comparePeriod)]);
+        if (comparePlayerA) void ensurePlayerYearsLoaded(comparePlayerA);
+        if (comparePlayerB) void ensurePlayerYearsLoaded(comparePlayerB);
+      }
+    }
+    // records 뷰는 RecordsView 가 선택 연도·모드에 맞춰 ensureYearsLoaded / ensureArchiveLoaded 를 직접 호출
+  }, [activeView, archiveLoaded, comparePeriod, comparePlayerA, comparePlayerB, dataStatus, ensureArchiveLoaded, ensurePlayerYearsLoaded, ensurePlayersIndexLoaded, ensureYearsLoaded, period, selectedPlayerId]);
+
+  // 프로필에 선택된 선수의 전체 시즌(최근+과거) 연도 파일을 로드
+  const [playerResolveDone, setPlayerResolveDone] = useState(false);
+  useEffect(() => {
+    if (dataStatus !== 'live' || activeView !== 'profile' || !selectedPlayerId) {
+      setPlayerResolveDone(false);
+      return;
+    }
+    let alive = true;
+    setPlayerResolveDone(false);
+    void Promise.resolve(ensurePlayerYearsLoaded(selectedPlayerId)).finally(() => {
+      if (alive) setPlayerResolveDone(true);
+    });
+    return () => {
+      alive = false;
+    };
+  }, [activeView, dataStatus, ensurePlayerYearsLoaded, selectedPlayerId]);
 
   // 초기 기본 연도(2026)가 데이터셋에 없으면 최신 연도로 자동 보정
   useEffect(() => {
@@ -213,13 +371,15 @@ export function useWonjuPage() {
     const urlPlayer = initialUrl.current.player ? resolvePlayerId(initialUrl.current.player) : null;
     const urlA = initialUrl.current.a ? resolvePlayerId(initialUrl.current.a) : null;
     const urlB = initialUrl.current.b ? resolvePlayerId(initialUrl.current.b) : null;
-    const hasPlayer = (id: string | null) => Boolean(id && (batterById.has(id) || pitcherById.has(id)));
+    // 로드된 선수 + players.json 디렉터리(미로드 연도 선수) 모두 해석 가능
+    const hasPlayer = (id: string | null) => hasKnownPlayer(id);
+    const playerMetaHydrated = archiveLoaded || playersIndexLoaded;
 
     if (!urlHydratedRef.current.player) {
       if (hasPlayer(urlPlayer)) {
         setSelectedPlayerIdState(urlPlayer as string);
         urlHydratedRef.current.player = true;
-      } else if (archiveLoaded) {
+      } else if (playerMetaHydrated) {
         // 이미 사용자가 선택한 선수가 있으면 ''로 덮어쓰지 않는다 (홈에서 선수 클릭 직후 아카이브가 도착해도 도감 상세 유지)
         if (!selectedPlayerId) setSelectedPlayerIdState('');
         urlHydratedRef.current.player = true;
@@ -229,17 +389,17 @@ export function useWonjuPage() {
     if (!urlHydratedRef.current.compare) {
       const readyA = !urlA || hasPlayer(urlA);
       const readyB = !urlB || hasPlayer(urlB);
-      if ((readyA && readyB) || archiveLoaded) {
+      if ((readyA && readyB) || playerMetaHydrated) {
         const resolvedA = hasPlayer(urlA) ? (urlA as string) : '';
         const resolvedB = hasPlayer(urlB) ? (urlB as string) : '';
-        const playerAObj = resolvedA ? batterById.get(resolvedA) || pitcherById.get(resolvedA) : null;
+        const playerAObj = resolvedA ? findKnownPlayer(resolvedA) : null;
         setCompareType(playerAObj?.type || (batters.length > 0 ? 'BATTER' : 'PITCHER'));
         setComparePlayerAState(resolvedA);
         setComparePlayerBState(resolvedB);
         urlHydratedRef.current.compare = true;
       }
     }
-  }, [allPlayers.length, archiveLoaded, batterById, batters.length, dataStatus, pitcherById, selectedPlayerId]);
+  }, [allPlayers.length, archiveLoaded, batterById, batters.length, dataStatus, findKnownPlayer, hasKnownPlayer, pitcherById, playersIndexLoaded, selectedPlayerId]);
 
   useEffect(() => {
     function handleClickOutside(e: MouseEvent) {
@@ -304,8 +464,7 @@ export function useWonjuPage() {
 
   const setProfileType = (nextType: 'BATTER' | 'PITCHER') => {
     setProfileTypeState(nextType);
-    const nextPool = nextType === 'BATTER' ? batters : pitchers;
-    const nextPlayer = nextPool.find((p) => p.id === selectedPlayerId) || null;
+    const nextPlayer = findKnownPlayer(selectedPlayerId, nextType);
     setProfilePeriod(latestSeasonForPlayer(nextPlayer));
     if (activeView === 'profile' && selectedPlayerId) {
       writeUrlState({ view: 'profile', player: selectedPlayerId, type: nextType }, 'replace');
@@ -322,18 +481,8 @@ export function useWonjuPage() {
       }
       return;
     }
-    const hasBatter = batters.some((p) => p.id === id);
-    const hasPitcher = pitchers.some((p) => p.id === id);
-    const nextType: 'BATTER' | 'PITCHER' =
-      preferredType === 'PITCHER' && hasPitcher
-        ? 'PITCHER'
-        : preferredType === 'BATTER' && hasBatter
-        ? 'BATTER'
-        : hasBatter
-        ? 'BATTER'
-        : 'PITCHER';
-    const nextPool = nextType === 'BATTER' ? batters : pitchers;
-    const nextPlayer = nextPool.find((p) => p.id === id) || null;
+    const nextType = resolveKnownPlayerType(id, preferredType);
+    const nextPlayer = findKnownPlayer(id, nextType);
     setSelectedPlayerIdState(id);
     setProfileTypeState(nextType);
     setProfilePeriod(latestSeasonForPlayer(nextPlayer));
@@ -370,16 +519,18 @@ export function useWonjuPage() {
   const deferredTableQuery = useDeferredValue(tableQuery);
 
   // ml_insights.json(약 209KB gz)은 홈 초기 로드에서 받지 않고 프로필·비교·검색 진입 시에만 지연 로드한다.
+  // 검색 시에는 선수 디렉터리(players.json)도 함께 로드해 과거 시즌만 뛴 선수까지 찾을 수 있게 한다.
   useEffect(() => {
     if (dataStatus !== 'live') return;
-    const needsMlInsights =
-      activeView === 'profile' ||
-      activeView === 'compare' ||
-      (searchOpen && deferredSearchQuery.trim().length > 0);
+    const searching = searchOpen && deferredSearchQuery.trim().length > 0;
+    const needsMlInsights = activeView === 'profile' || activeView === 'compare' || searching;
     if (needsMlInsights) {
       void ensureMlInsightsLoaded();
     }
-  }, [activeView, dataStatus, deferredSearchQuery, ensureMlInsightsLoaded, searchOpen]);
+    if (searching) {
+      void ensurePlayersIndexLoaded();
+    }
+  }, [activeView, dataStatus, deferredSearchQuery, ensureMlInsightsLoaded, ensurePlayersIndexLoaded, searchOpen]);
 
   const setSelectedTeam = (team: string) => {
     setSelectedTeamState(team);
@@ -428,17 +579,8 @@ export function useWonjuPage() {
   const openPlayerProfile = (playerId: string, preferredType?: 'BATTER' | 'PITCHER') => {
     // 직접 진입한 선수 선택을 초기 URL 하이드레이션(아카이브 도착 시)이 덮어쓰지 않도록 표시
     urlHydratedRef.current.player = true;
-    const hasBatter = batters.some((p) => p.id === playerId);
-    const hasPitcher = pitchers.some((p) => p.id === playerId);
-    const nextType: 'BATTER' | 'PITCHER' =
-      preferredType === 'PITCHER' && hasPitcher
-        ? 'PITCHER'
-        : preferredType === 'BATTER' && hasBatter
-        ? 'BATTER'
-        : hasBatter
-        ? 'BATTER'
-        : 'PITCHER';
-    const targetObj = (nextType === 'BATTER' ? batters : pitchers).find((p) => p.id === playerId);
+    const nextType = resolveKnownPlayerType(playerId, preferredType);
+    const targetObj = findKnownPlayer(playerId, nextType);
     if (targetObj) {
       setRecentSearches(
         saveRecentSearch({
@@ -479,7 +621,7 @@ export function useWonjuPage() {
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
-  // 글로벌 검색 결과
+  // 글로벌 검색 결과 (미로드 연도 선수는 디렉터리의 소속팀 히스토리까지 매칭)
   const searchResults = useMemo(() => {
     const q = deferredSearchQuery.trim().toLowerCase();
     if (!q) return [];
@@ -490,7 +632,8 @@ export function useWonjuPage() {
           p.name.toLowerCase().includes(q) ||
           p.id.toLowerCase().includes(q) ||
           latest?.team?.toLowerCase().includes(q) ||
-          p.seasons.some((s: any) => s.team.toLowerCase().includes(q))
+          p.seasons.some((s: any) => s.team.toLowerCase().includes(q)) ||
+          (Array.isArray(p._teams) && p._teams.some((t: string) => String(t).toLowerCase().includes(q)))
         );
       })
       .slice(0, 10);
@@ -766,6 +909,34 @@ export function useWonjuPage() {
     [pitcherById, selectedPlayer]
   );
 
+  // 특정 선수의 보유 연도가 전부 로드됐는지 (players.json 인덱스 기준, 레거시 폴백은 archiveLoaded)
+  const playerYearsReady = useCallback(
+    (id: string): boolean => {
+      if (!id) return false;
+      if (playersIndex) {
+        const rec = playersIndex.playerYears?.[id];
+        if (!rec) return true; // 인덱스에 없는 ID — 대기하지 않고 기존 폴백 동작
+        const loaded = new Set(loadedYears.map(Number));
+        const yrs = [...(rec.B || []), ...(rec.P || [])].map(Number).filter(Number.isFinite);
+        return yrs.every((y) => loaded.has(y));
+      }
+      return archiveLoaded;
+    },
+    [playersIndex, loadedYears, archiveLoaded]
+  );
+
+  // 선택한 선수의 보유 연도가 전부 로드되기 전까지는 부분 통산 수치를 보여주지 않는다
+  const selectedPlayerYearsReady = useMemo(
+    () => playerYearsReady(selectedPlayerId),
+    [playerYearsReady, selectedPlayerId]
+  );
+
+  const selectedPlayerLoading =
+    activeView === 'profile' &&
+    Boolean(selectedPlayerId) &&
+    !selectedPlayerYearsReady &&
+    !playerResolveDone;
+
   // 선수가 바뀌면 해당 선수의 최신 보유 시즌을 기본값으로 맞춘다(수동 기간 선택은 유지).
   useEffect(() => {
     if (!selectedPlayer) return;
@@ -839,12 +1010,18 @@ export function useWonjuPage() {
   // 1:1 매치업 데이터
   // ==========================================================================
   const compareData = useMemo(() => {
-    if (activeView !== 'compare') return { pool: [], a: null, b: null };
-    const pool = compareType === 'BATTER' ? batters : pitchers;
-    if (pool.length === 0) return { pool, a: null, b: null };
-    const pA = comparePlayerA ? pool.find((p) => p.id === comparePlayerA) || null : null;
-    const pB = comparePlayerB ? pool.find((p) => p.id === comparePlayerB) || null : null;
+    if (activeView !== 'compare') return { pool: [], a: null, b: null, aId: '', bId: '' };
+    const pool = compareType === 'BATTER' ? allBatters : allPitchers;
+    const loadedPool = compareType === 'BATTER' ? batters : pitchers;
+    const pA = comparePlayerA ? loadedPool.find((p) => p.id === comparePlayerA) || null : null;
+    const pB = comparePlayerB ? loadedPool.find((p) => p.id === comparePlayerB) || null : null;
+    if (pool.length === 0) return { pool, a: null, b: null, aId: comparePlayerA, bId: comparePlayerB };
     const isCareer = comparePeriod === 'ALL';
+    // 비교할 두 선수의 시즌(또는 선택 연도)이 전부 로드되기 전에는 부분 스탯을 보여주지 않는다
+    const loadedYearSet = new Set(loadedYears.map(Number));
+    const periodYearReady = isCareer || loadedYearSet.has(Number(comparePeriod));
+    const readyA = Boolean(pA) && periodYearReady && playerYearsReady(comparePlayerA);
+    const readyB = Boolean(pB) && periodYearReady && playerYearsReady(comparePlayerB);
 
     const getBundle = (p: any) => {
       const recs = isCareer ? p.seasons : p.seasons.filter((s: any) => s.year === comparePeriod);
@@ -861,8 +1038,14 @@ export function useWonjuPage() {
       return { player: p, stats, tier, totalPower, team: p.seasons[0]?.team || '팀 미상' };
     };
 
-    return { pool, a: pA ? getBundle(pA) : null, b: pB ? getBundle(pB) : null };
-  }, [activeView, batters, pitchers, baselines, pitcherBaselines, compareType, comparePeriod, comparePlayerA, comparePlayerB, eraBasis]);
+    return {
+      pool,
+      a: readyA && pA ? getBundle(pA) : null,
+      b: readyB && pB ? getBundle(pB) : null,
+      aId: comparePlayerA,
+      bId: comparePlayerB
+    };
+  }, [activeView, allBatters, allPitchers, batters, pitchers, baselines, pitcherBaselines, compareType, comparePeriod, comparePlayerA, comparePlayerB, eraBasis, loadedYears, playerYearsReady]);
 
   const quickSeasons = useMemo(() => seasonOptions.slice(0, 4), [seasonOptions]);
 
@@ -954,12 +1137,21 @@ export function useWonjuPage() {
     dashboardTop4,
     handleSort,
     selectedPlayer,
+    selectedPlayerLoading,
+    playerYearsReady,
+    getPlayerDirectoryInfo,
     profileType,
     setProfileType,
     hasBatterProfile,
     hasPitcherProfile,
     profileData,
     compareData,
+    allBatters,
+    allPitchers,
+    loadedYears,
+    ensureYearsLoaded,
+    ensureArchiveLoaded,
+    ensurePlayerYearsLoaded,
     quickSeasons,
   };
 }

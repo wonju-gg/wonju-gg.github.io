@@ -122,7 +122,10 @@ export function AppHeader({
       searchResults.map((p) => {
         const latest = p.seasons[0];
         let latestSummary = '';
-        if (latest) {
+        if (latest && p._directory) {
+          // 아직 시즌 파일을 로드하지 않은 디렉터리 선수 — 가짜 .000 스탯 대신 최신 연도만 표기
+          latestSummary = String(latest.year);
+        } else if (latest) {
           if (p.type === 'BATTER') {
             const st = computeBatterStats([latest]);
             latestSummary = `${latest.year} · 타율 ${formatRate(st.avg)} · OPS ${st.ops.toFixed(3)}`;

@@ -138,6 +138,14 @@ def main() -> int:
         f"seasons_archive={len(arc_txt)/1024:.1f}KB (gzip {arc_gz/1024:.1f}KB, "
         f"b={len(archive_payload['b'])}, p={len(archive_payload['p'])})"
     )
+
+    # 연도별 시즌 번들 · 선수 디렉터리 · 타구 샤드도 함께 갱신해 둔다
+    try:
+        import build_sharded_data  # same scripts/ directory
+
+        build_sharded_data.main()
+    except Exception as exc:  # noqa: BLE001 - 샤드 갱신 실패는 경고만 남기고 번들 빌드는 성공 처리
+        print(f"WARN: build_sharded_data 단계를 건너뛰었습니다: {exc}")
     return 0
 
 

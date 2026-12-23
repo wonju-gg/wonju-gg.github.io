@@ -2,7 +2,7 @@ import { memo, useCallback, useEffect, useMemo, useState } from 'react';
 import { ChevronLeft, ChevronRight, Compass, ShieldAlert } from 'lucide-react';
 import {
   loadPitcherBipSolo,
-  loadSpraySummary,
+  loadSprayForPlayers,
   type PitcherBipBucket,
   type SprayBucket,
 } from '../math/mathData';
@@ -389,14 +389,18 @@ export const SprayChartCard = memo(function SprayChartCard({ playerId, playerNam
   useEffect(() => {
     let alive = true;
     if (playerType === 'BATTER') {
-      loadSpraySummary().then((d) => alive && d && setSprayAll(d));
+      // 전체 8.5MB 대신 이 선수의 ID 샤드(수십 KB)만 받아 합쳐 둔다
+      loadSprayForPlayers([playerId]).then((d) => {
+        if (!alive || !d) return;
+        setSprayAll((prev) => ({ ...(prev || {}), ...d }));
+      });
     } else {
       loadPitcherBipSolo().then((d) => alive && d && setPitBipAll(d));
     }
     return () => {
       alive = false;
     };
-  }, [playerType]);
+  }, [playerId, playerType]);
 
   const scopes = useMemo(() => {
     const map = playerType === 'BATTER' ? sprayAll?.[playerId] : pitBipAll?.[playerId];

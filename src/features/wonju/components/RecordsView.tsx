@@ -403,7 +403,13 @@ export default function RecordsView({
   baselines,
   pitcherBaselines,
   eraBasis = 7,
-  onOpenPlayer
+  onOpenPlayer,
+  availableYears,
+  loadedYears,
+  archiveLoaded,
+  archiveLoading,
+  ensureYears,
+  ensureAllYears
 }: {
   batters: any[];
   pitchers: any[];
@@ -411,7 +417,16 @@ export default function RecordsView({
   pitcherBaselines: PitcherBaselines;
   eraBasis?: number;
   onOpenPlayer: (playerId: string, type?: 'BATTER' | 'PITCHER') => void;
+  /** 매니페스트 기준 전체 시즌 연도(내림차순) — 분할 로딩 시에도 연도 드롭다운을 완전하게 유지 */
+  availableYears?: string[];
+  loadedYears?: number[];
+  archiveLoaded?: boolean;
+  archiveLoading?: boolean;
+  ensureYears?: (years: number[]) => Promise<void> | void;
+  ensureAllYears?: () => Promise<void> | void;
 }) {
+  const allYearsLoaded = archiveLoaded ?? true;
+  const loadedYearSet = useMemo(() => new Set((loadedYears || []).map(Number)), [loadedYears]);
   const [position, setPosition] = useState<'BATTER' | 'PITCHER'>('BATTER');
   const [mode, setMode] = useState<Mode>('year');
   const [categoryKey, setCategoryKey] = useState<RecordCategory['key']>('avg');
@@ -562,11 +577,29 @@ export default function RecordsView({
     [position, mode, pitchers, eraBasis, pitcherBaselines]
   );
 
-  const years = useMemo(
-    () => (position === 'BATTER' ? getRecordYears(seasonEntries) : getPitcherRecordYears(pitcherSeasonEntries)),
-    [position, seasonEntries, pitcherSeasonEntries]
-  );
+  const years = useMemo(() => {
+    const computed = position === 'BATTER' ? getRecordYears(seasonEntries) : getPitcherRecordYears(pitcherSeasonEntries);
+    const available = (availableYears || []).filter((y) => /^\d{4}$/.test(String(y)));
+    if (available.length === 0) return computed;
+    return Array.from(new Set([...computed, ...available])).sort((a, b) => Number(b) - Number(a));
+  }, [position, seasonEntries, pitcherSeasonEntries, availableYears]);
   const year = yearChoice && years.includes(yearChoice) ? yearChoice : years[0] || '';
+  const yearLoaded = !availableYears || availableYears.length === 0 || loadedYearSet.has(Number(year));
+  const envSeasonCount = availableYears && availableYears.length > 0 ? availableYears.length : envTimeline.length;
+
+  // 선택 연도(시즌 모드) 또는 전체 연도(역대 1위·통산·연대기)를 지연 로딩한다
+  useEffect(() => {
+    if (availableYears === undefined) return; // 분할 로딩 미사용(기존 호출 호환)
+    if (mode === 'year') {
+      const yNum = Number(year);
+      if (Number.isFinite(yNum) && availableYears.includes(String(yNum)) && !loadedYearSet.has(yNum)) {
+        void ensureYears?.([yNum]);
+      }
+      if (envOpen && !allYearsLoaded) void ensureAllYears?.();
+      return;
+    }
+    if (!allYearsLoaded) void ensureAllYears?.();
+  }, [availableYears, mode, year, envOpen, allYearsLoaded, loadedYearSet, ensureYears, ensureAllYears]);
 
   const changeMode = (next: Mode) => {
     setMode(next);
@@ -613,7 +646,7 @@ export default function RecordsView({
           >
             <div>
               <span className="text-xs sm:text-sm font-black text-white">
-                원주 {envTimeline.length}개 시즌 득점 환경 연대기 (북원 2부 vs 영서 3부)
+                원주 {envSeasonCount}개 시즌 득점 환경 연대기 (북원 2부 vs 영서 3부)
               </span>
               <span className="ml-2 text-[11px] text-ink-3 hidden sm:inline">연도별 7이닝 경기당 득점 · 실책 출루율 · 평균자책 비교</span>
             </div>
@@ -628,6 +661,9 @@ export default function RecordsView({
               <p className="text-[11px] text-ink-2">
                 시대별 타고투저 변화를 비교해 보세요 (2010 시즌 원천 기록 미수록). 7이닝 기대득점과 실책 출루율은 마르코프 체인 보정치 기준입니다.
               </p>
+              {!allYearsLoaded && availableYears && availableYears.length > 0 && (
+                <p className="text-[11px] font-bold text-amber-200">과거 시즌 데이터를 불러오는 중입니다...</p>
+              )}
               <div className="overflow-x-auto rounded-lg border border-line/60 bg-canvas max-h-80">
                 <table className="w-full min-w-[620px] text-xs text-left border-collapse">
                   <thead className="sticky top-0 bg-card-2 text-[11px] text-ink-2 border-b border-line/70">
@@ -773,7 +809,12 @@ export default function RecordsView({
           </div>
         </section>
 
-        {position === 'BATTER' ? (
+        {mode !== 'year' && !allYearsLoaded && archiveLoading ? (
+          <section className="bg-card rounded-xl py-12 px-4 text-center">
+            <p className="text-sm font-bold text-white">역대 시즌 기록을 불러오는 중...</p>
+            <p className="mt-1.5 text-xs text-ink-2">2008~2026 전체 시즌 데이터를 준비하고 있습니다.</p>
+          </section>
+        ) : position === 'BATTER' ? (
           <>
             {mode === 'year' && (
               <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 items-start">
@@ -794,7 +835,7 @@ export default function RecordsView({
                       </div>
                       {boards.length === 0 ? (
                         <p className="py-10 text-center text-sm text-ink-3">
-                          {year}년에는 {meta.league} 기록이 없습니다.
+                          {!yearLoaded ? `${year}년 기록을 불러오는 중...` : `${year}년에는 ${meta.league} 기록이 없습니다.`}
                         </p>
                       ) : (
                         boards.map((board) => (
@@ -889,7 +930,7 @@ export default function RecordsView({
                       </div>
                       {boards.length === 0 ? (
                         <p className="py-10 text-center text-sm text-ink-3">
-                          {year}년에는 {meta.league} 투수 기록이 없습니다.
+                          {!yearLoaded ? `${year}년 기록을 불러오는 중...` : `${year}년에는 ${meta.league} 투수 기록이 없습니다.`}
                         </p>
                       ) : (
                         boards.map((board) => (

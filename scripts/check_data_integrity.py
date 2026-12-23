@@ -335,12 +335,201 @@ def check_official_seasons() -> None:
             checked.append(f"{label}: {len(rows)}행")
 
 
+# ---------------------------------------------------------------------------
+# 6) 분할 데이터(연도별 시즌 번들 · 선수 디렉터리 · 타구 샤드) 정합성
+# ---------------------------------------------------------------------------
+def check_sharded_data() -> None:
+    seasons_dir = DATA / "web" / "seasons"
+    spray_dir = GAMES / "spray"
+    al_path = ROOT / "config" / "player-aliases.json"
+    aliases: dict[str, str] = {}
+    if al_path.exists():
+        try:
+            aliases = json.loads(al_path.read_text(encoding="utf-8")).get("aliases", {}) or {}
+        except Exception:  # noqa: BLE001
+            aliases = {}
+
+    # 6-1) 연도별 시즌 번들 + index.json
+    index = load_json(seasons_dir / "index.json", "web/seasons/index.json")
+    year_files: dict[int, dict] = {}
+    expected_counts: dict[str, list[int]] = {}
+    if not isinstance(index, dict):
+        if index is not None:
+            fail("[web/seasons/index.json] 최상위가 객체가 아닙니다")
+    else:
+        years = index.get("years")
+        if not isinstance(years, list) or not years:
+            fail("[web/seasons/index.json] years 가 비어 있습니다")
+            years = []
+        for key in ("cutoffYear", "latestYear"):
+            if not isinstance(index.get(key), (int, float)):
+                fail(f"[web/seasons/index.json] {key} 가 숫자가 아닙니다")
+        if years and index.get("latestYear") != max(int(y) for y in years):
+            fail("[web/seasons/index.json] latestYear 가 최신 연도와 다릅니다")
+
+        for y in years:
+            if str(y) == EXCLUDED_SEASON:
+                fail(f"[web/seasons/index.json] 제외 시즌 {EXCLUDED_SEASON} 이 포함되어 있습니다")
+            label = f"web/seasons/{y}.json"
+            payload = load_json(seasons_dir / f"{y}.json", label)
+            if not isinstance(payload, dict):
+                if payload is not None:
+                    fail(f"[{label}] 최상위가 객체가 아닙니다")
+                continue
+            rows_b = payload.get("b")
+            rows_p = payload.get("p")
+            if not isinstance(rows_b, list) or not isinstance(rows_p, list):
+                fail(f"[{label}] b/p 레코드 배열이 없습니다")
+                continue
+            if not rows_b and not rows_p:
+                fail(f"[{label}] 레코드가 비어 있습니다")
+                continue
+            for key, rows in (("b", rows_b), ("p", rows_p)):
+                wrong = [r for r in rows if not isinstance(r, dict) or str(r.get("season")) != str(y)]
+                if wrong:
+                    fail(f"[{label}] '{key}' 레코드에 다른 시즌({len(wrong)}건)이 섞여 있습니다")
+            year_files[int(y)] = payload
+            expected_counts[str(y)] = [len(rows_b), len(rows_p)]
+
+        declared = index.get("counts")
+        if isinstance(declared, dict):
+            for y_key, cnt in expected_counts.items():
+                if declared.get(y_key) != cnt:
+                    fail(
+                        f"[web/seasons/index.json] counts[{y_key}]={declared.get(y_key)!r} 가 "
+                        f"실제 {cnt} 와 다릅니다"
+                    )
+        else:
+            fail("[web/seasons/index.json] counts 객체가 없습니다")
+
+    # 원본 웹 번들(seasons_recent / seasons_archive)과의 연도별 행 수 일치 확인
+    source_counts: dict[str, list[int]] = {}
+    for label, path in (
+        ("web/seasons_recent.json", DATA / "web" / "seasons_recent.json"),
+        ("web/seasons_archive.json", DATA / "web" / "seasons_archive.json"),
+    ):
+        if not path.exists():
+            continue
+        bundle = load_json(path, label)
+        if not isinstance(bundle, dict):
+            continue
+        for key in ("b", "p"):
+            for r in bundle.get(key) or []:
+                if not isinstance(r, dict):
+                    continue
+                yr = str(r.get("season"))
+                bucket = source_counts.setdefault(yr, [0, 0])
+                bucket[0 if key == "b" else 1] += 1
+    if year_files and source_counts:
+        for yr in sorted(set(expected_counts) | set(source_counts)):
+            got = expected_counts.get(yr, [0, 0])
+            want = source_counts.get(yr, [0, 0])
+            if got != want:
+                fail(f"[web/seasons/{yr}.json] 행 수 {got} 가 원본 웹 번들 {want} 와 다릅니다")
+
+    # 6-2) 선수 디렉터리(players.json)
+    players_doc = load_json(seasons_dir / "players.json", "web/seasons/players.json")
+    if isinstance(players_doc, dict) and year_files:
+        player_years = players_doc.get("playerYears")
+        players_rows = players_doc.get("players")
+        if not isinstance(player_years, dict) or not player_years:
+            fail("[web/seasons/players.json] playerYears 가 비어 있습니다")
+        if not isinstance(players_rows, list) or not players_rows:
+            fail("[web/seasons/players.json] players 가 비어 있습니다")
+        else:
+            # 연도 파일에서 기대되는 (선수, 연도) 매핑을 직접 재계산해 비교
+            expected_py: dict[str, dict[str, set[int]]] = {}
+            expected_pairs: set[tuple[str, str]] = set()
+            for yr, payload in year_files.items():
+                for type_key, field in (("B", "b"), ("P", "p")):
+                    for r in payload.get(field) or []:
+                        pid_raw = r.get("player_id")
+                        if not pid_raw:
+                            continue
+                        pid = aliases.get(str(pid_raw), str(pid_raw))
+                        expected_py.setdefault(pid, {}).setdefault(type_key, set()).add(yr)
+                        expected_pairs.add((type_key, pid))
+            actual_py: dict[str, dict[str, set[int]]] = {}
+            for pid, by_type in player_years.items():
+                if not isinstance(by_type, dict):
+                    fail(f"[web/seasons/players.json] playerYears[{pid}] 형식이 잘못되었습니다")
+                    continue
+                for type_key, ys in by_type.items():
+                    if not isinstance(ys, list):
+                        fail(f"[web/seasons/players.json] playerYears[{pid}].{type_key} 가 배열이 아닙니다")
+                        continue
+                    actual_py.setdefault(pid, {})[type_key] = {int(y) for y in ys}
+            if actual_py != expected_py:
+                fail("[web/seasons/players.json] playerYears 가 연도 파일과 일치하지 않습니다")
+            row_pairs: set[tuple[str, str]] = set()
+            for row in players_rows:
+                if not isinstance(row, list) or len(row) < 6:
+                    fail("[web/seasons/players.json] players 행 형식이 잘못되었습니다")
+                    continue
+                pid, _name, type_char, latest_year = row[0], row[1], row[2], row[3]
+                type_key = "B" if type_char == "B" else "P" if type_char == "P" else None
+                if type_key is None:
+                    fail(f"[web/seasons/players.json] players[{pid}] type 이 올바르지 않습니다: {type_char!r}")
+                    continue
+                if latest_year not in expected_py.get(pid, {}).get(type_key, set()):
+                    fail(f"[web/seasons/players.json] players[{pid}] latestYear {latest_year} 가 playerYears 와 다릅니다")
+                row_pairs.add((type_key, str(pid)))
+            missing_rows = expected_pairs - row_pairs
+            if missing_rows:
+                fail(f"[web/seasons/players.json] players 목록에 누락된 선수-유형 {len(missing_rows)}건")
+            if not any(e.startswith("[web/seasons/players.json]") for e in errors):
+                checked.append(
+                    f"web/seasons: {len(year_files)}개 연도 · players {len(players_rows)}행 / "
+                    f"playerYears {len(player_years)}명"
+                )
+
+    # 6-3) 타구 샤드(games/spray/*.json) — spray_summary.json 과 정확히 일치해야 한다
+    spray_src = GAMES / "spray_summary.json"
+    if spray_src.exists():
+        source = load_json(spray_src, "games/spray_summary.json")
+        if isinstance(source, dict):
+            if not spray_dir.is_dir():
+                fail("[games/spray] 샤드 폴더가 없습니다 — scripts/build_sharded_data.py 를 실행하세요")
+            else:
+                merged: dict[str, object] = {}
+                shard_count = 0
+                for fp in sorted(spray_dir.glob("*.json")):
+                    shard_count += 1
+                    label = f"games/spray/{fp.name}"
+                    shard = load_json(fp, label)
+                    if not isinstance(shard, dict):
+                        if shard is not None:
+                            fail(f"[{label}] 최상위가 객체가 아닙니다")
+                        continue
+                    prefix = fp.stem
+                    bad_keys = [k for k in shard if str(k)[:2].lower() != prefix]
+                    if bad_keys:
+                        fail(f"[{label}] 샤드 접두사와 다른 선수 키 {len(bad_keys)}건")
+                    for k, v in shard.items():
+                        if k in merged:
+                            fail(f"[{label}] 선수 키 중복: {k}")
+                        merged[k] = v
+                if merged != source:
+                    missing = len(set(source) - set(merged))
+                    extra = len(set(merged) - set(source))
+                    changed = sum(1 for k in set(source) & set(merged) if source[k] != merged[k])
+                    fail(
+                        "[games/spray] 샤드 합계가 spray_summary.json 과 다릅니다 "
+                        f"(누락 {missing}, 추가 {extra}, 내용 불일치 {changed})"
+                    )
+                elif not any(e.startswith("[games/spray") for e in errors):
+                    checked.append(
+                        f"games/spray: 샤드 {shard_count}개 · 선수 {len(source)}명 (spray_summary 일치)"
+                    )
+
+
 def main() -> int:
     check_gold_glove()
     check_player_badges()
     check_lineup_defense()
     check_wrapped_2026()
     check_official_seasons()
+    check_sharded_data()
 
     if errors:
         print(f"❌ 데이터 무결성 검증 실패 ({len(errors)}건)", file=sys.stderr)

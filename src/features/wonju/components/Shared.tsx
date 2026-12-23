@@ -708,7 +708,8 @@ export function PlayerSearchSelect({
             filtered.map((p) => {
               const latest = p.seasons[0];
               let latestSummary = '';
-              if (latest) {
+              // 디렉터리 항목(아직 시즌 파일을 로드하지 않은 선수)은 가짜 .000 스탯을 보여주지 않는다
+              if (latest && !p._directory) {
                 if (p.type === 'BATTER') {
                   const st = computeBatterStats([latest]);
                   latestSummary = `${latest.year} · 타율 ${formatRate(st.avg)} · OPS ${st.ops.toFixed(3)}`;

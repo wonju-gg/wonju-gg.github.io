@@ -494,6 +494,10 @@ const cache: {
   stadiums?: Promise<Record<string, StadiumSummary> | null>;
   lineupDefense?: Promise<LineupDefenseData | null>;
   wrapped2026?: Promise<Wrapped2026RawData | null>;
+  lineage?: Promise<any | null>;
+  playoffSummary?: Promise<any | null>;
+  traitsMap?: Promise<any | null>;
+  officialRanks?: Promise<any | null>;
 } = {};
 
 // 빌드 시 vite.config.ts define 으로 자동 주입 (VITE_CACHE_TAG → git short SHA → 타임스탬프)
@@ -606,6 +610,26 @@ export function loadLineupDefense(): Promise<LineupDefenseData | null> {
 /** 2026 Savant 백분위 + 2026 Wrapped 요약 (경량 ~170KB, 실패/없음 시 null) */
 export function loadWrapped2026(): Promise<Wrapped2026RawData | null> {
   return cachedLoad('wrapped2026', 'games/wrapped_2026.json');
+}
+
+/** C3 구단 개명 계보 + 우승/준우승 (public/data/games/team_lineage.json) */
+export function loadTeamLineage(): Promise<any | null> {
+  return cachedLoad('lineage', 'games/team_lineage.json');
+}
+
+/** 포스트시즌(가을야구) 통산 요약 (public/data/playoff_summary.json) */
+export function loadPlayoffSummary(): Promise<any | null> {
+  return cachedLoad('playoffSummary', 'playoff_summary.json');
+}
+
+/** 선수 투타 유형 배지 맵 (public/data/games/player_traits_map.json) */
+export function loadPlayerTraitsMap(): Promise<any | null> {
+  return cachedLoad('traitsMap', 'games/player_traits_map.json');
+}
+
+/** 협회 공식 팀 순위(공격·수비) 랭킹 (public/data/team_rankings_official.json) */
+export function loadTeamRankingsOfficial(): Promise<any | null> {
+  return cachedLoad('officialRanks', 'team_rankings_official.json');
 }
 
 /** Resolve best stratum key (e.g. "2026|37") from season & league metadata */

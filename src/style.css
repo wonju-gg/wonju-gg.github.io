@@ -203,3 +203,12 @@ body {
 .no-scrollbar::-webkit-scrollbar {
   display: none;
 }
+
+/* ==========================================================================
+   타이포그래피 마감 (2026-12-24): 지나치게 작던 10px·11px 본문을 최소 11.5~12px 로 올린다.
+   · 모바일 390px에서도 표·칩 글씨가 읽히도록 전역 유틸리티보다 우선 적용.
+   · 숫자 정렬은 mono 폰트에도 tabular-nums 를 기본 적용.
+   ========================================================================== */
+.text-\[10px\] { font-size: 11.5px !important; line-height: 1.35; }
+.text-\[11px\] { font-size: 12px !important; line-height: 1.38; }
+.font-mono { font-variant-numeric: tabular-nums; }

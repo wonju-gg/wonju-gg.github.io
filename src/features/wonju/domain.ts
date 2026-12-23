@@ -367,7 +367,8 @@ export function computeBatterStats(records: any[], baselines?: BatterBaselines) 
     if (lgRuns > 0) wrcPlus = Math.max(0, ((wraa + lgRuns) / lgRuns) * 100);
   }
 
-  const hasHrSplit = records.some((r) => r.hrOtf != null || r.hrG != null);
+  // M4: 홈런이 있는데 분류 데이터가 없는 기록(미분류)도 표에 드러나도록 hasHrSplit 을 넓힌다.
+  const hasHrSplit = records.some((r) => r.hrOtf != null || r.hrG != null) || sum.hr > 0;
   const hrOtf = hasHrSplit ? records.reduce((acc, r) => acc + (r.hrOtf ?? 0), 0) : null;
   const hrG = hasHrSplit ? records.reduce((acc, r) => acc + (r.hrG ?? 0), 0) : null;
   const hrUnclassified = Math.max(0, sum.hr - ((hrOtf ?? 0) + (hrG ?? 0)));
@@ -742,6 +743,9 @@ const WONJU_BATTER_POP = {
   career: { ops: [0.976, 0.238], avg: [0.366, 0.093], isop: [0.137, 0.092], bbk: [1.468, 1.42], rbiG: [0.708, 0.306], sbG: [0.652, 0.361] }
 } as const;
 
+// 원주 리그 실측 FIP 상수 cFIP7 (2008~2026 전체 투수 ERA7 9.54 − core7 1.69 ≈ 7.84; MLB식 4.5 대체)
+const WBSA_CFIP7 = 7.84;
+
 const WONJU_PITCHER_POP = {
   season: { era7: [7.739, 3.35], fip7: [5.437, 1.153], whip: [2.361, 0.652], k9: [7.363, 2.687], bb9: [5.414, 2.888], outsG: [10.771, 2.019], winImp: [0.591, 0.259] },
   career: { era7: [9.869, 4.182], fip7: [6.309, 1.617], whip: [2.79, 0.806], k9: [7.216, 2.445], bb9: [8.069, 4.69], outsG: [7.926, 2.025], winImp: [0.531, 0.268] }
@@ -789,14 +793,15 @@ export function computeBatterComposite(stats: any, isCareer: boolean) {
   const zRbi = zWinsorPop((stats.rbi || 0) / Math.max(1, stats.g || 1), pop.rbiG);
   const zSb = zWinsorPop((stats.sb || 0) / Math.max(1, stats.g || 1), pop.sbG);
 
-  const w = TIER_RULES.batter.weights;
+  // 가중치: AVG가 OPS 안에 이중 반영되지 않도록 avg 가중치를 제거하고 isop·eye·rbi·sb 로 재배분했다.
+  const w: Record<string, number> = TIER_RULES.batter.weights as Record<string, number>;
   const zRaw =
-    w.ops * zOps +
-    w.avg * zAvg +
-    w.isop * zIso +
-    w.eye * zEye +
-    w.rbiPerG * zRbi +
-    w.sbPerG * zSb;
+    (w.ops ?? 0) * zOps +
+    (w.avg ?? 0) * zAvg +
+    (w.isop ?? 0) * zIso +
+    (w.eye ?? 0) * zEye +
+    (w.rbiPerG ?? 0) * zRbi +
+    (w.sbPerG ?? 0) * zSb;
 
   const k = isCareer ? TIER_RULES.batter.shrinkageK.career : TIER_RULES.batter.shrinkageK.season;
   const pa = stats.pa || 0;
@@ -831,7 +836,7 @@ export function computePitcherComposite(stats: any, isCareer: boolean, eraBasis 
           : (stats.fip * 7) / eraBasis
         : ((13 * (stats.hr || 0) + 3 * ((stats.bb || 0) - (stats.ibb || 0) + (stats.hbp || 0)) - 2 * (stats.so || 0)) / Math.max(0.1, ip)) *
             (7 / 9) +
-          4.5
+          WBSA_CFIP7
       : pop.fip7[0];
   const whip = outs > 0 ? stats.whip : pop.whip[0];
   const k9 = outs > 0 ? stats.k9 : pop.k9[0];

@@ -326,8 +326,8 @@ export function BayesianSameRolePanel({
 
       const core7A = ipA > 0 ? ((13 * hrA + 3 * bbA - 2 * soA) / ipA) * (7 / 9) : 0;
       const core7B = ipB > 0 ? ((13 * hrB + 3 * bbB - 2 * soB) / ipB) * (7 / 9) : 0;
-      const cFip7A = statsA.fip != null && ipA > 0 ? (statsA.fip * 7) / Math.max(1, eraBasis) - core7A : 4.5;
-      const cFip7B = statsB.fip != null && ipB > 0 ? (statsB.fip * 7) / Math.max(1, eraBasis) - core7B : 4.5;
+      const cFip7A = statsA.fip != null && ipA > 0 ? (statsA.fip * 7) / Math.max(1, eraBasis) - core7A : 7.84;
+      const cFip7B = statsB.fip != null && ipB > 0 ? (statsB.fip * 7) / Math.max(1, eraBasis) - core7B : 7.84;
 
       const dAlpha = pPriorA?.dirAlpha;
       const outsMass = dAlpha && dAlpha.length === 5 ? Math.max(1e-3, dAlpha[3] + dAlpha[4]) : 0;

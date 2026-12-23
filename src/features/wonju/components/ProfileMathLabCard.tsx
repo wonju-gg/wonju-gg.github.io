@@ -227,7 +227,8 @@ export function ProfileMathLabCard({
   // Unified next-season (2027) target & band points
   const trendPts = fc?.trend || [];
   const nextYear = cf?.targetYear || (trendPts.length > 0 ? trendPts[trendPts.length - 1][0] + 1 : 2027);
-  const nextMu = beatsBaseline && cf ? cf.mu : fc?.mu ?? cf?.mu ?? null;
+  // 예상 OPS 단일 출처: 통합 예측(cf)이 있으면 항상 cf.mu 사용 (1.497 vs 1.509 혼선 제거)
+  const nextMu = cf?.mu ?? fc?.mu ?? null;
   const nextLo =
     beatsBaseline && cf
       ? cf.lo90
@@ -274,8 +275,16 @@ export function ProfileMathLabCard({
   const minVal = valsForScale.length ? Math.max(0.2, Math.min(...valsForScale) - 0.06) : 0.5;
   const maxVal = valsForScale.length ? Math.min(2.3, Math.max(...valsForScale) + 0.06) : 1.3;
 
-  const mapX = (i: number) =>
-    allBandPts.length <= 1 ? padL + plotW / 2 : padL + (i / (allBandPts.length - 1)) * plotW;
+  // x축을 연도 간격 기준으로 배치해 미출전 시즌 구간(예: '18→'23)을 공백으로 보여준다.
+  const yearMin = allBandPts.length ? Math.min(...allBandPts.map((p) => Number(p.year))) : 0;
+  const yearMax = allBandPts.length ? Math.max(...allBandPts.map((p) => Number(p.year))) : 0;
+  const mapX = (i: number) => {
+    if (allBandPts.length <= 1) return padL + plotW / 2;
+    if (yearMax > yearMin) {
+      return padL + ((Number(allBandPts[i].year) - yearMin) / (yearMax - yearMin)) * plotW;
+    }
+    return padL + (i / (allBandPts.length - 1)) * plotW;
+  };
   const mapY = (v: number) => padT + plotH - ((v - minVal) / Math.max(0.05, maxVal - minVal)) * plotH;
 
   const bandPolygon =
@@ -313,7 +322,7 @@ export function ProfileMathLabCard({
             <p className="text-[11px] text-ink-3">
               {playerType === 'PITCHER'
                 ? '투구 부하 · 경기 지배력 · 수비 실책 피해(비자책) · 다른 이닝 바퀴 피로도'
-                : '내년 예상 성적 · 진짜 실력 추세 · 타구 방향 · 몰아치기 · 타구 품질 · 닮은 레전드'}
+                : '내년 예상 성적 · 진짜 실력 추세 · 타구 방향 · 몰아치기 · 타구 품질 · 표본 신뢰도'}
             </p>
           </div>
         </div>
@@ -455,14 +464,26 @@ export function ProfileMathLabCard({
 
                   {bandPolygon && <polygon points={bandPolygon} fill="rgba(56, 189, 248, 0.16)" />}
 
-                  <polyline
-                    fill="none"
-                    stroke="#38bdf8"
-                    strokeWidth="2.4"
-                    points={allBandPts
-                      .map((p, i) => `${mapX(i).toFixed(1)},${mapY(p.mu).toFixed(1)}`)
-                      .join(' ')}
-                  />
+                  {allBandPts.slice(1).map((p, idx) => {
+                    const i = idx + 1;
+                    const prev = allBandPts[i - 1];
+                    const gap = Number(p.year) - Number(prev.year) > 1;
+                    return (
+                      <line
+                        key={`seg-${p.year}`}
+                        x1={mapX(i - 1).toFixed(1)}
+                        y1={mapY(prev.mu).toFixed(1)}
+                        x2={mapX(i).toFixed(1)}
+                        y2={mapY(p.mu).toFixed(1)}
+                        stroke="#38bdf8"
+                        strokeWidth="2.4"
+                        strokeDasharray={gap ? '5 4' : undefined}
+                        opacity={gap ? 0.65 : 1}
+                      >
+                        {gap && <title>{`${prev.year}→${p.year} 미출전 구간(점선)`}</title>}
+                      </line>
+                    );
+                  })}
 
                   {allBandPts.map((p, i) => {
                     const cx = mapX(i);
@@ -681,66 +702,7 @@ export function ProfileMathLabCard({
 
         {/* 2. 우측: 성장 그래프 닮은 레전드 + 타구 품질 진단 / 투구부하 */}
         <div className={`${allBandPts.length >= 2 || batterS ? 'lg:col-span-5' : 'lg:col-span-12'} space-y-3`}>
-          {dtwList && dtwList.length > 0 && (
-            <div className="bg-canvas/80 border border-line/70 rounded-xl p-3.5 space-y-2">
-              <div className="flex items-center justify-between gap-2">
-                <h3 className="text-xs font-extrabold text-white flex items-center gap-1.5">
-                  <Compass className="w-3.5 h-3.5 text-emerald-400" />
-                  성장 그래프가 비슷한 원주 레전드 TOP 3
-                  <HelpTip
-                    text="연도별 성장 궤적의 모양이 얼마나 비슷한지 비교해 고른 선수입니다. 클릭하면 그 선수 도감으로 이동합니다."
-                    label="성장 그래프 닮은 레전드 설명"
-                    align="left"
-                  />
-                </h3>
-                <span className="text-[11px] text-ink-3">클릭해 도감 이동</span>
-              </div>
-              <div className="space-y-1.5">
-                {dtwList.map(([lid, dist, span]) => {
-                  const target = batterLookup.get(lid);
-                  // 다른 선수의 시즌이 전부 로드되지 않았으면 부분 통산 스탯을 계산하지 않는다
-                  // (디렉터리의 최신 이름·팀으로 표시하고 스탯 줄만 생략)
-                  const complete = isPlayerYearsComplete ? isPlayerYearsComplete(lid) : true;
-                  const dirInfo = playerDirectoryInfo?.(lid) || null;
-                  const legStats = complete && target?.seasons?.length ? computeBatterStats(target.seasons) : null;
-                  const legPeak = complete ? getPeakBatterSeason(target?.seasons) : null;
-                  const legName = complete ? target?.name : dirInfo?.name || target?.name;
-                  const legTeam = complete
-                    ? target?.seasons?.[0]?.team
-                    : dirInfo?.team || target?.seasons?.[0]?.team;
-                  const simPct = Math.max(55, Math.min(99, Math.round(Math.exp(-dist * 1.6) * 100)));
-                  return (
-                    <button
-                      key={lid}
-                      type="button"
-                      title={`연도별 성장 궤적 유사도 ${simPct}%`}
-                      onClick={() => onOpenPlayer(lid, 'BATTER')}
-                      className="w-full px-3 py-2 rounded-lg bg-card-2 hover:bg-white/[0.06] flex items-center justify-between gap-2 text-left transition-colors"
-                    >
-                      <div className="min-w-0 space-y-0.5">
-                        <div className="flex items-center gap-1.5 flex-wrap">
-                          <span className="text-xs font-bold text-white">{legName || lid.slice(0, 8)}</span>
-                          <span className="text-[11px] text-ink-3">{span}</span>
-                          {legTeam && (
-                            <span className="text-[11px] text-ink-2 truncate max-w-[120px]">{legTeam}</span>
-                          )}
-                        </div>
-                        {legStats && (
-                          <p className="text-[11px] font-mono text-ink-2 tabular-nums">
-                            통산 OPS <strong className="text-amber-300">{legStats.ops.toFixed(3)}</strong> · 타율 {formatRate(legStats.avg)} · {legStats.hr}홈런
-                            {legPeak ? ` (최고 '${legPeak.year.slice(2)} ${legPeak.ops.toFixed(2)})` : ''}
-                          </p>
-                        )}
-                      </div>
-                      <span className="px-2 py-0.5 rounded-md bg-emerald-500/15 border border-emerald-400/30 text-[11px] font-mono font-bold text-emerald-300 shrink-0 tabular-nums">
-                        유사 {simPct}%
-                      </span>
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-          )}
+
 
           {reliabilityItems.length > 0 && (
             <div className="bg-canvas/80 border border-line/70 rounded-xl p-3.5 space-y-2.5">
@@ -757,7 +719,7 @@ export function ProfileMathLabCard({
                 className={`grid gap-2 ${
                   reliabilityItems.length === 2
                     ? 'grid-cols-1 sm:grid-cols-2'
-                    : 'grid-cols-2 sm:grid-cols-4'
+                    : 'grid-cols-2'
                 }`}
               >
                 {reliabilityItems.map((it) => {
@@ -836,7 +798,7 @@ export function ProfileMathLabCard({
                 </div>
               )}
 
-              <div className="grid grid-cols-2 sm:grid-cols-5 gap-2 text-center">
+              <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 text-center">
                 <div className="bg-card-2 rounded-lg p-2">
                   <p className="text-[11px] text-ink-3">타구질 기대 wOBA</p>
                   <p className="text-sm font-black font-mono text-amber-300 tabular-nums">{formatRate(batterQ.xwoba)}</p>
@@ -868,7 +830,7 @@ export function ProfileMathLabCard({
                   <p className="text-[11px] text-ink-3">외야 타구율</p>
                   <p className="text-sm font-black font-mono text-sky-300 tabular-nums">{batterQ.ofPct}%</p>
                 </div>
-                <div className="bg-card-2 rounded-lg p-2 col-span-2 sm:col-span-1">
+                <div className="bg-card-2 rounded-lg p-2">
                   <p className="text-[11px] text-ink-3">최근 5G OPS</p>
                   <p className="text-sm font-black font-mono text-emerald-300 tabular-nums">
                     {batterQ.ewma5Ops != null ? batterQ.ewma5Ops.toFixed(3) : '—'}
@@ -998,7 +960,7 @@ export function ProfileMathLabCard({
                     {pitcherLuck.unearnedPct.toFixed(1)}%
                   </p>
                   <p className="text-[11px] font-mono text-ink-3">
-                    {pitcherLuck.unearned}/{pitcherLuck.r}점
+                    야수들이 날린 점수 {pitcherLuck.unearned}점 / 총 {pitcherLuck.r}실점
                   </p>
                 </div>
                 <div className="bg-card-2 rounded-lg p-2">
@@ -1033,7 +995,6 @@ export function ProfileMathLabCard({
         <p>
           • 급성장 선정: 전년 대비 OPS 상승을 z-통계량으로 검증한 뒤 BH-FDR로 다중검정을 보정합니다(mip z={mip?.z ?? '—'}, q={mip?.q ?? '—'}).
         </p>
-        <p>• 닮은 레전드: 연도별 성장 궤적 간 DTW(동적 시간 워핑) 거리까지 비교해 유사도를 산출합니다.</p>
         <p>• 상대 투수력 보정은 최근 2년 상대 투수진 난이도를 Ridge 회귀(리지 보정)로 보정한 값입니다.</p>
         <p>• 타순 바퀴 피로도는 Within-Start TTOP(같은 경기 안 1·2·3번째 바퀴 피OPS 비교)로 계산합니다.</p>
         <p>• 표본 신뢰도는 원주 KR-21 안정화 기준(50% 신뢰 타석 M 반영)으로 계산합니다.</p>

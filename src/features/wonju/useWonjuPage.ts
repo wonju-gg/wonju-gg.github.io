@@ -263,7 +263,11 @@ export function useWonjuPage() {
   const [showTierGuide, setShowTierGuide] = useState(false);
 
   // 랭킹 필터 상태 (초기 랜딩은 최신 시즌으로 시작해 9.2MB 아카이브 즉시 다운로드를 피한다)
-  const [period, setPeriod] = useState('2026');
+  // URL ?year= 가 있으면 그 시즌, 없으면 데이터 매니페스트의 최신 시즌으로 자동 연결한다.
+  const [period, setPeriod] = useState(() => {
+    const y = initialUrl.current.year;
+    return y && /^\d{4}$/.test(y) ? y : '2026';
+  });
   const [positionTab, setPositionTab] = useState<'BATTER' | 'PITCHER'>('BATTER');
   const [leagueFilter, setLeagueFilter] = useState('북원리그');
   const [tierFilter, setTierFilter] = useState<'ALL' | TierGrade>('ALL');
@@ -639,6 +643,32 @@ export function useWonjuPage() {
       .slice(0, 10);
   }, [allPlayers, deferredSearchQuery]);
 
+  // 3단계: 새 시즌 개막 초반(규정 충족 타자 < 15명 또는 투수 < 8명) 자동 전체 폴백
+  const qualifiedSeasonCounts = useMemo(() => {
+    if (period === 'ALL') return { batters: 99, pitchers: 99 };
+    const countQualified = (source: any[], isPitcher: boolean) => {
+      let n = 0;
+      for (const p of source) {
+        const recs = (p.seasons || []).filter(
+          (s: any) => String(s.year) === period && (leagueFilter === '전체 리그' || matchesLeagueFilter(s, leagueFilter))
+        );
+        if (recs.length === 0) continue;
+        const st = isPitcher ? computePitcherStats(recs, eraBasis, pitcherBaselines) : computeBatterStats(recs, baselines);
+        const comp = isPitcher ? computePitcherComposite(st, false, eraBasis) : computeBatterComposite(st, false);
+        const tier = isPitcher ? computePitcherTier(st, false, eraBasis, comp.score) : computeBatterTier(st, false, comp.score);
+        if (tier !== 'UNRANKED') n += 1;
+      }
+      return n;
+    };
+    return { batters: countQualified(batters, false), pitchers: countQualified(pitchers, true) };
+  }, [period, leagueFilter, batters, pitchers, baselines, pitcherBaselines, eraBasis]);
+
+  const earlySeasonFallback =
+    period !== 'ALL' && (qualifiedSeasonCounts.batters < 15 || qualifiedSeasonCounts.pitchers < 8);
+  const earlySeasonNotice = earlySeasonFallback
+    ? `🌱 ${period} 시즌 초반 · 누적 경기가 적어 전체 기준으로 보여드려요`
+    : null;
+
   // 티어 필터 적용 전 기본 목록 (티어 분포 계산용)
   const baseRows = useMemo(() => {
     if (activeView !== 'leaderboard') return [];
@@ -695,8 +725,14 @@ export function useWonjuPage() {
         };
       })
       .filter(Boolean)
-      .filter((row: any) => (!qualifiedOnly ? true : row.tier !== 'UNRANKED'));
-  }, [activeView, batters, pitchers, baselines, pitcherBaselines, positionTab, period, leagueFilter, deferredTableQuery, qualifiedOnly, eraBasis]);
+      .filter((row: any) => {
+        if (earlySeasonFallback || !qualifiedOnly) {
+          // 초반 폴백에서는 최소 1타석 / 1아웃 이상만 노출 (EB 신뢰도 보정은 점수 산정에서 이미 적용)
+          return positionTab === 'BATTER' ? (row.stats.pa || 0) >= 1 : (row.stats.outs || 0) >= 1;
+        }
+        return row.tier !== 'UNRANKED';
+      });
+  }, [activeView, batters, pitchers, baselines, pitcherBaselines, positionTab, period, leagueFilter, deferredTableQuery, qualifiedOnly, eraBasis, earlySeasonFallback]);
 
   // 티어 분포 통계
   const tierDistribution = useMemo(() => {
@@ -1090,6 +1126,7 @@ export function useWonjuPage() {
     setTableQuery,
     qualifiedOnly,
     setQualifiedOnly,
+    earlySeasonNotice,
     eraBasis,
     setEraBasis,
     sortConfig,

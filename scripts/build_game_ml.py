@@ -1083,11 +1083,13 @@ def build_conformal_gbdt_ops(
                     m_num[k] += w * row[k]
                 den += w
         marcel_ops = (m_num["ops_adj"] + 150.0 * lg_mean) / (den + 150.0) if den > 0 else lg_mean
-        marcel_avg = (m_num["avg"] + 90.0 * 0.28) / (den + 90.0) if den > 0 else 0.28
-        marcel_obp = (m_num["obp"] + 110.0 * 0.38) / (den + 110.0) if den > 0 else 0.38
-        marcel_slg = (m_num["slg"] + 120.0 * 0.38) / (den + 120.0) if den > 0 else 0.38
-        marcel_bb = (m_num["bb_pct"] + 60.0 * 0.13) / (den + 60.0) if den > 0 else 0.13
-        marcel_k = (m_num["k_pct"] + 60.0 * 0.18) / (den + 60.0) if den > 0 else 0.18
+        # 원주 리그 실측 리그 평균 사전값 (2008~2026 batter_seasons 실측: AVG .378 / OBP .480 / SLG .526 / BB+HBP 17.1% / K 13.0%)
+        # 이전에는 MLB식 .28/.38/.38/.13/.18 을 써 소표본 예측을 과소평가했다.
+        marcel_avg = (m_num["avg"] + 90.0 * 0.378) / (den + 90.0) if den > 0 else 0.378
+        marcel_obp = (m_num["obp"] + 110.0 * 0.480) / (den + 110.0) if den > 0 else 0.480
+        marcel_slg = (m_num["slg"] + 120.0 * 0.526) / (den + 120.0) if den > 0 else 0.526
+        marcel_bb = (m_num["bb_pct"] + 60.0 * 0.171) / (den + 60.0) if den > 0 else 0.171
+        marcel_k = (m_num["k_pct"] + 60.0 * 0.130) / (den + 60.0) if den > 0 else 0.130
 
         tot_pa = sum(r["pa"] for r in past)
         car_ops = sum(r["ops_adj"] * r["pa"] for r in past) / max(1.0, tot_pa)
@@ -2042,6 +2044,8 @@ def build_boxscore_scouting_ml(games_lookup: dict[int, dict[str, Any]]) -> dict[
 # 8. Defensive Error Analytics, Team Defense Titles & Positive Player Adjustments
 # ----------------------------------------------------------------------------
 def build_error_analytics(games_lookup: dict[int, dict[str, Any]]) -> dict[str, Any]:
+    # M2: 공식 시즌표가 없는 2010 시즌은 실책 분석(타이틀 보드·승률 곡선)에서 제외한다.
+    EXCLUDED_SEASON = 2010
     official_scope, official_career = load_official_batter_scope()
     err_win_buckets: dict[str, list[int]] = {
         "0": [0, 0],
@@ -2049,18 +2053,36 @@ def build_error_analytics(games_lookup: dict[int, dict[str, Any]]) -> dict[str, 
         "2": [0, 0],
         "3+": [0, 0],
     }
-    team_acc: dict[tuple[int, str], dict[str, Any]] = {}
-    team_pos_err: dict[tuple[int, str], Counter] = defaultdict(Counter)
-    team_type_err: dict[tuple[int, str], Counter] = defaultdict(Counter)
-    team_pit_runs: dict[tuple[int, str], list[int]] = defaultdict(lambda: [0, 0])  # [r, er]
+    # C2: 팀 키 = (시즌, 리그계열, club_id) — 동명 팀(원야회 북원/영서)이 같은 해에 겹쳐도 합산되지 않도록
+    team_acc: dict[tuple[int, str, str], dict[str, Any]] = {}
+    team_pos_err: dict[tuple[int, str, str], Counter] = defaultdict(Counter)
+    team_type_err: dict[tuple[int, str, str], Counter] = defaultdict(Counter)
+    team_pit_runs: dict[tuple[int, str, str], list[int]] = defaultdict(lambda: [0, 0])  # [r, er]
 
-    def _get_t(yr: int, nm: str, lg: str) -> dict[str, Any]:
-        key = (yr, nm)
+    def _fam(lg: str) -> str:
+        s = (lg or "").strip()
+        if "북원" in s:
+            return "북원"
+        if "영서" in s:
+            return "영서"
+        return s
+
+    def _club_key(cid: Any, nm: str) -> str:
+        c = str(cid or "").strip()
+        return f"C:{c}" if c and c != "0" else f"N:{nm}"
+
+    def _team_key(yr: int, nm: str, lg: str, cid: Any = None) -> tuple[int, str, str]:
+        return (yr, _fam(lg), _club_key(cid, nm))
+
+    def _get_t(yr: int, nm: str, lg: str, cid: Any = None) -> dict[str, Any]:
+        fam = _fam(lg)
+        key = _team_key(yr, nm, lg, cid)
         if key not in team_acc:
             team_acc[key] = {
                 "season": yr,
                 "team": nm,
-                "div": lg,
+                "div": fam,
+                "club": str(cid or "").strip(),
                 "g": 0,
                 "w": 0,
                 "l": 0,
@@ -2072,8 +2094,8 @@ def build_error_analytics(games_lookup: dict[int, dict[str, Any]]) -> dict[str, 
                 "roe_forced": 0,
                 "dp_turned": 0,
             }
-        elif not team_acc[key]["div"] and lg in ("북원", "영서"):
-            team_acc[key]["div"] = lg
+        elif not team_acc[key]["div"] and fam in ("북원", "영서"):
+            team_acc[key]["div"] = fam
         return team_acc[key]
 
     # 1) Game-level error counts & win sensitivity
@@ -2082,20 +2104,20 @@ def build_error_analytics(games_lookup: dict[int, dict[str, Any]]) -> dict[str, 
             continue
         yr = int(g.get("season") or 0)
         lg = (g.get("league_norm") or "").strip()
-        if yr <= 0:
+        if yr <= 0 or yr == EXCLUDED_SEASON:
             continue
         a_s = int(g["away_score"])
         h_s = int(g["home_score"])
         ae = int((g.get("away_heb") or [0, 0])[1] or 0)
         he = int((g.get("home_heb") or [0, 0])[1] or 0)
 
-        for nm, e_cnt, s_self, s_opp in (
-            ((g.get("away_name") or "").strip(), ae, a_s, h_s),
-            ((g.get("home_name") or "").strip(), he, h_s, a_s),
+        for nm, cid, e_cnt, s_self, s_opp in (
+            ((g.get("away_name") or "").strip(), g.get("away_club_id"), ae, a_s, h_s),
+            ((g.get("home_name") or "").strip(), g.get("home_club_id"), he, h_s, a_s),
         ):
             if not nm:
                 continue
-            t = _get_t(yr, nm, lg)
+            t = _get_t(yr, nm, lg, cid)
             t["g"] += 1
             t["e"] += e_cnt
             won = s_self > s_opp
@@ -2128,16 +2150,21 @@ def build_error_analytics(games_lookup: dict[int, dict[str, Any]]) -> dict[str, 
             if not g or g.get("is_forfeit_candidate"):
                 continue
             yr = int(g.get("season") or 0)
+            if yr <= 0 or yr == EXCLUDED_SEASON:
+                continue
             lg = (g.get("league_norm") or "").strip()
             bat_nm = (g.get("away_name") if r.get("side") == "away" else g.get("home_name") or "").strip()
             def_nm = (g.get("home_name") if r.get("side") == "away" else g.get("away_name") or "").strip()
+            bat_cid = g.get("away_club_id") if r.get("side") == "away" else g.get("home_club_id")
+            def_cid = g.get("home_club_id") if r.get("side") == "away" else g.get("away_club_id")
+            tk = _team_key(yr, def_nm, lg, def_cid)
 
             roe_v = int(r.get("roe") or 0)
             dp_v = int(r.get("dp") or 0)
             if bat_nm and yr > 0 and roe_v > 0:
-                _get_t(yr, bat_nm, lg)["roe_forced"] += roe_v
+                _get_t(yr, bat_nm, lg, bat_cid)["roe_forced"] += roe_v
             if def_nm and yr > 0 and dp_v > 0:
-                _get_t(yr, def_nm, lg)["dp_turned"] += dp_v
+                _get_t(yr, def_nm, lg, def_cid)["dp_turned"] += dp_v
 
             if def_nm and yr > 0:
                 for p in r.get("pas") or []:
@@ -2145,11 +2172,11 @@ def build_error_analytics(games_lookup: dict[int, dict[str, Any]]) -> dict[str, 
                         zone = str(p[3] or "UNK")
                         ec = str(p[5] or "")
                         if zone != "UNK":
-                            team_pos_err[(yr, def_nm)][zone] += 1
+                            team_pos_err[tk][zone] += 1
                         if ec:
-                            team_type_err[(yr, def_nm)]["throw" if "-" in ec else "field"] += 1
+                            team_type_err[tk]["throw" if "-" in ec else "field"] += 1
                         elif zone != "UNK":
-                            team_type_err[(yr, def_nm)]["field"] += 1
+                            team_type_err[tk]["field"] += 1
 
             pid = resolve_pid(r.get("player_id"))
             pa = float(r.get("pa") or 0)
@@ -2173,13 +2200,18 @@ def build_error_analytics(games_lookup: dict[int, dict[str, Any]]) -> dict[str, 
             if not g or g.get("is_forfeit_candidate"):
                 continue
             yr = int(g.get("season") or 0)
+            if yr <= 0 or yr == EXCLUDED_SEASON:
+                continue
+            lg = (g.get("league_norm") or "").strip()
             def_nm = (g.get("away_name") if r.get("side") == "away" else g.get("home_name") or "").strip()
+            def_cid = g.get("away_club_id") if r.get("side") == "away" else g.get("home_club_id")
+            tk = _team_key(yr, def_nm, lg, def_cid)
             outs = int(r.get("outs") or 0)
             runs = int(r.get("r") or 0)
             er = int(r.get("er") or 0)
             if def_nm and yr > 0:
-                team_pit_runs[(yr, def_nm)][0] += runs
-                team_pit_runs[(yr, def_nm)][1] += er
+                team_pit_runs[tk][0] += runs
+                team_pit_runs[tk][1] += er
             pid = resolve_pid(r.get("player_id"))
             if pid and outs > 0:
                 p = pit_acc[pid]
@@ -2231,26 +2263,46 @@ def build_error_analytics(games_lookup: dict[int, dict[str, Any]]) -> dict[str, 
     # Team defense stats per (season, team) + automatic division titles
     team_def_by_season: dict[str, dict[str, Any]] = defaultdict(dict)
     max_g_by_sd: dict[tuple[int, str], int] = defaultdict(int)
-    for (yr, nm), t in team_acc.items():
+    for (yr, _fam, _ck), t in team_acc.items():
         if t["g"] > max_g_by_sd[(yr, t["div"])]:
             max_g_by_sd[(yr, t["div"])] = t["g"]
 
+    # 같은 해 동명 팀(예: 2014·2016 원야회 북원/영서)이 있으면 출력 키에 리그 계열을 붙인다.
+    name_count_by_year: dict[tuple[int, str], int] = Counter(
+        (t["season"], t["team"]) for t in team_acc.values()
+    )
+    out_key_by_tk: dict[tuple[int, str, str], str] = {}
+    for tk, t in team_acc.items():
+        nm = t["team"]
+        out_key_by_tk[tk] = nm if name_count_by_year[(t["season"], nm)] == 1 else f"{nm} ({t['div']})"
+
     candidates_by_sd: dict[tuple[int, str], list[dict[str, Any]]] = defaultdict(list)
-    for (yr, nm), t in team_acc.items():
+    for tk, t in team_acc.items():
+        yr = t["season"]
+        nm = out_key_by_tk[tk]
         g_cnt = t["g"]
         if g_cnt <= 0:
             continue
-        r_tot, er_tot = team_pit_runs.get((yr, nm), [0, 0])
+        r_tot, er_tot = team_pit_runs.get(tk, [0, 0])
         unearned_pct = round((max(0, r_tot - er_tot) / r_tot) * 100.0, 1) if r_tot > 0 else None
-        pos_c = team_pos_err.get((yr, nm), Counter())
+        pos_c = team_pos_err.get(tk, Counter())
         pos_known = sum(pos_c.values())
         weak_pos = [p for p, c in pos_c.most_common(2) if pos_known >= 3 and c >= 2]
-        t_type = team_type_err.get((yr, nm), Counter())
+        t_type = team_type_err.get(tk, Counter())
         t_known = t_type["field"] + t_type["throw"]
         throw_pct = round((t_type["throw"] / t_known) * 100.0, 1) if t_known >= 3 else None
 
+        # 포지션별 실책 전수 집계 (9개 포지션 전부 — 투실/포실/1실/2실/3실/유실/좌실/중실/우실)
+        POS_SHORT = {
+            "P": "투실", "C": "포실", "1B": "1실", "2B": "2실", "3B": "3실",
+            "SS": "유실", "LF": "좌실", "CF": "중실", "RF": "우실",
+        }
+        pos_counts_all = {k: int(pos_c.get(k, 0)) for k in ("P", "C", "1B", "2B", "3B", "SS", "LF", "CF", "RF")}
+        pos_counts_ko = {POS_SHORT[k]: int(pos_c.get(k, 0)) for k in ("P", "C", "1B", "2B", "3B", "SS", "LF", "CF", "RF")}
+
         entry = {
             "div": t["div"],
+            "club": t.get("club", ""),
             "g": g_cnt,
             "e": t["e"],
             "ePerG": round(t["e"] / g_cnt, 2),
@@ -2265,14 +2317,17 @@ def build_error_analytics(games_lookup: dict[int, dict[str, Any]]) -> dict[str, 
             "dpTurned": t["dp_turned"],
             "dpPerG": round(t["dp_turned"] / g_cnt, 2),
             "unearnedPct": unearned_pct,
+            "unearnedRuns": max(0, r_tot - er_tot),
             "weakPos": weak_pos,
             "throwPct": throw_pct,
             "posCounts": dict(pos_c.most_common(5)),
+            "posCountsAll": pos_counts_all,
+            "posCountsKo": pos_counts_ko,
             "titles": [],
         }
         team_def_by_season[str(yr)][nm] = entry
         if t["div"] in ("북원", "영서") and g_cnt >= max(5, max_g_by_sd[(yr, t["div"])] // 2):
-            candidates_by_sd[(yr, t["div"])].append({"team": nm, **entry})
+            candidates_by_sd[(yr, t["div"])].append({"team": nm, "club": t.get("club", ""), "_tkey": tk, **entry})
 
     team_titles_hall: list[dict[str, Any]] = []
     for (yr, div), rows in sorted(candidates_by_sd.items(), key=lambda x: (-x[0][0], x[0][1])):
@@ -2288,6 +2343,7 @@ def build_error_analytics(games_lookup: dict[int, dict[str, Any]]) -> dict[str, 
             "award": "짠물 수비왕",
             "emoji": "🛡️",
             "team": best_def["team"],
+                "club": best_def.get("club", ""),
             "metric": f"경기당 {best_def['ePerG']:.2f}실책",
         })
 
@@ -2303,6 +2359,7 @@ def build_error_analytics(games_lookup: dict[int, dict[str, Any]]) -> dict[str, 
                 "award": z_tag,
                 "emoji": "🏆",
                 "team": best_z["team"],
+                "club": best_z.get("club", ""),
                 "metric": f"{best_z['zeroErrW']}승 {best_z['zeroErrG'] - best_z['zeroErrW']}패 ({best_z['zeroErrWinPct']:.0f}%)",
             })
 
@@ -2316,6 +2373,7 @@ def build_error_analytics(games_lookup: dict[int, dict[str, Any]]) -> dict[str, 
                 "award": "내야 압박 1위",
                 "emoji": "⚡",
                 "team": best_roe["team"],
+                "club": best_roe.get("club", ""),
                 "metric": f"경기당 {best_roe['roeForcedPerG']:.2f}회 유발",
             })
 
@@ -2329,6 +2387,7 @@ def build_error_analytics(games_lookup: dict[int, dict[str, Any]]) -> dict[str, 
                 "award": "병살타 명가",
                 "emoji": "🔄",
                 "team": best_dp["team"],
+                "club": best_dp.get("club", ""),
                 "metric": f"경기당 {best_dp['dpPerG']:.2f}개 (총 {best_dp['dpTurned']}개)",
             })
 
@@ -2343,6 +2402,7 @@ def build_error_analytics(games_lookup: dict[int, dict[str, Any]]) -> dict[str, 
                 "award": "투수 도우미",
                 "emoji": "🧤",
                 "team": best_ue["team"],
+                "club": best_ue.get("club", ""),
                 "metric": f"비자책 비중 {best_ue['unearnedPct']:.1f}%",
             })
 
@@ -2594,7 +2654,7 @@ def build_team_reliance_and_opp_adj(games_lookup: dict[int, dict[str, Any]]) -> 
                 centered_opp = raw_opp_eff[okey] - yr_opp_mean.get(yr, 0.0)
                 p_opp_sum[pid] += (-centered_opp) * den
                 p_opp_w[pid] += den
-        for pid in active_pids:
+        for pid in sorted(active_pids):
             w = p_opp_w.get(pid, 0.0)
             if w < 30.0:
                 continue

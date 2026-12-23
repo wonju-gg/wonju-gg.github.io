@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { ChevronDown, Info, Shield, Trophy } from 'lucide-react';
 import { formatInnings, formatRate, leagueFamily, type BatterBaselines, type PitcherBaselines } from '../domain';
-import { loadGameMlInsights, loadMathPriors, type GameMlInsightsData, type MathPriorsData } from '../math/mathData';
+import { loadGameMlInsights, loadMathPriors, loadPlayoffSummary, type GameMlInsightsData, type MathPriorsData } from '../math/mathData';
 import {
   CAREER_PITCHER_MIN_OUTS,
   CAREER_RATE_MIN_PA,
@@ -76,7 +76,7 @@ function buildColumns(
             render: (r) => (
               <div className="flex flex-col items-start gap-1">
                 <span className="text-sm font-bold text-white tabular-nums">{r.year}</span>
-                {showCompetition && r.competition !== `${r.family}리그` && (
+                {showCompetition && r.competition.replace(/^\d{4}\s*/, '') !== `${r.family}리그` && (
                   <span className="text-[11px] text-ink-3 leading-none">{r.competition}</span>
                 )}
               </div>
@@ -303,7 +303,7 @@ function buildPitcherColumns(mode: Mode, category: PitcherRecordCategory, showYe
     },
     {
       key: 'eraSafe',
-      label: '평균자책',
+      label: '평균자책 (7이닝 기준)',
       align: 'right' as const,
       render: (r: RankedPitcherEntry) => (
         <span className={`${hl('eraSafe')} tabular-nums`}>
@@ -350,8 +350,8 @@ function RecordTable({
     return <p className="py-10 text-center text-sm text-ink-3">{emptyText}</p>;
   }
   return (
-    <div className="overflow-x-auto">
-      <table className="w-full border-collapse">
+    <div className="overflow-x-auto overscroll-x-contain -mx-1 px-1">
+      <table className="w-full border-collapse min-w-[520px] sm:min-w-0">
         <thead>
           <tr className="h-[30px] bg-black/25 text-[11px] sm:text-xs text-ink-2">
             {columns.map((col) => (
@@ -442,6 +442,17 @@ export default function RecordsView({
   const [titleShowAll, setTitleShowAll] = useState(false);
   const [titleSeason, setTitleSeason] = useState<number | null>(null);
   const [titleFilterTeam, setTitleFilterTeam] = useState<string | null>(null);
+  const [playoffSummary, setPlayoffSummary] = useState<any | null>(null);
+
+  useEffect(() => {
+    let alive = true;
+    loadPlayoffSummary().then((d) => {
+      if (alive && d) setPlayoffSummary(d);
+    });
+    return () => {
+      alive = false;
+    };
+  }, []);
 
   useEffect(() => {
     let alive = true;
@@ -696,6 +707,10 @@ export default function RecordsView({
           )}
         </section>
 
+        <p className="text-[11px] text-ink-3 leading-relaxed px-1">
+          ※ 역대 기록실의 리그 보드는 협회 공식 리그 구분(북원 2부·영서 3부)을 따릅니다. 2011시즌에만 별도 운영된 '토요리그'는 북원·영서 어느 부에도 속하지 않아 순위 보드에서 제외되고, 통산 기록에는 포함됩니다.
+        </p>
+
         {/* 컨트롤 */}
         <section className="bg-card rounded-xl p-4 space-y-3">
           <div className="flex flex-col md:flex-row md:items-center gap-3 flex-wrap">
@@ -820,8 +835,10 @@ export default function RecordsView({
               <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 items-start">
                 {RECORD_FAMILIES.map((f) => {
                   const boards = getYearBoards(seasonEntries, year, f, category, limit);
+                  const allBoards = getYearBoards(seasonEntries, year, f, category, 99999);
                   const meta = FAMILY_META[f];
-                  const totalForMore = Math.max(0, ...boards.map((b) => b.rows.length));
+                  const totalForMore = Math.max(0, ...allBoards.map((b) => b.rows.length));
+                  const shownForMore = Math.max(0, ...boards.map((b) => b.rows.length));
                   return (
                     <section key={f} className="bg-card rounded-xl p-4 min-w-0">
                       <div className="flex items-center justify-between gap-2 mb-3">
@@ -852,10 +869,10 @@ export default function RecordsView({
                           </div>
                         ))
                       )}
-                      {boards.length > 0 && totalForMore >= limit && (
+                      {boards.length > 0 && totalForMore > shownForMore && (
                         <ShowMore
-                          shown={limit}
-                          total={limit + 1}
+                          shown={shownForMore}
+                          total={totalForMore}
                           step={20}
                           onMore={() => setLimit((n) => n + 20)}
                         />
@@ -915,8 +932,10 @@ export default function RecordsView({
               <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 items-start">
                 {RECORD_FAMILIES.map((f) => {
                   const boards = getPitcherYearBoards(pitcherSeasonEntries, year, f, pitcherCategory, limit);
+                  const allBoards = getPitcherYearBoards(pitcherSeasonEntries, year, f, pitcherCategory, 99999);
                   const meta = FAMILY_META[f];
-                  const totalForMore = Math.max(0, ...boards.map((b) => b.rows.length));
+                  const totalForMore = Math.max(0, ...allBoards.map((b) => b.rows.length));
+                  const shownForMore = Math.max(0, ...boards.map((b) => b.rows.length));
                   return (
                     <section key={f} className="bg-card rounded-xl p-4 min-w-0">
                       <div className="flex items-center justify-between gap-2 mb-3">
@@ -947,10 +966,10 @@ export default function RecordsView({
                           </div>
                         ))
                       )}
-                      {boards.length > 0 && totalForMore >= limit && (
+                      {boards.length > 0 && totalForMore > shownForMore && (
                         <ShowMore
-                          shown={limit}
-                          total={limit + 1}
+                          shown={shownForMore}
+                          total={totalForMore}
                           step={20}
                           onMore={() => setLimit((n) => n + 20)}
                         />
@@ -1073,17 +1092,22 @@ export default function RecordsView({
           ] as const;
 
           const bySeason = new Map<number, typeof divFiltered>();
-          const teamTally = new Map<string, { team: string; count: number; latest: number; emojis: string[] }>();
+          // C3: 개명 구단(club_id) 단위로 누적 다관왕을 병합한다 — 모라치기→명성 야구단(#1435) 등
+          const teamTally = new Map<string, { key: string; team: string; count: number; latest: number; emojis: string[] }>();
           for (const item of divFiltered) {
             const arr = bySeason.get(item.season) || [];
             arr.push(item);
             bySeason.set(item.season, arr);
 
-            const cur = teamTally.get(item.team) || { team: item.team, count: 0, latest: item.season, emojis: [] };
+            const clubKey = (item as any).club ? String((item as any).club) : item.team;
+            const cur = teamTally.get(clubKey) || { key: clubKey, team: item.team, count: 0, latest: item.season, emojis: [] };
             cur.count += 1;
-            if (item.season > cur.latest) cur.latest = item.season;
+            if (item.season >= cur.latest) {
+              cur.latest = item.season;
+              cur.team = item.team;
+            }
             if (!cur.emojis.includes(item.emoji)) cur.emojis.push(item.emoji);
-            teamTally.set(item.team, cur);
+            teamTally.set(clubKey, cur);
           }
 
           const dynastyTop = Array.from(teamTally.values())
@@ -1091,7 +1115,7 @@ export default function RecordsView({
             .slice(0, 6);
 
           const seasonItems = bySeason.get(activeSeason) || [];
-          const activeFilterWins = titleFilterTeam ? divFiltered.filter((t) => t.team === titleFilterTeam) : [];
+          const activeFilterWins = titleFilterTeam ? divFiltered.filter((t) => ((t as any).club ? String((t as any).club) : t.team) === titleFilterTeam) : [];
           const curveZero = ea.leagueCurve?.[0];
           const curveThreePlus = ea.leagueCurve?.[3];
           const winGap =
@@ -1103,7 +1127,7 @@ export default function RecordsView({
             setTitleFilterTeam((prev) => {
               const next = prev === teamName ? null : teamName;
               if (next) {
-                const wins = divFiltered.filter((x) => x.team === next);
+                const wins = divFiltered.filter((x) => ((x as any).club ? String((x as any).club) : x.team) === next);
                 if (wins.length > 0 && !wins.some((x) => x.season === activeSeason)) {
                   setTitleSeason(wins[0].season);
                 }
@@ -1229,13 +1253,13 @@ export default function RecordsView({
                     {divKey} 누적 다관왕
                   </span>
                   {dynastyTop.map((t, idx) => {
-                    const active = titleFilterTeam === t.team;
+                    const active = titleFilterTeam === t.key;
                     const rankBadge = idx === 0 ? '🥇' : idx === 1 ? '🥈' : idx === 2 ? '🥉' : `${idx + 1}`;
                     return (
                       <button
-                        key={t.team}
+                        key={t.key}
                         type="button"
-                        onClick={() => toggleTeamFilter(t.team)}
+                        onClick={() => toggleTeamFilter(t.key)}
                         className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-bold border transition-all ${
                           active
                             ? 'bg-amber-400/20 border-amber-400 text-amber-200 ring-1 ring-amber-400/40'
@@ -1271,7 +1295,7 @@ export default function RecordsView({
                       const isSel = yr === activeSeason;
                       const hasTeamWin =
                         titleFilterTeam != null &&
-                        (bySeason.get(yr) || []).some((x) => x.team === titleFilterTeam);
+                        (bySeason.get(yr) || []).some((x) => ((x as any).club ? String((x as any).club) : x.team) === titleFilterTeam);
                       return (
                         <button
                           key={yr}
@@ -1495,6 +1519,77 @@ export default function RecordsView({
             </section>
           );
         })()}
+        {playoffSummary && (
+          <section className="bg-card border border-line/80 rounded-xl p-4 sm:p-5 space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h2 className="text-base sm:text-lg font-bold text-white tracking-tight">🏆 포스트시즌(가을야구)</h2>
+              <span className="text-[11px] text-ink-3">
+                2011~2026 · {playoffSummary.meta?.games ?? 0}경기 · 정규리그 공식 기록과 분리해 집계
+              </span>
+            </div>
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+              <div>
+                <p className="text-xs font-bold text-amber-300 mb-1.5">역대 우승 · 준우승</p>
+                <div className="max-h-72 overflow-y-auto rounded-lg border border-line/60 divide-y divide-line/40">
+                  {(playoffSummary.champions || []).map((c: any, i: number) => (
+                    <div key={i} className="flex items-center justify-between gap-2 px-2.5 py-1.5 text-[11.5px]">
+                      <span className="text-ink-3 font-mono tabular-nums shrink-0">{c.season} {c.league_norm}</span>
+                      {c.final_confidence === 'needs_check' ? (
+                        <span className="text-amber-200 font-bold">미확정(보류) · {c.final_score}</span>
+                      ) : (
+                        <span className="text-white font-bold truncate">
+                          🏆 {c.champion} <span className="text-ink-3 font-normal">vs</span> {c.runner_up}{' '}
+                          <span className="text-brand-soft font-mono tabular-nums">{c.final_score}</span>
+                        </span>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              </div>
+              <div className="space-y-3">
+                <div>
+                  <p className="text-xs font-bold text-amber-300 mb-1.5">가을야구 통산 홈런 TOP 5</p>
+                  <div className="rounded-lg border border-line/60 divide-y divide-line/40">
+                    {(playoffSummary.battingTopHr || []).slice(0, 5).map((r: any, i: number) => (
+                      <button
+                        key={r.id}
+                        type="button"
+                        {...rowActivateProps(() => onOpenPlayer(r.id, 'BATTER'), `${r.n} 선수 프로필 열기`)}
+                        className="w-full flex items-center justify-between gap-2 px-2.5 py-1.5 text-[11.5px] hover:bg-white/[0.04]"
+                      >
+                        <span className="text-amber-300 font-mono font-bold w-5 text-left">{i + 1}</span>
+                        <span className="text-white font-bold flex-1 text-left truncate">{r.n}</span>
+                        <span className="text-ink-3 font-mono tabular-nums">{r.g}G · OPS {Number(r.ops).toFixed(3)}</span>
+                        <span className="text-amber-300 font-mono font-black tabular-nums">{r.hr}홈런</span>
+                      </button>
+                    ))}
+                  </div>
+                </div>
+                <div>
+                  <p className="text-xs font-bold text-emerald-300 mb-1.5">가을야구 통산 탈삼진 TOP 3</p>
+                  <div className="rounded-lg border border-line/60 divide-y divide-line/40">
+                    {(playoffSummary.pitchingTopSo || []).slice(0, 3).map((r: any, i: number) => (
+                      <button
+                        key={r.id}
+                        type="button"
+                        {...rowActivateProps(() => onOpenPlayer(r.id, 'PITCHER'), `${r.n} 선수 프로필 열기`)}
+                        className="w-full flex items-center justify-between gap-2 px-2.5 py-1.5 text-[11.5px] hover:bg-white/[0.04]"
+                      >
+                        <span className="text-emerald-300 font-mono font-bold w-5 text-left">{i + 1}</span>
+                        <span className="text-white font-bold flex-1 text-left truncate">{r.n}</span>
+                        <span className="text-ink-3 font-mono tabular-nums">{r.g}G · {r.ip}이닝</span>
+                        <span className="text-emerald-300 font-mono font-black tabular-nums">{r.so}K</span>
+                      </button>
+                    ))}
+                  </div>
+                </div>
+                <p className="text-[11px] text-ink-3 leading-relaxed">
+                  ※ 2021 영서리그 결승(원주다저스 5:5 명성S)은 협회 미표기로 우승이 확정되지 않아 '미확정(보류)'로 두었습니다. 정규리그 티어·골든글러브·규정타석 기록에는 포스트시즌 경기를 합산하지 않습니다.
+                </p>
+              </div>
+            </div>
+          </section>
+        )}
       </main>
     </>
   );

@@ -1,22 +1,29 @@
 {
   "scale": "20-80 Scouting & 100-Point Composite",
-  "tiers": ["S+", "S", "A+", "A", "B+", "B", "C"],
+  "tiers": [
+    "S+",
+    "S",
+    "A+",
+    "A",
+    "B+",
+    "B",
+    "C"
+  ],
   "batter": {
     "tierThresholds": {
-      "S+": 78,
-      "S": 71,
-      "A+": 64,
-      "A": 57,
-      "B+": 50,
-      "B": 43
+      "S+": 75.9,
+      "S": 68.6,
+      "A+": 61.3,
+      "A": 54.8,
+      "B+": 48.2,
+      "B": 41.4
     },
     "weights": {
-      "ops": 0.35,
-      "avg": 0.20,
-      "isop": 0.15,
-      "eye": 0.15,
-      "rbiPerG": 0.075,
-      "sbPerG": 0.075
+      "ops": 0.42,
+      "isop": 0.2,
+      "eye": 0.18,
+      "rbiPerG": 0.1,
+      "sbPerG": 0.1
     },
     "shrinkageK": {
       "season": 25,
@@ -26,7 +33,9 @@
       "minPaSeason": 30,
       "minPaCareer": 300
     },
-    "unrankedPolicy": "UNRANKED"
+    "unrankedPolicy": "UNRANKED",
+    "weightsNote": "AVG(20%)가 OPS(35%) 안에 이중 반영되던 문제를 제거(2026-12-24 수리통계 감사) — ops 0.42/isop 0.20/eye 0.18/rbi 0.10/sb 0.10",
+    "thresholdsNote": "전체 규정타석(4,496) 분포 상위 3/8/18/32/50/72% 분위수 기준 재정비"
   },
   "pitcher": {
     "tierThresholds": {
@@ -41,8 +50,8 @@
     "weights": {
       "era": 0.35,
       "whip": 0.25,
-      "k9": 0.20,
-      "bb9": 0.10,
+      "k9": 0.2,
+      "bb9": 0.1,
       "stamina": 0.05,
       "winImpact": 0.05
     },
@@ -69,7 +78,10 @@
           "sourceField": "club_idx"
         },
         "is_pro_background": {
-          "type": ["boolean", "null"]
+          "type": [
+            "boolean",
+            "null"
+          ]
         },
         "era_eligible": {
           "type": "boolean"
@@ -88,7 +100,10 @@
           "sourceField": "club_idx"
         },
         "is_pro_background": {
-          "type": ["boolean", "null"]
+          "type": [
+            "boolean",
+            "null"
+          ]
         },
         "era_eligible": {
           "type": "boolean"

@@ -20,7 +20,7 @@ export const RECORD_FAMILIES: RecordFamily[] = ['북원', '영서'];
 export const CAREER_RATE_MIN_PA = TIER_RULES.batter.qualification.minPaCareer;
 const SEASON_FALLBACK_MIN_PA = TIER_RULES.batter.qualification.minPaSeason;
 
-export type RecordCategoryKey = 'avg' | 'h' | 'hr' | 'rbi' | 'r' | 'sb' | 'obp' | 'ops';
+export type RecordCategoryKey = 'avg' | 'h' | 'hr' | 'hrOtf' | 'hrG' | 'rbi' | 'r' | 'sb' | 'obp' | 'ops';
 
 export type RecordCategory = {
   key: RecordCategoryKey;
@@ -32,7 +32,9 @@ export type RecordCategory = {
 export const RECORD_CATEGORIES: RecordCategory[] = [
   { key: 'avg', label: '타율', isRate: true, format: formatRate },
   { key: 'h', label: '안타', isRate: false, format: (v) => String(v) },
-  { key: 'hr', label: '통합홈런', isRate: false, format: (v) => String(v) },
+  { key: 'hr', label: '총 홈런', isRate: false, format: (v) => String(v) },
+  { key: 'hrOtf', label: '🚀 장외홈런', isRate: false, format: (v) => String(v) },
+  { key: 'hrG', label: '🏃 그라운드홈런', isRate: false, format: (v) => String(v) },
   { key: 'rbi', label: '타점', isRate: false, format: (v) => String(v) },
   { key: 'r', label: '득점', isRate: false, format: (v) => String(v) },
   { key: 'sb', label: '도루', isRate: false, format: (v) => String(v) },
@@ -231,7 +233,7 @@ export type PitcherRecordCategory = {
 };
 
 export const PITCHER_RECORD_CATEGORIES: PitcherRecordCategory[] = [
-  { key: 'eraSafe', label: '평균자책', isRate: true, dir: 'asc', format: (v) => v.toFixed(2) },
+  { key: 'eraSafe', label: '평균자책(7이닝 기준)', isRate: true, dir: 'asc', format: (v) => v.toFixed(2) },
   { key: 'w', label: '다승', isRate: false, dir: 'desc', format: (v) => String(v) },
   { key: 'outs', label: '이닝', isRate: false, dir: 'desc', format: formatInnings },
   { key: 'so', label: '탈삼진', isRate: false, dir: 'desc', format: (v) => String(v) },

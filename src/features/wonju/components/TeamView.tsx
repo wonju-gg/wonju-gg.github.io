@@ -9,7 +9,7 @@ import {
 } from '../domain';
 import { buildTeamLeaderboard, buildTeamSummary, getTeamDirectory, getTeamYears, getYearLeagues } from '../team';
 import { TeamFilterBar } from './TeamFilterBar';
-import { loadGameMlInsights, type GameMlInsightsData } from '../math/mathData';
+import { loadGameMlInsights, loadTeamLineage, loadTeamRankingsOfficial, type GameMlInsightsData } from '../math/mathData';
 import { PageHero, Pill } from './Chrome';
 import { DivisionChip, HelpTip, MethodologyDetails, TierBadge, rowActivateProps } from './Shared';
 import { LineupOptimizerPanel } from './LineupOptimizerPanel';
@@ -60,6 +60,8 @@ export default function TeamView({
   const [teamSort, setTeamSort] = useState<'elo' | 'ops' | 'era' | 'highTier'>('elo');
   const [teamSubTab, setTeamSubTab] = useState<'roster' | 'lineup'>('roster');
   const [gameMl, setGameMl] = useState<GameMlInsightsData | null>(null);
+  const [lineage, setLineage] = useState<any | null>(null);
+  const [officialRanks, setOfficialRanks] = useState<any | null>(null);
   const years = useMemo(() => getTeamYears(batters, pitchers), [batters, pitchers]);
   const activeYear = selectedYear || years[0] || '2026';
   const yearLeagues = useMemo(
@@ -69,7 +71,24 @@ export default function TeamView({
 
   useEffect(() => {
     loadGameMlInsights().then(setGameMl);
+    loadTeamLineage().then((d) => {
+      if (d) setLineage(d);
+    });
+    loadTeamRankingsOfficial().then((d) => {
+      if (d) setOfficialRanks(d);
+    });
   }, []);
+
+  const divOfLeague = leagueFilter === '영서리그' ? '영서' : leagueFilter === '북원리그' ? '북원' : null;
+
+  const findClubLineage = (teamName: string) => {
+    const clubs = lineage?.clubs || [];
+    return (
+      clubs.find((c: any) => c.name === teamName) ||
+      clubs.find((c: any) => (c.names || []).includes(teamName)) ||
+      null
+    );
+  };
 
   // 선택한 연도에 실제로 존재하는 리그만 활성화한다 (예: 2008~2011년은 영서리그 없음)
   // 기본 북원 → 북원이 없으면 영서 → 둘 다 없으면 기존 전체 목록으로 안전하게 되돌린다.
@@ -130,17 +149,26 @@ export default function TeamView({
     if (!ea) return null;
     const bySeason = ea.teamDefenseBySeason || {};
     const yrStr = activeYear && activeYear !== 'ALL' ? String(activeYear) : null;
-    let entry = yrStr ? bySeason[yrStr]?.[teamName] || null : null;
+    const cl = findClubLineage(teamName);
+    const suffixed = divOfLeague ? `${teamName} (${divOfLeague})` : null;
+    const lookup = (y: string) => bySeason[y]?.[teamName] || (suffixed ? bySeason[y]?.[suffixed] : null) || null;
+    let entry = yrStr ? lookup(yrStr) : null;
     if (!entry && !yrStr) {
       const yrs = Object.keys(bySeason).sort((a, b) => Number(b) - Number(a));
       for (const y of yrs) {
-        if (bySeason[y]?.[teamName]) {
-          entry = bySeason[y][teamName];
+        const hit = lookup(y);
+        if (hit) {
+          entry = hit;
           break;
         }
       }
     }
-    const allTeamTitles = (ea.teamTitlesHall || []).filter((t) => t.team === teamName);
+    const allTeamTitles = (ea.teamTitlesHall || []).filter(
+      (t: any) =>
+        t.team === teamName ||
+        (suffixed && t.team === suffixed) ||
+        (cl && t.club && String(t.club) === String(cl.club_id))
+    );
     const activeTitles = yrStr
       ? allTeamTitles.filter((t) => String(t.season) === yrStr).map((t) => `${t.emoji} ${t.season} ${t.div} ${t.award}`)
       : allTeamTitles.slice(0, 4).map((t) => `${t.emoji} ${t.season} ${t.div} ${t.award}`);
@@ -637,6 +665,60 @@ export default function TeamView({
                   </div>
 
                   {(() => {
+                    const yrNum = Number(activeYear);
+                    if (!officialRanks || !Number.isFinite(yrNum) || !divOfLeague) return null;
+                    const lgNorm = divOfLeague;
+                    const offRows = (officialRanks.offense || []).filter((r: any) => r.season === yrNum && r.league_norm === lgNorm);
+                    const defRows = (officialRanks.defense || []).filter((r: any) => r.season === yrNum && r.league_norm === lgNorm);
+                    const cl = findClubLineage(summary.team);
+                    const match = (rows: any[]) =>
+                      rows.find((r: any) => (cl ? String(r.club_id) === String(cl.club_id) : r.team === summary.team)) ||
+                      rows.find((r: any) => r.team === summary.team) ||
+                      null;
+                    const off = match(offRows);
+                    const def = match(defRows);
+                    if (!off && !def) return null;
+                    const rs = off?.stats?.r;
+                    const ra = def?.stats?.r;
+                    const pyth = rs > 0 && ra > 0 ? Math.pow(rs, 1.83) / (Math.pow(rs, 1.83) + Math.pow(ra, 1.83)) : null;
+                    const champs = cl?.championships || [];
+                    const runners = cl?.runnerUps || [];
+                    return (
+                      <div className="flex flex-wrap items-center gap-1.5 text-[11.5px]">
+                        {off && (
+                          <span className="px-2.5 py-1 rounded-lg bg-amber-500/10 border border-amber-400/30 text-amber-200 font-bold tabular-nums">
+                            협회 공식 공격 {off.rank}위 / {offRows.length}팀
+                          </span>
+                        )}
+                        {def && (
+                          <span className="px-2.5 py-1 rounded-lg bg-emerald-500/10 border border-emerald-400/30 text-emerald-200 font-bold tabular-nums">
+                            협회 공식 수비 {def.rank}위 / {defRows.length}팀
+                          </span>
+                        )}
+                        {pyth != null && (
+                          <span
+                            className="px-2.5 py-1 rounded-lg bg-sky-500/10 border border-sky-400/30 text-sky-200 font-bold tabular-nums"
+                            title={`득점 ${rs} · 실점 ${ra} → 득점^1.83 / (득점^1.83 + 실점^1.83)`}
+                          >
+                            피타고리안 기대승률 {(pyth * 100).toFixed(1)}%
+                          </span>
+                        )}
+                        {(champs.length > 0 || runners.length > 0) && (
+                          <span
+                            className="px-2.5 py-1 rounded-lg bg-amber-400/15 border border-amber-400/40 text-amber-100 font-bold tabular-nums"
+                            title={
+                              (champs.length ? `우승: ${champs.map((c: any) => `${c.season} ${c.label}`).join(', ')}` : '') +
+                              (runners.length ? ` / 준우승: ${runners.map((c: any) => `${c.season} ${c.label}`).join(', ')}` : '')
+                            }
+                          >
+                            🏆 우승 {champs.length}회 · 준우승 {runners.length}회
+                          </span>
+                        )}
+                      </div>
+                    );
+                  })()}
+
+                  {(() => {
                     const myDef = resolveTeamDefense(summary.team);
                     if (!myDef) return null;
                     const de = myDef.entry;
@@ -718,15 +800,15 @@ export default function TeamView({
                               </div>
                             </div>
 
-                            {Object.keys(de.posCounts).length > 0 && (
+                            {Object.keys((de as any).posCountsKo ?? de.posCounts).length > 0 && (
                               <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-ink-2">
-                                <span className="text-ink-3">포지션별 실책 출루 분포:</span>
-                                {Object.entries(de.posCounts).map(([pos, cnt]) => (
+                                <span className="text-ink-3">포지션별 실책 분포 (투·포·내야·외야 9개 포지션):</span>
+                                {Object.entries(((de as any).posCountsKo ?? de.posCounts) as Record<string, number>).map(([pos, cnt]) => (
                                   <span
                                     key={pos}
                                     className="px-2 py-0.5 rounded bg-card-2 border border-line/60 font-mono text-[11px]"
                                   >
-                                    {pos} <strong className="text-white">{cnt}</strong>
+                                    {pos} <strong className="text-white">{Number(cnt)}</strong>
                                   </span>
                                 ))}
                               </div>

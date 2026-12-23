@@ -52,6 +52,7 @@ export type LeaderboardViewProps = {
   setTableQuery: (q: string) => void;
   qualifiedOnly: boolean;
   setQualifiedOnly: (v: boolean) => void;
+  earlySeasonNotice?: string | null;
   eraBasis: number;
   setEraBasis: (b: number) => void;
   viewMode: 'table' | 'cards';
@@ -99,6 +100,7 @@ export default function LeaderboardView({
   setTableQuery,
   qualifiedOnly,
   setQualifiedOnly,
+  earlySeasonNotice,
   eraBasis,
   setEraBasis,
   viewMode,
@@ -176,6 +178,12 @@ export default function LeaderboardView({
 
   return (
           <>
+            {earlySeasonNotice && (
+              <div className="mb-3 flex items-center gap-2 rounded-lg border border-emerald-400/35 bg-emerald-500/10 px-3 py-2 text-xs font-semibold text-emerald-200">
+                <span>{earlySeasonNotice}</span>
+                <span className="text-emerald-300/70 font-normal">· 규정 충족 선수가 적어 전체 선수 기준으로 자동 전환했어요</span>
+              </div>
+            )}
             {/* 티어 분포 + 타자/투수 TOP 5 */}
             <section className={`grid grid-cols-1 gap-4 ${pitchers.length > 0 ? 'lg:grid-cols-3' : 'lg:grid-cols-2'}`}>
               <div className="bg-card rounded-xl p-4 flex flex-col">

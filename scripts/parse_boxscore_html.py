@@ -872,6 +872,25 @@ def parse_player_cell(th: Tag) -> dict[str, Any]:
     }
 
 
+def is_forfeit_score_pattern(away_inn, home_inn, away_r, home_r) -> bool:
+    """C1: 0:7/7:0 이면서 승자가 1~7회 각 1점·패자가 7이닝 0점이면 몰수 패턴.
+
+    사회인야구 게임원 기록에서 몰수승은 승자 1~7회 1점씩·패자 0점으로 표기된다.
+    (우연히도 이 배열을 만족하지 않는 0:7 경기는 판정하지 않는다)
+    """
+    if (away_r, home_r) not in ((0, 7), (7, 0)):
+        return False
+    if not away_inn or not home_inn:
+        return False
+    win_inn = home_inn if home_r == 7 else away_inn
+    lose_inn = away_inn if home_r == 7 else home_inn
+    w7 = [int(x or 0) for x in win_inn[:7]]
+    l7 = [int(x or 0) for x in lose_inn[:7]]
+    if len(w7) < 7:
+        return False
+    return w7 == [1] * 7 and sum(l7) == 0
+
+
 def parse_batting_table(table: Tag, side: str) -> tuple[list[dict[str, Any]], dict[str, Any]]:
     rows_out: list[dict[str, Any]] = []
     slot_counts: Counter[int] = Counter()
@@ -1645,6 +1664,8 @@ def main() -> int:
             is_forfeit_cand = (
                 ("몰수" in sec_txt or "기권" in sec_txt)
                 or (inn_played == 0 and not bat_away and not bat_home)
+                or (not bat_away and not bat_home)  # C1: 타격 0행 경기(몰수/기권)
+                or is_forfeit_score_pattern(away_inn, home_inn, away_r, home_r)  # C1: 0:7/7:0 승자 1~7회 각 1점
             )
 
             away_name = away_hdr["name"] or linescore["away"].get("team_name", "")

@@ -5,7 +5,7 @@ import type { GeneratedShareCard } from '../shareCard';
 import { TIER_META, type TierGrade, computeArchetype, computePkmnStatBars, formatRate, getDexBarColor, getDexValueColor, type BatterBaselines, type PitcherBaselines } from '../domain';
 import { getPlayerTitleAwards } from '../records';
 import { computePlayerBadges, computePlayerMilestones } from '../milestones';
-import { loadGameMlInsights, loadMathForecasts, loadPlayersMeta, loadWrapped2026, type GameMlInsightsData, type MathForecastsData, type PlayerBoxMeta, type Wrapped2026RawData } from '../math/mathData';
+import { loadPlayerTraitsMap, loadGameMlInsights, loadMathForecasts, loadPlayersMeta, loadWrapped2026, type GameMlInsightsData, type MathForecastsData, type PlayerBoxMeta, type Wrapped2026RawData } from '../math/mathData';
 import { decodeWrappedPlayer } from '../wrapped2026';
 import { TopListCard } from './Chrome';
 import { ArchetypeChip, DivisionChip, HelpTip, PlayerSearchSelect, TeamBadge, TierBadge } from './Shared';
@@ -96,7 +96,18 @@ export default function ProfileView({
   const [wrappedRaw, setWrappedRaw] = useState<Wrapped2026RawData | null>(null);
   const [wrappedOpen, setWrappedOpen] = useState(false);
   const [gameMlForPrediction, setGameMlForPrediction] = useState<GameMlInsightsData | null>(null);
+  const [traitsMap, setTraitsMap] = useState<any | null>(null);
   const [predictionSourceChecked, setPredictionSourceChecked] = useState(false);
+
+  useEffect(() => {
+    let alive = true;
+    loadPlayerTraitsMap().then((d) => {
+      if (alive && d) setTraitsMap(d);
+    });
+    return () => {
+      alive = false;
+    };
+  }, []);
 
   useEffect(() => {
     setShowAllBadges(false);
@@ -538,6 +549,27 @@ export default function ProfileView({
                         </>
                       )}
                       <ArchetypeChip type={selectedPlayer.type} stats={profileData.activeStats} />
+                      {(() => {
+                        const tr = traitsMap?.players?.[selectedPlayer.id];
+                        if (!tr) return null;
+                        return (
+                          <>
+                            {tr.hand && (
+                              <span
+                                className="inline-flex items-center px-2 py-0.5 rounded-md bg-slate-700/70 border border-line text-[11px] font-bold text-slate-100 whitespace-nowrap"
+                                title={`라커룸 등록 투타 유형 (우투우타 등) · ${tr.c ?? 0}개 구단 소속 이력`}
+                              >
+                                {tr.hand}
+                              </span>
+                            )}
+                            {tr.c > 0 && (
+                              <span className="text-[11px] text-ink-3 whitespace-nowrap" title="이 선수가 거쳐간 구단(club_id) 수">
+                                소속팀 {tr.c}개
+                              </span>
+                            )}
+                          </>
+                        );
+                      })()}
                       <span
                         className="inline-flex items-center px-2 py-0.5 rounded-md bg-brand/15 border border-brand/40 text-[11px] font-extrabold text-brand-soft whitespace-nowrap"
                         title="표시된 티어·티어 점수의 기준 기록입니다. 핵심 수치 타일에는 각 타일의 기록 기준이 따로 표시됩니다."
@@ -842,7 +874,7 @@ export default function ProfileView({
                       ))}
                     </div>
                     <p className="text-[11px] text-ink-2 tabular-nums leading-relaxed">
-                      피안타 {profileData.careerStats.h} · 피홈런 {profileData.careerStats.hr} · 사구 {profileData.careerStats.hbp} · 홀드 {profileData.careerStats.hld} · 9이닝 삼진 {profileData.careerStats.k9Safe == null ? '—' : profileData.careerStats.k9Safe.toFixed(1)}
+                      피안타 {profileData.careerStats.h} · 피홈런 {profileData.careerStats.hr} · 사구 {profileData.careerStats.hbp} · 홀드 {profileData.careerStats.hld} · 7이닝 삼진 {profileData.careerStats.k9Safe == null ? '—' : profileData.careerStats.k9Safe.toFixed(1)}
                     </p>
                   </>
                 )}
@@ -1179,12 +1211,11 @@ export default function ProfileView({
                       </>
                     )}
                   </div>
-                  <p className="text-[11px] text-ink-3 leading-relaxed">
-                    ※ {selectedPlayer.type === 'BATTER' ? '타자' : '투수'} 기록지 기준 참고치입니다.
-                    {poHasGap && ' 제9조 1항 ④는 소수점 처리 미명시로 올림(안전 기준) 기준이며 협회 최종 확인이 필요합니다.'}
-                    {isMultiTeam && ' 해당 시즌 복수 팀/리그 기록이 있어 소속 팀별 분리 확인이 필요합니다.'}
-                    {' '}몰수승 당일 출전 인정(제10조 4항 ⑩)·오더 제출 후 교체 미인정(제7조 5항)·투타 겸업 동일 경기 중복은 게임원/협회 기록 기준으로 확인하세요.
-                  </p>
+                  {isMultiTeam && (
+                    <p className="text-[11px] text-ink-3 leading-relaxed">
+                      ※ 해당 시즌 복수 팀/리그 기록이 있어 소속 팀별 분리 확인이 필요합니다.
+                    </p>
+                  )}
                 </section>
               );
             })()}
@@ -1311,7 +1342,7 @@ export default function ProfileView({
                           <th className="py-2.5 px-2.5 text-right">탈삼진</th>
                           <th className="py-2.5 px-3 text-right">평균자책({eraBasis}회)</th>
                           <th className="py-2.5 px-3 text-right">이닝당 주자</th>
-                          <th className="py-2.5 px-3 text-right">9이닝 삼진</th>
+                          <th className="py-2.5 px-3 text-right">7이닝 삼진</th>
                           <th className="py-2.5 px-2.5 text-right">투구수</th>
                           <th className="py-2.5 px-2.5 text-right">FIP<span className="text-[11px] text-ink-3">(참고)</span></th>
                           <th className="py-2.5 px-2.5 text-right">ERA−</th>

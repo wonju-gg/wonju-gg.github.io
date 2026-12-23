@@ -89,6 +89,11 @@ export default function CompareView({
       setTimeout(() => setCopied(false), 1800);
     }
   };
+  // 1:1 비교는 7이닝(원주 리그 공식 기준)으로 고정 — 7/9 토글 제거
+  useEffect(() => {
+    if (setEraBasis && eraBasis !== 7) setEraBasis(7);
+  }, [eraBasis, setEraBasis]);
+
   return compareData.pool.length === 0 ? (
             <section className="bg-card rounded-xl py-16 text-center">
               <h1 className="text-lg font-black text-white">해당 포지션의 기록이 없습니다</h1>
@@ -146,24 +151,6 @@ export default function CompareView({
                       </option>
                     ))}
                   </select>
-
-                  {!crossMode && compareType === 'PITCHER' && setEraBasis && (
-                    <div className="inline-flex items-center gap-1 bg-canvas p-1 rounded-lg">
-                      <span className="text-[11px] text-ink-2 px-1.5 font-semibold whitespace-nowrap">기준</span>
-                      {[7, 9].map((basis) => (
-                        <button
-                          key={basis}
-                          type="button"
-                          onClick={() => setEraBasis(basis)}
-                          className={`px-2.5 py-1 rounded-md text-xs font-bold whitespace-nowrap transition-colors ${
-                            eraBasis === basis ? 'bg-brand text-white' : 'text-ink-2 hover:text-white'
-                          }`}
-                        >
-                          {basis}이닝
-                        </button>
-                      ))}
-                    </div>
-                  )}
 
                   <button
                     onClick={handleCopy}
@@ -433,8 +420,8 @@ export default function CompareView({
                       { label: '승리', a: compareData.a.stats.w, b: compareData.b.stats.w, fmt: (v: number) => `${v}승`, lowerBetter: false },
                       { label: '소화 이닝', a: compareData.a.stats.outs, b: compareData.b.stats.outs, fmt: (v: number) => `${formatInnings(v)}이닝`, lowerBetter: false },
                       { label: '탈삼진', a: compareData.a.stats.so, b: compareData.b.stats.so, fmt: (v: number) => `${v}개`, lowerBetter: false },
-                      { label: '9이닝당 삼진', a: compareData.a.stats.k9, b: compareData.b.stats.k9, fmt: (v: number) => `${v.toFixed(1)}개`, lowerBetter: false },
-                      { label: '9이닝당 볼넷 (낮을수록 우수)', a: compareData.a.stats.bb9, b: compareData.b.stats.bb9, fmt: (v: number) => `${v.toFixed(1)}개`, lowerBetter: true }
+                      { label: '7이닝당 삼진', a: compareData.a.stats.k7 ?? (compareData.a.stats.k9 * 7) / 9, b: compareData.b.stats.k7 ?? (compareData.b.stats.k9 * 7) / 9, fmt: (v: number) => `${v.toFixed(1)}개`, lowerBetter: false },
+                      { label: '7이닝당 볼넷 (낮을수록 우수)', a: (compareData.a.stats.bb9 * 7) / 9, b: (compareData.b.stats.bb9 * 7) / 9, fmt: (v: number) => `${v.toFixed(1)}개`, lowerBetter: true }
                     ]
                 ).map((m) => {
                   const aWins = m.lowerBetter ? m.a < m.b : m.a > m.b;

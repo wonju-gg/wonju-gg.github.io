@@ -523,6 +523,70 @@ def check_sharded_data() -> None:
                     )
 
 
+def check_game_ml_fixes() -> None:
+    """C1 몰수경기 · C2 팀키 · M2 2010 제외 · C3 계보 · 포스트시즌 보류 규칙 회귀 방지."""
+    label = "math/game_ml_insights.json"
+    data = load_json(DATA / "math" / "game_ml_insights.json", label)
+    if not isinstance(data, dict):
+        return
+    ea = data.get("errorAnalytics") or {}
+    tds = ea.get("teamDefenseBySeason") or {}
+    if "2010" in tds:
+        fail(f"[{label}] errorAnalytics.teamDefenseBySeason 에 제외 시즌 2010 이 남아 있습니다")
+    for yr in ("2014", "2016"):
+        if yr not in tds:
+            fail(f"[{label}] errorAnalytics.teamDefenseBySeason 에 {yr} 시즌이 없습니다")
+    hall = ea.get("teamTitlesHall") or []
+    north_years = sorted({t.get("season") for t in hall if t.get("div") == "북원"})
+    if len(north_years) < 18:
+        fail(f"[{label}] 북원 팀 타이틀 보드 시즌이 {len(north_years)}개뿐입니다 (18개 시즌 필요)")
+    for yr in (2014, 2016):
+        if not any(t.get("season") == yr and t.get("div") == "북원" for t in hall):
+            fail(f"[{label}] {yr} 북원 팀 타이틀이 누락되었습니다 (C2 동명 팀 키 회귀)")
+    wolf = (tds.get("2026") or {}).get("WOLVES") or {}
+    pos_ko = wolf.get("posCountsKo") or {}
+    if len(pos_ko) < 9:
+        fail(f"[{label}] posCountsKo 9개 포지션 전수 집계가 없습니다")
+
+    games_dir = ROOT / "data" / "out" / "games"
+    flag_true = 0
+    for fp in sorted(games_dir.glob("games_*.json")):
+        try:
+            for g in json.loads(fp.read_text(encoding="utf-8")):
+                if g.get("is_forfeit_candidate"):
+                    flag_true += 1
+        except Exception as exc:  # noqa: BLE001
+            fail(f"[games/{fp.name}] JSON 파싱 실패: {exc}")
+    if flag_true < 300:
+        fail(f"[games] is_forfeit_candidate 가 {flag_true}경기뿐입니다 (C1 몰수 필터 회귀, 기대 334)")
+
+    lineage = load_json(GAMES / "team_lineage.json", "games/team_lineage.json")
+    if isinstance(lineage, dict):
+        meta = lineage.get("meta") or {}
+        if (meta.get("renamed") or 0) < 28:
+            fail(f"[team_lineage] 개명 구단 계보가 {meta.get('renamed')}개뿐입니다 (28개 필요)")
+        pending = meta.get("pending") or []
+        if not any(p.get("season") == 2021 for p in pending):
+            fail("[team_lineage] 2021 영서리그 결승 미확정(보류) 표기가 사라졌습니다")
+
+    ps = load_json(DATA / "playoff_summary.json", "playoff_summary.json")
+    if isinstance(ps, dict):
+        champs = ps.get("champions") or []
+        pending = [c for c in champs if c.get("final_confidence") == "needs_check"]
+        if not pending:
+            fail("[playoff_summary] 2021 영서 needs_check 결승이 '미확정'으로 남아있지 않습니다")
+        if len(champs) < 34:
+            fail(f"[playoff_summary] 결승 시즌-리그가 {len(champs)}개뿐입니다 (34개 필요)")
+
+    for rel in ("games/player_traits_map.json", "team_rankings_official.json"):
+        if not (DATA / rel).exists():
+            fail(f"[{rel}] 파일이 없습니다")
+    if not errors or all(not e.startswith(("[math/game_ml", "[games", "[team_lineage", "[playoff_summary", "[games/player_traits_map", "[team_rankings_official")) for e in errors):
+        checked.append(
+            f"game_ml_fixes: 몰수 {flag_true}경기 · 북원 타이틀 {len(north_years)}시즌 · 2010 제외 · 계보/포스트시즌/투타맵 OK"
+        )
+
+
 def main() -> int:
     check_gold_glove()
     check_player_badges()
@@ -530,6 +594,7 @@ def main() -> int:
     check_wrapped_2026()
     check_official_seasons()
     check_sharded_data()
+    check_game_ml_fixes()
 
     if errors:
         print(f"❌ 데이터 무결성 검증 실패 ({len(errors)}건)", file=sys.stderr)

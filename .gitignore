@@ -12,3 +12,6 @@ data/raw/**/*.htm
 scripts/local/
 .DS_Store
 !data/raw/.gitkeep
+
+# 로컬 원문 크롤 캐시(17MB) — 절대 커밋 금지
+scripts/cache/

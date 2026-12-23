@@ -4,6 +4,7 @@ import { useWonjuPage } from './features/wonju/useWonjuPage';
 import { AppHeader, MobileBottomNav, PageHero, Pill } from './features/wonju/components/Chrome';
 import { GlossaryModal, TierGuideModal } from './features/wonju/components/Shared';
 import ErrorBoundary from './features/wonju/components/ErrorBoundary';
+import FeedbackFab from './features/wonju/components/FeedbackModal';
 
 const LeaderboardView = lazy(() => import('./features/wonju/components/LeaderboardView'));
 const RecordsView = lazy(() => import('./features/wonju/components/RecordsView'));
@@ -57,6 +58,7 @@ export default function App() {
     setTableQuery,
     qualifiedOnly,
     setQualifiedOnly,
+    earlySeasonNotice,
     eraBasis,
     setEraBasis,
     sortConfig,
@@ -254,6 +256,7 @@ export default function App() {
                 setTableQuery={setTableQuery}
                 qualifiedOnly={qualifiedOnly}
                 setQualifiedOnly={setQualifiedOnly}
+                earlySeasonNotice={earlySeasonNotice}
                 eraBasis={eraBasis}
                 setEraBasis={setEraBasis}
                 viewMode={viewMode}
@@ -371,6 +374,7 @@ export default function App() {
       <MobileBottomNav activeView={activeView} onChangeView={setActiveView} />
       <GlossaryModal open={showGlossary} onClose={() => setShowGlossary(false)} />
       <TierGuideModal open={showTierGuide} onClose={() => setShowTierGuide(false)} />
+      <FeedbackFab />
     </div>
   );
 }

@@ -5,12 +5,15 @@ import type { GeneratedShareCard } from '../shareCard';
 import { TIER_META, type TierGrade, computeArchetype, computePkmnStatBars, formatRate, getDexBarColor, getDexValueColor, type BatterBaselines, type PitcherBaselines } from '../domain';
 import { getPlayerTitleAwards } from '../records';
 import { computePlayerBadges, computePlayerMilestones } from '../milestones';
-import { loadMathForecasts, loadPlayersMeta, type MathForecastsData, type PlayerBoxMeta } from '../math/mathData';
+import { loadMathForecasts, loadPlayersMeta, loadWrapped2026, type MathForecastsData, type PlayerBoxMeta, type Wrapped2026RawData } from '../math/mathData';
+import { decodeWrappedPlayer } from '../wrapped2026';
 import { TopListCard } from './Chrome';
 import { ArchetypeChip, DivisionChip, HelpTip, PlayerSearchSelect, TeamBadge, TierBadge } from './Shared';
 import { ProfileMathLabCard } from './ProfileMathLabCard';
 import { SprayChartCard } from './SprayChartCard';
 import { ShareCardPreviewModal } from './ShareCardPreviewModal';
+import { SavantPercentileCard } from './SavantPercentileCard';
+import { Wrapped2026Modal } from './Wrapped2026Modal';
 
 const POS_LABEL_MAP: Record<string, string> = {
   투: '투수',
@@ -83,18 +86,31 @@ export default function ProfileView({
   const [mathForecasts, setMathForecasts] = useState<MathForecastsData | null>(null);
   const [showAllBadges, setShowAllBadges] = useState(false);
   const [profileTab, setProfileTab] = useState<'summary' | 'scout' | 'records'>('summary');
+  const [wrappedRaw, setWrappedRaw] = useState<Wrapped2026RawData | null>(null);
+  const [wrappedOpen, setWrappedOpen] = useState(false);
 
   useEffect(() => {
     setShowAllBadges(false);
     setProfileTab('summary');
+    setWrappedOpen(false);
     if (!selectedPlayer) return;
     let alive = true;
     loadPlayersMeta().then((d) => alive && d && setPlayersMetaMap(d));
     loadMathForecasts().then((d) => alive && d && setMathForecasts(d));
+    loadWrapped2026().then((d) => alive && d && setWrappedRaw(d));
     return () => {
       alive = false;
     };
   }, [selectedPlayer?.id]);
+
+  const wrappedEntry = useMemo(() => {
+    if (!selectedPlayer) return null;
+    return decodeWrappedPlayer(
+      wrappedRaw,
+      selectedPlayer.id,
+      selectedPlayer.type === 'PITCHER' ? 'PITCHER' : 'BATTER'
+    );
+  }, [wrappedRaw, selectedPlayer]);
 
   const boxMeta = useMemo(() => {
     if (!selectedPlayer || !playersMetaMap) return null;
@@ -301,6 +317,15 @@ export default function ProfileView({
                   <Camera className="w-3.5 h-3.5 text-amber-300" />
                   도감 카드 캡처
                 </button>
+                {wrappedEntry && (
+                  <button
+                    onClick={() => setWrappedOpen(true)}
+                    className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-gradient-to-r from-amber-400/20 to-rose-400/20 hover:from-amber-400/30 hover:to-rose-400/30 border border-amber-400/50 text-xs font-bold text-amber-100 transition-colors"
+                  >
+                    <span className="text-sm leading-none" aria-hidden="true">🎁</span>
+                    <span>2026 결산 보기</span>
+                  </button>
+                )}
                 <button
                   onClick={handleCopy}
                   className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-card hover:bg-white/[0.04] border border-line text-xs font-bold text-slate-200 transition-colors"
@@ -632,6 +657,9 @@ export default function ProfileView({
                 )}
               </div>
             </section>
+
+            {/* 2026 Savant 백분위 + 공식 시즌 검증 지표 (요약 탭) */}
+            {wrappedEntry && <SavantPercentileCard entry={wrappedEntry} />}
 
             {/* 통산 기록 요약 & 최근 폼 (요약 탭 핵심 카드) */}
             <section className="grid grid-cols-1 lg:grid-cols-12 gap-5">
@@ -1298,6 +1326,9 @@ export default function ProfileView({
               </>
             )}
             <ShareCardPreviewModal card={previewCard} onClose={() => setPreviewCard(null)} />
+            {wrappedEntry && (
+              <Wrapped2026Modal open={wrappedOpen} entry={wrappedEntry} onClose={() => setWrappedOpen(false)} />
+            )}
           </div>
   );
 }

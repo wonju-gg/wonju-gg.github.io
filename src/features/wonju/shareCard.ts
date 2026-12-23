@@ -1,3 +1,5 @@
+import { savantColor } from './wrapped2026';
+
 export async function copyShareUrl(): Promise<boolean> {
   if (typeof window === 'undefined') return false;
   const url = window.location.href;
@@ -47,6 +49,21 @@ export type ShareCardPayload = {
   metrics: { label: string; value: string }[];
   milestonesSummary?: string | null;
   badges?: string[];
+};
+
+export type WrappedShareCardPayload = {
+  name: string;
+  backNumber?: number | null;
+  type: 'BATTER' | 'PITCHER';
+  team: string;
+  league: string;
+  seasonLabel: string;
+  headline: string;
+  chips: { label: string; value: string }[];
+  blocks: { title: string; line1: string; line2: string }[];
+  timeSplitTag: string;
+  tools: { label: string; pct: number | null; raw: string }[];
+  highlights: string[];
 };
 
 export type MatchupPreviewCardPayload = {
@@ -357,6 +374,173 @@ export function renderProfileShareCard(payload: ShareCardPayload): GeneratedShar
     fileName: `wonju-gg-${payload.name}-${payload.periodLabel.replace(/\s+/g, '')}.png`,
     title: `${payload.name} 선수 도감 카드`,
     subtitle: `${payload.team} · ${payload.periodLabel}`,
+    width: W,
+    height: H,
+  };
+}
+
+export function renderWrapped2026ShareCard(payload: WrappedShareCardPayload): GeneratedShareCard | null {
+  const W = 900;
+  const H = 1000;
+  const created = createCanvas(W, H);
+  if (!created) return null;
+  const { canvas, ctx } = created;
+
+  drawBackdrop(ctx, W, H, '#fbbf24');
+
+  // Header
+  ctx.fillStyle = '#fcd34d';
+  ctx.font = '900 17px sans-serif';
+  ctx.fillText('2026 WONJU.GG WRAPPED', 46, 62);
+  ctx.fillStyle = '#94a3b8';
+  ctx.font = '700 13px sans-serif';
+  ctx.fillText(`${payload.seasonLabel} 결산 · 원주시 사회인야구`, 46, 86);
+
+  // Headline pill (top-right)
+  if (payload.headline) {
+    ctx.font = '800 14px sans-serif';
+    const pillText = fitText(ctx, payload.headline, 300);
+    const pw = Math.max(120, ctx.measureText(pillText).width + 32);
+    roundRect(ctx, W - 46 - pw, 44, pw, 32, 16);
+    ctx.fillStyle = 'rgba(251, 191, 36, 0.18)';
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(251, 191, 36, 0.7)';
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
+    ctx.fillStyle = '#fde68a';
+    ctx.textAlign = 'center';
+    ctx.fillText(pillText, W - 46 - pw / 2, 65);
+    ctx.textAlign = 'left';
+  }
+
+  // Player name
+  const numStr = payload.backNumber != null ? ` #${payload.backNumber}` : '';
+  ctx.fillStyle = '#ffffff';
+  ctx.font = '900 46px sans-serif';
+  ctx.fillText(fitText(ctx, `${payload.name}${numStr}`, W - 92), 46, 144);
+  ctx.fillStyle = '#cbd5e1';
+  ctx.font = '700 18px sans-serif';
+  ctx.fillText(
+    fitText(ctx, `${payload.team}  ·  ${drawDivisionLabel(payload.league)}  ·  ${payload.type === 'BATTER' ? '타자' : '투수'}`, W - 92),
+    46,
+    176,
+  );
+
+  // 4 chips
+  const chips = payload.chips.slice(0, 4);
+  const boxW = (W - 92 - 36) / 4;
+  chips.forEach((c, i) => {
+    const bx = 46 + i * (boxW + 12);
+    const by = 198;
+    roundRect(ctx, bx, by, boxW, 82, 14);
+    ctx.fillStyle = 'rgba(8, 12, 20, 0.88)';
+    ctx.fill();
+    ctx.lineWidth = 1;
+    ctx.strokeStyle = 'rgba(148, 163, 184, 0.25)';
+    ctx.stroke();
+    ctx.fillStyle = '#94a3b8';
+    ctx.font = '700 13px sans-serif';
+    ctx.fillText(c.label, bx + 14, by + 26);
+    ctx.fillStyle = '#ffffff';
+    ctx.font = '900 28px monospace';
+    ctx.fillText(fitText(ctx, c.value, boxW - 28), bx + 14, by + 64);
+  });
+
+  // 3 story blocks
+  let y = 306;
+  payload.blocks.slice(0, 3).forEach((b) => {
+    roundRect(ctx, 46, y, W - 92, 86, 14);
+    ctx.fillStyle = 'rgba(8, 12, 20, 0.72)';
+    ctx.fill();
+    ctx.lineWidth = 1;
+    ctx.strokeStyle = 'rgba(148, 163, 184, 0.22)';
+    ctx.stroke();
+    ctx.fillStyle = '#7dd3fc';
+    ctx.font = '800 13px sans-serif';
+    ctx.fillText(b.title, 64, y + 24);
+    ctx.fillStyle = '#ffffff';
+    ctx.font = '800 20px sans-serif';
+    ctx.fillText(fitText(ctx, b.line1, W - 128), 64, y + 50);
+    ctx.fillStyle = '#cbd5e1';
+    ctx.font = '700 15px sans-serif';
+    ctx.fillText(fitText(ctx, b.line2, W - 128), 64, y + 72);
+    y += 94;
+  });
+
+  // Savant tool bars
+  y += 8;
+  ctx.fillStyle = '#e2e8f0';
+  ctx.font = '800 15px sans-serif';
+  ctx.fillText('2026 Savant 백분위', 46, y + 14);
+  y += 30;
+  payload.tools.slice(0, 5).forEach((t) => {
+    ctx.fillStyle = '#f8fafc';
+    ctx.font = '800 14px sans-serif';
+    ctx.fillText(t.label, 46, y + 16);
+    ctx.fillStyle = '#94a3b8';
+    ctx.font = '700 11px monospace';
+    ctx.fillText(fitText(ctx, t.raw, 190), 126, y + 16);
+    // track
+    const bx = 330;
+    const bw = 420;
+    roundRect(ctx, bx, y + 4, bw, 14, 7);
+    ctx.fillStyle = 'rgba(148, 163, 184, 0.18)';
+    ctx.fill();
+    if (t.pct != null) {
+      const w = Math.max(8, (bw * t.pct) / 99);
+      roundRect(ctx, bx, y + 4, w, 14, 7);
+      ctx.fillStyle = savantColor(t.pct);
+      ctx.fill();
+    }
+    // badge circle
+    const cx = W - 74;
+    const cy = y + 11;
+    ctx.beginPath();
+    ctx.arc(cx, cy, 17, 0, Math.PI * 2);
+    ctx.fillStyle = t.pct != null ? savantColor(t.pct) : 'rgba(71, 85, 105, 0.5)';
+    ctx.fill();
+    ctx.lineWidth = 2;
+    ctx.strokeStyle = 'rgba(255,255,255,0.25)';
+    ctx.stroke();
+    ctx.fillStyle = '#ffffff';
+    ctx.font = '900 14px monospace';
+    ctx.textAlign = 'center';
+    ctx.fillText(t.pct != null ? String(t.pct) : '—', cx, cy + 5);
+    ctx.textAlign = 'left';
+    y += 46;
+  });
+
+  // Highlights
+  y += 10;
+  if (payload.timeSplitTag) {
+    ctx.fillStyle = '#93c5fd';
+    ctx.font = '800 14px sans-serif';
+    ctx.fillText(`시간대 유형 · ${payload.timeSplitTag}`, 46, y + 12);
+  }
+  let hx = 46;
+  const hy = y + 26;
+  ctx.font = '800 13px sans-serif';
+  payload.highlights.slice(0, 3).forEach((h) => {
+    const tw = ctx.measureText(h).width + 26;
+    if (hx + tw > W - 46) return;
+    roundRect(ctx, hx, hy, tw, 30, 15);
+    ctx.fillStyle = 'rgba(251, 191, 36, 0.16)';
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(251, 191, 36, 0.55)';
+    ctx.lineWidth = 1;
+    ctx.stroke();
+    ctx.fillStyle = '#fde68a';
+    ctx.fillText(h, hx + 13, hy + 20);
+    hx += tw + 8;
+  });
+
+  drawFooter(ctx, W, H, '2026 시즌 공식 기록(몰수·기권 제외) + 박스스코어 · 리그 내 백분위 0~99');
+
+  return {
+    dataUrl: canvas.toDataURL('image/png'),
+    fileName: `wonju-gg-2026-wrapped-${payload.name}.png`,
+    title: `${payload.name} 2026 Wrapped`,
+    subtitle: `${payload.team} · ${payload.seasonLabel}`,
     width: W,
     height: H,
   };

@@ -424,6 +424,31 @@ export interface LineupDefenseClub {
   fmt?: Record<string, number>;
 }
 
+export interface Wrapped2026RawData {
+  meta: {
+    version: number;
+    season: number;
+    generatedAt: string;
+    minPa: number;
+    savantMinPa: number;
+    defMinG: number;
+    defShrink: number;
+    pitcherMinOuts: number;
+    teams: string[];
+    stadiums: string[];
+    leagues: string[];
+    leagueCodes: string[];
+    timeTags: string[];
+    officialBatterMetrics: { key: string; label: string; higherIsBetter: boolean }[];
+    savantBatterTools: { key: string; label: string; metric: string; desc: string }[];
+    savantPitcherTools: { key: string; label: string; metric: string; desc: string }[];
+    officialPitcherMetrics: { key: string; label: string; higherIsBetter: boolean }[];
+    description?: string;
+  };
+  batters: Record<string, any[]>;
+  pitchers: Record<string, any[]>;
+}
+
 export interface LineupDefenseData {
   meta: {
     version: number;
@@ -449,6 +474,7 @@ const cache: {
   pitcherBip?: Promise<Record<string, Record<string, PitcherBipBucket>> | null>;
   stadiums?: Promise<Record<string, StadiumSummary> | null>;
   lineupDefense?: Promise<LineupDefenseData | null>;
+  wrapped2026?: Promise<Wrapped2026RawData | null>;
 } = {};
 
 const DATA_CACHE_TAG = '20261221_06';
@@ -516,6 +542,11 @@ export function loadStadiums(): Promise<Record<string, StadiumSummary> | null> {
 /** 박스스코어 선발 라인업·추정 실책 요약 (경량 ~110KB) */
 export function loadLineupDefense(): Promise<LineupDefenseData | null> {
   return cachedLoad('lineupDefense', 'games/lineup_defense.json');
+}
+
+/** 2026 Savant 백분위 + 2026 Wrapped 요약 (경량 ~170KB, 실패/없음 시 null) */
+export function loadWrapped2026(): Promise<Wrapped2026RawData | null> {
+  return cachedLoad('wrapped2026', 'games/wrapped_2026.json');
 }
 
 /** Resolve best stratum key (e.g. "2026|37") from season & league metadata */

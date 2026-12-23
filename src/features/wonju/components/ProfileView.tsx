@@ -13,6 +13,7 @@ import { ProfileMathLabCard } from './ProfileMathLabCard';
 import { SprayChartCard } from './SprayChartCard';
 import { ShareCardPreviewModal } from './ShareCardPreviewModal';
 import { SavantPercentileCard } from './SavantPercentileCard';
+import { PlayerBadgesBar } from './PlayerBadgesBar';
 import { Wrapped2026Modal } from './Wrapped2026Modal';
 
 const POS_LABEL_MAP: Record<string, string> = {
@@ -755,6 +756,9 @@ export default function ProfileView({
                 )}
               </div>
             </section>
+
+            {/* 칭호·업적 배지 바 (요약 탭 상단, lazy 로드 · 대표 칩 한 줄 + 전체 모달) */}
+            <PlayerBadgesBar playerId={selectedPlayer.id} playerName={selectedPlayer.name} />
 
             {/* 2026 Savant 백분위 + 공식 시즌 검증 지표 (요약 탭) */}
             {wrappedEntry && <SavantPercentileCard entry={wrappedEntry} />}

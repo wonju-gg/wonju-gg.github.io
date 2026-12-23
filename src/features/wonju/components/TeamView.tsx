@@ -9,7 +9,8 @@ import {
 } from '../domain';
 import { buildTeamLeaderboard, buildTeamSummary, getTeamDirectory, getTeamYears, getYearLeagues } from '../team';
 import { TeamFilterBar } from './TeamFilterBar';
-import { loadGameMlInsights, loadTeamLineage, loadTeamRankingsOfficial, type GameMlInsightsData } from '../math/mathData';
+import { loadGameMlInsights, loadTeamRankingsOfficial, type GameMlInsightsData } from '../math/mathData';
+import { getTeamLineage } from '../dataClient';
 import { PageHero, Pill } from './Chrome';
 import { DivisionChip, HelpTip, MethodologyDetails, TierBadge, rowActivateProps } from './Shared';
 import { LineupOptimizerPanel } from './LineupOptimizerPanel';
@@ -71,7 +72,7 @@ export default function TeamView({
 
   useEffect(() => {
     loadGameMlInsights().then(setGameMl);
-    loadTeamLineage().then((d) => {
+    getTeamLineage().then((d) => {
       if (d) setLineage(d);
     });
     loadTeamRankingsOfficial().then((d) => {

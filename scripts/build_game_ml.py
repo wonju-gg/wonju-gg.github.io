@@ -27,6 +27,8 @@ from sklearn.linear_model import LogisticRegression, Ridge
 from sklearn.mixture import GaussianMixture
 from sklearn.preprocessing import StandardScaler
 
+from core.loader import EXCLUDED_SEASONS, is_excluded_season
+
 ROOT = Path(__file__).resolve().parents[1]
 OUT_GAMES = ROOT / "data" / "out" / "games"
 PUB_DATA = ROOT / "public" / "data"
@@ -89,6 +91,23 @@ def norm_stadium_alias(s: str | None) -> str:
         "우산2구장": "우산동2구장",
     }
     return aliases.get(raw, raw)
+
+
+def iter_boxscore_files(prefix: str) -> list[tuple[str, Path]]:
+    """`{prefix}_{연도}.json` 박스스코어 파일을 (연도, 경로) 정렬 목록으로 돌려준다.
+
+    제외 시즌(2010) 파일은 아예 읽지 않는다(core.loader 단일 규칙).
+    """
+    out: list[tuple[str, Path]] = []
+    for fp in sorted(OUT_GAMES.glob(f"{prefix}_*.json")):
+        m = re.match(rf"{re.escape(prefix)}_(\d{{4}})\.json$", fp.name)
+        if not m:
+            continue
+        yr = m.group(1)
+        if is_excluded_season(yr):
+            continue
+        out.append((yr, fp))
+    return out
 
 
 # ----------------------------------------------------------------------------
@@ -294,6 +313,8 @@ def build_team_elo_and_srs(
 
     season_team_power: dict[str, dict[str, Any]] = defaultdict(dict)
     for (yr, k), f_list in season_form.items():
+        if is_excluded_season(yr):
+            continue
         nm = season_name.get((yr, k))
         if not nm:
             continue
@@ -407,13 +428,9 @@ def build_batted_ball_xwoba(
     tot_d2 = 0.0
     tot_d3 = 0.0
 
-    bat_files = sorted(OUT_GAMES.glob("game_bat_*.json"))
+    bat_files = iter_boxscore_files("game_bat")
     all_rows: list[tuple[str, dict[str, Any]]] = []
-    for fp in bat_files:
-        m = re.match(r"game_bat_(\d{4})\.json$", fp.name)
-        if not m:
-            continue
-        yr = m.group(1)
+    for yr, fp in bat_files:
         rows = json.loads(fp.read_text(encoding="utf-8"))
         for r in rows:
             all_rows.append((yr, r))
@@ -742,7 +759,7 @@ def build_pitcher_fatigue() -> dict[str, Any]:
     heavy_prev = {"under70": [0, 0, 0, 0], "over70": [0, 0, 0, 0]}  # g, outs, er, bb+hbp
     pit_meta: dict[str, dict[str, float]] = defaultdict(lambda: defaultdict(float))
 
-    for fp in sorted(OUT_GAMES.glob("game_pit_*.json")):
+    for _yr, fp in iter_boxscore_files("game_pit"):
         rows = json.loads(fp.read_text(encoding="utf-8"))
         for r in rows:
             outs = int(r.get("outs") or 0)
@@ -833,14 +850,14 @@ def build_pitcher_fatigue() -> dict[str, Any]:
 
     # Survivorship-controlled Within-Start TTOP (paired across solo CG starts with BF >= 27)
     solo_cg_keys: set[tuple[int, str]] = set()
-    for fp in sorted(OUT_GAMES.glob("game_pit_*.json")):
+    for _yr, fp in iter_boxscore_files("game_pit"):
         for r in json.loads(fp.read_text(encoding="utf-8")):
             if r.get("is_solo_cg") and int(r.get("bf") or 0) >= 27:
                 opp_side = "away" if r.get("side") == "home" else "home"
                 solo_cg_keys.add((int(r["game_idx"]), opp_side))
 
     by_gs: dict[tuple[int, str], list[tuple[int, int, int, str]]] = defaultdict(list)
-    for fp in sorted(OUT_GAMES.glob("game_bat_*.json")):
+    for _yr, fp in iter_boxscore_files("game_bat"):
         for r in json.loads(fp.read_text(encoding="utf-8")):
             key = (int(r["game_idx"]), r.get("side") or "")
             if key not in solo_cg_keys:
@@ -2045,7 +2062,7 @@ def build_boxscore_scouting_ml(games_lookup: dict[int, dict[str, Any]]) -> dict[
 # ----------------------------------------------------------------------------
 def build_error_analytics(games_lookup: dict[int, dict[str, Any]]) -> dict[str, Any]:
     # M2: 공식 시즌표가 없는 2010 시즌은 실책 분석(타이틀 보드·승률 곡선)에서 제외한다.
-    EXCLUDED_SEASON = 2010
+    # (제외 시즌 규칙은 core.loader.EXCLUDED_SEASONS 단일 정의소 사용)
     official_scope, official_career = load_official_batter_scope()
     err_win_buckets: dict[str, list[int]] = {
         "0": [0, 0],
@@ -2104,7 +2121,7 @@ def build_error_analytics(games_lookup: dict[int, dict[str, Any]]) -> dict[str, 
             continue
         yr = int(g.get("season") or 0)
         lg = (g.get("league_norm") or "").strip()
-        if yr <= 0 or yr == EXCLUDED_SEASON:
+        if yr <= 0 or is_excluded_season(yr):
             continue
         a_s = int(g["away_score"])
         h_s = int(g["home_score"])
@@ -2150,7 +2167,7 @@ def build_error_analytics(games_lookup: dict[int, dict[str, Any]]) -> dict[str, 
             if not g or g.get("is_forfeit_candidate"):
                 continue
             yr = int(g.get("season") or 0)
-            if yr <= 0 or yr == EXCLUDED_SEASON:
+            if yr <= 0 or is_excluded_season(yr):
                 continue
             lg = (g.get("league_norm") or "").strip()
             bat_nm = (g.get("away_name") if r.get("side") == "away" else g.get("home_name") or "").strip()
@@ -2200,7 +2217,7 @@ def build_error_analytics(games_lookup: dict[int, dict[str, Any]]) -> dict[str, 
             if not g or g.get("is_forfeit_candidate"):
                 continue
             yr = int(g.get("season") or 0)
-            if yr <= 0 or yr == EXCLUDED_SEASON:
+            if yr <= 0 or is_excluded_season(yr):
                 continue
             lg = (g.get("league_norm") or "").strip()
             def_nm = (g.get("away_name") if r.get("side") == "away" else g.get("home_name") or "").strip()

@@ -12,8 +12,11 @@ CI(`.github/workflows/deploy.yml`)에서 `npm run build` 전에 실행하며,
 from __future__ import annotations
 
 import json
+import re
 import sys
 from pathlib import Path
+
+from core.loader import EXCLUDED_SEASONS, is_excluded_season, is_forfeit_game
 
 ROOT = Path(__file__).resolve().parent.parent
 DATA = ROOT / "public" / "data"
@@ -21,7 +24,31 @@ GAMES = DATA / "games"
 
 GG_POSITIONS = ("P", "C", "1B", "2B", "3B", "SS", "LF", "CF", "RF", "DH")
 MAX_BADGE_LABEL_LEN = 8
-EXCLUDED_SEASON = "2010"
+EXCLUDED_SEASON = str(next(iter(EXCLUDED_SEASONS)))
+
+
+def _player_years(prefix: str) -> dict[str, set[str]]:
+    """박스스코어 `{prefix}_{연도}.json` 에서 {해석된 player_id: {연도…}} 를 만든다."""
+    aliases: dict[str, str] = {}
+    alias_path = ROOT / "config" / "player-aliases.json"
+    if alias_path.exists():
+        try:
+            aliases = json.loads(alias_path.read_text(encoding="utf-8")).get("aliases", {}) or {}
+        except Exception:  # noqa: BLE001
+            aliases = {}
+    out: dict[str, set[str]] = {}
+    games_dir = ROOT / "data" / "out" / "games"
+    for fp in sorted(games_dir.glob(f"{prefix}_*.json")):
+        m = re.match(rf"{re.escape(prefix)}_(\d{{4}})\.json$", fp.name)
+        if not m:
+            continue
+        yr = m.group(1)
+        for r in json.loads(fp.read_text(encoding="utf-8")):
+            pid = str(r.get("player_id") or "")
+            pid = aliases.get(pid, pid)
+            if pid:
+                out.setdefault(pid, set()).add(yr)
+    return out
 
 errors: list[str] = []
 checked: list[str] = []
@@ -713,6 +740,35 @@ def check_game_ml_fixes() -> None:
     for yr in ("2014", "2016"):
         if yr not in tds:
             fail(f"[{label}] errorAnalytics.teamDefenseBySeason 에 {yr} 시즌이 없습니다")
+
+    # --- 2010 혼입 4곳 전수 제외 회귀 검증 ---------------------------------
+    # (1) batterQuality: 2010 단독 선수 혼입 0명
+    bat_years = _player_years("game_bat")
+    only_2010_bat = {pid for pid, yrs in bat_years.items() if yrs == {EXCLUDED_SEASON}}
+    bq = data.get("batterQuality") or {}
+    leaked_bq = sorted(only_2010_bat & set(bq))
+    if leaked_bq:
+        fail(f"[{label}] batterQuality 에 제외 시즌 2010 단독 선수가 {len(leaked_bq)}명 남아 있습니다")
+    # (2) pitcherLoad: 2010 단독 선수 혼입 0명
+    pit_years = _player_years("game_pit")
+    only_2010_pit = {pid for pid, yrs in pit_years.items() if yrs == {EXCLUDED_SEASON}}
+    pl = data.get("pitcherLoad") or {}
+    leaked_pl = sorted(only_2010_pit & set(pl))
+    if leaked_pl:
+        fail(f"[{label}] pitcherLoad 에 제외 시즌 2010 단독 선수가 {len(leaked_pl)}명 남아 있습니다")
+    # (3) seasonTeamPower: 2010 키 없음
+    stp = data.get("seasonTeamPower") or {}
+    if "2010" in stp:
+        fail(f"[{label}] seasonTeamPower 에 제외 시즌 2010 키가 남아 있습니다")
+    # (4) xwobaCv.pairsTested: 2010 쌍 없음
+    pairs = ((data.get("xwobaCv") or {}).get("pairsTested")) or []
+    bad_pairs = [
+        pair
+        for pair in pairs
+        if any(str(v) == EXCLUDED_SEASON for v in (pair if isinstance(pair, list) else [pair]))
+    ]
+    if bad_pairs:
+        fail(f"[{label}] xwobaCv.pairsTested 에 제외 시즌 2010 쌍이 남아 있습니다: {bad_pairs[:4]}")
     hall = ea.get("teamTitlesHall") or []
     north_years = sorted({t.get("season") for t in hall if t.get("div") == "북원"})
     if len(north_years) < 18:
@@ -730,7 +786,7 @@ def check_game_ml_fixes() -> None:
     for fp in sorted(games_dir.glob("games_*.json")):
         try:
             for g in json.loads(fp.read_text(encoding="utf-8")):
-                if g.get("is_forfeit_candidate"):
+                if is_forfeit_game(g):
                     flag_true += 1
         except Exception as exc:  # noqa: BLE001
             fail(f"[games/{fp.name}] JSON 파싱 실패: {exc}")
@@ -760,7 +816,9 @@ def check_game_ml_fixes() -> None:
             fail(f"[{rel}] 파일이 없습니다")
     if not errors or all(not e.startswith(("[math/game_ml", "[games", "[team_lineage", "[playoff_summary", "[games/player_traits_map", "[team_rankings_official")) for e in errors):
         checked.append(
-            f"game_ml_fixes: 몰수 {flag_true}경기 · 북원 타이틀 {len(north_years)}시즌 · 2010 제외 · 계보/포스트시즌/투타맵 OK"
+            f"game_ml_fixes: 몰수 {flag_true}경기 · 북원 타이틀 {len(north_years)}시즌 · 2010 제외(4섹션 0건: "
+            f"batterQuality 2010단독 {len(only_2010_bat)}명 중 0 · pitcherLoad 2010단독 {len(only_2010_pit)}명 중 0) · "
+            f"계보/포스트시즌/투타맵 OK"
         )
 
 

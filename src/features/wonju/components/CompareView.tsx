@@ -3,8 +3,8 @@ import { ArrowLeftRight, Award, BarChart3, Check, Link2, Swords } from 'lucide-r
 import { formatInnings, formatRate } from '../domain';
 import { ArchetypeChip, PlayerSearchSelect, TeamBadge, TierBadge } from './Shared';
 import { BayesianSameRolePanel, CrossMatchupPanel } from './BayesianComparePanel';
-import { loadPlayerTraitsMap } from '../math/mathData';
-import { loadPlayerSplits, vsSummary, type PlayerSplitsData } from '../playerSplits';
+import { vsSummary, type PlayerSplitsData } from '../playerSplits';
+import { getPlayerSplits, getPlayerTraitsMap } from '../dataClient';
 
 // 팀 컬러 포인트(결정적 해시) — 스포츠 중계 VS 헤더용
 const TEAM_ACCENTS = ['#38bdf8', '#818cf8', '#34d399', '#fbbf24', '#fb7185', '#a78bfa', '#22d3ee', '#fb923c'];
@@ -233,10 +233,10 @@ export default function CompareView({
   // 투타 유형 배지 + 스플릿 경량 JSON(완투 상성·6PA+ 맞대결) — 비교 화면에서만 lazy 로드
   useEffect(() => {
     let alive = true;
-    loadPlayerTraitsMap().then((d) => {
+    getPlayerTraitsMap().then((d) => {
       if (alive && d) setTraitsMap(d);
     });
-    loadPlayerSplits().then((d) => {
+    getPlayerSplits().then((d) => {
       if (alive && d) setSplitsData(d);
     });
     return () => {

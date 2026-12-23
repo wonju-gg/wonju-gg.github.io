@@ -5,7 +5,7 @@ import type { GeneratedShareCard } from '../shareCard';
 import { TIER_META, type TierGrade, computeArchetype, computePkmnStatBars, formatRate, getDexBarColor, getDexValueColor, type BatterBaselines, type PitcherBaselines } from '../domain';
 import { getPlayerTitleAwards } from '../records';
 import { computePlayerBadges, computePlayerMilestones } from '../milestones';
-import { loadPlayerTraitsMap, loadGameMlInsights, loadMathForecasts, loadPlayersMeta, loadWrapped2026, type GameMlInsightsData, type MathForecastsData, type PlayerBoxMeta, type Wrapped2026RawData } from '../math/mathData';
+import { loadGameMlInsights, loadMathForecasts, loadPlayersMeta, type GameMlInsightsData, type MathForecastsData, type PlayerBoxMeta, type Wrapped2026RawData } from '../math/mathData';
 import { decodeWrappedPlayer } from '../wrapped2026';
 import { TopListCard } from './Chrome';
 import { ArchetypeChip, DivisionChip, HelpTip, PlayerSearchSelect, TeamBadge, TierBadge } from './Shared';
@@ -15,7 +15,8 @@ import { ShareCardPreviewModal } from './ShareCardPreviewModal';
 import { SavantPercentileCard } from './SavantPercentileCard';
 import { PlayerBadgesBar } from './PlayerBadgesBar';
 import { Wrapped2026Modal } from './Wrapped2026Modal';
-import { loadPlayerSplits, type PlayerSplitsData } from '../playerSplits';
+import type { PlayerSplitsData } from '../playerSplits';
+import { getPlayerSplits, getPlayerTraitsMap, getWrapped2026 } from '../dataClient';
 import { BatterSplitsSection, PitcherSplitsSection } from './PlayerSplitsCards';
 
 const POS_LABEL_MAP: Record<string, string> = {
@@ -104,11 +105,11 @@ export default function ProfileView({
 
   useEffect(() => {
     let alive = true;
-    loadPlayerTraitsMap().then((d) => {
+    getPlayerTraitsMap().then((d) => {
       if (alive && d) setTraitsMap(d);
     });
     // 선수 스플릿 경량 JSON — 도감 화면이 열릴 때만 lazy-load (홈 초기 로드 영향 0)
-    loadPlayerSplits().then((d) => {
+    getPlayerSplits().then((d) => {
       if (alive && d) setPlayerSplitsData(d);
     });
     return () => {
@@ -126,7 +127,7 @@ export default function ProfileView({
     let alive = true;
     loadPlayersMeta().then((d) => alive && d && setPlayersMetaMap(d));
     loadMathForecasts().then((d) => alive && d && setMathForecasts(d));
-    loadWrapped2026().then((d) => alive && d && setWrappedRaw(d));
+    getWrapped2026().then((d) => alive && d && setWrappedRaw(d));
     return () => {
       alive = false;
     };

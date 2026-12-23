@@ -1,0 +1,329 @@
+#!/usr/bin/env python3
+"""핵심 공개 데이터 JSON 10종의 계약(contract) 명세와 검사기.
+
+`scripts/pipeline.py --check` 와 `--manifest` 가 이 명세를 그대로 사용한다.
+각 계약은 ① 경로 ② 필수 최상위 키 ③ 최소 행/키 수 ④ 제외 시즌(2010) 규칙을 담는다.
+
+제외 시즌 규칙 요약
+- 2010 시즌은 공식 시즌 기록이 없어 모든 분석 산출물에서 제외한다.
+- 단 `team_rankings_official.json` 은 협회가 공개한 **2010 공식 팀 순위 원문**이 있어
+  예외적으로 2010 데이터를 보존한다(excluded_seasons=()).
+"""
+
+from __future__ import annotations
+
+import json
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Any
+
+from core.loader import DATA, EXCLUDED_SEASONS, ROOT  # noqa: F401  (ROOT 재노출)
+
+#: 계약 위반 메시지 prefix
+CONTRACT_PREFIX = "contract"
+
+#: 제외 시즌 숫자/문자 비교용
+_EXCLUDED_STR = {str(s) for s in EXCLUDED_SEASONS}
+
+
+@dataclass(frozen=True)
+class CoreContract:
+    """핵심 데이터 JSON 1종의 계약 명세."""
+
+    key: str
+    path: str  # public/data 기준 상대 경로
+    required_keys: tuple[str, ...]
+    min_counts: tuple[tuple[str, int], ...] = ()
+    schema_version: int = 1
+    excluded_seasons: tuple[int, ...] = (2010,)
+    exclusion_rule: str = ""
+
+
+CONTRACTS: tuple[CoreContract, ...] = (
+    CoreContract(
+        key="gold_glove",
+        path="games/gold_glove.json",
+        required_keys=("meta", "leagues"),
+        min_counts=(("leagues", 2), ("meta.seasons", 18)),
+        schema_version=2,
+        exclusion_rule="meta.seasons · leagues.*.seasons 에 2010 없음, meta.rules.excludedSeasons 에 2010 포함",
+    ),
+    CoreContract(
+        key="player_badges",
+        path="games/player_badges.json",
+        required_keys=("meta", "players"),
+        min_counts=(("players", 1000), ("meta.catalog", 20)),
+        schema_version=1,
+        exclusion_rule="meta.excludedSeasons 에 2010 포함, 2010 시즌 배지 없음",
+    ),
+    CoreContract(
+        key="player_splits",
+        path="games/player_splits.json",
+        required_keys=("meta", "players"),
+        min_counts=(("players", 3000),),
+        schema_version=1,
+        exclusion_rule="meta.excludedSeasons 에 2010 포함, meta.seasonRange 시작 >= 2011",
+    ),
+    CoreContract(
+        key="lineup_defense",
+        path="games/lineup_defense.json",
+        required_keys=("meta", "lgPos", "lgCh", "muCh", "teamMap", "clubs"),
+        min_counts=(("clubs", 30),),
+        schema_version=2,
+        exclusion_rule="meta.seasons 에 2010 없음",
+    ),
+    CoreContract(
+        key="wrapped_2026",
+        path="games/wrapped_2026.json",
+        required_keys=("meta", "batters", "pitchers"),
+        min_counts=(("batters", 400), ("pitchers", 100)),
+        schema_version=1,
+        exclusion_rule="meta.season == 2026 (2010 데이터 미포함)",
+    ),
+    CoreContract(
+        key="team_lineage",
+        path="games/team_lineage.json",
+        required_keys=("meta", "clubs"),
+        min_counts=(("clubs", 35),),
+        schema_version=1,
+        exclusion_rule="championships · runnerUps 에 2010 시즌 없음",
+    ),
+    CoreContract(
+        key="player_traits_map",
+        path="games/player_traits_map.json",
+        required_keys=("meta", "players"),
+        min_counts=(("players", 3000),),
+        schema_version=1,
+        excluded_seasons=(),
+        exclusion_rule="선수 정적 속성 맵(시즌 집계 아님) — 2010 제외 규칙 해당 없음",
+    ),
+    CoreContract(
+        key="playoff_summary",
+        path="playoff_summary.json",
+        required_keys=("meta", "champions"),
+        min_counts=(("champions", 30),),
+        schema_version=1,
+        exclusion_rule="champions 시즌에 2010 없음 (2011~2026 포스트시즌)",
+    ),
+    CoreContract(
+        key="team_rankings_official",
+        path="team_rankings_official.json",
+        required_keys=("meta", "offense", "defense"),
+        min_counts=(("offense", 600), ("defense", 600)),
+        schema_version=1,
+        excluded_seasons=(),
+        exclusion_rule="협회 공식 팀 순위 원문 — 2010 공식 집계가 존재해 보존(제외 예외)",
+    ),
+    CoreContract(
+        key="game_ml_insights",
+        path="math/game_ml_insights.json",
+        required_keys=(
+            "meta",
+            "teamPower",
+            "seasonTeamPower",
+            "xwobaCv",
+            "batterQuality",
+            "pitcherLoad",
+        ),
+        min_counts=(
+            ("batterQuality", 2600),
+            ("pitcherLoad", 950),
+            ("seasonTeamPower", 18),
+            ("xwobaCv.pairsTested", 15),
+        ),
+        schema_version=1,
+        exclusion_rule=(
+            "seasonTeamPower 에 '2010' 키 없음 · xwobaCv.pairsTested 에 2010 쌍 없음 · "
+            "2010 단독 선수는 batterQuality/pitcherLoad 에서 제외"
+        ),
+    ),
+)
+
+CONTRACT_BY_KEY: dict[str, CoreContract] = {c.key: c for c in CONTRACTS}
+CONTRACT_BY_PATH: dict[str, CoreContract] = {c.path: c for c in CONTRACTS}
+
+
+def get_path(data: Any, dotted: str) -> Any:
+    """`a.b.c` 점 표기 경로로 중첩 값을 꺼낸다. 없으면 None."""
+    cur = data
+    for part in dotted.split("."):
+        if isinstance(cur, dict):
+            cur = cur.get(part)
+        elif isinstance(cur, list) and part.isdigit():
+            idx = int(part)
+            cur = cur[idx] if 0 <= idx < len(cur) else None
+        else:
+            return None
+        if cur is None:
+            return None
+    return cur
+
+
+def _read_json(path: Path) -> Any:
+    with path.open(encoding="utf-8") as fp:
+        return json.load(fp)
+
+
+def _len_of(value: Any) -> int:
+    if isinstance(value, (dict, list, tuple, set, str)):
+        return len(value)
+    return 0
+
+
+def _is_2010(value: Any) -> bool:
+    return str(value).strip() in _EXCLUDED_STR
+
+
+def _ints(values: Any) -> set[int]:
+    out: set[int] = set()
+    if isinstance(values, (list, tuple, set)):
+        for v in values:
+            try:
+                out.add(int(v))
+            except (TypeError, ValueError):
+                continue
+    return out
+
+
+def _check_2010_rule(contract: CoreContract, data: Any) -> list[str]:
+    """계약별 2010 제외(또는 예외) 규칙을 검사한다."""
+    errs: list[str] = []
+    label = f"[{contract.key}]"
+    if not isinstance(data, dict):
+        return errs
+    meta = data.get("meta") if isinstance(data.get("meta"), dict) else {}
+    key = contract.key
+
+    if key == "gold_glove":
+        seasons = {str(s) for s in (meta.get("seasons") or [])}
+        if "2010" in seasons:
+            errs.append(f"{label} meta.seasons 에 제외 시즌 2010 이 있습니다")
+        rules = meta.get("rules") if isinstance(meta.get("rules"), dict) else {}
+        if 2010 not in _ints(rules.get("excludedSeasons")):
+            errs.append(f"{label} meta.rules.excludedSeasons 에 2010 이 없습니다")
+        leagues = data.get("leagues") if isinstance(data.get("leagues"), dict) else {}
+        for lid, league in leagues.items():
+            if isinstance(league, dict) and "2010" in (league.get("seasons") or {}):
+                errs.append(f"{label} leagues.{lid}.seasons 에 제외 시즌 2010 이 있습니다")
+    elif key == "player_badges":
+        if 2010 not in _ints(meta.get("excludedSeasons")):
+            errs.append(f"{label} meta.excludedSeasons 에 2010 이 없습니다")
+    elif key == "player_splits":
+        if 2010 not in _ints(meta.get("excludedSeasons")):
+            errs.append(f"{label} meta.excludedSeasons 에 2010 이 없습니다")
+        rng = meta.get("seasonRange")
+        if isinstance(rng, (list, tuple)) and rng:
+            try:
+                if int(rng[0]) <= 2010:
+                    errs.append(f"{label} meta.seasonRange 시작이 2010 이하입니다: {rng}")
+            except (TypeError, ValueError):
+                errs.append(f"{label} meta.seasonRange 형식이 이상합니다: {rng}")
+    elif key == "lineup_defense":
+        seasons = {str(s) for s in (meta.get("seasons") or [])}
+        if "2010" in seasons:
+            errs.append(f"{label} meta.seasons 에 제외 시즌 2010 이 있습니다")
+    elif key == "wrapped_2026":
+        if str(meta.get("season")) != "2026":
+            errs.append(f"{label} meta.season 이 2026 이 아닙니다: {meta.get('season')!r}")
+    elif key == "team_lineage":
+        bad: list[str] = []
+        for club in data.get("clubs") or []:
+            if not isinstance(club, dict):
+                continue
+            for field in ("championships", "runnerUps"):
+                for item in club.get(field) or []:
+                    if isinstance(item, dict) and _is_2010(item.get("season")):
+                        bad.append(f"{club.get('club_id')}:{field}")
+        if bad:
+            errs.append(f"{label} 계보 우승/준우승에 제외 시즌 2010 이 있습니다: {bad[:3]}")
+    elif key == "playoff_summary":
+        bad = [
+            c.get("season")
+            for c in (data.get("champions") or [])
+            if isinstance(c, dict) and _is_2010(c.get("season"))
+        ]
+        if bad:
+            errs.append(f"{label} champions 에 제외 시즌 2010 이 {len(bad)}건 있습니다")
+    elif key == "player_traits_map":
+        pass  # 시즌 집계 아님 — 제외 규칙 해당 없음
+    elif key == "team_rankings_official":
+        pass  # 협회 공식 원문 2010 보존(예외)
+    elif key == "game_ml_insights":
+        stp = data.get("seasonTeamPower")
+        if isinstance(stp, dict) and "2010" in stp:
+            errs.append(f"{label} seasonTeamPower 에 제외 시즌 2010 키가 남아 있습니다")
+        pairs = (data.get("xwobaCv") or {}).get("pairsTested") if isinstance(data.get("xwobaCv"), dict) else None
+        bad_pairs = []
+        if isinstance(pairs, list):
+            for pair in pairs:
+                items = pair if isinstance(pair, (list, tuple)) else [pair]
+                if any(_is_2010(v) for v in items):
+                    bad_pairs.append(pair)
+        if bad_pairs:
+            errs.append(f"{label} xwobaCv.pairsTested 에 2010 쌍이 남아 있습니다: {bad_pairs}")
+
+    return errs
+
+
+def contract_violations(data_dir: Path | None = None) -> list[str]:
+    """10종 핵심 데이터 JSON을 읽어 계약 위반 목록을 돌려준다(파일 수정 없음)."""
+    base = data_dir or DATA
+    errors: list[str] = []
+    for contract in CONTRACTS:
+        path = base / contract.path
+        if not path.exists():
+            errors.append(f"[{contract.key}] 파일이 없습니다: {contract.path}")
+            continue
+        try:
+            data = _read_json(path)
+        except Exception as exc:  # noqa: BLE001 - 파싱 실패도 계약 위반
+            errors.append(f"[{contract.key}] JSON 파싱 실패: {exc}")
+            continue
+        if not isinstance(data, dict):
+            errors.append(f"[{contract.key}] 최상위가 객체가 아닙니다")
+            continue
+
+        for key in contract.required_keys:
+            if key not in data:
+                errors.append(f"[{contract.key}] 필수 키 '{key}' 누락")
+
+        for dotted, minimum in contract.min_counts:
+            value = get_path(data, dotted)
+            if value is None:
+                errors.append(f"[{contract.key}] 계약 경로 '{dotted}' 없음")
+                continue
+            count = _len_of(value)
+            if count < minimum:
+                errors.append(
+                    f"[{contract.key}] '{dotted}' {count}건 — 최소 {minimum}건 미달"
+                )
+
+        errors.extend(_check_2010_rule(contract, data))
+    return errors
+
+
+def contract_counts(data_dir: Path | None = None) -> dict[str, int | None]:
+    """manifest 요약용 계약 카운트(`contract.field` → 건수)."""
+    base = data_dir or DATA
+    summary: dict[str, int | None] = {}
+    for contract in CONTRACTS:
+        path = base / contract.path
+        try:
+            data = _read_json(path)
+        except Exception:  # noqa: BLE001
+            data = None
+        for dotted, _minimum in contract.min_counts:
+            value = get_path(data, dotted) if data is not None else None
+            summary[f"{contract.key}.{dotted}"] = _len_of(value) if value is not None else None
+    return summary
+
+
+def file_schema_version(contract: CoreContract, data: Any) -> int:
+    """파일 meta.version 이 있으면 그 값을, 없으면 계약 기본값을 쓴다."""
+    if isinstance(data, dict):
+        meta = data.get("meta")
+        if isinstance(meta, dict):
+            v = meta.get("version")
+            if isinstance(v, (int, float)) and not isinstance(v, bool):
+                return int(v)
+    return contract.schema_version

@@ -21,7 +21,6 @@ import {
 import {
   buildBatterOutcomeProbs,
   loadGameMlInsights,
-  loadLineupDefense,
   loadMathForecasts,
   loadMathGraph,
   loadMathPriors,
@@ -38,6 +37,7 @@ import {
   type SprayBucket,
   type StadiumSummary,
 } from '../math/mathData';
+import { getLineupDefense } from '../dataClient';
 import {
   computeBatterComposite,
   computeBatterStats,
@@ -237,7 +237,7 @@ const ACTIVE_STADIUMS = ['태장1구장', '태장2구장', '태장3구장'] as c
       const firstActive = ACTIVE_STADIUMS.find((name) => Boolean(d[name]));
       if (firstActive) setSelectedStadium(firstActive);
     });
-    loadLineupDefense().then((d) => {
+    getLineupDefense().then((d) => {
       if (!alive) return;
       setLineupDefense(d);
       setDefenseLoaded(true);

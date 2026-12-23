@@ -11,12 +11,12 @@ import {
   buildGoldGloveBadge,
   decodePlayerBadges,
   formatTopPct,
-  loadPlayerBadges,
   type BadgeTier,
   type PlayerBadge,
   type PlayerBadgesRawData,
 } from '../badges';
-import { loadGoldGlove, type GoldGloveData } from '../goldGlove';
+import type { GoldGloveData } from '../goldGlove';
+import { getGoldGlove, getPlayerBadges } from '../dataClient';
 
 type TierFilter = 'all' | BadgeTier;
 
@@ -137,7 +137,7 @@ export function PlayerBadgesBar({
   // 프로필 진입 시 lazy 로드 (모듈 캐시로 1회만 fetch)
   useEffect(() => {
     let alive = true;
-    loadPlayerBadges().then((d) => {
+    getPlayerBadges().then((d) => {
       if (alive && d) setRaw(d);
     });
     return () => {
@@ -148,7 +148,7 @@ export function PlayerBadgesBar({
   // 골든글러브 수상 배지 합성을 위해 gold_glove.json 을 지연 로드 (loadGoldGlove 캐시 재사용)
   useEffect(() => {
     let alive = true;
-    loadGoldGlove()
+    getGoldGlove()
       .then((d) => {
         if (alive) setGgData(d);
       })

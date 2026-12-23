@@ -10,6 +10,8 @@
   "scripts": {
     "dev": "vite",
     "build": "python3 scripts/check_data_integrity.py && tsc --noEmit && vite build",
+    "data:check": "python3 scripts/pipeline.py --check",
+    "data:manifest": "python3 scripts/pipeline.py --manifest",
     "preview": "vite preview",
     "format": "prettier --write \"src/**/*.{ts,tsx,css}\" \"*.{json,ts,md}\" \".github/**/*.yml\"",
     "format:check": "prettier --check \"src/**/*.{ts,tsx,css}\" \"*.{json,ts,md}\" \".github/**/*.yml\""

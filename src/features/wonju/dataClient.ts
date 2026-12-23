@@ -1,0 +1,164 @@
+/**
+ * 프론트엔드 단일 데이터 접근 창구 (Repository Façade)
+ *
+ * 화면 컴포넌트는 개별 fetch/로더를 직접 부르지 않고 이 모듈만 바라본다.
+ * 내부적으로는 기존 검증된 로더(`mathData.ts` · `playerSplits.ts` · `goldGlove.ts` · `badges.ts`)를
+ * 그대로 감싸므로 기존 UI 동작·캐시 의미는 바뀌지 않는다.
+ *
+ * - 인메모리 Promise 캐시: 같은 파일을 여러 화면에서 불러도 네트워크 요청은 1회.
+ * - 실패(null/throw) 시 캐시를 비워 다음 진입에서 재시도할 수 있다.
+ * - public/data/manifest.json 이 데이터 계약·sha256·제외 시즌(2010)의 기준이다.
+ */
+
+import {
+  loadLineupDefense,
+  loadPlayerTraitsMap,
+  loadTeamLineage,
+  loadWrapped2026,
+  type LineupDefenseData,
+  type Wrapped2026RawData,
+} from './math/mathData';
+import { loadPlayerSplits, type PlayerSplitsData } from './playerSplits';
+import { loadGoldGlove, type GoldGloveData } from './goldGlove';
+import { loadPlayerBadges, type PlayerBadgesRawData } from './badges';
+
+/** public/data/manifest.json — scripts/pipeline.py --manifest 산출 */
+export interface DataManifestFile {
+  contract: string;
+  path: string;
+  size_bytes: number;
+  sha256: string;
+  schema_version: number;
+  verified_at: string;
+  excluded_seasons: number[];
+  exclusion_rule?: string;
+  counts?: Record<string, number | null>;
+}
+
+export interface DataManifest {
+  schema_version: number;
+  generated_at: string;
+  generated_by?: string;
+  excluded_seasons: number[];
+  contract_version?: string;
+  files: Record<string, DataManifestFile>;
+  summary: {
+    file_count: number;
+    total_bytes: number;
+    counts: Record<string, number | null>;
+  };
+}
+
+/** public/data/games/team_lineage.json — 구단 개명 계보 */
+export interface TeamLineageClub {
+  club_id: string;
+  name: string;
+  names: string[];
+  runs: { name: string; first: string; last: string }[];
+  firstSeason: string | null;
+  lastSeason: string | null;
+  championships: { season: number; league: string; label: string }[];
+  runnerUps: { season: number; league: string; label: string }[];
+  champCount: number;
+  runnerUpCount: number;
+  renamed: boolean;
+}
+
+export interface TeamLineageData {
+  meta: {
+    description?: string;
+    clubs?: number;
+    renamed?: number;
+    pending?: { season: number; league_label?: string; final_score?: string; status?: string }[];
+    note?: string;
+  };
+  clubs: TeamLineageClub[];
+}
+
+/** public/data/games/player_traits_map.json — 선수 투타 유형 맵 */
+export interface PlayerTraitsMapData {
+  meta: { count?: number };
+  players: Record<
+    string,
+    { hand?: string; t?: string; b?: string; c?: number; n?: string; [key: string]: unknown }
+  >;
+}
+
+const DATA_CACHE_TAG = __BUILD_CACHE_TAG__;
+
+async function fetchDataJson<T>(relPath: string): Promise<T | null> {
+  const sep = relPath.includes('?') ? '&' : '?';
+  const url = `${import.meta.env.BASE_URL}data/${relPath}${sep}v=${DATA_CACHE_TAG}`;
+  for (let attempt = 0; attempt < 2; attempt += 1) {
+    try {
+      const res = await fetch(url);
+      if (res.ok) return (await res.json()) as T;
+    } catch {
+      // retry once
+    }
+  }
+  return null;
+}
+
+const inflight = new Map<string, Promise<unknown>>();
+
+function memo<T>(key: string, loader: () => Promise<T>): Promise<T> {
+  const existing = inflight.get(key) as Promise<T> | undefined;
+  if (existing) return existing;
+  const promise = loader()
+    .then((value) => {
+      if (value == null) inflight.delete(key);
+      return value;
+    })
+    .catch((err) => {
+      inflight.delete(key);
+      throw err;
+    });
+  inflight.set(key, promise);
+  return promise;
+}
+
+/** 데이터 계약 manifest (sha256·size_bytes·excluded_seasons) */
+export function getManifest(): Promise<DataManifest | null> {
+  return memo('manifest', () => fetchDataJson<DataManifest>('manifest.json'));
+}
+
+/** 선수 스플릿 (도감·비교 화면용 lazy 로드, 디코딩 캐시 공유) */
+export function getPlayerSplits(): Promise<PlayerSplitsData | null> {
+  return memo('playerSplits', () => loadPlayerSplits());
+}
+
+/** 골든글러브 시즌×포지션 후보 (lazy 로드) */
+export function getGoldGlove(): Promise<GoldGloveData> {
+  return memo('goldGlove', () => loadGoldGlove());
+}
+
+/** 칭호·업적 배지 + 배지 카탈로그 (프로필 진입 시 lazy 로드) */
+export function getPlayerBadges(): Promise<PlayerBadgesRawData | null> {
+  return memo('playerBadges', () => loadPlayerBadges());
+}
+
+/** 2026 Savant 백분위 + 2026 Wrapped 원본 (경량) */
+export function getWrapped2026(): Promise<Wrapped2026RawData | null> {
+  return memo('wrapped2026', () => loadWrapped2026());
+}
+
+/** 박스스코어 선발 라인업·추정 실책 요약 (오더지·수비 배정용) */
+export function getLineupDefense(): Promise<LineupDefenseData | null> {
+  return memo('lineupDefense', () => loadLineupDefense());
+}
+
+/** 구단 개명 계보 + 우승/준우승 (team_lineage.json) */
+export function getTeamLineage(): Promise<TeamLineageData | null> {
+  return memo('teamLineage', () => loadTeamLineage() as Promise<TeamLineageData | null>);
+}
+
+/** 선수 투타 유형 배지 맵 (player_traits_map.json) */
+export function getPlayerTraitsMap(): Promise<PlayerTraitsMapData | null> {
+  return memo('playerTraitsMap', () => loadPlayerTraitsMap() as Promise<PlayerTraitsMapData | null>);
+}
+
+/** 테스트·수동 새로고침용: 이 모듈의 인메모리 캐시만 비운다(원본 로더 캐시는 유지). */
+export function resetDataClientCache(): void {
+  inflight.clear();
+}

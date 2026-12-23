@@ -20,7 +20,6 @@ import {
   buildSeasonTeamSummary,
   isPitcherPosition,
   leagueSeasonYears,
-  loadGoldGlove,
   playerTypeForPosition,
   type CareerWin,
   type GoldGloveCandidate,
@@ -28,6 +27,7 @@ import {
   type GoldGloveLeagueId
 } from '../goldGlove';
 import GoldGloveField from './GoldGloveField';
+import { getGoldGlove } from '../dataClient';
 import { MethodologyDetails, TeamBadge } from './Shared';
 
 type Props = {
@@ -148,7 +148,7 @@ export default function GoldGloveView({ onOpenPlayer }: Props) {
   useEffect(() => {
     let alive = true;
     setError(null);
-    loadGoldGlove()
+    getGoldGlove()
       .then((d) => {
         if (!alive) return;
         setData(d);

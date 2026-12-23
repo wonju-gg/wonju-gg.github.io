@@ -210,7 +210,7 @@ export default function ProfileView({
       ? '북원'
       : league.includes('영서')
         ? '영서'
-        : league.replace(/리그$/, '') || '리그';
+        : league.replace(/리그$/, '').trim() || '리그';
     return `${profilePeriod} ${family} 공식`;
   }, [selectedPlayer, profilePeriod]);
 
@@ -228,7 +228,7 @@ export default function ProfileView({
       ? '북원'
       : league.includes('영서')
         ? '영서'
-        : league.replace(/리그$/, '') || '리그';
+        : league.replace(/리그$/, '').trim() || '리그';
     return `${profilePeriod} ${family} 공식`;
   }, [selectedPlayer, profilePeriod]);
 

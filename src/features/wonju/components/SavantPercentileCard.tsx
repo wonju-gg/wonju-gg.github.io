@@ -93,7 +93,7 @@ export function SavantPercentileCard({ entry }: { entry: WrappedPlayerEntry }) {
     ? '북원'
     : entry.league.includes('영서')
       ? '영서'
-      : entry.league.replace(/리그$/, '');
+      : entry.league.replace(/리그$/, '').trim() || '리그';
   const officialBasisLabel = `2026 ${leagueFamily} 공식`;
   const sampleText = isBatter
     ? `${entry.stats.g}경기 · ${entry.stats.pa}타석`

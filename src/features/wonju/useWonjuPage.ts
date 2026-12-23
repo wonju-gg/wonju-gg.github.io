@@ -359,6 +359,7 @@ export function useWonjuPage() {
 
   // ml_insights.json(약 209KB gz)은 홈 초기 로드에서 받지 않고 프로필·비교·검색 진입 시에만 지연 로드한다.
   useEffect(() => {
+    if (dataStatus !== 'live') return;
     const needsMlInsights =
       activeView === 'profile' ||
       activeView === 'compare' ||
@@ -366,7 +367,7 @@ export function useWonjuPage() {
     if (needsMlInsights) {
       void ensureMlInsightsLoaded();
     }
-  }, [activeView, deferredSearchQuery, ensureMlInsightsLoaded, searchOpen]);
+  }, [activeView, dataStatus, deferredSearchQuery, ensureMlInsightsLoaded, searchOpen]);
 
   const setSelectedTeam = (team: string) => {
     setSelectedTeamState(team);

@@ -61,6 +61,7 @@ interface SameRolePanelProps {
   period: string;
   eraBasis?: number;
   mlInsights?: any;
+  onOpenPlayer?: (id: string, type?: 'BATTER' | 'PITCHER') => void;
 }
 
 export function BayesianSameRolePanel({
@@ -72,6 +73,7 @@ export function BayesianSameRolePanel({
   period,
   eraBasis = 7,
   mlInsights,
+  onOpenPlayer,
 }: SameRolePanelProps) {
   const [priors, setPriors] = useState<MathPriorsData | null>(null);
   const [forecasts, setForecasts] = useState<MathForecastsData | null>(null);
@@ -699,13 +701,37 @@ export function BayesianSameRolePanel({
       <div className="space-y-2">
         <div className="flex flex-wrap items-center justify-between gap-2 text-xs font-bold">
           <span className="text-brand-soft">
-            {playerA.name} 우세 <span className="font-mono text-sm font-black">{pAPct}%</span>
+            {onOpenPlayer ? (
+              <button
+                type="button"
+                onClick={() => onOpenPlayer(playerA.id, compareType)}
+                title={`${playerA.name} 선수 도감 보기`}
+                className="cursor-pointer hover:underline"
+              >
+                {playerA.name}
+              </button>
+            ) : (
+              playerA.name
+            )}{' '}
+            우세 <span className="font-mono text-sm font-black">{pAPct}%</span>
           </span>
           <span className="text-ink-2">
             사실상 동급 <span className="font-mono text-slate-200">{pTiePct}%</span>
           </span>
           <span className="text-rose-400">
-            {playerB.name} 우세 <span className="font-mono text-sm font-black">{pBPct}%</span>
+            {onOpenPlayer ? (
+              <button
+                type="button"
+                onClick={() => onOpenPlayer(playerB.id, compareType)}
+                title={`${playerB.name} 선수 도감 보기`}
+                className="cursor-pointer hover:underline"
+              >
+                {playerB.name}
+              </button>
+            ) : (
+              playerB.name
+            )}{' '}
+            우세 <span className="font-mono text-sm font-black">{pBPct}%</span>
           </span>
         </div>
 
@@ -741,11 +767,35 @@ export function BayesianSameRolePanel({
           <div className="flex flex-wrap items-center gap-3 font-mono">
             <span className="inline-flex items-center gap-1.5 text-brand-soft">
               <span className="w-2.5 h-2.5 rounded-full bg-brand inline-block" />
-              {playerA.name} {analysis.formatVal(analysis.meanA)} [{analysis.formatVal(analysis.ci90A[0])}~{analysis.formatVal(analysis.ci90A[1])}] ({analysis.nA}{analysis.unit})
+              {onOpenPlayer ? (
+                <button
+                  type="button"
+                  onClick={() => onOpenPlayer(playerA.id, compareType)}
+                  title={`${playerA.name} 선수 도감 보기`}
+                  className="cursor-pointer font-bold hover:underline"
+                >
+                  {playerA.name}
+                </button>
+              ) : (
+                playerA.name
+              )}{' '}
+              {analysis.formatVal(analysis.meanA)} [{analysis.formatVal(analysis.ci90A[0])}~{analysis.formatVal(analysis.ci90A[1])}] ({analysis.nA}{analysis.unit})
             </span>
             <span className="inline-flex items-center gap-1.5 text-rose-400">
               <span className="w-2.5 h-2.5 rounded-full bg-rose-500 inline-block" />
-              {playerB.name} {analysis.formatVal(analysis.meanB)} [{analysis.formatVal(analysis.ci90B[0])}~{analysis.formatVal(analysis.ci90B[1])}] ({analysis.nB}{analysis.unit})
+              {onOpenPlayer ? (
+                <button
+                  type="button"
+                  onClick={() => onOpenPlayer(playerB.id, compareType)}
+                  title={`${playerB.name} 선수 도감 보기`}
+                  className="cursor-pointer font-bold hover:underline"
+                >
+                  {playerB.name}
+                </button>
+              ) : (
+                playerB.name
+              )}{' '}
+              {analysis.formatVal(analysis.meanB)} [{analysis.formatVal(analysis.ci90B[0])}~{analysis.formatVal(analysis.ci90B[1])}] ({analysis.nB}{analysis.unit})
             </span>
           </div>
         </div>
@@ -820,11 +870,25 @@ export function BayesianSameRolePanel({
       {compareType === 'BATTER' && (mlContext.fcA || mlContext.fcB || mlContext.xA || mlContext.xB) && (
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
           {[
-            { name: playerA.name, fc: mlContext.fcA, x: mlContext.xA, cls: 'border-brand/35 text-brand-soft' },
-            { name: playerB.name, fc: mlContext.fcB, x: mlContext.xB, cls: 'border-rose-500/35 text-rose-400' },
+            { id: playerA.id, name: playerA.name, fc: mlContext.fcA, x: mlContext.xA, cls: 'border-brand/35 text-brand-soft' },
+            { id: playerB.id, name: playerB.name, fc: mlContext.fcB, x: mlContext.xB, cls: 'border-rose-500/35 text-rose-400' },
           ].map((item, idx) => (
             <div key={idx} className={`bg-canvas/70 border rounded-xl px-3.5 py-2.5 flex items-center justify-between gap-2 text-[11px] ${item.cls}`}>
-              <span className="font-bold truncate">{item.name} ML 전망</span>
+              <span className="font-bold truncate">
+                {onOpenPlayer ? (
+                  <button
+                    type="button"
+                    onClick={() => onOpenPlayer(item.id, compareType)}
+                    title={`${item.name} 선수 도감 보기`}
+                    className="cursor-pointer hover:underline"
+                  >
+                    {item.name}
+                  </button>
+                ) : (
+                  item.name
+                )}{' '}
+                ML 전망
+              </span>
               <div className="flex flex-wrap items-center justify-end gap-2 font-mono text-slate-200">
                 {item.fc && (
                   <span>
@@ -845,11 +909,25 @@ export function BayesianSameRolePanel({
       {compareType === 'PITCHER' && (mlContext.pXA || mlContext.pXB) && (
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
           {[
-            { name: playerA.name, px: mlContext.pXA, cls: 'border-brand/35 text-brand-soft' },
-            { name: playerB.name, px: mlContext.pXB, cls: 'border-rose-500/35 text-rose-400' },
+            { id: playerA.id, name: playerA.name, px: mlContext.pXA, cls: 'border-brand/35 text-brand-soft' },
+            { id: playerB.id, name: playerB.name, px: mlContext.pXB, cls: 'border-rose-500/35 text-rose-400' },
           ].map((item, idx) => (
             <div key={idx} className={`bg-canvas/70 border rounded-xl px-3.5 py-2.5 flex items-center justify-between gap-2 text-[11px] ${item.cls}`}>
-              <span className="font-bold truncate">{item.name} ML 기대 ERA</span>
+              <span className="font-bold truncate">
+                {onOpenPlayer ? (
+                  <button
+                    type="button"
+                    onClick={() => onOpenPlayer(item.id, compareType)}
+                    title={`${item.name} 선수 도감 보기`}
+                    className="cursor-pointer hover:underline"
+                  >
+                    {item.name}
+                  </button>
+                ) : (
+                  item.name
+                )}{' '}
+                ML 기대 ERA
+              </span>
               <span className="font-mono text-amber-300 font-bold">
                 {item.px ? `기대 ERA(7회) ${item.px.era7.toFixed(2)}` : '데이터 없음'}
               </span>
@@ -918,6 +996,7 @@ interface CrossMatchupPanelProps {
   pitcher: any;
   period: string;
   mlInsights?: any;
+  onOpenPlayer?: (id: string, type?: 'BATTER' | 'PITCHER') => void;
 }
 
 const WHEEL_META = [
@@ -930,7 +1009,7 @@ const WHEEL_META = [
   { key: 'OUT', label: '범타 아웃', color: '#64748b' },
 ];
 
-export function CrossMatchupPanel({ batter, pitcher, period, mlInsights }: CrossMatchupPanelProps) {
+export function CrossMatchupPanel({ batter, pitcher, period, mlInsights, onOpenPlayer }: CrossMatchupPanelProps) {
   const [priors, setPriors] = useState<MathPriorsData | null>(null);
   const [forecasts, setForecasts] = useState<MathForecastsData | null>(null);
   const [applyL4, setApplyL4] = useState(true);
@@ -1055,7 +1134,32 @@ export function CrossMatchupPanel({ batter, pitcher, period, mlInsights }: Cross
           </div>
           <div>
             <h2 className="text-sm sm:text-base font-black text-white">
-              가상 투타 맞대결 — {batter.name} vs {pitcher.name}
+              가상 투타 맞대결 —{' '}
+              {onOpenPlayer ? (
+                <button
+                  type="button"
+                  onClick={() => onOpenPlayer(batter.id, 'BATTER')}
+                  title={`${batter.name} 선수 도감 보기`}
+                  className="cursor-pointer hover:text-amber-200 hover:underline"
+                >
+                  {batter.name}
+                </button>
+              ) : (
+                batter.name
+              )}{' '}
+              vs{' '}
+              {onOpenPlayer ? (
+                <button
+                  type="button"
+                  onClick={() => onOpenPlayer(pitcher.id, 'PITCHER')}
+                  title={`${pitcher.name} 선수 도감 보기`}
+                  className="cursor-pointer hover:text-amber-200 hover:underline"
+                >
+                  {pitcher.name}
+                </button>
+              ) : (
+                pitcher.name
+              )}
             </h2>
             <p className="text-[11px] text-ink-3">
               가상 맞대결 시뮬레이션 · 타자 {sim.bPa}타석 vs 투수 {sim.pIp}이닝 (표본 불확실성 반영)
@@ -1117,7 +1221,27 @@ export function CrossMatchupPanel({ batter, pitcher, period, mlInsights }: Cross
 
       {(sim.bFallback || sim.pFallback) && (
         <div className="bg-amber-500/10 border border-amber-400/30 rounded-lg px-3 py-2 text-[11px] text-amber-200">
-          선택한 {period} 시즌 기록이 없는 선수({sim.bFallback ? batter.name : ''}{sim.bFallback && sim.pFallback ? ', ' : ''}{sim.pFallback ? pitcher.name : ''})는 <strong>역대 통산</strong> 기록으로 자동 대체되었습니다.
+          선택한 {period} 시즌 기록이 없는 선수(
+          {sim.bFallback ? (onOpenPlayer ? (
+            <button
+              type="button"
+              onClick={() => onOpenPlayer(batter.id, 'BATTER')}
+              className="cursor-pointer font-bold hover:underline"
+            >
+              {batter.name}
+            </button>
+          ) : batter.name) : ''}
+          {sim.bFallback && sim.pFallback ? ', ' : ''}
+          {sim.pFallback ? (onOpenPlayer ? (
+            <button
+              type="button"
+              onClick={() => onOpenPlayer(pitcher.id, 'PITCHER')}
+              className="cursor-pointer font-bold hover:underline"
+            >
+              {pitcher.name}
+            </button>
+          ) : pitcher.name) : ''}
+          )는 <strong>역대 통산</strong> 기록으로 자동 대체되었습니다.
         </div>
       )}
 
@@ -1125,10 +1249,34 @@ export function CrossMatchupPanel({ batter, pitcher, period, mlInsights }: Cross
       <div className="space-y-1.5">
         <div className="flex items-center justify-between text-xs font-bold">
           <span className="text-brand-soft">
-            {batter.name} 출루(안타+볼넷·사구) <span className="font-mono text-sm font-black">{onBasePct}%</span>
+            {onOpenPlayer ? (
+              <button
+                type="button"
+                onClick={() => onOpenPlayer(batter.id, 'BATTER')}
+                title={`${batter.name} 선수 도감 보기`}
+                className="cursor-pointer hover:underline"
+              >
+                {batter.name}
+              </button>
+            ) : (
+              batter.name
+            )}{' '}
+            출루(안타+볼넷·사구) <span className="font-mono text-sm font-black">{onBasePct}%</span>
           </span>
           <span className="text-rose-400">
-            {pitcher.name} 아웃 처리(삼진+범타) <span className="font-mono text-sm font-black">{outPct}%</span>
+            {onOpenPlayer ? (
+              <button
+                type="button"
+                onClick={() => onOpenPlayer(pitcher.id, 'PITCHER')}
+                title={`${pitcher.name} 선수 도감 보기`}
+                className="cursor-pointer hover:underline"
+              >
+                {pitcher.name}
+              </button>
+            ) : (
+              pitcher.name
+            )}{' '}
+            아웃 처리(삼진+범타) <span className="font-mono text-sm font-black">{outPct}%</span>
           </span>
         </div>
         <div className="h-3.5 w-full rounded-full overflow-hidden flex bg-canvas border border-line/70">

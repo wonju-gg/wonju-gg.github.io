@@ -311,7 +311,7 @@ export default function LeaderboardView({
                         key={`${m.playerId}-${m.type}-${m.milestoneLabel}`}
                         type="button"
                         onClick={() => openPlayerProfile(m.playerId, m.type)}
-                        className="bg-canvas/80 hover:bg-card-2 border border-line/70 rounded-xl px-3 py-2 text-left transition-colors flex items-center justify-between gap-2"
+                        className="bg-canvas/80 hover:bg-card-2 border border-line/70 rounded-xl px-3 py-2 text-left transition-colors flex items-center justify-between gap-2 cursor-pointer"
                       >
                         <div className="min-w-0">
                           <div className="flex items-center gap-1.5">

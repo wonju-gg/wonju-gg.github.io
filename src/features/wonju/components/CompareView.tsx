@@ -184,7 +184,7 @@ export default function CompareView({
                         {matchBatterRow && (
                           <button
                             onClick={() => openPlayerProfile(matchBatterRow.id, 'BATTER')}
-                            className="text-xs font-semibold text-brand-soft hover:underline"
+                            className="text-xs font-semibold text-brand-soft hover:underline cursor-pointer"
                           >
                             도감 상세 →
                           </button>
@@ -205,7 +205,7 @@ export default function CompareView({
                         {matchPitcherRow && (
                           <button
                             onClick={() => openPlayerProfile(matchPitcherRow.id, 'PITCHER')}
-                            className="text-xs font-semibold text-rose-400 hover:underline"
+                            className="text-xs font-semibold text-rose-400 hover:underline cursor-pointer"
                           >
                             도감 상세 →
                           </button>
@@ -222,7 +222,7 @@ export default function CompareView({
                   </section>
 
                   {matchBatter && matchPitcher ? (
-                    <CrossMatchupPanel batter={matchBatter} pitcher={matchPitcher} period={comparePeriod} mlInsights={mlInsights} />
+                    <CrossMatchupPanel batter={matchBatter} pitcher={matchPitcher} period={comparePeriod} mlInsights={mlInsights} onOpenPlayer={openPlayerProfile} />
                   ) : (
                     <section className="bg-card rounded-xl py-10 px-4 text-center text-sm text-ink-2">
                       선수 시즌 기록을 불러오는 중...
@@ -257,7 +257,7 @@ export default function CompareView({
                       </div>
                       <button
                         onClick={() => openPlayerProfile(compareData.a.player.id, compareType)}
-                        className="text-xs font-semibold text-brand-soft hover:underline"
+                        className="text-xs font-semibold text-brand-soft hover:underline cursor-pointer"
                       >
                         도감 상세 보기 →
                       </button>
@@ -311,7 +311,7 @@ export default function CompareView({
                       </div>
                       <button
                         onClick={() => openPlayerProfile(compareData.b.player.id, compareType)}
-                        className="text-xs font-semibold text-rose-400 hover:underline"
+                        className="text-xs font-semibold text-rose-400 hover:underline cursor-pointer"
                       >
                         도감 상세 보기 →
                       </button>
@@ -349,6 +349,7 @@ export default function CompareView({
                 period={comparePeriod}
                 eraBasis={eraBasis}
                 mlInsights={mlInsights}
+                onOpenPlayer={openPlayerProfile}
               />
 
               {(() => {
@@ -360,7 +361,23 @@ export default function CompareView({
                 const conv = compareType === 'BATTER' ? mlInsights?.divisionConversion?.batter : mlInsights?.divisionConversion?.pitcher;
                 return (
                   <div className="bg-amber-500/10 border border-amber-400/30 rounded-xl px-4 py-2.5 text-xs text-amber-200">
-                    <strong>서로 다른 부리그 비교 안내:</strong> {compareData.a.player.name}({divA}) vs {compareData.b.player.name}({divB}).
+                    <strong>서로 다른 부리그 비교 안내:</strong>{' '}
+                    <button
+                      type="button"
+                      onClick={() => openPlayerProfile(compareData.a.player.id, compareType)}
+                      className="cursor-pointer font-bold hover:text-white hover:underline"
+                    >
+                      {compareData.a.player.name}
+                    </button>
+                    ({divA}) vs{' '}
+                    <button
+                      type="button"
+                      onClick={() => openPlayerProfile(compareData.b.player.id, compareType)}
+                      className="cursor-pointer font-bold hover:text-white hover:underline"
+                    >
+                      {compareData.b.player.name}
+                    </button>
+                    ({divB}).
                     {conv && compareType === 'BATTER' && ` 동일 선수 ${conv.pairCount}쌍 실측 기준 북원 OPS는 영서의 약 ${Math.round(conv.opsRatioBukwonOverYeongseo * 100)}% 수준입니다.`}
                     {conv && compareType === 'PITCHER' && ` 동일 선수 ${conv.pairCount}쌍 실측 기준 북원 ERA는 영서의 약 ${conv.eraRatioBukwonOverYeongseo}배 수준입니다.`}
                   </div>
@@ -368,11 +385,25 @@ export default function CompareView({
               })()}
               <section className="bg-card rounded-xl p-5 sm:p-6 space-y-5">
                 <div className="flex items-center justify-between text-xs font-extrabold border-b border-line pb-3">
-                  <span className="text-brand-soft">{compareData.a.player.name}</span>
+                  <button
+                    type="button"
+                    onClick={() => openPlayerProfile(compareData.a.player.id, compareType)}
+                    className="cursor-pointer text-brand-soft hover:text-white hover:underline"
+                    title={`${compareData.a.player.name} 선수 도감 보기`}
+                  >
+                    {compareData.a.player.name}
+                  </button>
                   <span className="text-ink-2">
                     항목별 우위 비교 ({comparePeriod === 'ALL' ? '통산' : `${comparePeriod} 시즌`})
                   </span>
-                  <span className="text-rose-400">{compareData.b.player.name}</span>
+                  <button
+                    type="button"
+                    onClick={() => openPlayerProfile(compareData.b.player.id, compareType)}
+                    className="cursor-pointer text-rose-400 hover:text-white hover:underline"
+                    title={`${compareData.b.player.name} 선수 도감 보기`}
+                  >
+                    {compareData.b.player.name}
+                  </button>
                 </div>
 
                 {(compareType === 'BATTER'

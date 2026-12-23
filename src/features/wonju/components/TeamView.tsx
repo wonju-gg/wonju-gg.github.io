@@ -442,7 +442,7 @@ export default function TeamView({
                   {summary.topBatter && (
                     <button
                       onClick={() => onOpenPlayer(summary.topBatter.player.id, 'BATTER')}
-                      className="bg-card-2 hover:bg-white/[0.06] rounded-lg p-2.5 text-left transition-colors"
+                      className="bg-card-2 hover:bg-white/[0.06] rounded-lg p-2.5 text-left transition-colors cursor-pointer"
                     >
                       <p className="text-[11px] text-amber-300 font-bold">간판 타자</p>
                       <p className="font-bold text-white truncate">{summary.topBatter.player.name}</p>
@@ -452,7 +452,7 @@ export default function TeamView({
                   {summary.topPitcher && (
                     <button
                       onClick={() => onOpenPlayer(summary.topPitcher.player.id, 'PITCHER')}
-                      className="bg-card-2 hover:bg-white/[0.06] rounded-lg p-2.5 text-left transition-colors"
+                      className="bg-card-2 hover:bg-white/[0.06] rounded-lg p-2.5 text-left transition-colors cursor-pointer"
                     >
                       <p className="text-[11px] text-emerald-300 font-bold">팀 에이스</p>
                       <p className="font-bold text-white truncate">{summary.topPitcher.player.name}</p>
@@ -765,7 +765,7 @@ export default function TeamView({
                               key={c.pid}
                               type="button"
                               onClick={() => onOpenPlayer(c.pid, 'BATTER')}
-                              className="text-left bg-card-2 hover:bg-white/[0.06] border border-line/60 rounded-lg p-2.5 transition-colors"
+                              className="text-left bg-card-2 hover:bg-white/[0.06] border border-line/60 rounded-lg p-2.5 transition-colors cursor-pointer"
                             >
                               <div className="flex items-center justify-between gap-1">
                                 <span className="text-xs font-extrabold text-white truncate">
@@ -834,7 +834,7 @@ export default function TeamView({
                           key={sp.role}
                           type="button"
                           onClick={() => onOpenPlayer(sp.player.id, sp.type)}
-                          className="text-left bg-canvas/80 hover:bg-card-2 border border-line rounded-xl p-3 transition-colors"
+                          className="text-left bg-canvas/80 hover:bg-card-2 border border-line rounded-xl p-3 transition-colors cursor-pointer"
                         >
                           <div className="text-[11px] font-bold text-sky-300">{sp.role}</div>
                           <div className="text-sm font-black text-white truncate mt-0.5">{sp.player.name}</div>

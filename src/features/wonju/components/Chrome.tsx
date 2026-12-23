@@ -1,5 +1,5 @@
 import { useMemo, useRef, useState, type ReactNode, type RefObject } from 'react';
-import { Award, BarChart3, BookOpen, Clock, Eye, Flame, Medal, Search, Sparkles, Star, Swords, Trash2, Trophy, User, Users, X } from 'lucide-react';
+import { Award, BarChart3, BookOpen, Clock, Eye, Flame, Medal, Search, Sparkles, Star, Swords, Trash2, Trophy, Users, X } from 'lucide-react';
 import { computeBatterStats, computePitcherStats, formatInnings, formatRate } from '../domain';
 import type { SearchChipItem } from '../searchSuggestions';
 import { TeamBadge, TierBadge, useDialogA11y } from './Shared';
@@ -16,7 +16,6 @@ const NAV_TABS: { id: AppView; label: string; shortLabel: string; icon: typeof B
   { id: 'records', label: '역대 기록', shortLabel: '기록', icon: Medal },
   { id: 'goldglove', label: '골든글러브', shortLabel: '골든글러브', icon: Award, emoji: '🥇' },
   { id: 'team', label: '팀 전력', shortLabel: '팀전력', icon: Users },
-  { id: 'profile', label: '선수 도감', shortLabel: '도감', icon: User },
   { id: 'compare', label: '1:1 비교', shortLabel: '1:1비교', icon: Swords }
 ];
 
@@ -476,7 +475,7 @@ export function MobileBottomNav({
       aria-label="모바일 하단 내비게이션"
       className="sm:hidden fixed bottom-0 inset-x-0 z-40 bg-card/95 backdrop-blur-md border-t border-line/80 safe-bottom shadow-[0_-4px_20px_rgba(0,0,0,0.45)]"
     >
-      <div className="grid grid-cols-6">
+      <div className="grid grid-cols-5">
         {NAV_TABS.map((tab) => {
           const Icon = tab.icon;
           const active = activeView === tab.id;
@@ -653,7 +652,7 @@ export function TopListCard({
                 <button
                   type="button"
                   onClick={() => setPreviewIndex(idx)}
-                  className="w-full flex items-center gap-2 px-2 sm:px-3 py-2.5 rounded-md hover:bg-white/[0.04] transition-colors text-left"
+                  className="w-full flex items-center gap-2 px-2 sm:px-3 py-2.5 rounded-md hover:bg-white/[0.04] transition-colors text-left cursor-pointer"
                 >
                   <RankNumber rank={idx + 1} />
                   <PlayerAvatar player={row.player} />
@@ -775,7 +774,7 @@ export function TopListCard({
                       closePreview();
                       onOpen(r.player.id, r.player.type);
                     }}
-                    className="flex-1 inline-flex items-center justify-center gap-1 h-10 rounded-lg bg-brand hover:brightness-110 text-sm font-extrabold text-white transition"
+                    className="flex-1 inline-flex items-center justify-center gap-1 h-10 rounded-lg bg-brand hover:brightness-110 text-sm font-extrabold text-white transition cursor-pointer"
                   >
                     선수 도감 보기 →
                   </button>

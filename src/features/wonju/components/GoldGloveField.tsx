@@ -1,10 +1,13 @@
 import { useMemo } from 'react';
+import { ArrowUpRight } from 'lucide-react';
 import {
   GG_POSITIONS,
   POSITION_META,
+  playerTypeForPosition,
   type CareerWin,
   type GoldGloveSeason
 } from '../goldGlove';
+import { rowActivateProps } from './Shared';
 
 // ============================================================================
 // 골든글러브 그라운드 — 나이트 스타디움 다이아몬드 위에
@@ -31,16 +34,17 @@ type Props = {
   selectedPos: string | null;
   mvpPos: string | null;
   onSelectPos: (pos: string) => void;
+  onOpenPlayer?: (id: string, type?: 'BATTER' | 'PITCHER') => void;
 };
 
-export default function GoldGloveField({ seasonData, careerById, selectedPos, mvpPos, onSelectPos }: Props) {
+export default function GoldGloveField({ seasonData, careerById, selectedPos, mvpPos, onSelectPos, onOpenPlayer }: Props) {
   // 시즌 10개 포지션 중 최고 GG-Score (MVP) — 0명/자격 없음 포지션은 제외
   const mvp = useMemo(() => {
-    let best: { pos: string; gg: number; name: string } | null = null;
+    let best: { pos: string; gg: number; name: string; id: string } | null = null;
     for (const pos of GG_POSITIONS) {
       const w = seasonData.pos[pos]?.[0];
       if (!w) continue;
-      if (!best || w.gg > best.gg) best = { pos, gg: w.gg, name: w.n };
+      if (!best || w.gg > best.gg) best = { pos, gg: w.gg, name: w.n, id: w.id };
     }
     return best;
   }, [seasonData]);
@@ -55,13 +59,19 @@ export default function GoldGloveField({ seasonData, careerById, selectedPos, mv
           <span className="text-[11px] text-slate-400 truncate">수상자 칩을 누르면 아래에 상세 카드가 열려요</span>
         </div>
         {mvp && (
-          <span
+          <button
+            type="button"
             data-testid="gg-mvp-ribbon"
-            title="해당 시즌 10개 포지션 수상자 중 최고 GG-Score"
-            className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-gradient-to-r from-amber-200/95 via-amber-300/95 to-amber-400/95 text-slate-950 text-[10.5px] font-black whitespace-nowrap shadow-[0_0_16px_rgba(251,191,36,0.32)]"
+            disabled={!onOpenPlayer}
+            onClick={() => onOpenPlayer?.(mvp.id, playerTypeForPosition(mvp.pos))}
+            title={`해당 시즌 10개 포지션 수상자 중 최고 GG-Score · ${mvp.name} 선수 도감 보기`}
+            className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-gradient-to-r from-amber-200/95 via-amber-300/95 to-amber-400/95 text-slate-950 text-[10.5px] font-black whitespace-nowrap shadow-[0_0_16px_rgba(251,191,36,0.32)] ${
+              onOpenPlayer ? 'cursor-pointer hover:brightness-110 transition' : ''
+            }`}
           >
             👑 시즌 최고점 · {mvp.name} ({mvp.pos}·{mvp.gg.toFixed(1)})
-          </span>
+            {onOpenPlayer && <ArrowUpRight className="w-3 h-3 shrink-0" />}
+          </button>
         )}
       </div>
 
@@ -199,15 +209,16 @@ export default function GoldGloveField({ seasonData, careerById, selectedPos, mv
           const multiChamp = winCount >= 3;
 
           return (
-            <button
+            <div
               key={pos}
-              type="button"
               data-testid={`gg-field-chip-${pos}`}
+              {...rowActivateProps(
+                () => onSelectPos(pos),
+                `${meta?.full || pos} 수상자 ${w.n} · GG-Score ${w.gg.toFixed(1)} 상세 보기`
+              )}
               aria-pressed={isSelected}
-              aria-label={`${meta?.full || pos} 수상자 ${w.n} · GG-Score ${w.gg.toFixed(1)}`}
-              onClick={() => onSelectPos(pos)}
               style={{ left: `${xPct}%`, top: `${yPct}%`, transform: 'translate(-50%, -50%)' }}
-              className={`absolute z-10 w-[82px] sm:w-[118px] md:w-[128px] rounded-xl px-1.5 py-1 sm:px-2 sm:py-1.5 text-left backdrop-blur-md border transition-all duration-150 ${
+              className={`absolute z-10 w-[82px] sm:w-[118px] md:w-[128px] rounded-xl px-1.5 py-1 sm:px-2 sm:py-1.5 text-left backdrop-blur-md border transition-all duration-150 cursor-pointer ${
                 isSelected
                   ? 'z-20 border-amber-200 bg-gradient-to-b from-amber-300/30 via-slate-950/90 to-slate-950/95 ring-2 ring-amber-300/70 scale-[1.05] shadow-[0_0_26px_rgba(251,191,36,0.42)]'
                   : isMvp
@@ -226,7 +237,23 @@ export default function GoldGloveField({ seasonData, careerById, selectedPos, mv
                 </span>
               </div>
               <div className="mt-0.5 flex items-center gap-0.5 min-w-0">
-                <span className="text-[11px] sm:text-[13px] font-black text-white truncate leading-tight">{w.n}</span>
+                {onOpenPlayer ? (
+                  <button
+                    type="button"
+                    data-testid={`gg-field-player-${pos}`}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      onOpenPlayer(w.id, playerTypeForPosition(pos));
+                    }}
+                    title={`${w.n} 선수 도감 보기`}
+                    className="inline-flex items-center gap-0.5 min-w-0 text-[11px] sm:text-[13px] font-black text-white hover:text-amber-200 hover:underline cursor-pointer truncate leading-tight"
+                  >
+                    <span className="truncate">{w.n}</span>
+                    <ArrowUpRight className="w-2.5 h-2.5 sm:w-3 sm:h-3 shrink-0 text-slate-400" />
+                  </button>
+                ) : (
+                  <span className="text-[11px] sm:text-[13px] font-black text-white truncate leading-tight">{w.n}</span>
+                )}
                 {isMvp && (
                   <span className="text-[10px] sm:text-[11px] leading-none shrink-0" title="시즌 최고 GG-Score 👑">
                     👑
@@ -255,7 +282,7 @@ export default function GoldGloveField({ seasonData, careerById, selectedPos, mv
                   </span>
                 )}
               </div>
-            </button>
+            </div>
           );
         })}
       </div>

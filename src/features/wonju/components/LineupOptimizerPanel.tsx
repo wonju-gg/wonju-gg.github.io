@@ -1531,7 +1531,14 @@ const ACTIVE_STADIUMS = ['태장1구장', '태장2구장', '태장3구장'] as c
                         : 'bg-card border-line/60 text-ink-2'
                   }`}
                 >
-                  <span className={absent ? 'line-through' : ''}>{r.player.name}</span>
+                  <button
+                    type="button"
+                    onClick={() => onOpenPlayer(r.player.id, 'BATTER')}
+                    title={`${r.player.name} 선수 도감 보기`}
+                    className={`cursor-pointer hover:underline hover:text-amber-200 transition-colors ${absent ? 'line-through' : ''}`}
+                  >
+                    {r.player.name}
+                  </button>
                   {!absent && orderIdx >= 0 && (
                     <span className="text-[10px] font-mono text-brand-soft tabular-nums">{orderIdx + 1}번</span>
                   )}
@@ -1784,7 +1791,14 @@ const ACTIVE_STADIUMS = ['태장1구장', '태장2구장', '태장3구장'] as c
                             className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-card-2 text-[11px] text-slate-200"
                           >
                             <span className="text-amber-300 font-bold">{pos + 1}</span>
-                            <span>{p.player.name}</span>
+                            <button
+                              type="button"
+                              onClick={() => onOpenPlayer(p.player.id, 'BATTER')}
+                              title={`${p.player.name} 선수 도감 보기`}
+                              className="cursor-pointer font-semibold text-slate-200 hover:text-amber-200 hover:underline transition-colors"
+                            >
+                              {p.player.name}
+                            </button>
                           </span>
                         ) : null;
                       })}
@@ -2159,7 +2173,7 @@ const ACTIVE_STADIUMS = ['태장1구장', '태장2구장', '태장3구장'] as c
                     key={player.id}
                     type="button"
                     onClick={() => onOpenPlayer(player.id, 'BATTER')}
-                    className="w-full text-left bg-canvas/75 hover:bg-card-2 border border-line/60 rounded-lg px-3 py-2 transition-colors"
+                    className="w-full text-left bg-canvas/75 hover:bg-card-2 border border-line/60 rounded-lg px-3 py-2 transition-colors cursor-pointer"
                   >
                     <div className="flex items-center justify-between gap-2">
                       <div className="flex items-center gap-2 min-w-0">
@@ -2178,7 +2192,7 @@ const ACTIVE_STADIUMS = ['태장1구장', '태장2구장', '태장3구장'] as c
                   <button
                     type="button"
                     onClick={() => onOpenPlayer(opponentScouting.acePitcher!.player.id, 'PITCHER')}
-                    className="w-full text-left bg-canvas/75 hover:bg-card-2 border border-line/60 rounded-lg px-3 py-2 transition-colors"
+                    className="w-full text-left bg-canvas/75 hover:bg-card-2 border border-line/60 rounded-lg px-3 py-2 transition-colors cursor-pointer"
                   >
                     <div className="flex items-center justify-between gap-2">
                       <div className="flex items-center gap-2 min-w-0">

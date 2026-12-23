@@ -724,7 +724,18 @@ export function FieldLineupBoard({
               assignSummary.changes.map((c, idx) => (
                 <span key={c.id} className="whitespace-nowrap">
                   {idx > 0 ? ' · ' : ''}
-                  <strong className="text-white">{c.name}</strong>{' '}
+                  {onOpenPlayer ? (
+                    <button
+                      type="button"
+                      onClick={() => onOpenPlayer(c.id)}
+                      title={`${c.name} 선수 도감 보기`}
+                      className="cursor-pointer font-bold text-white hover:text-amber-200 hover:underline"
+                    >
+                      {c.name}
+                    </button>
+                  ) : (
+                    <strong className="text-white">{c.name}</strong>
+                  )}{' '}
                   {c.from ? `${FIELD_POS_META[c.from].short}→` : ''}
                   {FIELD_POS_META[c.to].short}
                   <span className="text-emerald-300/80"> ({c.reason})</span>
@@ -746,7 +757,19 @@ export function FieldLineupBoard({
             </p>
             {orderedRiskHints.slice(0, 3).map((h) => (
               <p key={h.id} className="text-slate-200">
-                <strong className="text-white">{h.name}</strong> · {FIELD_POS_META[h.pos].label} 추정 실책{' '}
+                {onOpenPlayer ? (
+                  <button
+                    type="button"
+                    onClick={() => onOpenPlayer(h.id)}
+                    title={`${h.name} 선수 도감 보기`}
+                    className="cursor-pointer font-bold text-white hover:text-amber-200 hover:underline"
+                  >
+                    {h.name}
+                  </button>
+                ) : (
+                  <strong className="text-white">{h.name}</strong>
+                )}{' '}
+                · {FIELD_POS_META[h.pos].label} 추정 실책{' '}
                 <span className={h.level === 'high' ? 'text-rose-300 font-bold' : 'text-amber-200 font-bold'}>
                   {h.level === 'high' ? '높음' : '주의'}
                 </span>{' '}

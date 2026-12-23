@@ -580,6 +580,7 @@ export default function GoldGloveView({ onOpenPlayer }: Props) {
                         selectedPos={selectedPos}
                         mvpPos={mvpPos}
                         onSelectPos={(pos) => setSelectedPos((prev) => (prev === pos ? null : pos))}
+                        onOpenPlayer={onOpenPlayer}
                       />
                     )}
 
@@ -640,7 +641,7 @@ export default function GoldGloveView({ onOpenPlayer }: Props) {
                                         e.stopPropagation();
                                         onOpenPlayer(w.id, playerTypeForPosition(pos));
                                       }}
-                                      className="text-sm font-black text-white hover:text-amber-200 transition-colors inline-flex items-center gap-0.5 min-w-0 max-w-full"
+                                      className="text-sm font-black text-white hover:text-amber-200 transition-colors inline-flex items-center gap-0.5 min-w-0 max-w-full cursor-pointer"
                                       title={`${w.n} 선수 도감 보기`}
                                     >
                                       <span className="truncate">{w.n}</span>
@@ -748,7 +749,7 @@ export default function GoldGloveView({ onOpenPlayer }: Props) {
                                   type="button"
                                   data-testid="gg-showcase-name"
                                   onClick={() => onOpenPlayer(w.id, playerTypeForPosition(selectedPos))}
-                                  className="text-2xl sm:text-4xl font-black text-white hover:text-amber-200 transition-colors inline-flex items-center gap-1 min-w-0 max-w-full"
+                                  className="text-2xl sm:text-4xl font-black text-white hover:text-amber-200 transition-colors inline-flex items-center gap-1 min-w-0 max-w-full cursor-pointer"
                                   title={`${w.n} 선수 도감 보기`}
                                 >
                                   <span className="truncate">{w.n}</span>
@@ -875,7 +876,7 @@ export default function GoldGloveView({ onOpenPlayer }: Props) {
                                           <button
                                             type="button"
                                             onClick={() => onOpenPlayer(c.id, playerTypeForPosition(selectedPos))}
-                                            className="text-xs sm:text-sm font-black text-white hover:text-amber-200 transition-colors inline-flex items-center gap-0.5 min-w-0"
+                                            className="text-xs sm:text-sm font-black text-white hover:text-amber-200 transition-colors inline-flex items-center gap-0.5 min-w-0 cursor-pointer"
                                             title={`${c.n} 선수 도감 보기`}
                                           >
                                             <span className="truncate">{c.n}</span>
@@ -985,7 +986,7 @@ export default function GoldGloveView({ onOpenPlayer }: Props) {
                                 <button
                                   type="button"
                                   onClick={() => onOpenPlayer(l.id, playerTypeForPosition(firstPos))}
-                                  className="text-sm font-black text-white hover:text-amber-200 transition-colors inline-flex items-center gap-0.5 min-w-0"
+                                  className="text-sm font-black text-white hover:text-amber-200 transition-colors inline-flex items-center gap-0.5 min-w-0 cursor-pointer"
                                   title={`${l.name} 선수 도감 보기`}
                                 >
                                   <span className="truncate">{l.name}</span>
@@ -1125,7 +1126,7 @@ export default function GoldGloveView({ onOpenPlayer }: Props) {
                                       <button
                                         type="button"
                                         onClick={() => onOpenPlayer(w.id, playerTypeForPosition(pos))}
-                                        className="mt-1 block w-full text-left text-[12px] font-black text-white hover:text-amber-200 transition-colors truncate"
+                                        className="mt-1 block w-full text-left text-[12px] font-black text-white hover:text-amber-200 transition-colors truncate cursor-pointer"
                                         title={`${w.n} 선수 도감 보기`}
                                       >
                                         {w.n}

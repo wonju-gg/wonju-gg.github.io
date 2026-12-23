@@ -18,6 +18,7 @@ import {
 import {
   buildBatterOutcomeProbs,
   loadGameMlInsights,
+  loadLineupDefense,
   loadMathForecasts,
   loadMathGraph,
   loadMathPriors,
@@ -26,6 +27,7 @@ import {
   loadStadiums,
   resolveStratumKey,
   type GameMlInsightsData,
+  type LineupDefenseData,
   type MathForecastsData,
   type MathGraphData,
   type MathPriorsData,
@@ -50,6 +52,12 @@ import {
   autoAssignBattingPositions,
   type FieldPosCode,
 } from './FieldLineupBoard';
+import {
+  autoAssignDefense,
+  buildDefaultStarters,
+  buildDefenseContext,
+  type DefenseAssignmentResult,
+} from '../lineupDefense';
 import { MethodologyDetails, TierBadge } from './Shared';
 import { ShareCardPreviewModal } from './ShareCardPreviewModal';
 
@@ -149,10 +157,14 @@ const ACTIVE_STADIUMS = ['태장1구장', '태장2구장', '태장3구장'] as c
   const [sprayRequested, setSprayRequested] = useState(false);
   const [sprayLoading, setSprayLoading] = useState(false);
   const [panelTab, setPanelTab] = useState<'lineup' | 'briefing'>('lineup');
+  // 박스스코어 선발 라인업·추정 실책 요약 (경량, 진입 시 1회 로드)
+  const [lineupDefense, setLineupDefense] = useState<LineupDefenseData | null>(null);
+  const [defenseLoaded, setDefenseLoaded] = useState(false);
+  const [assignSummary, setAssignSummary] = useState<DefenseAssignmentResult | null>(null);
   const workerRef = useRef<Worker | null>(null);
   const workerReqIdRef = useRef(0);
 
-  // Entry mount: load only lightweight priors (24KB) and stadiums (9KB)
+  // Entry mount: load only lightweight priors (24KB), stadiums (9KB), lineup defense (~110KB)
   useEffect(() => {
     let alive = true;
     loadMathPriors().then((d) => alive && d && setPriors(d));
@@ -161,6 +173,11 @@ const ACTIVE_STADIUMS = ['태장1구장', '태장2구장', '태장3구장'] as c
       setStadiums(d);
       const firstActive = ACTIVE_STADIUMS.find((name) => Boolean(d[name]));
       if (firstActive) setSelectedStadium(firstActive);
+    });
+    loadLineupDefense().then((d) => {
+      if (!alive) return;
+      setLineupDefense(d);
+      setDefenseLoaded(true);
     });
     return () => {
       alive = false;
@@ -296,10 +313,17 @@ const ACTIVE_STADIUMS = ['태장1구장', '태장2구장', '태장3구장'] as c
     return m;
   }, [roster]);
 
+  // 팀·시즌 가중 추정 실책/수비 컨텍스트 (박스스코어 선발 데이터가 없으면 null → 기존 배정 폴백)
+  const defenseCtx = useMemo(
+    () => buildDefenseContext(lineupDefense, summary?.team, activeYear, statWindow),
+    [lineupDefense, summary?.team, activeYear, statWindow],
+  );
+  const nameOfDefensePlayer = (id: string) => playerNameMap.get(id) || rosterMap.get(id)?.player?.name || id;
+
   // Reset lineup when team/year/slotCount changes; preserve custom selections when toggling 1yr<->2yr
   const prevCtxRef = useRef('');
   useEffect(() => {
-    const ctxKey = `${summary?.team || ''}::${activeYear}::${slotCount}`;
+    const ctxKey = `${summary?.team || ''}::${activeYear}::${slotCount}::${defenseLoaded ? 'def' : 'nodef'}`;
     const ctxChanged = prevCtxRef.current !== ctxKey;
     prevCtxRef.current = ctxKey;
 
@@ -314,14 +338,53 @@ const ACTIVE_STADIUMS = ['태장1구장', '태장2구장', '태장3구장'] as c
     const pitcherRoster = summary?.pitcherRoster || [];
 
     if (ctxChanged || lineupIds.length === 0) {
-      const initIds = sorted.slice(0, count).map((r: any) => r.player.id);
-      const spId = pitcherRoster[0]?.player?.id || '';
+      // ① 박스스코어 실제 주전 기본 라인업이 있으면 포지션·타순을 그대로 세팅
+      const def = buildDefaultStarters(lineupDefense, summary?.team, activeYear, slotCount, new Set(rosterMap.keys()));
+      let initIds: string[];
+      let initPos: Record<string, FieldPosCode>;
+      let spId = pitcherRoster[0]?.player?.id || '';
       const rpId = pitcherRoster[1]?.player?.id || '';
+
+      if (def && def.ids.length > 0) {
+        initIds = def.ids.slice();
+        initPos = { ...def.positions };
+        if (initIds.length < count) {
+          const used = new Set(initIds);
+          for (const r of sorted) {
+            if (used.has(r.player.id)) continue;
+            initIds.push(r.player.id);
+            used.add(r.player.id);
+            if (initIds.length >= count) break;
+          }
+        }
+        initIds = initIds.slice(0, count);
+        const usedPos = new Set(Object.values(initPos));
+        const fillPool: FieldPosCode[] =
+          slotCount === 10
+            ? ['C', 'SS', '2B', '3B', '1B', 'CF', 'LF', 'RF', 'DH', 'P']
+            : usedPos.has('DH')
+              ? ['C', 'SS', '2B', '3B', '1B', 'CF', 'LF', 'RF', 'DH']
+              : ['P', 'C', 'SS', '2B', '3B', '1B', 'CF', 'LF', 'RF'];
+        for (const id of initIds) {
+          if (initPos[id]) continue;
+          const free = fillPool.find((p) => !usedPos.has(p)) || 'DH';
+          initPos[id] = free;
+          usedPos.add(free);
+        }
+        if (def.pitcherId && pitcherRoster.some((p: any) => p.player.id === def.pitcherId)) {
+          spId = def.pitcherId;
+        }
+      } else {
+        initIds = sorted.slice(0, count).map((r: any) => r.player.id);
+        initPos = autoAssignBattingPositions(initIds, playersMetaMap, slotCount, spId);
+      }
+
       setLineupIds(initIds);
       setStarterPitcherId(spId);
       setReliefPitcherId(rpId);
-      setFieldPositions(autoAssignBattingPositions(initIds, playersMetaMap, slotCount, spId));
+      setFieldPositions(initPos);
       setResult(null);
+      setAssignSummary(null);
       return;
     }
 
@@ -344,7 +407,7 @@ const ACTIVE_STADIUMS = ['태장1구장', '태장2구장', '태장3구장'] as c
     });
     setResult(null);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [summary?.team, activeYear, slotCount, roster]);
+  }, [summary?.team, activeYear, slotCount, roster, defenseLoaded]);
 
   const pitcherRoster = useMemo(() => {
     let recorded: any[] = summary?.pitcherRoster || [];
@@ -440,6 +503,7 @@ const ACTIVE_STADIUMS = ['태장1구장', '태장2구장', '태장3구장'] as c
     next.splice(to, 0, item);
     setLineupIds(next);
     setResult(null);
+    setAssignSummary(null);
   };
 
   const replaceSlot = (idx: number, newId: string) => {
@@ -464,9 +528,11 @@ const ACTIVE_STADIUMS = ['태장1구장', '태장2구장', '태장3구장'] as c
     next[idx] = newId;
     setLineupIds(next);
     setResult(null);
+    setAssignSummary(null);
   };
 
   const setBatterFieldPos = (playerId: string, newPos: FieldPosCode) => {
+    setAssignSummary(null);
     setFieldPositions((prev) => {
       const next = { ...prev };
       const oldPos = prev[playerId];
@@ -501,6 +567,7 @@ const ACTIVE_STADIUMS = ['태장1구장', '태장2구장', '태장3구장'] as c
       [playerId]: pos,
     }));
     setResult(null);
+    setAssignSummary(null);
   };
 
   const assignPitcher = (role: 'P' | 'RP', playerId: string) => {
@@ -523,6 +590,7 @@ const ACTIVE_STADIUMS = ['태장1구장', '태장2구장', '태장3구장'] as c
     const idA = lineupIds.find((id) => fieldPositions[id] === posA);
     const idB = lineupIds.find((id) => fieldPositions[id] === posB);
     if (!idA && !idB) return;
+    setAssignSummary(null);
     setFieldPositions((prev) => {
       const next = { ...prev };
       if (idA) next[idA] = posB;
@@ -532,11 +600,33 @@ const ACTIVE_STADIUMS = ['태장1구장', '태장2구장', '태장3구장'] as c
   };
 
   const autoAssignAll = () => {
+    if (defenseCtx && lineupIds.length > 0) {
+      const spId = starterPitcherId || pitcherRoster[0]?.player?.id || '';
+      if (!starterPitcherId) {
+        setStarterPitcherId(spId);
+        if (!reliefPitcherId) setReliefPitcherId(pitcherRoster[1]?.player?.id || '');
+      }
+      const res = autoAssignDefense(
+        lineupIds,
+        slotCount,
+        spId || null,
+        defenseCtx,
+        playersMetaMap,
+        fieldPositions,
+        nameOfDefensePlayer,
+      );
+      setFieldPositions(res.positions);
+      setAssignSummary(res);
+      setResult(null);
+      return;
+    }
+    // 박스스코어 선발 데이터가 없는 시즌: 기존 방식으로 폴백
     const spId = pitcherRoster[0]?.player?.id || starterPitcherId || '';
     const rpId = pitcherRoster[1]?.player?.id || reliefPitcherId || '';
     setStarterPitcherId(spId);
     setReliefPitcherId(rpId);
     setFieldPositions(autoAssignBattingPositions(lineupIds, playersMetaMap, slotCount, spId || null));
+    setAssignSummary(null);
   };
 
   const runOptimizer = () => {
@@ -825,6 +915,11 @@ const ACTIVE_STADIUMS = ['태장1구장', '태장2구장', '태장3구장'] as c
               {activeYear === 'ALL' || statWindow === '1yr'
                 ? '그라운드 포지션별 타자·투수를 배치하고, 최적 타순 탐색으로 기대 득점을 계산하세요.'
                 : `${activeYear}(×1.0) + ${Number(activeYear) - 1}(×0.6) 최근 2시즌 가중 성적으로 그라운드 선발 오더지를 작성합니다.`}
+              {defenseCtx
+                ? ' 초기 배치는 박스스코어 실제 주전 라인업 기준입니다.'
+                : lineupDefense && activeYear !== 'ALL'
+                  ? ' (박스스코어 선발·실책 요약은 2024~2026 시즌만 지원되어 기존 자동 배정을 사용합니다.)'
+                  : ''}
             </p>
           </div>
 
@@ -970,6 +1065,8 @@ const ACTIVE_STADIUMS = ['태장1구장', '태장2구장', '태장3구장'] as c
           onSwapFieldPositions={swapFieldPositions}
           onAutoAssignAll={autoAssignAll}
           onOpenPlayer={onOpenPlayer}
+          defenseCtx={defenseCtx}
+          assignSummary={assignSummary}
         />
 
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
@@ -1235,6 +1332,18 @@ const ACTIVE_STADIUMS = ['태장1구장', '태장2구장', '태장3구장'] as c
           <p>
             • 기대 득점: 타순 × 주자·아웃 상태(24상태)의 7이닝 마르코프 체인으로 계산하며,
             원주 리그 7이닝 실측 wOBA 가중치·실책출루·도루/폭투 진루를 반영합니다.
+          </p>
+          <p>
+            • 실책 최소화 수비 배정: 같은 경기 상대 타자 ROE(실책출루) 이벤트의 수비 포지션을 그 경기 선발 수비수에게 귀속해
+            선수×포지션별 추정 실책/경기(ePerG)를 계산합니다. 표본이 적을수록 과대·과소 추정을 막기 위해
+            (실책 + 3×리그 평균) ÷ (선발 경기 + 3) 으로 베이지안 수축합니다.
+            배정 점수는 ① 해당 포지션 선발 경험(숙련도) ② 리그 평균 대비 추정 실책 초과분(수비 난이도 가중: SS·3B·2B → CF·C·RF·LF → 1B·DH 순으로 부담 큼)을
+            합산해 최적 배정을 찾으므로, 추정 실책이 높은 선수는 부담이 적은 포지션으로 이동 추천됩니다.
+          </p>
+          <p>
+            • 한계: 실책 포지션은 기록상 수비 위치(zone) 기준 추정이며, 대수비 교체 이닝에 발생한 실책도 그 경기 선발 수비수에게 귀속될 수 있습니다.
+            박스스코어 선발·실책 요약은 2024~2026 시즌만 제공되며(그 이전 시즌은 통산 players_meta 기반 자동 배정으로 폴백), 초기 라인업·실책율은
+            선택한 기간(1시즌 또는 최근 2시즌 가중)의 선발 기준 추정치입니다.
           </p>
         </MethodologyDetails>
       </section>

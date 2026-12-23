@@ -410,6 +410,35 @@ export interface PlayerBoxMeta {
   last_date: string | null;
 }
 
+export interface LineupDefenseClub {
+  name: string;
+  /** p[pidx] = player_id */
+  p: string[];
+  /** season -> [[pidx, [[posIdx, g, estE, errFreeG], ...]], ...] */
+  ps: Record<string, [number, [number, number, number, number][]][]>;
+  /** season -> [[pidx, posIdx], ...] 실제 주전 기본 라인업 (타순 순) */
+  ds: Record<string, [number, number][]>;
+  /** season -> [[pidx, avgSlot, modeSlot], ...] 선발 출전 기준 평균·최빈 타순 */
+  sl?: Record<string, [number, number, number][]>;
+  /** season -> 1=지명타자(DH) 주력, 0=투수 타격(P) 주력 */
+  fmt?: Record<string, number>;
+}
+
+export interface LineupDefenseData {
+  meta: {
+    version: number;
+    generatedAt: string;
+    seasons: string[];
+    positions: string[];
+    description?: string;
+  };
+  /** season -> positions 순서의 리그 평균 추정 실책/선발경기 */
+  lgPos: Record<string, number[]>;
+  /** season -> teamName -> club_id */
+  teamMap: Record<string, Record<string, string>>;
+  clubs: Record<string, LineupDefenseClub>;
+}
+
 const cache: {
   priors?: Promise<MathPriorsData | null>;
   forecasts?: Promise<MathForecastsData | null>;
@@ -419,6 +448,7 @@ const cache: {
   playersMeta?: Promise<Record<string, PlayerBoxMeta> | null>;
   pitcherBip?: Promise<Record<string, Record<string, PitcherBipBucket>> | null>;
   stadiums?: Promise<Record<string, StadiumSummary> | null>;
+  lineupDefense?: Promise<LineupDefenseData | null>;
 } = {};
 
 const DATA_CACHE_TAG = '20261221_06';
@@ -481,6 +511,11 @@ export function loadPitcherBipSolo(): Promise<Record<string, Record<string, Pitc
 
 export function loadStadiums(): Promise<Record<string, StadiumSummary> | null> {
   return cachedLoad('stadiums', 'games/stadiums.json');
+}
+
+/** 박스스코어 선발 라인업·추정 실책 요약 (경량 ~110KB) */
+export function loadLineupDefense(): Promise<LineupDefenseData | null> {
+  return cachedLoad('lineupDefense', 'games/lineup_defense.json');
 }
 
 /** Resolve best stratum key (e.g. "2026|37") from season & league metadata */

@@ -2,7 +2,13 @@ import { useMemo, useState } from 'react';
 import { LayoutGrid, Map as MapIcon, RefreshCw, Search, Shield, Sparkles, UserCheck } from 'lucide-react';
 import { formatInnings, formatRate } from '../domain';
 import type { GameMlInsightsData, PlayerBoxMeta } from '../math/mathData';
-import { TierBadge } from './Shared';
+import {
+  buildDefenseRiskHints,
+  type DefenseAssignmentResult,
+  type DefenseContext,
+  type DefenseRiskHint,
+} from '../lineupDefense';
+import { HelpTip, TierBadge } from './Shared';
 
 export type FieldPosCode = 'P' | 'C' | '1B' | '2B' | '3B' | 'SS' | 'LF' | 'CF' | 'RF' | 'DH';
 export type GroundSlotKey = FieldPosCode | 'RP';
@@ -131,6 +137,8 @@ interface FieldLineupBoardProps {
   errorAnalytics?: GameMlInsightsData['errorAnalytics'] | null;
   activeStadiumName?: string;
   stadiumErrorPerGame?: number | null;
+  defenseCtx?: DefenseContext | null;
+  assignSummary?: DefenseAssignmentResult | null;
   onAssignFieldBatter: (pos: FieldPosCode, playerId: string) => void;
   onAssignPitcher: (role: 'P' | 'RP', playerId: string) => void;
   onSwapFieldPositions: (posA: FieldPosCode, posB: FieldPosCode) => void;
@@ -154,6 +162,8 @@ export function FieldLineupBoard({
   errorAnalytics,
   activeStadiumName,
   stadiumErrorPerGame,
+  defenseCtx,
+  assignSummary,
   onAssignFieldBatter,
   onAssignPitcher,
   onSwapFieldPositions,
@@ -186,6 +196,33 @@ export function FieldLineupBoard({
     for (const p of pitcherRoster) m.set(p.player.id, p);
     return m;
   }, [pitcherRoster]);
+
+  const defenseNameOf = (id: string) => {
+    const row = lineupRows.find((r: any) => r.player.id === id);
+    if (row?.player?.name) return row.player.name;
+    const r2 = roster.find((r: any) => r.player.id === id);
+    return r2?.player?.name || id;
+  };
+
+  const defenseRiskHints = useMemo(
+    () => buildDefenseRiskHints(lineupIds, fieldPositions, defenseCtx, defenseNameOf),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [lineupIds, fieldPositions, defenseCtx, lineupRows, roster],
+  );
+
+  // 선택한 포지션의 선수를 추천 목록 맨 위로
+  const selectedPosPlayerId =
+    selectedPos === 'P' || selectedPos === 'RP' ? null : posToBatter.get(selectedPos)?.row?.player?.id || null;
+  const orderedRiskHints = selectedPosPlayerId
+    ? [...defenseRiskHints].sort(
+        (a, b) => Number(b.id === selectedPosPlayerId) - Number(a.id === selectedPosPlayerId),
+      )
+    : defenseRiskHints;
+  const riskHintByPos = useMemo(() => {
+    const m = new Map<string, DefenseRiskHint>();
+    for (const h of defenseRiskHints) m.set(h.pos, h);
+    return m;
+  }, [defenseRiskHints]);
 
   const starterPit = pitcherMap.get(starterPitcherId) || null;
   const reliefPit = pitcherMap.get(reliefPitcherId) || null;
@@ -282,6 +319,7 @@ export function FieldLineupBoard({
   const renderNode = (pos: GroundSlotKey) => {
     const isSelected = selectedPos === pos;
     const { meta, isP, isRP, batEntry, displayName, subText } = getSlotDisplay(pos);
+    const riskHint = riskHintByPos.get(pos);
 
     const canDropHere =
       pickedPlayer &&
@@ -349,6 +387,16 @@ export function FieldLineupBoard({
           <span className="text-[11px] sm:text-xs font-extrabold whitespace-nowrap">
             {displayName}
           </span>
+          {riskHint && (
+            <span
+              title={`추정 실책 ${riskHint.ePerG.toFixed(2)}/G (리그 ${riskHint.lg.toFixed(2)})`}
+              className={`px-1 rounded text-[9px] font-black leading-tight shrink-0 ${
+                riskHint.level === 'high' ? 'bg-rose-500/35 text-rose-100' : 'bg-amber-500/30 text-amber-100'
+              }`}
+            >
+              ⚠
+            </span>
+          )}
         </div>
         <div
           className={`text-[9.5px] sm:text-[10px] font-mono tabular-nums whitespace-nowrap mt-0.5 ${
@@ -416,8 +464,12 @@ export function FieldLineupBoard({
               className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-400/35 text-[11px] font-bold text-emerald-200 whitespace-nowrap transition-colors"
             >
               <RefreshCw className="w-3 h-3" />
-              자동 배정
+              {defenseCtx ? '실책 최소화 자동 배정' : '자동 배정'}
             </button>
+            <HelpTip
+              align="right"
+              text="박스스코어 포지션 선발 경험 + ROE(실책출루)에서 귀속한 추정 실책율을 함께 점수화해 9/10개 포지션을 최적으로 다시 배정합니다. 표본이 3경기 미만이면 리그 평균으로 완만하게 수축(베이지안)합니다."
+            />
           </div>
         </div>
 
@@ -483,6 +535,7 @@ export function FieldLineupBoard({
               const isSelected = selectedPos === pos;
               const { meta, isP, isRP, pitEntry, batEntry, displayName } = getSlotDisplay(pos);
               const tier = isP || isRP ? pitEntry?.tier : batEntry?.row.tier;
+              const cardRisk = riskHintByPos.get(pos);
               const detailText = isP || isRP
                 ? pitEntry
                   ? pitEntry.stats.outs > 0
@@ -501,7 +554,9 @@ export function FieldLineupBoard({
                   className={`rounded-xl p-2.5 text-left border transition-all ${
                     isSelected
                       ? 'bg-amber-400/15 border-amber-400 ring-1 ring-amber-400/60'
-                      : 'bg-card border-line/70 hover:border-amber-400/50'
+                      : cardRisk
+                        ? 'bg-rose-500/10 border-rose-400/45 hover:border-amber-400/50'
+                        : 'bg-card border-line/70 hover:border-amber-400/50'
                   }`}
                 >
                   <div className="flex items-center justify-between gap-1.5">
@@ -522,6 +577,14 @@ export function FieldLineupBoard({
                   </div>
                   <p className="text-sm font-black text-white mt-1.5 whitespace-nowrap">
                     {displayName}
+                    {cardRisk && (
+                      <span
+                        title={`추정 실책 ${cardRisk.ePerG.toFixed(2)}/G (리그 ${cardRisk.lg.toFixed(2)})`}
+                        className="ml-1 text-amber-300 text-xs align-middle"
+                      >
+                        ⚠
+                      </span>
+                    )}
                   </p>
                   <p className="text-[11px] font-mono text-ink-2 mt-0.5 tabular-nums">
                     {detailText}
@@ -606,6 +669,54 @@ export function FieldLineupBoard({
             </div>
           );
         })()}
+
+        {/* 실책 최소화 추천 + 자동 배정 결과 요약 (선발 기준 추정) */}
+        {assignSummary && (
+          <div className="rounded-lg bg-emerald-500/10 border border-emerald-400/30 px-2.5 py-1.5 text-[11px] text-emerald-100 leading-relaxed">
+            <span className="font-black text-emerald-300">실책 최소화 자동 배정</span>{' '}
+            {assignSummary.changes.length === 0 ? (
+              <span>— 현재 배치가 이미 최적입니다.</span>
+            ) : (
+              assignSummary.changes.map((c, idx) => (
+                <span key={c.id} className="whitespace-nowrap">
+                  {idx > 0 ? ' · ' : ''}
+                  <strong className="text-white">{c.name}</strong>{' '}
+                  {c.from ? `${FIELD_POS_META[c.from].short}→` : ''}
+                  {FIELD_POS_META[c.to].short}
+                  <span className="text-emerald-300/80"> ({c.reason})</span>
+                </span>
+              ))
+            )}
+          </div>
+        )}
+
+        {defenseCtx && orderedRiskHints.length > 0 && (
+          <div className="rounded-lg bg-amber-400/10 border border-amber-400/30 px-2.5 py-1.5 text-[11px] leading-relaxed space-y-0.5">
+            <p className="font-black text-amber-200 flex items-center gap-1">
+              💡 실책 최소화 추천
+              <HelpTip
+                align="left"
+                text="해당 경기 상대 타자 ROE(실책출루)의 수비 포지션을 그 경기 선발 수비수에게 귀속한 '선발 기준 추정' 실책율입니다. 대수비 교체 이닝의 실책도 선발자에게 귀속될 수 있으며, 표본 3경기 미만은 리그 평균으로 수축 반영했습니다."
+              />
+              <span className="font-normal text-ink-3 ml-0.5">선발 기준 추정</span>
+            </p>
+            {orderedRiskHints.slice(0, 3).map((h) => (
+              <p key={h.id} className="text-slate-200">
+                <strong className="text-white">{h.name}</strong> · {FIELD_POS_META[h.pos].label} 추정 실책{' '}
+                <span className={h.level === 'high' ? 'text-rose-300 font-bold' : 'text-amber-200 font-bold'}>
+                  {h.level === 'high' ? '높음' : '주의'}
+                </span>{' '}
+                ({h.ePerG.toFixed(2)}개/G, 리그 {h.lg.toFixed(2)})
+                {h.targets.length > 0 && (
+                  <>
+                    {' '}
+                    → {h.targets.map((t) => FIELD_POS_META[t].label).join('·')} 이동 추천
+                  </>
+                )}
+              </p>
+            ))}
+          </div>
+        )}
       </div>
 
       {/* 우측: 선택한 포지션에 바로 선수 꽂아넣기 */}

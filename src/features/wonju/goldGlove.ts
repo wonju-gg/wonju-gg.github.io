@@ -135,7 +135,7 @@ let cache: Promise<GoldGloveData> | null = null;
 
 export function loadGoldGlove(): Promise<GoldGloveData> {
   if (!cache) {
-    const url = `${import.meta.env.BASE_URL}data/games/gold_glove.json`;
+    const url = `${import.meta.env.BASE_URL}data/games/gold_glove.json?v=${__BUILD_CACHE_TAG__}`;
     cache = fetch(url)
       .then((res) => {
         if (!res.ok) throw new Error(`gold_glove.json request failed: ${res.status}`);

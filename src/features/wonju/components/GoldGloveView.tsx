@@ -142,10 +142,12 @@ export default function GoldGloveView({ onOpenPlayer }: Props) {
   const [guideOpen, setGuideOpen] = useState(false);
   const [openYear, setOpenYear] = useState<string | null>('2026');
   const [showAllLeaders, setShowAllLeaders] = useState(false);
+  const [reloadNonce, setReloadNonce] = useState(0);
   const showcaseRef = useRef<HTMLElement | null>(null);
 
   useEffect(() => {
     let alive = true;
+    setError(null);
     loadGoldGlove()
       .then((d) => {
         if (!alive) return;
@@ -160,7 +162,7 @@ export default function GoldGloveView({ onOpenPlayer }: Props) {
     return () => {
       alive = false;
     };
-  }, []);
+  }, [reloadNonce]);
 
   const league = data?.leagues[leagueId] || null;
   const meta = data?.meta || null;
@@ -267,7 +269,7 @@ export default function GoldGloveView({ onOpenPlayer }: Props) {
               🏆 {leagueName} {division}
             </span>
             <span className="inline-flex items-center h-6 px-2 rounded-md bg-slate-800/70 border border-slate-600/60 text-[11px] font-semibold text-slate-300">
-              2026.02.28 개정 규정 적용 (lig_idx=146)
+              원주시야구소프트볼협회 2026.02.28 개정 규정
             </span>
             <span className="inline-flex items-center h-6 px-2 rounded-md bg-slate-800/70 border border-slate-600/60 text-[11px] font-semibold text-slate-300">
               Empirical Bayes · EDRS
@@ -283,8 +285,19 @@ export default function GoldGloveView({ onOpenPlayer }: Props) {
           </div>
         )}
         {error && (
-          <div className="bg-slate-900/70 border border-rose-400/30 rounded-xl p-8 text-center text-sm text-rose-300">
-            골든글러브 데이터를 불러오지 못했습니다. 잠시 후 다시 시도해 주세요.
+          <div
+            role="alert"
+            className="bg-slate-900/70 border border-rose-400/30 rounded-xl p-8 text-center space-y-3"
+          >
+            <p className="text-sm text-rose-300">골든글러브 데이터를 불러오지 못했습니다. 잠시 후 다시 시도해 주세요.</p>
+            <button
+              type="button"
+              data-testid="gg-retry"
+              onClick={() => setReloadNonce((n) => n + 1)}
+              className="inline-flex items-center justify-center h-9 px-4 rounded-lg bg-gradient-to-b from-amber-200 to-amber-400 hover:brightness-110 text-slate-950 text-xs font-extrabold transition-all"
+            >
+              다시 시도
+            </button>
           </div>
         )}
 
@@ -440,7 +453,7 @@ export default function GoldGloveView({ onOpenPlayer }: Props) {
                         >
                           <div className="rounded-lg bg-slate-950/60 border border-slate-700/50 p-3 space-y-1.5 min-w-0">
                             <h3 className="text-xs font-extrabold text-amber-200">
-                              ① 협회 공식 규정 — {(rules?.revision || '').replace(/-/g, '.')} 개정 (lig_idx=146)
+                              ① 원주시야구소프트볼협회 {(rules?.revision || '').replace(/-/g, '.')} 개정 규정
                             </h3>
                             <ul className="text-[11px] leading-relaxed text-slate-300 space-y-1 list-disc pl-4">
                               <li>
@@ -835,6 +848,61 @@ export default function GoldGloveView({ onOpenPlayer }: Props) {
                             </div>
                           </div>
 
+                          {/* 2위 · 3위 경쟁 후보 — 포지션을 탭해 쇼케이스가 열렸을 때만 수상자 카드 바로 아래 표시 */}
+                          {(() => {
+                            const runnersUp = (seasonData.pos[selectedPos] || []).slice(1, 3);
+                            if (runnersUp.length === 0) return null;
+                            const rankMeta = [
+                              { label: '2위', emoji: '🥈', cls: 'bg-slate-300/10 border-slate-300/40 text-slate-200' },
+                              { label: '3위', emoji: '🥉', cls: 'bg-amber-600/10 border-amber-500/40 text-amber-200' }
+                            ];
+                            return (
+                              <div
+                                data-testid="gg-runners-up"
+                                className="relative rounded-xl border border-slate-700/60 bg-slate-950/55 overflow-hidden"
+                              >
+                                <div className="px-3 py-1.5 border-b border-white/5 text-[10px] font-black tracking-[0.18em] text-slate-400">
+                                  2위 · 3위 경쟁 후보
+                                </div>
+                                <ul className="divide-y divide-white/5">
+                                  {runnersUp.map((c, i) => (
+                                    <li
+                                      key={c.id}
+                                      data-testid={`gg-runner-${i + 2}`}
+                                      className="flex items-center gap-2 px-3 py-2 min-w-0"
+                                    >
+                                      <span
+                                        className={`shrink-0 inline-flex items-center justify-center h-6 px-1.5 rounded-md border text-[11px] font-black leading-none whitespace-nowrap ${rankMeta[i].cls}`}
+                                      >
+                                        {rankMeta[i].emoji} {rankMeta[i].label}
+                                      </span>
+                                      <div className="min-w-0 flex-1">
+                                        <div className="flex items-center gap-1.5 min-w-0">
+                                          <button
+                                            type="button"
+                                            onClick={() => onOpenPlayer(c.id, playerTypeForPosition(selectedPos))}
+                                            className="text-xs sm:text-sm font-black text-white hover:text-amber-200 transition-colors inline-flex items-center gap-0.5 min-w-0"
+                                            title={`${c.n} 선수 도감 보기`}
+                                          >
+                                            <span className="truncate">{c.n}</span>
+                                            <ArrowUpRight className="w-3 h-3 shrink-0 text-slate-500" />
+                                          </button>
+                                          <TeamBadge team={c.t} />
+                                        </div>
+                                        <div className="mt-0.5 text-[10px] font-mono text-slate-400 tabular-nums truncate">
+                                          {statLineFor(selectedPos, c)}
+                                        </div>
+                                      </div>
+                                      <span className="shrink-0 font-mono text-sm sm:text-base font-black text-amber-100 tabular-nums">
+                                        {c.gg.toFixed(1)}
+                                      </span>
+                                    </li>
+                                  ))}
+                                </ul>
+                              </div>
+                            );
+                          })()}
+
                           <p className="relative text-[10.5px] text-slate-400 leading-relaxed">
                             공격(투구)·수비 점수는 각각 0~100 (50 = 해당 포지션 규정 충족 후보 평균). 수비 EDRS 는 박스스코어
                             실책출루(ROE)를 그 경기 선발 수비수에게 귀속한 추정치라 대수비 교체 시 오차가 생길 수 있습니다.
@@ -1100,7 +1168,7 @@ export default function GoldGloveView({ onOpenPlayer }: Props) {
             >
               <div className="space-y-2.5">
                 <div className="rounded-lg bg-amber-400/[0.07] border border-amber-400/30 px-3 py-2 text-amber-100 font-semibold leading-relaxed">
-                  원주시야구소프트볼협회 {(rules?.revision || '').replace(/-/g, '.')} 개정 규정(lig_idx=146) 적용: 규정타석·규정이닝 =
+                  원주시야구소프트볼협회 {(rules?.revision || '').replace(/-/g, '.')} 개정 규정 적용: 규정타석·규정이닝 =
                   정식경기×{rules?.qualifiedMultiplier ?? 2}, 투수 등판 ≥ {rules?.eraMinAppearanceRatio ?? 0.5}, 리그 경기만 산정
                 </div>
 
@@ -1254,7 +1322,7 @@ export default function GoldGloveView({ onOpenPlayer }: Props) {
 
             <p className="text-[10.5px] text-slate-400 flex items-start gap-1.5 leading-snug">
               <Info className="w-3.5 h-3.5 shrink-0 mt-[1px]" />
-              GG-Score·EDRS 는 원주시야구소프트볼협회 2026.02.28 개정 규정({rules?.authority})을 반영한 WONJU.GG 자체 수리통계
+              GG-Score·EDRS 는 원주시야구소프트볼협회 2026.02.28 개정 규정을 반영한 WONJU.GG 자체 수리통계
               산정치이며, 협회 공식 시상 기준이 아닙니다.
             </p>
           </>

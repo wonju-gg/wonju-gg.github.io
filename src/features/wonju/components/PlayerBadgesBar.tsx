@@ -8,6 +8,7 @@ import {
   TIER_LABEL,
   TIER_SOLID_CLASS,
   TIER_TEXT_CLASS,
+  buildGoldGloveBadge,
   decodePlayerBadges,
   formatTopPct,
   loadPlayerBadges,
@@ -15,6 +16,7 @@ import {
   type PlayerBadge,
   type PlayerBadgesRawData,
 } from '../badges';
+import { loadGoldGlove, type GoldGloveData } from '../goldGlove';
 
 type TierFilter = 'all' | BadgeTier;
 
@@ -99,11 +101,19 @@ function BadgeCard({ badge, totalPlayers }: { badge: PlayerBadge; totalPlayers: 
       </div>
       <p className="text-[11px] text-ink-2 leading-relaxed break-keep">{badge.desc}</p>
       <div className="mt-auto flex items-center justify-between gap-2 pt-1.5 border-t border-line/50 text-[10px] text-ink-3">
-        <span className="whitespace-nowrap">
-          전체 {totalPlayers.toLocaleString()}명 중{' '}
-          <span className="text-slate-200 font-bold">{badge.count.toLocaleString()}명</span>
-        </span>
-        <span className="font-mono font-bold text-slate-300 whitespace-nowrap">{formatTopPct(badge.topPct)}</span>
+        {totalPlayers > 0 ? (
+          <>
+            <span className="whitespace-nowrap">
+              전체 {totalPlayers.toLocaleString()}명 중{' '}
+              <span className="text-slate-200 font-bold">{badge.count.toLocaleString()}명</span>
+            </span>
+            <span className="font-mono font-bold text-slate-300 whitespace-nowrap">{formatTopPct(badge.topPct)}</span>
+          </>
+        ) : (
+          <span className="whitespace-nowrap">
+            획득 <span className="text-slate-200 font-bold">{badge.count.toLocaleString()}명</span>
+          </span>
+        )}
       </div>
     </article>
   );
@@ -117,6 +127,7 @@ export function PlayerBadgesBar({
   playerName?: string;
 }) {
   const [raw, setRaw] = useState<PlayerBadgesRawData | null>(null);
+  const [ggData, setGgData] = useState<GoldGloveData | null>(null);
   const [open, setOpen] = useState(false);
   const [filter, setFilter] = useState<TierFilter>('all');
   const panelRef = useRef<HTMLDivElement>(null);
@@ -134,14 +145,34 @@ export function PlayerBadgesBar({
     };
   }, []);
 
+  // 골든글러브 수상 배지 합성을 위해 gold_glove.json 을 지연 로드 (loadGoldGlove 캐시 재사용)
+  useEffect(() => {
+    let alive = true;
+    loadGoldGlove()
+      .then((d) => {
+        if (alive) setGgData(d);
+      })
+      .catch(() => {
+        // 골든글러브 데이터를 못 불러와도 기존 칭호 배지는 그대로 노출
+      });
+    return () => {
+      alive = false;
+    };
+  }, []);
+
   // 다른 선수로 이동하면 모달/필터 초기화
   useEffect(() => {
     setOpen(false);
     setFilter('all');
   }, [playerId]);
 
-  const badges = useMemo(() => decodePlayerBadges(raw, playerId), [raw, playerId]);
   const totalPlayers = raw?.meta.totalPlayers ?? 0;
+  const badges = useMemo(() => {
+    const base = decodePlayerBadges(raw, playerId);
+    const ggBadge = buildGoldGloveBadge(ggData, playerId, totalPlayers);
+    // 전설 등급 골든글러브 배지를 맨 앞에 합성 (기존 배지가 0개여도 배지 바 노출)
+    return ggBadge ? [ggBadge, ...base] : base;
+  }, [raw, playerId, ggData, totalPlayers]);
 
   const tierCounts = useMemo(
     () => ({
@@ -157,7 +188,7 @@ export function PlayerBadgesBar({
     [badges, filter],
   );
 
-  if (!raw || badges.length === 0) return null;
+  if (badges.length === 0) return null;
 
   const openModal = () => {
     setFilter('all');
@@ -261,7 +292,8 @@ export function PlayerBadgesBar({
                 </h2>
                 <p className="mt-0.5 text-[11px] text-ink-3 truncate">
                   {playerName ? <span className="text-slate-200 font-bold">{playerName}</span> : null}
-                  {playerName ? ' · ' : ''}총 {badges.length}개 · 전체 {totalPlayers.toLocaleString()}명 기준
+                  {playerName ? ' · ' : ''}총 {badges.length}개
+                  {totalPlayers > 0 ? ` · 전체 ${totalPlayers.toLocaleString()}명 기준` : ''}
                 </p>
               </div>
               <button
@@ -323,8 +355,10 @@ export function PlayerBadgesBar({
                 </div>
               )}
               <p className="text-[10px] text-ink-3 leading-relaxed pt-1">
-                ※ 2008~2026 공식 시즌·박스스코어 기준(2010 시즌·몰수 경기 제외). 희귀도는 전체{' '}
-                {totalPlayers.toLocaleString()}명 중 획득 인원 비율입니다.
+                ※ 2008~2026 공식 시즌·박스스코어 기준(2010 시즌·몰수 경기 제외).
+                {totalPlayers > 0
+                  ? ` 희귀도는 전체 ${totalPlayers.toLocaleString()}명 중 획득 인원 비율입니다.`
+                  : ''}
               </p>
             </div>
           </div>

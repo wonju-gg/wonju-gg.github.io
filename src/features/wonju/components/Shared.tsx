@@ -631,7 +631,7 @@ export function PlayerSearchSelect({
 }: {
   players: any[];
   selectedId: string;
-  onSelect: (id: string) => void;
+  onSelect: (id: string, type?: 'BATTER' | 'PITCHER') => void;
   accent?: 'blue' | 'rose';
   placeholder?: string;
 }) {
@@ -722,7 +722,7 @@ export function PlayerSearchSelect({
                   key={`${p.id}-${p.type}`}
                   type="button"
                   onClick={() => {
-                    onSelect(p.id);
+                    onSelect(p.id, p.type);
                     setOpen(false);
                     setQuery('');
                   }}

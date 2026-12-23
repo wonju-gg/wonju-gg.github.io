@@ -5,6 +5,7 @@
  * 프로필 화면(PlayerBadgesBar)이 마운트될 때 lazy 로 1회만 불러온다.
  * 파일 구조는 `scripts/build_badges.py` 의 docstring 참고.
  */
+import { GG_POSITIONS, type GoldGloveData } from './goldGlove';
 
 export type BadgeTier = 'legend' | 'rare' | 'common';
 
@@ -16,7 +17,8 @@ export type BadgeCategory =
   | 'vibe'
   | 'humor'
   | 'defense'
-  | 'pitching';
+  | 'pitching'
+  | 'award';
 
 export type BadgeCatalogEntry = {
   id: string;
@@ -80,6 +82,7 @@ export const CATEGORY_LABEL: Record<BadgeCategory, string> = {
   humor: '유쾌',
   defense: '수비',
   pitching: '투수',
+  award: '수상',
 };
 
 /** 전설/희귀/일반 칩·카드 색상 토큰 */
@@ -152,11 +155,65 @@ export function formatTopPct(topPct: number): string {
   return `상위 ${v.toFixed(1)}%`;
 }
 
+// ── 골든글러브 수상 배지 합성 ─────────────────────────────────────────────
+
+/**
+ * `gold_glove.json`(골든글러브 탭 지연 로드 데이터)의 1위 수상 기록을
+ * 기존 `player_badges.json` 구조를 건드리지 않고 전설 등급 배지로 합성한다.
+ * (기존 배지가 0개인 선수라도 수상 이력이 있으면 배지 바가 노출된다)
+ */
+export function buildGoldGloveBadge(
+  data: GoldGloveData | null | undefined,
+  playerId: string | undefined | null,
+  totalPlayers: number,
+): PlayerBadge | null {
+  if (!data || !playerId) return null;
+  const leagues = Object.values(data.leagues || {}).filter(Boolean);
+  const titles: { year: string; league: string; pos: string }[] = [];
+  const winnerIds = new Set<string>();
+  for (const lg of leagues) {
+    for (const [year, season] of Object.entries(lg.seasons || {})) {
+      for (const pos of GG_POSITIONS) {
+        const winner = season?.pos?.[pos]?.[0];
+        if (!winner) continue;
+        winnerIds.add(winner.id);
+        if (winner.id === playerId) {
+          titles.push({ year, league: (lg.name || '').replace(/리그$/, ''), pos });
+        }
+      }
+    }
+  }
+  if (titles.length === 0) return null;
+  titles.sort(
+    (a, b) =>
+      Number(b.year) - Number(a.year) ||
+      GG_POSITIONS.indexOf(a.pos as any) - GG_POSITIONS.indexOf(b.pos as any),
+  );
+  const latest = titles[0];
+  const count = winnerIds.size;
+  const topPct = totalPlayers > 0 ? (count / totalPlayers) * 100 : 0;
+  const value = titles.map((t) => `${t.year} ${t.league} ${t.pos}`).join(' · ');
+  return {
+    id: 'gold_glove_legend',
+    label: '골든글러브',
+    emoji: '🥇',
+    tier: 'legend',
+    cat: 'award',
+    desc:
+      'WONJU.GG 골든글러브 시즌·포지션별 GG-Score 1위 수상 — 협회 공식 시상이 아닌 자체 수리통계 산정',
+    vt: '통산 {v}회 수상',
+    count,
+    topPct,
+    value,
+    valueText: `통산 ${titles.length}회 · ${latest.year} ${latest.league} ${latest.pos}`,
+  };
+}
+
 // ── lazy 로더 (모듈 캐시) ────────────────────────────────────────────────────
 
 const BADGES_PATH = 'games/player_badges.json';
-// mathData.ts 의 DATA_CACHE_TAG 와 동일한 값 유지 (새 파일이라 최초 캐시 버전)
-const BADGES_CACHE_TAG = '20261223_01';
+// mathData.ts 와 동일하게 빌드 시 주입되는 자동 캐시 태그 사용
+const BADGES_CACHE_TAG = __BUILD_CACHE_TAG__;
 
 let cachedPromise: Promise<PlayerBadgesRawData | null> | null = null;
 

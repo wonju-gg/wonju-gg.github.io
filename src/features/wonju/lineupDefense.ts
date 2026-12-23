@@ -689,14 +689,14 @@ function describeDefenseChange(
   const fEdrs = from ? defensePosEDRS(id, from, ctx) : 0;
   const tEdrs = defensePosEDRS(id, to, ctx);
 
-  if (to === 'DH') return '수비 부담 없는 지명타자 배치 (EDRS 0)';
+  if (to === 'DH') return '수비 부담 없는 지명타자 배치 · EDRS 0';
   if (from && fg >= 2 && fLg > 0 && fLam - fLg >= 0.03) {
-    return `추정 실책 ${fLam.toFixed(2)}/G(리그 ${fLg.toFixed(2)}) → ${to} ${tLam.toFixed(2)}/G · EDRS ${tEdrs >= 0 ? '+' : ''}${tEdrs.toFixed(2)}점`;
+    return `추정 실책 ${fLam.toFixed(2)}/G · 리그 ${fLg.toFixed(2)}/G → ${to} ${tLam.toFixed(2)}/G · EDRS ${tEdrs >= 0 ? '+' : ''}${tEdrs.toFixed(2)}점`;
   }
-  if (tg > fg + 0.5) return `${to} 선발 경험 ${Math.round(tg)}경기 우선 (EDRS ${tEdrs >= 0 ? '+' : ''}${tEdrs.toFixed(2)}점)`;
+  if (tg > fg + 0.5) return `${to} 선발 경험 ${Math.round(tg)}경기 우선 · EDRS ${tEdrs >= 0 ? '+' : ''}${tEdrs.toFixed(2)}점`;
   if (tEdrs > fEdrs + 0.05)
-    return `기대실점(EDRS) ${fEdrs >= 0 ? '+' : ''}${fEdrs.toFixed(2)} → ${tEdrs >= 0 ? '+' : ''}${tEdrs.toFixed(2)}점`;
-  return `${to} 재배치 (EDRS ${tEdrs >= 0 ? '+' : ''}${tEdrs.toFixed(2)}점)`;
+    return `기대실점 EDRS ${fEdrs >= 0 ? '+' : ''}${fEdrs.toFixed(2)} → ${tEdrs >= 0 ? '+' : ''}${tEdrs.toFixed(2)}점`;
+  return `${to} 재배치 · EDRS ${tEdrs >= 0 ? '+' : ''}${tEdrs.toFixed(2)}점`;
 }
 
 /**

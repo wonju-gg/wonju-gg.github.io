@@ -496,7 +496,8 @@ const cache: {
   wrapped2026?: Promise<Wrapped2026RawData | null>;
 } = {};
 
-const DATA_CACHE_TAG = '20261223_01';
+// 빌드 시 vite.config.ts define 으로 자동 주입 (VITE_CACHE_TAG → git short SHA → 타임스탬프)
+const DATA_CACHE_TAG = __BUILD_CACHE_TAG__;
 
 async function fetchJsonPath<T>(relPath: string): Promise<T | null> {
   const sep = relPath.includes('?') ? '&' : '?';

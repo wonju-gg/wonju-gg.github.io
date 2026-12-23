@@ -42,7 +42,7 @@ export type ProfileViewProps = {
   hasPitcherProfile: boolean;
   profilePeriod: string;
   setProfilePeriod: (p: string) => void;
-  setSelectedPlayerId: (id: string) => void;
+  setSelectedPlayerId: (id: string, type?: 'BATTER' | 'PITCHER') => void;
   eraBasis: number;
   setEraBasis: (b: number) => void;
   setActiveView: (v: 'leaderboard' | 'records' | 'team' | 'profile' | 'compare') => void;
@@ -265,7 +265,7 @@ export default function ProfileView({
             <PlayerSearchSelect
               players={allPlayers}
               selectedId=""
-              onSelect={(id) => openPlayerProfile(id)}
+              onSelect={(id, type) => openPlayerProfile(id, type)}
               placeholder="이름, 등번호, 팀명 검색..."
             />
           </div>
@@ -409,8 +409,8 @@ export default function ProfileView({
                 <PlayerSearchSelect
                   players={allPlayers}
                   selectedId={selectedPlayer.id}
-                  onSelect={(id) => {
-                    setSelectedPlayerId(id);
+                  onSelect={(id, type) => {
+                    setSelectedPlayerId(id, type);
                   }}
                   placeholder="다른 선수 검색 전환..."
                 />

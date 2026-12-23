@@ -3,6 +3,7 @@ import { Trophy } from 'lucide-react';
 import { useWonjuPage } from './features/wonju/useWonjuPage';
 import { AppHeader, MobileBottomNav, PageHero, Pill } from './features/wonju/components/Chrome';
 import { GlossaryModal, TierGuideModal } from './features/wonju/components/Shared';
+import ErrorBoundary from './features/wonju/components/ErrorBoundary';
 
 const LeaderboardView = lazy(() => import('./features/wonju/components/LeaderboardView'));
 const RecordsView = lazy(() => import('./features/wonju/components/RecordsView'));
@@ -189,7 +190,9 @@ export default function App() {
         </PageHero>
       )}
 
-      <Suspense fallback={<ViewFallback />}>
+      {/* 뷰 단위 ErrorBoundary: 청크/렌더 오류가 나도 상단·하단 nav 는 살아 있게 격리 */}
+      <ErrorBoundary key={activeView} resetKey={activeView} inline>
+        <Suspense fallback={<ViewFallback />}>
         {activeView === 'records' ? (
           <RecordsView batters={batters} pitchers={pitchers} baselines={baselines} pitcherBaselines={pitcherBaselines} eraBasis={eraBasis} onOpenPlayer={openPlayerProfile} />
         ) : activeView === 'goldglove' ? (
@@ -307,7 +310,8 @@ export default function App() {
             )}
           </main>
         )}
-      </Suspense>
+        </Suspense>
+      </ErrorBoundary>
 
       <footer className="border-t border-line/80 bg-canvas/85 mt-8 sm:mt-10">
         <div className="max-w-[1240px] mx-auto px-3 sm:px-4 py-4 space-y-1.5 text-[11px] text-ink-3">

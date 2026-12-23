@@ -1,8 +1,8 @@
-import { useMemo, useState, type ReactNode, type RefObject } from 'react';
+import { useMemo, useRef, useState, type ReactNode, type RefObject } from 'react';
 import { Award, BarChart3, BookOpen, Clock, Eye, Flame, Medal, Search, Sparkles, Star, Swords, Trash2, Trophy, User, Users, X } from 'lucide-react';
 import { computeBatterStats, computePitcherStats, formatInnings, formatRate } from '../domain';
 import type { SearchChipItem } from '../searchSuggestions';
-import { TeamBadge, TierBadge } from './Shared';
+import { TeamBadge, TierBadge, useDialogA11y } from './Shared';
 
 // ============================================================================
 // 공통 크롬: 3단 헤더(상단 스트립 · 검색 행 · 코랄 밑줄 탭) + 히어로 배너 + TOP 리스트 카드
@@ -172,9 +172,10 @@ export function AppHeader({
         </div>
       </div>
 
-      {/* 2단: 로고 + 검색 */}
+      {/* 2단: 로고 + 검색 (+ 인기 검색어 A안: 검색창 아래 상시 1줄 칩) */}
       <div className="bg-card/70 border-b border-line/50">
-        <div className="max-w-[1240px] mx-auto px-3 sm:px-4 py-2.5 sm:py-3 flex items-center gap-2.5 sm:gap-3">
+        <div className="max-w-[1240px] mx-auto px-3 sm:px-4 py-2.5 sm:py-3">
+          <div className="flex items-center gap-2.5 sm:gap-3">
           <button
             onClick={() => onChangeView('leaderboard')}
             aria-label="WONJU.GG 홈"
@@ -400,6 +401,32 @@ export function AppHeader({
               용어 가이드
             </button>
           </div>
+          </div>
+
+          {/* 인기 검색어 A안 — 검색창을 누르지 않아도 바로 아래에 1줄 가로 스크롤 칩 상시 노출 */}
+          {featuredSearchChips.length > 0 && (
+            <div
+              data-testid="featured-search-chips"
+              aria-label="인기 검색어"
+              className="mt-1.5 sm:mt-2 pl-[50px] sm:pl-[56px] flex items-center gap-1.5 h-8 overflow-x-auto no-scrollbar whitespace-nowrap"
+            >
+              <span className="inline-flex items-center gap-1 shrink-0 text-[11px] font-black text-coral whitespace-nowrap">
+                <span aria-hidden="true" className="leading-none">🔥</span>
+                인기
+              </span>
+              {featuredSearchChips.slice(0, 6).map((item) => (
+                <button
+                  key={`chip-${item.id}-${item.type}`}
+                  type="button"
+                  onClick={() => onOpenPlayer(item.id, item.type)}
+                  className="inline-flex items-center gap-1 h-7 px-2.5 rounded-full bg-canvas border border-line/70 hover:border-coral/50 hover:bg-white/[0.05] text-[11px] transition-colors whitespace-nowrap shrink-0"
+                >
+                  <span className="font-bold text-white">{item.name}</span>
+                  {item.tag && <span className="text-[10px] font-mono text-brand-soft">{item.tag}</span>}
+                </button>
+              ))}
+            </div>
+          )}
         </div>
       </div>
 
@@ -565,82 +592,202 @@ export function TopListCard({
   onTabChange?: (id: any) => void;
   onOpenGuide?: () => void;
 }) {
+  // TOP 카드에서 선수를 탭하면 바로 페이지를 이탈하지 않고 제자리 요약 팝업을 먼저 띄운다.
+  const [previewIndex, setPreviewIndex] = useState<number | null>(null);
+  const previewRow = previewIndex != null ? rows[previewIndex] ?? null : null;
+  const panelRef = useRef<HTMLDivElement>(null);
+  const closePreview = () => setPreviewIndex(null);
+  useDialogA11y(previewRow !== null, closePreview, panelRef);
+
   return (
-    <section className="bg-card rounded-xl p-4 flex flex-col">
-      <div className="flex items-center justify-between gap-2">
-        <h2 className="text-lg font-semibold text-white tracking-tight">{title}</h2>
-        <div className="flex items-center gap-1.5 shrink-0">
-          {badge && <Pill tone="brand">{badge}</Pill>}
-          {onOpenGuide && (
-            <button
-              type="button"
-              onClick={onOpenGuide}
-              className="inline-flex items-center gap-1 h-6 px-2 rounded-md bg-card-2 hover:bg-white/[0.08] border border-line/80 text-[11px] font-bold text-ink-2 hover:text-white transition-colors whitespace-nowrap"
-            >
-              <Award className="w-3 h-3 text-coral" />
-              기준표
-            </button>
-          )}
-        </div>
-      </div>
-
-      {tabs && tabs.length > 0 && onTabChange && (
-        <div className={`mt-2.5 grid ${tabs.length === 2 ? 'grid-cols-2' : 'grid-cols-3'} bg-canvas p-1 rounded-lg gap-1`}>
-          {tabs.map((t) => (
-            <button
-              key={t.id}
-              type="button"
-              onClick={() => onTabChange(t.id)}
-              className={`py-1.5 px-2 rounded-md text-xs font-bold whitespace-nowrap transition-colors ${
-                activeTab === t.id ? 'bg-brand text-white shadow-sm' : 'text-ink-2 hover:text-white'
-              }`}
-            >
-              {t.label}
-            </button>
-          ))}
-        </div>
-      )}
-
-      <div className="mt-3 flex items-center h-[30px] px-2 sm:px-3 rounded bg-black/25 text-xs text-ink-2">
-        <span className="w-7 sm:w-9">순위</span>
-        <span className="flex-1">선수</span>
-        <span className="w-24 sm:w-28 text-right">{valueLabel}</span>
-      </div>
-      {rows.length === 0 ? (
-        <p className="py-8 text-center text-xs text-ink-3">조건에 맞는 기록이 없습니다.</p>
-      ) : (
-        <ul>
-          {rows.map((row, idx) => (
-            <li key={row.player.id} className="gg-row">
+    <>
+      <section className="bg-card rounded-xl p-4 flex flex-col">
+        <div className="flex items-center justify-between gap-2">
+          <h2 className="text-lg font-semibold text-white tracking-tight">{title}</h2>
+          <div className="flex items-center gap-1.5 shrink-0">
+            {badge && <Pill tone="brand">{badge}</Pill>}
+            {onOpenGuide && (
               <button
-                onClick={() => onOpen(row.player.id, row.player.type)}
-                className="w-full flex items-center gap-2 px-2 sm:px-3 py-2.5 rounded-md hover:bg-white/[0.04] transition-colors text-left"
+                type="button"
+                onClick={onOpenGuide}
+                className="inline-flex items-center gap-1 h-6 px-2 rounded-md bg-card-2 hover:bg-white/[0.08] border border-line/80 text-[11px] font-bold text-ink-2 hover:text-white transition-colors whitespace-nowrap"
               >
-                <RankNumber rank={idx + 1} />
-                <PlayerAvatar player={row.player} />
-                <div className="flex-1 min-w-0">
-                  <div className="flex items-center gap-1.5 min-w-0">
-                    <span className="text-sm font-semibold text-white shrink-0 max-w-[104px] truncate">{row.player.name}</span>
-                    {row.note && <span className="text-[11px] text-ink-3 min-w-0 truncate">{row.note}</span>}
+                <Award className="w-3 h-3 text-coral" />
+                기준표
+              </button>
+            )}
+          </div>
+        </div>
+
+        {tabs && tabs.length > 0 && onTabChange && (
+          <div className={`mt-2.5 grid ${tabs.length === 2 ? 'grid-cols-2' : 'grid-cols-3'} bg-canvas p-1 rounded-lg gap-1`}>
+            {tabs.map((t) => (
+              <button
+                key={t.id}
+                type="button"
+                onClick={() => onTabChange(t.id)}
+                className={`py-1.5 px-2 rounded-md text-xs font-bold whitespace-nowrap transition-colors ${
+                  activeTab === t.id ? 'bg-brand text-white shadow-sm' : 'text-ink-2 hover:text-white'
+                }`}
+              >
+                {t.label}
+              </button>
+            ))}
+          </div>
+        )}
+
+        <div className="mt-3 flex items-center h-[30px] px-2 sm:px-3 rounded bg-black/25 text-xs text-ink-2">
+          <span className="w-7 sm:w-9">순위</span>
+          <span className="flex-1">선수</span>
+          <span className="w-24 sm:w-28 text-right">{valueLabel}</span>
+        </div>
+        {rows.length === 0 ? (
+          <p className="py-8 text-center text-xs text-ink-3">조건에 맞는 기록이 없습니다.</p>
+        ) : (
+          <ul>
+            {rows.map((row, idx) => (
+              <li key={row.player.id} className="gg-row">
+                <button
+                  type="button"
+                  onClick={() => setPreviewIndex(idx)}
+                  className="w-full flex items-center gap-2 px-2 sm:px-3 py-2.5 rounded-md hover:bg-white/[0.04] transition-colors text-left"
+                >
+                  <RankNumber rank={idx + 1} />
+                  <PlayerAvatar player={row.player} />
+                  <div className="flex-1 min-w-0">
+                    <div className="flex items-center gap-1.5 min-w-0">
+                      <span className="text-sm font-semibold text-white shrink-0 max-w-[104px] truncate">{row.player.name}</span>
+                      {row.note && <span className="text-[11px] text-ink-3 min-w-0 truncate">{row.note}</span>}
+                    </div>
+                    <div className="mt-0.5 flex items-center min-w-0">
+                      <TeamBadge team={row.team} />
+                    </div>
                   </div>
-                  <div className="mt-0.5 flex items-center min-w-0">
-                    <TeamBadge team={row.team} />
+                  <div className="w-24 sm:w-28 shrink-0 flex flex-col items-end justify-center">
+                    <div className="inline-flex items-center gap-1.5">
+                      {row.tier && <TierBadge tier={row.tier} size="sm" />}
+                      <span className="text-sm font-extrabold text-white tabular-nums">{row.value}</span>
+                    </div>
+                    {row.subValue && (
+                      <span className="mt-0.5 text-[11px] font-mono text-ink-3 tabular-nums">{row.subValue}</span>
+                    )}
                   </div>
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
+
+      {previewRow &&
+        (() => {
+          const p = previewRow.player;
+          const isPitcher = p.type === 'PITCHER';
+          const secondaryLabel = previewRow.subValue?.startsWith('ERA') ? 'ERA' : 'OPS';
+          const secondaryValue = previewRow.subValue?.replace(/^(OPS|ERA)\s*/, '');
+          return (
+            <div
+              role="presentation"
+              onClick={closePreview}
+              className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4"
+            >
+              <div
+                ref={panelRef}
+                tabIndex={-1}
+                role="dialog"
+                aria-modal="true"
+                aria-label={`${p.name} 선수 요약`}
+                data-testid="top4-preview-modal"
+                onClick={(e) => e.stopPropagation()}
+                className="bg-card border border-line rounded-2xl w-full max-w-sm p-5 shadow-2xl outline-none space-y-4"
+              >
+                <div className="flex items-start justify-between gap-3">
+                  <div className="flex items-center gap-3 min-w-0">
+                    <PlayerAvatar player={p} size="lg" />
+                    <div className="min-w-0">
+                      <h3 className="text-lg font-black text-white flex items-baseline gap-1.5 min-w-0">
+                        <span className="truncate">{p.name}</span>
+                        {p.backNumber != null && (
+                          <span className="text-xs font-mono font-bold text-ink-2 shrink-0">#{p.backNumber}</span>
+                        )}
+                      </h3>
+                      <div className="mt-1 flex items-center gap-1.5 flex-wrap">
+                        <TeamBadge team={previewRow.team} />
+                        {previewRow.note && (
+                          <span className="text-[11px] font-bold text-ink-2">{previewRow.note}</span>
+                        )}
+                        <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-canvas border border-line text-ink-2">
+                          {isPitcher ? '투수' : '타자'}
+                        </span>
+                      </div>
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={closePreview}
+                    aria-label="닫기"
+                    className="shrink-0 p-1.5 rounded-lg bg-canvas border border-line hover:bg-white/[0.08] text-ink-2 hover:text-white transition-colors"
+                  >
+                    <X className="w-4 h-4" />
+                  </button>
                 </div>
-                <div className="w-24 sm:w-28 shrink-0 flex flex-col items-end justify-center">
-                  <div className="inline-flex items-center gap-1.5">
-                    {row.tier && <TierBadge tier={row.tier} size="sm" />}
-                    <span className="text-sm font-extrabold text-white tabular-nums">{row.value}</span>
+
+                <div className="grid grid-cols-2 gap-2">
+                  {previewRow.tier && (
+                    <div className="rounded-xl bg-canvas border border-line/70 px-3 py-2.5">
+                      <p className="text-[11px] text-ink-3">티어</p>
+                      <div className="mt-1">
+                        <TierBadge tier={previewRow.tier} />
+                      </div>
+                    </div>
+                  )}
+                  <div
+                    className={`rounded-xl bg-canvas border border-line/70 px-3 py-2.5 ${
+                      previewRow.tier ? '' : 'col-span-2'
+                    }`}
+                  >
+                    <p className="text-[11px] text-ink-3">{previewRow.subValue ? 'W-Score' : valueLabel}</p>
+                    <p className="mt-1 text-xl font-black text-white tabular-nums leading-none">{previewRow.value}</p>
                   </div>
-                  {row.subValue && (
-                    <span className="mt-0.5 text-[11px] font-mono text-ink-3 tabular-nums">{row.subValue}</span>
+                  {previewRow.subValue && (
+                    <div
+                      className={`rounded-xl bg-canvas border border-line/70 px-3 py-2.5 ${
+                        previewRow.tier ? 'col-span-2' : ''
+                      }`}
+                    >
+                      <p className="text-[11px] text-ink-3">{secondaryLabel}</p>
+                      <p className="mt-1 text-xl font-black text-brand-soft tabular-nums leading-none">
+                        {secondaryValue}
+                      </p>
+                    </div>
                   )}
                 </div>
-              </button>
-            </li>
-          ))}
-        </ul>
-      )}
-    </section>
+
+                <div className="flex items-center gap-2 pt-1">
+                  <button
+                    type="button"
+                    data-testid="top4-preview-open"
+                    onClick={() => {
+                      const r = previewRow;
+                      closePreview();
+                      onOpen(r.player.id, r.player.type);
+                    }}
+                    className="flex-1 inline-flex items-center justify-center gap-1 h-10 rounded-lg bg-brand hover:brightness-110 text-sm font-extrabold text-white transition"
+                  >
+                    선수 도감 보기 →
+                  </button>
+                  <button
+                    type="button"
+                    onClick={closePreview}
+                    className="h-10 px-4 rounded-lg bg-card-2 border border-line hover:bg-white/[0.08] text-xs font-bold text-slate-300 hover:text-white transition-colors"
+                  >
+                    닫기
+                  </button>
+                </div>
+              </div>
+            </div>
+          );
+        })()}
+    </>
   );
 }

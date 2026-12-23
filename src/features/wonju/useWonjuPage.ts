@@ -220,7 +220,8 @@ export function useWonjuPage() {
         setSelectedPlayerIdState(urlPlayer as string);
         urlHydratedRef.current.player = true;
       } else if (archiveLoaded) {
-        setSelectedPlayerIdState('');
+        // 이미 사용자가 선택한 선수가 있으면 ''로 덮어쓰지 않는다 (홈에서 선수 클릭 직후 아카이브가 도착해도 도감 상세 유지)
+        if (!selectedPlayerId) setSelectedPlayerIdState('');
         urlHydratedRef.current.player = true;
       }
     }
@@ -238,7 +239,7 @@ export function useWonjuPage() {
         urlHydratedRef.current.compare = true;
       }
     }
-  }, [allPlayers.length, archiveLoaded, batterById, batters.length, dataStatus, pitcherById]);
+  }, [allPlayers.length, archiveLoaded, batterById, batters.length, dataStatus, pitcherById, selectedPlayerId]);
 
   useEffect(() => {
     function handleClickOutside(e: MouseEvent) {
@@ -311,7 +312,9 @@ export function useWonjuPage() {
     }
   };
 
-  const setSelectedPlayerId = (id: string) => {
+  const setSelectedPlayerId = (id: string, preferredType?: 'BATTER' | 'PITCHER') => {
+    // 사용자가 직접 선수를 선택하면 초기 URL 하이드레이션이 나중에 선택을 지우지 않도록 표시한다
+    urlHydratedRef.current.player = true;
     if (!id) {
       setSelectedPlayerIdState('');
       if (activeView === 'profile') {
@@ -319,7 +322,16 @@ export function useWonjuPage() {
       }
       return;
     }
-    const nextType = batters.some((p) => p.id === id) ? 'BATTER' : 'PITCHER';
+    const hasBatter = batters.some((p) => p.id === id);
+    const hasPitcher = pitchers.some((p) => p.id === id);
+    const nextType: 'BATTER' | 'PITCHER' =
+      preferredType === 'PITCHER' && hasPitcher
+        ? 'PITCHER'
+        : preferredType === 'BATTER' && hasBatter
+        ? 'BATTER'
+        : hasBatter
+        ? 'BATTER'
+        : 'PITCHER';
     const nextPool = nextType === 'BATTER' ? batters : pitchers;
     const nextPlayer = nextPool.find((p) => p.id === id) || null;
     setSelectedPlayerIdState(id);
@@ -414,6 +426,8 @@ export function useWonjuPage() {
   };
 
   const openPlayerProfile = (playerId: string, preferredType?: 'BATTER' | 'PITCHER') => {
+    // 직접 진입한 선수 선택을 초기 URL 하이드레이션(아카이브 도착 시)이 덮어쓰지 않도록 표시
+    urlHydratedRef.current.player = true;
     const hasBatter = batters.some((p) => p.id === playerId);
     const hasPitcher = pitchers.some((p) => p.id === playerId);
     const nextType: 'BATTER' | 'PITCHER' =

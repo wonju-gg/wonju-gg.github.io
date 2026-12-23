@@ -612,7 +612,9 @@ export default function RecordsView({
             className="w-full px-4 py-3 flex items-center justify-between gap-2 text-left hover:bg-white/[0.03] transition-colors"
           >
             <div>
-              <span className="text-xs sm:text-sm font-black text-white">원주 18시즌 득점 환경 연대기 (북원 2부 vs 영서 3부)</span>
+              <span className="text-xs sm:text-sm font-black text-white">
+                원주 {envTimeline.length}개 시즌 득점 환경 연대기 (북원 2부 vs 영서 3부)
+              </span>
               <span className="ml-2 text-[11px] text-ink-3 hidden sm:inline">연도별 7이닝 경기당 득점 · 실책 출루율 · 평균자책 비교</span>
             </div>
             <span className="inline-flex items-center gap-1 text-xs font-bold text-brand-soft shrink-0">
@@ -1311,7 +1313,7 @@ export default function RecordsView({
                     <ChevronDown className={`w-3.5 h-3.5 transition-transform ${titleShowAll ? 'rotate-180' : ''}`} />
                     {titleShowAll
                       ? '역대 시즌 매트릭스 접기'
-                      : `역대 ${availableSeasons.length}개 시즌(${availableSeasons[availableSeasons.length - 1]}~${availableSeasons[0]}) 타이틀 매트릭스 한눈에 보기`}
+                      : `역대 ${availableSeasons.length}개 시즌(${availableSeasons[availableSeasons.length - 1]}~${availableSeasons[0]}) ${divKey}리그 타이틀 매트릭스 한눈에 보기`}
                   </button>
 
                   {titleShowAll && (

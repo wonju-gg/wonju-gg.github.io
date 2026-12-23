@@ -183,3 +183,15 @@ body {
 .safe-bottom {
   padding-bottom: env(safe-area-inset-bottom, 0px);
 }
+
+/* 모달처럼 자체 하단 여백(p-4 / sm:p-5)이 있는 패널에 safe-area를 "더할 때" 쓴다.
+   .safe-bottom을 그대로 쓰면 padding-bottom이 0px로 덮어써져 버튼이 하단 경계에 붙는다. */
+.safe-bottom-padded {
+  padding-bottom: calc(1rem + env(safe-area-inset-bottom, 0px));
+}
+
+@media (min-width: 640px) {
+  .safe-bottom-padded {
+    padding-bottom: calc(1.25rem + env(safe-area-inset-bottom, 0px));
+  }
+}

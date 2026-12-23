@@ -9,6 +9,13 @@ export function resolvePlayerId(id: string): string {
   return ALIAS_MAP[id] || id;
 }
 
+// 원천 데이터의 back_number 0 은 "등번호 미입력" 플레이스홀더(예: 2026시즌 711행 중 149행)이므로
+// #0 이 표시되지 않도록 null 로 정규화한다.
+function normalizeBackNumber(value: unknown): number | null {
+  const n = Number(value);
+  return Number.isFinite(n) && n > 0 ? n : null;
+}
+
 export function groupBatterSeasons(records: any[]) {
   const playersById = new Map<string, any>();
   const statFields = ['g', 'pa', 'ab', 'h', 'd2', 'd3', 'hr', 'rbi', 'r', 'bb', 'hbp', 'so', 'sb', 'sf', 'sh', 'cs', 'ibb', 'gdp'];
@@ -22,7 +29,7 @@ export function groupBatterSeasons(records: any[]) {
       player = {
         id: playerId,
         name: record.name || '이름 미상',
-        backNumber: record.back_number ?? null,
+        backNumber: normalizeBackNumber(record.back_number),
         type: 'BATTER',
         position: '타자',
         batsThrows: '원주시 사회인야구 기록',
@@ -37,7 +44,7 @@ export function groupBatterSeasons(records: any[]) {
       team: record.team || record.club_id || '팀 정보 없음',
       league: record.league_name || '리그 정보 없음',
       leagueGroupCode: record.league_group_code || '',
-      backNumber: record.back_number ?? null,
+      backNumber: normalizeBackNumber(record.back_number),
       teamGames: record.team_games ?? null,
       requiredPa: record.qualification?.required_pa ?? null,
       officialQualified: record.qualification?.qualified ?? null,
@@ -82,7 +89,7 @@ export function groupPitcherSeasons(records: any[]) {
       player = {
         id: playerId,
         name: record.name || '이름 미상',
-        backNumber: record.back_number ?? null,
+        backNumber: normalizeBackNumber(record.back_number),
         type: 'PITCHER',
         position: '투수',
         batsThrows: '원주시 사회인야구 기록',
@@ -117,7 +124,7 @@ export function groupPitcherSeasons(records: any[]) {
       team: record.team || record.club_id || '팀 정보 없음',
       league: record.league_name || '리그 정보 없음',
       leagueGroupCode: record.league_group_code || '',
-      backNumber: record.back_number ?? null,
+      backNumber: normalizeBackNumber(record.back_number),
       teamGames: record.team_games ?? null,
       requiredOuts: record.qualification?.required_outs ?? null,
       officialQualified: record.qualification?.qualified ?? null,
@@ -315,10 +322,11 @@ export function computeBatterStats(records: any[], baselines?: BatterBaselines) 
       hbp: acc.hbp + (r.hbp || 0),
       so: acc.so + (r.so || 0),
       sb: acc.sb + (r.sb || 0),
+      cs: acc.cs + (r.cs || 0),
       sf: acc.sf + (r.sf || 0),
       ibb: acc.ibb + (r.ibb || 0)
     }),
-    { g: 0, pa: 0, ab: 0, h: 0, d2: 0, d3: 0, hr: 0, rbi: 0, r: 0, bb: 0, hbp: 0, so: 0, sb: 0, sf: 0, ibb: 0 }
+    { g: 0, pa: 0, ab: 0, h: 0, d2: 0, d3: 0, hr: 0, rbi: 0, r: 0, bb: 0, hbp: 0, so: 0, sb: 0, cs: 0, sf: 0, ibb: 0 }
   );
 
   const avg = sum.ab > 0 ? sum.h / sum.ab : 0;

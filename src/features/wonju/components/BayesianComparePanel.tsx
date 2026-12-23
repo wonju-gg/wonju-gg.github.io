@@ -562,7 +562,7 @@ export function BayesianSameRolePanel({
           )}
 
           <span
-            title={`log(BF₁₀) = ${analysis.cmp.logBF10.toFixed(2)} (Jeffreys 척도)`}
+            title={`log(BF₁₀) = ${analysis.cmp.logBF10.toFixed(2)} (Jeffreys 척도) · 베이즈 팩터(BF)는 두 선수의 차이가 우연이 아니라는 증거의 강도입니다. 10 이상 '근거 강함', 3 이상 '근거 보통', 그 미만 '표본 부족/차이 미미'`}
             className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-extrabold border whitespace-nowrap ${bfToneCls}`}
           >
             BF: {analysis.cmp.bfLabel}
@@ -853,12 +853,17 @@ export function BayesianSameRolePanel({
         </div>
       )}
 
-      {/* ③ 하단 JSD 플레이 분포 거리 */}
+      {/* ③ 하단 JSD 분포 차이 (타자=타석 결과 7분류 / 투수=허용한 타석 결과 7분류) */}
       <div className="bg-canvas/70 border border-line/60 rounded-xl p-3.5 space-y-2">
         <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-          <span className="font-bold text-slate-200 inline-flex items-center gap-1.5">
+          <span
+            className="font-bold text-slate-200 inline-flex items-center gap-1.5"
+            title="JSD(젠슨-섀넌 거리): 두 선수의 결과 분포가 얼마나 다른지 0~100%로 나타낸 값입니다."
+          >
             <Activity className="w-3.5 h-3.5 text-cyan-400" />
-            JSD 플레이 분포 거리 (타석 결과 7분포 차이)
+            {compareType === 'PITCHER'
+              ? 'JSD 투구 유형 분포 차이 (상대 타자에게 허용한 결과 7분류)'
+              : 'JSD 플레이 분포 거리 (타석 결과 7분류 차이)'}
           </span>
           <span className="font-mono font-bold text-cyan-300">
             JSD {analysis.jsd.toFixed(3)} · 스타일 차이 {analysis.jsdPct}%
@@ -871,8 +876,8 @@ export function BayesianSameRolePanel({
           />
         </div>
         <div className="flex justify-between text-[11px] text-ink-3">
-          <span>0% (거의 동일한 타석 패턴)</span>
-          <span>100% (완전히 다른 플레이 분포)</span>
+          <span>{compareType === 'PITCHER' ? '0% (거의 동일한 투구 패턴)' : '0% (거의 동일한 타석 패턴)'}</span>
+          <span>100% (완전히 다른 분포)</span>
         </div>
       </div>
       <ShareCardPreviewModal card={previewCard} onClose={() => setPreviewCard(null)} />

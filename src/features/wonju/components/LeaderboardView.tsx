@@ -186,12 +186,12 @@ export default function LeaderboardView({
                   </Pill>
                 </div>
                 <div className="mt-3 grid grid-cols-3 gap-2 text-center">
-                  <div className="bg-card-2 rounded-lg py-2.5">
-                    <p className="text-[11px] text-ink-3">등록 타자</p>
+                  <div className="bg-card-2 rounded-lg py-2.5" title="리그·시즌 필터와 무관한 전체 등록 타자 수(최근 2시즌 기준, 과거 시즌을 불러오면 전체 기간)">
+                    <p className="text-[11px] text-ink-3">전체 등록 타자</p>
                     <p className="text-base font-bold text-white tabular-nums">{batters.length.toLocaleString()}</p>
                   </div>
-                  <div className="bg-card-2 rounded-lg py-2.5">
-                    <p className="text-[11px] text-ink-3">등록 투수</p>
+                  <div className="bg-card-2 rounded-lg py-2.5" title="리그·시즌 필터와 무관한 전체 등록 투수 수(최근 2시즌 기준, 과거 시즌을 불러오면 전체 기간)">
+                    <p className="text-[11px] text-ink-3">전체 등록 투수</p>
                     <p className="text-base font-bold text-white tabular-nums">{pitchers.length.toLocaleString()}</p>
                   </div>
                   <div className="bg-card-2 rounded-lg py-2.5">
@@ -232,7 +232,7 @@ export default function LeaderboardView({
                       );
                     })}
                   </div>
-                  <p className="text-[11px] text-ink-3 leading-relaxed">티어를 누르면 아래 표가 해당 티어만 필터링됩니다.</p>
+                  <p className="text-[11px] text-ink-3 leading-relaxed">티어를 누르면 아래 표가 해당 티어만 필터링됩니다. '전체 등록 타자·투수'는 리그·시즌 필터와 무관한 전체 인원이고, 티어 분포와 '현재 조회'는 선택한 리그·시즌 기준입니다.</p>
                 </div>
               </div>
 
@@ -683,11 +683,22 @@ export default function LeaderboardView({
                     </span>
                     {period === 'ALL' && positionTab === 'BATTER' && (
                       <span className="text-ink-3">
-                        · 2012~2018 박스스코어 미수집 연도 포함(일부 홈런 미분류 표시 가능)
+                        · 홈런 구분(장외/G)은 박스스코어 스코어북 기준이며, 2014·2018년 홈런 3건은 미분류입니다.
                       </span>
                     )}
                   </div>
                   <div className="flex items-center gap-2 shrink-0">
+                    <span className="hidden lg:inline text-ink-3">위 TOP 4는 W-Score 순 · 표는 선택한 열 기준</span>
+                    {sortConfig.key !== 'tier' && (
+                      <button
+                        type="button"
+                        onClick={() => handleSort('tier')}
+                        className="text-[11px] font-semibold text-brand-soft hover:text-white transition-colors"
+                        title="위 TOP 4 카드와 같은 W-Score(티어 점수) 순으로 아래 표를 정렬합니다"
+                      >
+                        W-Score 순 정렬
+                      </button>
+                    )}
                     <span className="hidden sm:inline text-ink-3">행 클릭 → 선수 도감 상세</span>
                     <button
                       type="button"

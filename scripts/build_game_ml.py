@@ -1650,7 +1650,31 @@ PA_OUTCOME_WOBA = {
 NON_PA_OUTCOMES_SET = {"EMPTY", "BR_ONLY", "SUB", "UNKNOWN", "IBB", "SH"}
 
 
+def load_official_batter_scope() -> tuple[set[tuple[str, int]], dict[str, dict[str, float]]]:
+    """공식 시즌 기록(batter_seasons.json)의 (선수, 시즌) 범위와 통산 합계.
+
+    박스스코어에는 공식 사이트에 기록이 없는 2010 시즌이 존재한다. 선수 도감의 통산표는
+    공식 시즌 기록 합계이므로, 박스스코어 파생 스카우팅도 같은 시즌 범위로 맞춘다.
+    """
+    fp = PUB_DATA / "batter_seasons.json"
+    if not fp.exists():
+        return set(), {}
+    scope: set[tuple[str, int]] = set()
+    career: dict[str, dict[str, float]] = defaultdict(lambda: defaultdict(float))
+    for r in json.loads(fp.read_text(encoding="utf-8")):
+        pid = resolve_pid(r.get("player_id"))
+        if not pid or r.get("season") is None:
+            continue
+        yr = int(r["season"])
+        scope.add((pid, yr))
+        c = career[pid]
+        for k in ("g", "pa", "ab", "h", "bb", "hbp", "sf", "rbi", "sb", "cs"):
+            c[k] += float(r.get(k) or 0)
+    return scope, {pid: dict(v) for pid, v in career.items()}
+
+
 def build_boxscore_scouting_ml(games_lookup: dict[int, dict[str, Any]]) -> dict[str, Any]:
+    official_scope, official_career = load_official_batter_scope()
     tot: dict[str, dict[str, float]] = defaultdict(lambda: defaultdict(float))
     inn_split: dict[str, dict[str, list[float]]] = defaultdict(
         lambda: {"early": [0.0, 0.0], "late": [0.0, 0.0]}
@@ -1663,11 +1687,19 @@ def build_boxscore_scouting_ml(games_lookup: dict[int, dict[str, Any]]) -> dict[
     game_rows: list[tuple[str, int, str, float, float]] = []  # (game_date, gid, pid, wnum, wden)
 
     for fp in sorted(OUT_GAMES.glob("game_bat_*.json")):
+        m_book = re.match(r"game_bat_(\d{4})\.json$", fp.name)
+        book_yr = int(m_book.group(1)) if m_book else None
         rows = json.loads(fp.read_text(encoding="utf-8"))
         for r in rows:
             pid = resolve_pid(r.get("player_id"))
             if not pid:
                 continue
+            # 공식 시즌 기록(batter_seasons.json)에 없는 연도(예: 2010)의 박스스코어는
+            # 통산 스카우팅 수치에서 제외해 선수 도감 통산표와 범위를 맞춘다.
+            if official_scope and book_yr is not None and (pid, book_yr) not in official_scope:
+                continue
+            d = tot[pid]
+            d["g"] += 1.0  # 타석이 없어도(대주자·수비 교체 등) 출전 경기로 집계
             pa = float(r.get("pa") or 0)
             if pa <= 0:
                 continue
@@ -1693,7 +1725,6 @@ def build_boxscore_scouting_ml(games_lookup: dict[int, dict[str, Any]]) -> dict[
             )
 
             d = tot[pid]
-            d["g"] += 1.0
             d["pa"] += pa
             d["ab"] += ab
             d["h"] += h
@@ -1858,6 +1889,7 @@ def build_boxscore_scouting_ml(games_lookup: dict[int, dict[str, Any]]) -> dict[
         if d["pa"] < 15 or d["w_den"] <= 0:
             continue
         p_woba = d["w_num"] / d["w_den"]
+        off_c = official_career.get(pid)
         entry: dict[str, Any] = {}
         if pid in dna_tag_map:
             entry["dnaTag"] = dna_tag_map[pid]
@@ -1942,11 +1974,14 @@ def build_boxscore_scouting_ml(games_lookup: dict[int, dict[str, Any]]) -> dict[
             }
 
         # 4) Multi-hit explosion & RBI production (minimum 5 games)
-        g_v = int(d["g"])
+        # 통산 경기 수·타점·도루·도루 성공률은 공식 기록 합계가 있으면 공식 값을 쓴다.
+        # (2010 시즌 등 범위 차이와 이벤트 파싱 CS 누락으로 통산표와 어긋나던 값 보정)
+        off_g = int(off_c["g"]) if off_c else 0
+        g_v = off_g if off_g > 0 else int(d["g"])
         if g_v >= 5:
             mh_cnt = int(d["multi_hit"])
             mh_pct = round((mh_cnt / g_v) * 100.0, 1)
-            rbi_g = round(d["rbi"] / g_v, 2)
+            rbi_g = round((off_c["rbi"] if off_c else d["rbi"]) / g_v, 2)
             if mh_pct >= 35.0 and rbi_g >= 1.0:
                 mtag = "폭발적 몰아치기 해결사"
             elif mh_pct >= 30.0:
@@ -1966,13 +2001,13 @@ def build_boxscore_scouting_ml(games_lookup: dict[int, dict[str, Any]]) -> dict[
             }
 
             # 5) Speed & situational execution
-            sb_c = int(d["sb"])
-            cs_c = int(d["cs"])
+            sb_c = int(off_c["sb"]) if off_c else int(d["sb"])
+            cs_c = int(off_c["cs"]) if off_c else int(d["cs"])
             ifh_c = int(d["ifh"])
             bnt_c = int(d["bunt"])
             sac_c = int(d["sh"] + d["sf"])
             sb_att = sb_c + cs_c
-            sb_pct = int(round((sb_c / sb_att) * 100.0)) if sb_att >= 3 else None
+            sb_pct = round((sb_c / sb_att) * 100.0, 1) if sb_att >= 3 else None
             if sb_c + cs_c + ifh_c + bnt_c + sac_c >= 2:
                 if sb_c >= 8 and (sb_pct is None or sb_pct >= 75):
                     sptag = "주루로 흔드는 스피드스타"
@@ -2007,6 +2042,7 @@ def build_boxscore_scouting_ml(games_lookup: dict[int, dict[str, Any]]) -> dict[
 # 8. Defensive Error Analytics, Team Defense Titles & Positive Player Adjustments
 # ----------------------------------------------------------------------------
 def build_error_analytics(games_lookup: dict[int, dict[str, Any]]) -> dict[str, Any]:
+    official_scope, official_career = load_official_batter_scope()
     err_win_buckets: dict[str, list[int]] = {
         "0": [0, 0],
         "1": [0, 0],
@@ -2117,7 +2153,7 @@ def build_error_analytics(games_lookup: dict[int, dict[str, Any]]) -> dict[str, 
 
             pid = resolve_pid(r.get("player_id"))
             pa = float(r.get("pa") or 0)
-            if pid and pa > 0:
+            if pid and pa > 0 and (not official_scope or (pid, yr) in official_scope):
                 b = bat_acc[pid]
                 b["pa"] += pa
                 b["ab"] += float(r.get("ab") or 0)
@@ -2314,11 +2350,20 @@ def build_error_analytics(games_lookup: dict[int, dict[str, Any]]) -> dict[str, 
     batter_roe: dict[str, Any] = {}
     for pid, b in bat_acc.items():
         pa = b["pa"]
-        den = b["ab"] + b["bb"] + b["hbp"] + b["sf"]
+        # 공식 통산 기록이 있으면 출루율 분자·분모를 공식 값으로 맞춰 통산표 OBP와 일치시긴다.
+        off_c = official_career.get(pid)
+        base_h = off_c["h"] if off_c else b["h"]
+        base_bb = off_c["bb"] if off_c else b["bb"]
+        base_hbp = off_c["hbp"] if off_c else b["hbp"]
+        den = (
+            off_c["ab"] + off_c["bb"] + off_c["hbp"] + off_c["sf"]
+            if off_c
+            else b["ab"] + b["bb"] + b["hbp"] + b["sf"]
+        )
         if pa < 15 or den <= 0:
             continue
-        obp_off = (b["h"] + b["bb"] + b["hbp"]) / den
-        obp_eff = min(1.0, (b["h"] + b["bb"] + b["hbp"] + b["roe"]) / den)
+        obp_off = (base_h + base_bb + base_hbp) / den
+        obp_eff = min(1.0, (base_h + base_bb + base_hbp + b["roe"]) / den)
         batter_roe[pid] = {
             "pa": int(pa),
             "roe": int(b["roe"]),

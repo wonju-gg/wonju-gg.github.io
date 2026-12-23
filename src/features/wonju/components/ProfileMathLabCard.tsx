@@ -103,6 +103,53 @@ export function ProfileMathLabCard({
   const pitcherLuck = playerType === 'PITCHER' ? gameMl?.errorAnalytics?.pitcherLuck?.[playerId] : null;
   const ttopCurve = playerType === 'PITCHER' ? gameMl?.ttopCurve : null;
 
+  // 박스스코어 파생 스카우팅(game_ml_insights.json)에는 공식 시즌 기록이 없는 2010 시즌이 섞여 있어
+  // 경기 수·도루·출루율이 같은 페이지의 통산표(공식 기록 합계)와 어긋난다.
+  // 화면에 표시하는 공식 지표(경기 수·도루/성공률·출루율)는 공식 통산 기록(selfStats)을 우선한다.
+  const officialS = useMemo(() => {
+    const off = selfStats as any;
+    if (!off) return null;
+    const multiHit = batterS?.multiHit
+      ? (() => {
+          const games = off.g > 0 ? off.g : batterS.multiHit.games;
+          return {
+            ...batterS.multiHit,
+            games,
+            pct: games > 0 ? Math.round((batterS.multiHit.cnt / games) * 1000) / 10 : batterS.multiHit.pct,
+            rbiPerG: games > 0 ? Math.round((off.rbi / games) * 100) / 100 : batterS.multiHit.rbiPerG
+          };
+        })()
+      : null;
+    const speedOps = batterS?.speedOps
+      ? (() => {
+          const sbAtt = (off.sb || 0) + (off.cs || 0);
+          return {
+            ...batterS.speedOps,
+            sb: off.sb || 0,
+            cs: off.cs || 0,
+            sbPct: sbAtt >= 3 ? Math.round(((off.sb || 0) / sbAtt) * 1000) / 10 : null
+          };
+        })()
+      : null;
+    const roe = batterRoe
+      ? (() => {
+          const den = (off.ab || 0) + (off.bb || 0) + (off.hbp || 0) + (off.sf || 0);
+          const obpOff = off.obp;
+          const obpEff = den > 0 ? Math.min(1, (off.h + off.bb + off.hbp + batterRoe.roe) / den) : batterRoe.obpEff;
+          return {
+            ...batterRoe,
+            obpOff: Math.round(obpOff * 1000) / 1000,
+            obpEff: Math.round(obpEff * 1000) / 1000,
+            obpGain: Math.round((obpEff - obpOff) * 1000) / 1000
+          };
+        })()
+      : null;
+    return { multiHit, speedOps, roe };
+  }, [batterS, batterRoe, selfStats]);
+  const scoutMultiHit = officialS?.multiHit ?? null;
+  const scoutSpeedOps = officialS?.speedOps ?? null;
+  const scoutRoe = officialS?.roe ?? null;
+
   const reliabilityItems = useMemo(() => {
     const stab = priors?.stabilization;
     if (!stab) return [];
@@ -257,7 +304,9 @@ export function ProfileMathLabCard({
           <div>
             <h2 className="text-sm sm:text-base font-black text-white">AI 스카우팅 리포트</h2>
             <p className="text-[11px] text-ink-3">
-              내년 예상 성적 · 진짜 실력 추세 · 타구 방향 · 몰아치기 · 타구 품질 · 닮은 레전드
+              {playerType === 'PITCHER'
+                ? '투구 부하 · 경기 지배력 · 수비 실책 피해(비자책) · 다른 이닝 바퀴 피로도'
+                : '내년 예상 성적 · 진짜 실력 추세 · 타구 방향 · 몰아치기 · 타구 품질 · 닮은 레전드'}
             </p>
           </div>
         </div>
@@ -610,36 +659,36 @@ export function ProfileMathLabCard({
                   )}
                 </div>
 
-                {(batterS.multiHit || batterS.speedOps) && (
+                {(scoutMultiHit || scoutSpeedOps) && (
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                    {batterS.multiHit && (
+                    {scoutMultiHit && (
                       <div className="bg-card-2 rounded-lg p-2.5 flex items-center justify-between gap-2">
                         <div className="min-w-0">
                           <p className="text-[11px] text-ink-3">멀티히트 · 해결사 폭발력</p>
-                          <p className="text-xs font-extrabold text-rose-200 truncate">{batterS.multiHit.tag}</p>
+                          <p className="text-xs font-extrabold text-rose-200 truncate">{scoutMultiHit.tag}</p>
                         </div>
                         <div className="text-right shrink-0 font-mono tabular-nums">
-                          <p className="text-xs font-black text-white">2안타+ {batterS.multiHit.pct}%</p>
+                          <p className="text-xs font-black text-white">2안타+ {scoutMultiHit.pct}%</p>
                           <p className="text-[10px] text-ink-3">
-                            {batterS.multiHit.cnt}/{batterS.multiHit.games}G · 경기당 {batterS.multiHit.rbiPerG.toFixed(2)}타점
+                            {scoutMultiHit.cnt}/{scoutMultiHit.games}G · 경기당 {scoutMultiHit.rbiPerG.toFixed(2)}타점
                           </p>
                         </div>
                       </div>
                     )}
 
-                    {batterS.speedOps && (
+                    {scoutSpeedOps && (
                       <div className="bg-card-2 rounded-lg p-2.5 flex items-center justify-between gap-2">
                         <div className="min-w-0">
                           <p className="text-[11px] text-ink-3">기동력 · 작전 기여</p>
-                          <p className="text-xs font-extrabold text-cyan-200 truncate">{batterS.speedOps.tag}</p>
+                          <p className="text-xs font-extrabold text-cyan-200 truncate">{scoutSpeedOps.tag}</p>
                         </div>
                         <div className="text-right shrink-0 font-mono tabular-nums">
                           <p className="text-xs font-black text-white">
-                            도루 {batterS.speedOps.sb}회
-                            {batterS.speedOps.sbPct != null ? ` (${batterS.speedOps.sbPct}%)` : ''}
+                            도루 {scoutSpeedOps.sb}회
+                            {scoutSpeedOps.sbPct != null ? ` (${scoutSpeedOps.sbPct}%)` : ''}
                           </p>
                           <p className="text-[10px] text-ink-3">
-                            내야안타 {batterS.speedOps.ifh} · 번트·희생 {batterS.speedOps.bunt + batterS.speedOps.sac}
+                            내야안타 {scoutSpeedOps.ifh} · 번트·희생 {scoutSpeedOps.bunt + scoutSpeedOps.sac}
                           </p>
                         </div>
                       </div>
@@ -850,31 +899,31 @@ export function ProfileMathLabCard({
             </div>
           )}
 
-          {batterRoe && (
+          {scoutRoe && (
             <div className="bg-canvas/80 border border-line/70 rounded-xl p-3.5 space-y-2">
               <div className="flex items-center justify-between gap-2">
                 <h3 className="text-xs font-extrabold text-white">수비 압박 · 체감 출루율 (실책유발)</h3>
                 <span className="text-[11px] font-mono text-emerald-300 font-bold">
-                  상대 실책유발 {batterRoe.roe}회 ({batterRoe.roePct}%)
+                  상대 실책유발 {scoutRoe.roe}회 ({scoutRoe.roePct}%)
                 </span>
               </div>
               <div className="grid grid-cols-3 gap-2 text-center">
                 <div className="bg-card-2 rounded-lg p-2">
                   <p className="text-[11px] text-ink-3">공식 출루율</p>
                   <p className="text-sm font-black font-mono text-slate-200 tabular-nums">
-                    {formatRate(batterRoe.obpOff)}
+                    {formatRate(scoutRoe.obpOff)}
                   </p>
                 </div>
                 <div className="bg-card-2 rounded-lg p-2">
                   <p className="text-[11px] text-ink-3">체감 출루율(ROE+)</p>
                   <p className="text-sm font-black font-mono text-amber-300 tabular-nums">
-                    {formatRate(batterRoe.obpEff)}
+                    {formatRate(scoutRoe.obpEff)}
                   </p>
                 </div>
                 <div className="bg-card-2 rounded-lg p-2">
                   <p className="text-[11px] text-ink-3">숨은 출루 보너스</p>
                   <p className="text-sm font-black font-mono text-emerald-300 tabular-nums">
-                    +{formatRate(batterRoe.obpGain)}
+                    +{formatRate(scoutRoe.obpGain)}
                   </p>
                 </div>
               </div>
@@ -976,7 +1025,7 @@ export function ProfileMathLabCard({
                   </p>
                 </div>
                 <div className="bg-card-2 rounded-lg p-2">
-                  <p className="text-[11px] text-ink-3">무실책 자책 ERA</p>
+                  <p className="text-[11px] text-ink-3">7회 환산 ERA</p>
                   <p className="text-sm font-black font-mono text-emerald-300 tabular-nums">
                     {pitcherLuck.era7.toFixed(2)}
                   </p>

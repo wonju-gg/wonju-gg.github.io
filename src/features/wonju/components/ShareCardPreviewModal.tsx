@@ -92,7 +92,7 @@ export function ShareCardPreviewModal({
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="bg-card border-t sm:border border-line rounded-t-2xl sm:rounded-2xl max-w-3xl w-full p-4 sm:p-5 safe-bottom space-y-3.5 shadow-2xl sm:my-auto max-h-[92vh] overflow-y-auto"
+        className="bg-card border-t sm:border border-line rounded-t-2xl sm:rounded-2xl max-w-3xl w-full p-4 sm:p-5 safe-bottom-padded space-y-3.5 shadow-2xl sm:my-auto max-h-[92vh] overflow-y-auto"
       >
         <div className="sm:hidden w-10 h-1 rounded-full bg-line mx-auto -mt-1 mb-1" />
         <div className="flex items-start justify-between gap-3">

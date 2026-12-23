@@ -146,7 +146,7 @@ export default function App() {
   }
 
   return (
-    <div className="min-h-screen bg-canvas text-slate-100 flex flex-col overflow-x-hidden pb-16 sm:pb-0 selection:bg-brand/30 selection:text-white">
+    <div className="min-h-screen bg-canvas text-slate-100 flex flex-col overflow-x-hidden pb-32 sm:pb-0 selection:bg-brand/30 selection:text-white">
       {dataStatus === 'fallback' && (
         <div role="status" className="bg-amber-950/70 border-b border-amber-500/25 px-4 py-1.5 text-center text-[11px] text-amber-200">
           공개 데이터를 불러오지 못해 화면 확인용 예시 데이터를 표시하고 있습니다.

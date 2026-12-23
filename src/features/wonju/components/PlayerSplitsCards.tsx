@@ -1,4 +1,4 @@
-import { Award, Footprints, Shield, Swords, Sun, Sunrise, Target, Timer, Trophy, Zap } from 'lucide-react';
+import { Award, Footprints, MapPin, Swords, Sun, Sunrise, Target, Timer, Trophy, Zap } from 'lucide-react';
 import { formatInnings, formatRate } from '../domain';
 import type { BatSplits, BatStadiumStats, BatTimeStats, H2hStats, PitSplits, PitStadiumStats, PitTimeStats, VsStats } from '../playerSplits';
 
@@ -50,12 +50,12 @@ function SubCard({
 }) {
   return (
     <div className={`bg-canvas/70 border border-line/80 rounded-xl p-3.5 sm:p-4 min-w-0 ${className}`}>
-      <div className="flex flex-wrap items-center justify-between gap-1.5 mb-3">
-        <h3 className="text-xs sm:text-sm font-extrabold text-white flex items-center gap-1.5 min-w-0">
-          <span className="shrink-0 text-brand-soft">{icon}</span>
-          <span className="truncate">{title}</span>
+      <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1 mb-3">
+        <h3 className="text-xs sm:text-sm font-extrabold text-white flex items-start gap-1.5 min-w-0 leading-snug">
+          <span className="shrink-0 text-brand-soft mt-0.5">{icon}</span>
+          <span className="min-w-0 break-keep">{title}</span>
         </h3>
-        {right && <span className="text-[11px] font-semibold text-ink-3 whitespace-nowrap shrink-0">{right}</span>}
+        {right && <span className="text-[11px] font-semibold text-ink-3 leading-snug break-keep">{right}</span>}
       </div>
       {children}
     </div>
@@ -69,7 +69,7 @@ function BatStadiumCard({ stadiums }: { stadiums?: BatSplits['stadiums'] }) {
   const rows = STADIUMS.map((sk) => ({ key: sk, row: stadiums?.[sk] as BatStadiumStats | undefined }));
   const maxOps = Math.max(1.5, ...rows.map((r) => r.row?.OPS || 0));
   return (
-    <SubCard icon={<Shield className="w-3.5 h-3.5" />} title="🏟️ 태장 1~4구장" right="막대 = OPS · 2011~2026">
+    <SubCard icon={<MapPin className="w-3.5 h-3.5" />} title="태장 1~4구장" right="막대 = OPS · 2011~2026">
       <div className="grid grid-cols-4 gap-2">
         {rows.map(({ key, row }) => (
           <div
@@ -121,7 +121,7 @@ function BatTimeCard({ timeSplits }: { timeSplits?: BatSplits['timeSplits'] }) {
   return (
     <SubCard
       icon={<Sun className="w-3.5 h-3.5" />}
-      title="🌅 아침 vs ☀️ 오후"
+      title="아침 vs 오후"
       right="아침 10시 전 첫 경기 · 오후 10~17시"
     >
       <div className="space-y-3">
@@ -143,33 +143,31 @@ function BatTimeCard({ timeSplits }: { timeSplits?: BatSplits['timeSplits'] }) {
                   {row ? `${row.G}경기 · ${row.PA}타석` : '기록 없음'}
                 </span>
               </div>
-              <div className="flex items-center gap-2">
-                <div className="flex-1 h-2.5 bg-card-2 rounded-full overflow-hidden border border-line/60">
-                  {row && (
-                    <div
-                      className={`h-full rounded-full transition-all duration-500 ${
-                        isBest ? 'bg-gradient-to-r from-amber-400 to-orange-400' : 'bg-gradient-to-r from-brand to-cyan-400'
-                      }`}
-                      style={{ width: `${barWidth(row.OPS, maxOps)}%` }}
-                    />
-                  )}
-                </div>
-                <span className="w-24 text-right font-mono text-xs font-black tabular-nums whitespace-nowrap">
-                  {row ? (
-                    <>
-                      <span className={isBest ? 'text-amber-300' : 'text-slate-200'}>{row.OPS.toFixed(3)}</span>
-                      <span className="text-ink-3 font-semibold"> · {formatRate(row.AVG)}</span>
-                    </>
-                  ) : (
-                    <span className="text-ink-3">—</span>
-                  )}
-                </span>
+              <div className="h-2.5 w-full bg-card-2 rounded-full overflow-hidden border border-line/60">
+                {row && (
+                  <div
+                    className={`h-full rounded-full transition-all duration-500 ${
+                      isBest ? 'bg-gradient-to-r from-amber-400 to-orange-400' : 'bg-gradient-to-r from-brand to-cyan-400'
+                    }`}
+                    style={{ width: `${barWidth(row.OPS, maxOps)}%` }}
+                  />
+                )}
+              </div>
+              <div className="flex items-center justify-end gap-1 font-mono text-xs font-black tabular-nums whitespace-nowrap">
+                {row ? (
+                  <>
+                    <span className={isBest ? 'text-amber-300' : 'text-slate-200'}>OPS {row.OPS.toFixed(3)}</span>
+                    <span className="text-ink-3 font-semibold"> · AVG {formatRate(row.AVG)}</span>
+                  </>
+                ) : (
+                  <span className="text-ink-3">—</span>
+                )}
               </div>
             </div>
           );
         })}
       </div>
-      <p className="mt-2.5 text-[11px] text-ink-3 leading-relaxed">왼쪽 숫자 = OPS · 오른쪽 = 타율(AVG). 저녁(17시 이후) 경기는 제외.</p>
+      <p className="mt-2.5 text-[11px] text-ink-3 leading-relaxed">수치 = OPS · AVG(타율). 저녁(17시 이후) 경기는 제외.</p>
     </SubCard>
   );
 }
@@ -185,7 +183,7 @@ function BatInningCard({ inningSplits }: { inningSplits?: BatSplits['inningSplit
     { key: '', val: 0 }
   ).key;
   return (
-    <SubCard icon={<Timer className="w-3.5 h-3.5" />} title="⏱️ 이닝 3구간" right="막대 = OPS · 수치 = 출루율(OBP)/OPS">
+    <SubCard icon={<Timer className="w-3.5 h-3.5" />} title="이닝 3구간" right="막대 = OPS · 수치 = 출루율(OBP)/OPS">
       <div className="grid grid-cols-3 gap-2">
         {rows.map(({ key, label, sub, row }) => {
           const isBest = row && key === bestKey;
@@ -254,7 +252,7 @@ function RegularVsPoCard({
   return (
     <SubCard
       icon={<Trophy className="w-3.5 h-3.5 text-amber-300" />}
-      title="🏆 정규리그 vs 가을야구(PO)"
+      title="정규리그 vs 가을야구(PO)"
       right={isBatter ? '막대 = OPS' : '막대 = ERA7 (낮을수록 우수)'}
     >
       <div className="space-y-3">
@@ -268,23 +266,21 @@ function RegularVsPoCard({
                   {row.G}경기 · {isBatter ? `${row.PA}타석` : `${formatInnings(row.outs)}이닝`}
                 </span>
               </div>
-              <div className="flex items-center gap-2">
-                <div className="flex-1 h-2.5 bg-card-2 rounded-full overflow-hidden border border-line/60">
-                  <div className={`h-full rounded-full bg-gradient-to-r transition-all duration-500 ${tone}`} style={{ width: `${pct}%` }} />
-                </div>
-                <span className="w-32 text-right font-mono text-xs font-black text-slate-100 tabular-nums whitespace-nowrap">
-                  {isBatter ? (
-                    <>
-                      OPS {row.OPS.toFixed(3)}
-                      <span className="text-ink-3 font-semibold"> · {formatRate(row.AVG)}</span>
-                    </>
-                  ) : (
-                    <>
-                      ERA {row.ERA7.toFixed(2)}
-                      <span className="text-ink-3 font-semibold"> · {row.SO}K</span>
-                    </>
-                  )}
-                </span>
+              <div className="h-2.5 w-full bg-card-2 rounded-full overflow-hidden border border-line/60">
+                <div className={`h-full rounded-full bg-gradient-to-r transition-all duration-500 ${tone}`} style={{ width: `${pct}%` }} />
+              </div>
+              <div className="flex items-center justify-end gap-1 font-mono text-xs font-black text-slate-100 tabular-nums whitespace-nowrap">
+                {isBatter ? (
+                  <>
+                    <span>OPS {row.OPS.toFixed(3)}</span>
+                    <span className="text-ink-3 font-semibold"> · AVG {formatRate(row.AVG)}</span>
+                  </>
+                ) : (
+                  <>
+                    <span>ERA {row.ERA7.toFixed(2)}</span>
+                    <span className="text-ink-3 font-semibold"> · {row.SO}K</span>
+                  </>
+                )}
               </div>
             </div>
           );
@@ -315,8 +311,8 @@ function VsHandednessCard({
   const hasAny = rows.some((r) => r.row && r.row.PA > 0);
   return (
     <SubCard
-      icon={<Swords className="w-4 h-4" />}
-      title={isBatter ? '⚔️ 상대 투수 확정 경기 기준 투타 상성 — vs 우투 / vs 좌투' : '⚔️ 상대 투수 확정 경기 기준 타자 상성 — vs 우타 / vs 좌타'}
+      icon={<Swords className="w-3.5 h-3.5" />}
+      title={isBatter ? '투타 상성 (vs 우투 / vs 좌투)' : '타자 상성 (vs 우타 / vs 좌타)'}
       right={isBatter ? '막대 = OPS' : '상대 타자 성적 · 낮을수록 우수'}
     >
       {hasAny ? (
@@ -339,27 +335,25 @@ function VsHandednessCard({
                     {row && row.PA > 0 ? `${row.PA}타석 · AVG ${formatRate(row.AVG)}` : '표본 없음'}
                   </span>
                 </div>
-                <div className="flex items-center gap-2">
-                  <div className="flex-1 h-2.5 bg-card-2 rounded-full overflow-hidden border border-line/60">
-                    {row && row.PA > 0 && (
-                      <div
-                        className={`h-full rounded-full transition-all duration-500 ${
-                          isBest ? 'bg-gradient-to-r from-emerald-400 to-cyan-400' : 'bg-gradient-to-r from-slate-500 to-slate-400'
-                        }`}
-                        style={{ width: `${barWidth(row.OPS, maxOps)}%` }}
-                      />
-                    )}
-                  </div>
-                  <span className={`w-28 text-right font-mono text-xs font-black tabular-nums whitespace-nowrap ${isBest ? 'text-emerald-300' : row && row.PA > 0 ? 'text-slate-200' : 'text-ink-3'}`}>
-                    {row && row.PA > 0 ? (
-                      <>
-                        OPS {row.OPS.toFixed(3)}
-                        <span className="text-ink-3 font-semibold"> · SLG {formatRate(row.SLG)}</span>
-                      </>
-                    ) : (
-                      '—'
-                    )}
-                  </span>
+                <div className="h-2.5 w-full bg-card-2 rounded-full overflow-hidden border border-line/60">
+                  {row && row.PA > 0 && (
+                    <div
+                      className={`h-full rounded-full transition-all duration-500 ${
+                        isBest ? 'bg-gradient-to-r from-emerald-400 to-cyan-400' : 'bg-gradient-to-r from-slate-500 to-slate-400'
+                      }`}
+                      style={{ width: `${barWidth(row.OPS, maxOps)}%` }}
+                    />
+                  )}
+                </div>
+                <div className={`flex items-center justify-end gap-1 font-mono text-xs font-black tabular-nums whitespace-nowrap ${isBest ? 'text-emerald-300' : row && row.PA > 0 ? 'text-slate-200' : 'text-ink-3'}`}>
+                  {row && row.PA > 0 ? (
+                    <>
+                      <span>OPS {row.OPS.toFixed(3)}</span>
+                      <span className="text-ink-3 font-semibold"> · SLG {formatRate(row.SLG)}</span>
+                    </>
+                  ) : (
+                    '—'
+                  )}
                 </div>
               </div>
             );
@@ -386,8 +380,8 @@ function H2hCard({ h2h, opponentType, onOpenPlayer }: { h2h?: H2hStats[]; oppone
   const isOpponentPitcher = opponentType === 'PITCHER';
   return (
     <SubCard
-      icon={<Target className="w-4 h-4" />}
-      title="🎯 6타석 이상 맞대결 (상대 투수 확정 경기 기준)"
+      icon={<Target className="w-3.5 h-3.5" />}
+      title="6타석 이상 맞대결 (상대 투수 확정 경기 기준)"
       right={`상위 ${h2h.length}명 · 최소 6PA`}
     >
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
@@ -490,7 +484,7 @@ function PitcherBestCard({ best }: { best?: PitSplits['pitcherBest'] }) {
 // ===========================================================================
 function PitcherStyleCard({ style }: { style?: string[] }) {
   return (
-    <SubCard icon={<Zap className="w-3.5 h-3.5" />} title="🏷️ 투수 스타일 칩" right="2011~2026 통산 실측 분위수">
+    <SubCard icon={<Zap className="w-3.5 h-3.5" />} title="투수 스타일 칩" right="2011~2026 통산 실측 분위수">
       {style && style.length > 0 ? (
         <div className="flex flex-wrap gap-2">
           {style.map((chip) => (
@@ -520,7 +514,7 @@ function PitStadiumCard({ stadiums }: { stadiums?: PitSplits['stadiums'] }) {
   const maxEra = Math.max(8, ...rows.map((r) => r.row?.ERA7 || 0));
   const hasAny = rows.some((r) => r.row);
   return (
-    <SubCard icon={<Shield className="w-3.5 h-3.5" />} title="🏟️ 태장 1~4구장" right="7이닝 ERA · 막대 길수록 우수">
+    <SubCard icon={<MapPin className="w-3.5 h-3.5" />} title="태장 1~4구장" right="7이닝 ERA · 막대 길수록 우수">
       <div className="grid grid-cols-4 gap-2">
         {rows.map(({ key, row }) => (
           <div
@@ -562,7 +556,7 @@ function PitTimeCard({ timeSplits }: { timeSplits?: PitSplits['timeSplits'] }) {
   ];
   const maxEra = Math.max(8, ...rows.map((r) => r.row?.ERA7 || 0));
   return (
-    <SubCard icon={<Sun className="w-3.5 h-3.5" />} title="🌅 아침 vs ☀️ 오후" right="7이닝 ERA · 막대 길수록 우수">
+    <SubCard icon={<Sun className="w-3.5 h-3.5" />} title="아침 vs 오후" right="7이닝 ERA · 막대 길수록 우수">
       <div className="space-y-3">
         {rows.map(({ key, label, icon, row }) => (
           <div key={key} className="space-y-1">
@@ -575,25 +569,23 @@ function PitTimeCard({ timeSplits }: { timeSplits?: PitSplits['timeSplits'] }) {
                 {row ? `${row.G}경기 · ${formatInnings(row.outs)}이닝` : '기록 없음'}
               </span>
             </div>
-            <div className="flex items-center gap-2">
-              <div className="flex-1 h-2.5 bg-card-2 rounded-full overflow-hidden border border-line/60">
-                {row && (
-                  <div
-                    className="h-full rounded-full bg-gradient-to-r from-brand to-emerald-400 transition-all duration-500"
-                    style={{ width: `${Math.max(6, Math.min(100, 100 - (row.ERA7 / maxEra) * 100))}%` }}
-                  />
-                )}
-              </div>
-              <span className="w-28 text-right font-mono text-xs font-black text-slate-100 tabular-nums whitespace-nowrap">
-                {row ? (
-                  <>
-                    ERA {row.ERA7.toFixed(2)}
-                    <span className="text-ink-3 font-semibold"> · {row.SO}K</span>
-                  </>
-                ) : (
-                  <span className="text-ink-3">—</span>
-                )}
-              </span>
+            <div className="h-2.5 w-full bg-card-2 rounded-full overflow-hidden border border-line/60">
+              {row && (
+                <div
+                  className="h-full rounded-full bg-gradient-to-r from-brand to-emerald-400 transition-all duration-500"
+                  style={{ width: `${Math.max(6, Math.min(100, 100 - (row.ERA7 / maxEra) * 100))}%` }}
+                />
+              )}
+            </div>
+            <div className="flex items-center justify-end gap-1 font-mono text-xs font-black text-slate-100 tabular-nums whitespace-nowrap">
+              {row ? (
+                <>
+                  <span>ERA {row.ERA7.toFixed(2)}</span>
+                  <span className="text-ink-3 font-semibold"> · {row.SO}K</span>
+                </>
+              ) : (
+                <span className="text-ink-3">—</span>
+              )}
             </div>
           </div>
         ))}

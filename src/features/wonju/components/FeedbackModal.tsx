@@ -109,10 +109,10 @@ export default function FeedbackFab() {
         type="button"
         onClick={openModal}
         data-testid="feedback-fab"
-        className="fixed right-3 bottom-20 sm:bottom-5 sm:right-5 z-40 inline-flex items-center gap-1.5 h-10 px-3.5 rounded-full bg-brand hover:brightness-110 text-white text-xs font-extrabold shadow-lg shadow-black/40 border border-white/10"
+        className="fixed right-2.5 bottom-[4.5rem] sm:bottom-5 sm:right-5 z-40 inline-flex items-center gap-1 sm:gap-1.5 h-8 sm:h-10 pl-2 pr-2.5 sm:px-3.5 rounded-full bg-brand hover:brightness-110 text-white text-[11px] sm:text-xs font-extrabold shadow-lg shadow-black/40 border border-white/10"
         title="개선 제보 · 자유 댓글"
       >
-        <MessageSquarePlus className="w-4 h-4" />
+        <MessageSquarePlus className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
         <span>개선 제보</span>
       </button>
 

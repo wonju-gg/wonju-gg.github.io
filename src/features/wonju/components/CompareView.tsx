@@ -3,8 +3,8 @@ import { ArrowLeftRight, Award, BarChart3, Check, Link2, Swords } from 'lucide-r
 import { formatInnings, formatRate } from '../domain';
 import { ArchetypeChip, PlayerSearchSelect, TeamBadge, TierBadge } from './Shared';
 import { BayesianSameRolePanel, CrossMatchupPanel } from './BayesianComparePanel';
-import { vsSummary, type PlayerSplitsData } from '../playerSplits';
-import { getPlayerSplits, getPlayerTraitsMap } from '../dataClient';
+import { vsSummary, type BatSplits, type PitSplits, type PlayerSplits } from '../playerSplits';
+import { getPlayerSplit, getPlayerTraitsMap } from '../dataClient';
 
 // 팀 컬러 포인트(결정적 해시) — 스포츠 중계 VS 헤더용
 const TEAM_ACCENTS = ['#38bdf8', '#818cf8', '#34d399', '#fbbf24', '#fb7185', '#a78bfa', '#22d3ee', '#fb923c'];
@@ -131,15 +131,14 @@ function CompareVsHeader({
 function CrossH2hBonus({
   batterId,
   pitcherId,
-  splitsData
+  batterSplit,
+  pitcherSplit
 }: {
   batterId: string;
   pitcherId: string;
-  splitsData: PlayerSplitsData | null;
+  batterSplit?: BatSplits | null;
+  pitcherSplit?: PitSplits | null;
 }) {
-  if (!splitsData) return null;
-  const batterSplit = splitsData.players?.[batterId]?.b;
-  const pitcherSplit = splitsData.players?.[pitcherId]?.p;
   const h2h =
     batterSplit?.h2h?.find((row) => row.id === pitcherId) || pitcherSplit?.h2h?.find((row) => row.id === batterId);
   const batterVsLine = vsSummary(batterSplit?.vsThrows, 'throws');
@@ -228,16 +227,14 @@ export default function CompareView({
   const [matchBatterId, setMatchBatterId] = useState('');
   const [matchPitcherId, setMatchPitcherId] = useState('');
   const [traitsMap, setTraitsMap] = useState<any | null>(null);
-  const [splitsData, setSplitsData] = useState<PlayerSplitsData | null>(null);
+  // 이 화면에서 필요한 선수(비교 A·B 또는 투타 맞대결 타자·투수)의 스플릿만 ID별로 로드
+  const [splitsById, setSplitsById] = useState<Record<string, PlayerSplits | null>>({});
 
-  // 투타 유형 배지 + 스플릿 경량 JSON(완투 상성·6PA+ 맞대결) — 비교 화면에서만 lazy 로드
+  // 투타 유형 배지 — 비교 화면에서만 lazy 로드
   useEffect(() => {
     let alive = true;
     getPlayerTraitsMap().then((d) => {
       if (alive && d) setTraitsMap(d);
-    });
-    getPlayerSplits().then((d) => {
-      if (alive && d) setSplitsData(d);
     });
     return () => {
       alive = false;
@@ -271,6 +268,28 @@ export default function CompareView({
     if (matchBatterRow) void ensurePlayerYears?.(matchBatterRow.id);
     if (matchPitcherRow) void ensurePlayerYears?.(matchPitcherRow.id);
   }, [crossMode, matchBatterRow, matchPitcherRow, ensurePlayerYears]);
+
+  // 스플릿(완투 상성·6PA+ 맞대결) — 비교 대상 2명의 샤드만 병렬 로드 (전체 player_splits.json 미사용)
+  const splitAId: string | undefined = crossMode ? matchBatter?.id : compareData.a?.player.id;
+  const splitBId: string | undefined = crossMode ? matchPitcher?.id : compareData.b?.player.id;
+  useEffect(() => {
+    const ids = [splitAId, splitBId].filter((v): v is string => Boolean(v));
+    if (ids.length === 0) return;
+    let alive = true;
+    Promise.all(ids.map((id) => getPlayerSplit(id))).then((list) => {
+      if (!alive) return;
+      setSplitsById((prev) => {
+        const next = { ...prev };
+        ids.forEach((id, idx) => {
+          next[id] = list[idx];
+        });
+        return next;
+      });
+    });
+    return () => {
+      alive = false;
+    };
+  }, [splitAId, splitBId]);
 
   const handleCopy = async () => {
     const { copyShareUrl } = await import('../shareCard');
@@ -401,7 +420,12 @@ export default function CompareView({
 
                   {matchBatter && matchPitcher ? (
                     <>
-                      <CrossH2hBonus batterId={matchBatter.id} pitcherId={matchPitcher.id} splitsData={splitsData} />
+                      <CrossH2hBonus
+                        batterId={matchBatter.id}
+                        pitcherId={matchPitcher.id}
+                        batterSplit={splitsById[matchBatter.id]?.b}
+                        pitcherSplit={splitsById[matchPitcher.id]?.p}
+                      />
                       <CrossMatchupPanel batter={matchBatter} pitcher={matchPitcher} period={comparePeriod} mlInsights={mlInsights} onOpenPlayer={openPlayerProfile} />
                     </>
                   ) : (
@@ -586,8 +610,8 @@ export default function CompareView({
                 {/* 완투 경기 기준 상성 보너스 한 줄 (vs 우투/좌투 · vs 우타/좌타) */}
                 {(() => {
                   const role = compareType === 'BATTER' ? 'b' : 'p';
-                  const sa: any = splitsData?.players?.[compareData.a.player.id]?.[role];
-                  const sb: any = splitsData?.players?.[compareData.b.player.id]?.[role];
+                  const sa: any = splitsById[compareData.a.player.id]?.[role];
+                  const sb: any = splitsById[compareData.b.player.id]?.[role];
                   const lineA = compareType === 'BATTER' ? vsSummary(sa?.vsThrows, 'throws') : vsSummary(sa?.vsBats, 'bats');
                   const lineB = compareType === 'BATTER' ? vsSummary(sb?.vsThrows, 'throws') : vsSummary(sb?.vsBats, 'bats');
                   if (!lineA && !lineB) return null;

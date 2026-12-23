@@ -1176,7 +1176,7 @@ export default function LeaderboardView({
                 </span>
                 <div className="flex items-center gap-1.5">
                   <button
-                    onClick={() => setPage((p) => Math.max(1, p - 1))}
+                    onClick={() => setPage((p: number) => Math.max(1, p - 1))}
                     disabled={safePage <= 1}
                     className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-card-2 text-slate-200 disabled:opacity-40 hover:bg-white/10 transition-colors"
                   >
@@ -1186,7 +1186,7 @@ export default function LeaderboardView({
                     {safePage} / {totalPages}
                   </span>
                   <button
-                    onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+                    onClick={() => setPage((p: number) => Math.min(totalPages, p + 1))}
                     disabled={safePage >= totalPages}
                     className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-card-2 text-slate-200 disabled:opacity-40 hover:bg-white/10 transition-colors"
                   >

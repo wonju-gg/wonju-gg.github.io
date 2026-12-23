@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "generated_at": "2026-12-24T07:15:40+09:00",
+  "generated_at": "2026-12-24T07:47:27+09:00",
   "generated_by": "scripts/pipeline.py --manifest",
   "excluded_seasons": [
     2010
@@ -13,7 +13,7 @@
       "size_bytes": 192707,
       "sha256": "4d0850131b0aa0dfda0e5c6bd610c4b17ff998c9dd0d4a3fffd82351161a3e03",
       "schema_version": 2,
-      "verified_at": "2026-12-24T07:15:40+09:00",
+      "verified_at": "2026-12-24T07:47:27+09:00",
       "excluded_seasons": [
         2010
       ],
@@ -29,7 +29,7 @@
       "size_bytes": 175465,
       "sha256": "36b10fee5d5cf26549f73a575d20ef8edba71ecacc8539a90931354856f3f525",
       "schema_version": 1,
-      "verified_at": "2026-12-24T07:15:40+09:00",
+      "verified_at": "2026-12-24T07:47:27+09:00",
       "excluded_seasons": [
         2010
       ],
@@ -43,9 +43,9 @@
       "contract": "player_splits",
       "path": "public/data/games/player_splits.json",
       "size_bytes": 2296887,
-      "sha256": "6d2b7b599829bcf37d392db5c06f2e98197fd9f77c18d2048c877696ebbf13d1",
+      "sha256": "9f43c6f3be4deefc19ee84e91aac9bcf0bf12223125e20ed5932816b049f0106",
       "schema_version": 1,
-      "verified_at": "2026-12-24T07:15:40+09:00",
+      "verified_at": "2026-12-24T07:47:27+09:00",
       "excluded_seasons": [
         2010
       ],
@@ -60,7 +60,7 @@
       "size_bytes": 157702,
       "sha256": "cc03fdf93bb2fe33e24c5bec9be9f30c7a9aceb8ada2c6518566db1708a7814b",
       "schema_version": 2,
-      "verified_at": "2026-12-24T07:15:40+09:00",
+      "verified_at": "2026-12-24T07:47:27+09:00",
       "excluded_seasons": [
         2010
       ],
@@ -75,7 +75,7 @@
       "size_bytes": 176300,
       "sha256": "34c078fd5e0ea9951e0b51a071cbde56dcbeb5706840587489bf06bf7771b8dd",
       "schema_version": 1,
-      "verified_at": "2026-12-24T07:15:40+09:00",
+      "verified_at": "2026-12-24T07:47:27+09:00",
       "excluded_seasons": [
         2010
       ],
@@ -91,7 +91,7 @@
       "size_bytes": 18544,
       "sha256": "6d20187b05c07116d38d8d7420ab3392e19980419943563100b1c44888f8a275",
       "schema_version": 1,
-      "verified_at": "2026-12-24T07:15:40+09:00",
+      "verified_at": "2026-12-24T07:47:27+09:00",
       "excluded_seasons": [
         2010
       ],
@@ -106,7 +106,7 @@
       "size_bytes": 305129,
       "sha256": "e378a0f38c0467ab21442a61d7438711d7b226b8797b3f2cbddee63b965f95e7",
       "schema_version": 1,
-      "verified_at": "2026-12-24T07:15:40+09:00",
+      "verified_at": "2026-12-24T07:47:27+09:00",
       "excluded_seasons": [],
       "exclusion_rule": "선수 정적 속성 맵(시즌 집계 아님) — 2010 제외 규칙 해당 없음",
       "counts": {
@@ -119,7 +119,7 @@
       "size_bytes": 21097,
       "sha256": "3682d463ed4b8288173ab9aca994fed5360762241f877dffeb798e0a142a0751",
       "schema_version": 1,
-      "verified_at": "2026-12-24T07:15:40+09:00",
+      "verified_at": "2026-12-24T07:47:27+09:00",
       "excluded_seasons": [
         2010
       ],
@@ -134,7 +134,7 @@
       "size_bytes": 733006,
       "sha256": "ee1112d28b75b365f1ab4aba0b92fb62fd83e55ff6b692883e565c25f426cf03",
       "schema_version": 1,
-      "verified_at": "2026-12-24T07:15:40+09:00",
+      "verified_at": "2026-12-24T07:47:27+09:00",
       "excluded_seasons": [],
       "exclusion_rule": "협회 공식 팀 순위 원문 — 2010 공식 집계가 존재해 보존(제외 예외)",
       "counts": {
@@ -148,7 +148,7 @@
       "size_bytes": 3271623,
       "sha256": "69169002aa11ae8c4ce95f236384c9721bbb2c6d4610cf6b22f0189a9ceaa64f",
       "schema_version": 1,
-      "verified_at": "2026-12-24T07:15:40+09:00",
+      "verified_at": "2026-12-24T07:47:27+09:00",
       "excluded_seasons": [
         2010
       ],

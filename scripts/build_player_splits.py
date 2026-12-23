@@ -36,6 +36,9 @@ PUB_GAMES = ROOT / "public" / "data" / "games"
 PO_PATH = ROOT / "public" / "data" / "playoff_boxscores.json"
 TRAITS_PATH = PUB_GAMES / "player_traits_map.json"
 OUT_PATH = PUB_GAMES / "player_splits.json"
+# 선수 ID 앞 2자(소문자) 샤드 — 프로필·비교 화면은 필요한 샤드 1개만 받는다
+SPLITS_DIR = PUB_GAMES / "splits"
+SHARD_PREFIX_LEN = 2
 
 MIN_SEASON = 2011
 MAX_SEASON = 2026
@@ -1077,10 +1080,60 @@ def build() -> dict[str, Any]:
     return {"meta": meta, "players": players}
 
 
+def write_split_shards(doc: dict[str, Any]) -> dict[str, Any]:
+    """player_splits.json 의 players 를 player_id 앞 2자(소문자) 샤드로 분할한다.
+
+    - public/data/games/splits/{prefix}.json : {"<playerId>": <players[playerId]>, ...}
+    - public/data/games/splits/index.json    : {"meta": <원본 meta>, "shards": {prefix: 선수 수}, ...}
+    전체 2.2MB(player_splits.json) 대신 필요한 선수의 샤드 1개(수 KB)만 받게 한다.
+    """
+    players = doc.get("players") or {}
+    shards: dict[str, dict[str, Any]] = {}
+    for player_id, entry in players.items():
+        prefix = str(player_id)[:SHARD_PREFIX_LEN].lower()
+        if len(prefix) < SHARD_PREFIX_LEN:
+            prefix = prefix.ljust(SHARD_PREFIX_LEN, "_")
+        shards.setdefault(prefix, {})[player_id] = entry
+
+    SPLITS_DIR.mkdir(parents=True, exist_ok=True)
+    for old in SPLITS_DIR.glob("*.json"):
+        if old.name != "index.json" and old.stem not in shards:
+            old.unlink()
+
+    total_bytes = 0
+    max_shard = (0, "")
+    for prefix in sorted(shards):
+        text = json.dumps(shards[prefix], ensure_ascii=False, separators=(",", ":"))
+        (SPLITS_DIR / f"{prefix}.json").write_text(text, encoding="utf-8")
+        size = len(text.encode("utf-8"))
+        total_bytes += size
+        if size > max_shard[0]:
+            max_shard = (size, prefix)
+
+    index = {
+        "version": 1,
+        "generatedAt": doc["meta"].get("generatedAt"),
+        "prefixLen": SHARD_PREFIX_LEN,
+        "playerCount": len(players),
+        "shards": {prefix: len(shards[prefix]) for prefix in sorted(shards)},
+        "meta": doc["meta"],
+    }
+    index_text = json.dumps(index, ensure_ascii=False, separators=(",", ":"))
+    (SPLITS_DIR / "index.json").write_text(index_text, encoding="utf-8")
+    return {
+        "shards": len(shards),
+        "players": len(players),
+        "bytes": total_bytes,
+        "maxShard": max_shard,
+        "indexBytes": len(index_text.encode("utf-8")),
+    }
+
+
 def main() -> int:
     doc = build()
     payload = json.dumps(doc, ensure_ascii=False, separators=(",", ":"))
     OUT_PATH.write_text(payload, encoding="utf-8")
+    shard_stats = write_split_shards(doc)
     gz = len(gzip.compress(payload.encode("utf-8"), compresslevel=9))
     raw = len(payload.encode("utf-8"))
     meta = doc["meta"]
@@ -1100,6 +1153,11 @@ def main() -> int:
     )
     print(f"   h2h 페어 {c['h2hPairs']:,} · PO 타자 {c['poBatRows']:,}행 · 검증 타석 {c['verifiedPas']:,}")
     print(f"   raw {raw / 1024:.1f}KB · gzip {gz / 1024:.1f}KB")
+    print(
+        f"   샤드 {shard_stats['shards']}개 · {shard_stats['bytes'] / 1024:.1f}KB "
+        f"(최대 {shard_stats['maxShard'][1]}.json {shard_stats['maxShard'][0] / 1024:.1f}KB) · "
+        f"index {shard_stats['indexBytes'] / 1024:.1f}KB"
+    )
     return 0
 
 

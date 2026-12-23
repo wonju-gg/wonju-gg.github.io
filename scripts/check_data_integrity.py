@@ -550,6 +550,86 @@ def check_sharded_data() -> None:
                     )
 
 
+def check_player_split_shards(players: dict, meta: dict) -> None:
+    """선수 스플릿 앞 2자 샤드(games/splits/) — index·샤드 합계가 player_splits.json 과 정확히 일치해야 한다."""
+    label = "games/splits"
+    splits_dir = GAMES / "splits"
+    index = load_json(splits_dir / "index.json", f"{label}/index.json")
+    if not isinstance(index, dict):
+        if index is not None:
+            fail(f"[{label}/index.json] 최상위가 객체가 아닙니다")
+        return
+
+    if index.get("meta") != meta:
+        fail(f"[{label}/index.json] meta 가 player_splits.json 과 다릅니다")
+    if index.get("playerCount") != len(players):
+        fail(f"[{label}/index.json] playerCount={index.get('playerCount')!r} 가 실제 {len(players)}명과 다릅니다")
+    if index.get("prefixLen") != 2:
+        fail(f"[{label}/index.json] prefixLen 이 2 가 아닙니다: {index.get('prefixLen')!r}")
+
+    def split_prefix(player_id: str) -> str:
+        prefix = str(player_id)[:2].lower()
+        return prefix if len(prefix) >= 2 else prefix.ljust(2, "_")
+
+    expected: dict[str, int] = {}
+    for pid in players:
+        prefix = split_prefix(pid)
+        expected[prefix] = expected.get(prefix, 0) + 1
+
+    declared = index.get("shards") if isinstance(index.get("shards"), dict) else None
+    if not isinstance(declared, dict) or not declared:
+        fail(f"[{label}/index.json] shards 객체가 비어 있습니다")
+        declared = {}
+    if set(declared) != set(expected):
+        missing_prefix = sorted(set(expected) - set(declared))
+        extra_prefix = sorted(set(declared) - set(expected))
+        fail(
+            f"[{label}/index.json] shards 접두사가 선수 ID 와 다릅니다 "
+            f"(누락 {len(missing_prefix)}: {missing_prefix[:4]}, 추가 {len(extra_prefix)}: {extra_prefix[:4]})"
+        )
+    bad_counts = [p for p in set(declared) & set(expected) if declared[p] != expected[p]]
+    if bad_counts:
+        fail(f"[{label}/index.json] shards 선수 수가 다른 접두사 {len(bad_counts)}개: {bad_counts[:5]}")
+
+    present = {fp.stem: fp for fp in sorted(splits_dir.glob("*.json")) if fp.name != "index.json"}
+    extra_files = sorted(set(present) - set(expected))
+    missing_files = sorted(set(expected) - set(present))
+    if extra_files:
+        fail(f"[{label}] 기대하지 않는 샤드 파일 {len(extra_files)}개: {extra_files[:5]}")
+    if missing_files:
+        fail(f"[{label}] 빠진 샤드 파일 {len(missing_files)}개: {missing_files[:5]}")
+
+    merged: dict[str, object] = {}
+    dup_keys: list[str] = []
+    for prefix in sorted(set(expected) & set(present)):
+        shard = load_json(present[prefix], f"{label}/{prefix}.json")
+        if not isinstance(shard, dict):
+            if shard is not None:
+                fail(f"[{label}/{prefix}.json] 최상위가 객체가 아닙니다")
+            continue
+        bad_keys = [k for k in shard if split_prefix(str(k)) != prefix]
+        if bad_keys:
+            fail(f"[{label}/{prefix}.json] 샤드 접두사와 다른 선수 키 {len(bad_keys)}건")
+        for k, v in shard.items():
+            if k in merged:
+                dup_keys.append(str(k))
+            merged[k] = v
+    if dup_keys:
+        fail(f"[{label}] 샤드 사이에 중복된 선수 키 {len(dup_keys)}건: {dup_keys[:5]}")
+    if merged != players:
+        missing = len(set(players) - set(merged))
+        extra = len(set(merged) - set(players))
+        changed = sum(1 for k in set(players) & set(merged) if players[k] != merged[k])
+        fail(
+            f"[{label}] 샤드 합계가 player_splits.json 과 다릅니다 "
+            f"(누락 {missing}, 추가 {extra}, 내용 불일치 {changed})"
+        )
+    elif not any(e.startswith(f"[{label}") for e in errors):
+        checked.append(
+            f"games/splits: 샤드 {len(present)}개 · 선수 {len(merged)}명 (player_splits 일치)"
+        )
+
+
 def check_player_splits() -> None:
     """선수 스플릿 경량 JSON(games/player_splits.json) 존재·구조·표본 규칙 검증."""
     label = "games/player_splits.json"
@@ -721,7 +801,10 @@ def check_player_splits() -> None:
     if not isinstance(ace_p, dict) or not all(k in ace_p for k in ("pitcherBest", "pitcherStyle", "vsBats", "stadiums")):
         fail(f"[{label}] 김민범 투수 스플릿(pitcherBest·pitcherStyle·vsBats·stadiums)이 없습니다")
 
-    if not errors or all(not e.startswith(f"[{label}]") for e in errors):
+    # 앞 2자 샤드(games/splits/)가 단건 프로필·비교 로딩의 원본이므로 항상 대조한다
+    check_player_split_shards(players, meta)
+
+    if not errors or all(not e.startswith((f"[{label}]", "[games/splits")) for e in errors):
         checked.append(
             f"games/player_splits.json: {len(players)}명 (타자 {role_count['b']} · 투수 {role_count['p']}) · h2h {counts.get('h2hPairs', 0)}쌍"
         )

@@ -265,6 +265,98 @@ def _check_2010_rule(contract: CoreContract, data: Any) -> list[str]:
     return errs
 
 
+SPLITS_DIR_NAME = "splits"
+SPLITS_PREFIX_LEN = 2
+
+
+def _split_prefix(player_id: str) -> str:
+    """build_player_splits.py 와 동일: player_id 앞 2자 소문자(부족하면 '_' 패딩)."""
+    prefix = str(player_id)[:SPLITS_PREFIX_LEN].lower()
+    return prefix.ljust(SPLITS_PREFIX_LEN, "_") if len(prefix) < SPLITS_PREFIX_LEN else prefix
+
+
+def _player_split_shard_violations(data_dir: Path, players: Any) -> list[str]:
+    """player_splits.json 앞 2자 샤드(games/splits/)의 계약 검사.
+
+    - splits/index.json 이 meta(제외 시즌 2010 · seasonRange)와 샤드 목록을 갖춘다.
+    - index.shards 키 집합과 선수 ID 접두사에서 기대되는 접두사 집합이 일치한다.
+    - 선언된 샤드 파일이 모두 있고, 각 파일의 선수 키 접두사·수량이 index 와 맞는다.
+    (값 단위의 정확한 일치 비교는 check_data_integrity.py 가 담당한다)
+    """
+    errs: list[str] = []
+    label = "[player_splits_shards]"
+    if not isinstance(players, dict) or not players:
+        return errs
+    splits_dir = data_dir / "games" / SPLITS_DIR_NAME
+    index_path = splits_dir / "index.json"
+    if not index_path.exists():
+        return [f"{label} 파일이 없습니다: games/{SPLITS_DIR_NAME}/index.json — scripts/build_player_splits.py 를 실행하세요"]
+    try:
+        index = _read_json(index_path)
+    except Exception as exc:  # noqa: BLE001
+        return [f"{label} games/{SPLITS_DIR_NAME}/index.json JSON 파싱 실패: {exc}"]
+    if not isinstance(index, dict):
+        return [f"{label} games/{SPLITS_DIR_NAME}/index.json 최상위가 객체가 아닙니다"]
+
+    if index.get("prefixLen") != SPLITS_PREFIX_LEN:
+        errs.append(f"{label} index.prefixLen 이 {SPLITS_PREFIX_LEN} 이 아닙니다: {index.get('prefixLen')!r}")
+
+    meta = index.get("meta") if isinstance(index.get("meta"), dict) else {}
+    if 2010 not in _ints(meta.get("excludedSeasons")):
+        errs.append(f"{label} index.meta.excludedSeasons 에 2010 이 없습니다")
+    rng = meta.get("seasonRange")
+    if isinstance(rng, (list, tuple)) and rng:
+        try:
+            if int(rng[0]) <= 2010:
+                errs.append(f"{label} index.meta.seasonRange 시작이 2010 이하입니다: {rng}")
+        except (TypeError, ValueError):
+            errs.append(f"{label} index.meta.seasonRange 형식이 이상합니다: {rng}")
+
+    shards = index.get("shards")
+    if not isinstance(shards, dict) or not shards:
+        errs.append(f"{label} index.shards 가 비어 있습니다")
+        return errs
+
+    expected: dict[str, int] = {}
+    for pid in players:
+        prefix = _split_prefix(str(pid))
+        expected[prefix] = expected.get(prefix, 0) + 1
+    if index.get("playerCount") != len(players):
+        errs.append(f"{label} index.playerCount={index.get('playerCount')!r} 가 실제 {len(players)}명과 다릅니다")
+    missing = sorted(set(expected) - set(shards))
+    extra = sorted(set(shards) - set(expected))
+    if missing:
+        errs.append(f"{label} index.shards 에 빠진 접두사 {len(missing)}개: {missing[:5]}")
+    if extra:
+        errs.append(f"{label} index.shards 에 불필요한 접두사 {len(extra)}개: {extra[:5]}")
+
+    for prefix in sorted(set(expected) & set(shards)):
+        if shards[prefix] != expected[prefix]:
+            errs.append(
+                f"{label} index.shards[{prefix}]={shards[prefix]!r} 가 실제 {expected[prefix]}명과 다릅니다"
+            )
+        path = splits_dir / f"{prefix}.json"
+        if not path.exists():
+            errs.append(f"{label} 샤드 파일이 없습니다: games/{SPLITS_DIR_NAME}/{prefix}.json")
+            continue
+        try:
+            shard = _read_json(path)
+        except Exception as exc:  # noqa: BLE001
+            errs.append(f"{label} games/{SPLITS_DIR_NAME}/{prefix}.json JSON 파싱 실패: {exc}")
+            continue
+        if not isinstance(shard, dict):
+            errs.append(f"{label} games/{SPLITS_DIR_NAME}/{prefix}.json 최상위가 객체가 아닙니다")
+            continue
+        if len(shard) != expected[prefix]:
+            errs.append(
+                f"{label} games/{SPLITS_DIR_NAME}/{prefix}.json 선수 {len(shard)}명이 기대 {expected[prefix]}명과 다릅니다"
+            )
+        bad_prefix = [k for k in shard if _split_prefix(str(k)) != prefix]
+        if bad_prefix:
+            errs.append(f"{label} games/{SPLITS_DIR_NAME}/{prefix}.json 접두사와 다른 선수 키 {len(bad_prefix)}건")
+    return errs
+
+
 def contract_violations(data_dir: Path | None = None) -> list[str]:
     """10종 핵심 데이터 JSON을 읽어 계약 위반 목록을 돌려준다(파일 수정 없음)."""
     base = data_dir or DATA
@@ -299,6 +391,8 @@ def contract_violations(data_dir: Path | None = None) -> list[str]:
                 )
 
         errors.extend(_check_2010_rule(contract, data))
+        if contract.key == "player_splits":
+            errors.extend(_player_split_shard_violations(base, data.get("players")))
     return errors
 
 

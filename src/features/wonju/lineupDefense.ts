@@ -554,7 +554,7 @@ export function buildDefaultStarters(
       if (Math.abs(diff) > 1e-9) drop = diff < 0 ? dhEntry : pEntry;
       else drop = dhDominant ? pEntry : dhEntry;
     } else if (pEntry || dhEntry) {
-      drop = pEntry || dhEntry;
+      drop = pEntry || dhEntry || null;
     } else {
       drop = [...list].sort((a, b) => a.wStart - b.wStart)[0] || null;
     }

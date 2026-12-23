@@ -1,5 +1,7 @@
 // Lazy cached loaders and math helpers for public/data/math/*.json
 
+import type { PlayerSplitsIndex, PlayerSplitsRawEntry } from '../playerSplits';
+
 export interface MarkovStratum {
   adv: number;
   pRoe: number;
@@ -498,7 +500,7 @@ const cache: {
   playoffSummary?: Promise<any | null>;
   traitsMap?: Promise<any | null>;
   officialRanks?: Promise<any | null>;
-  playerSplits?: Promise<any | null>;
+  playerSplitsIndex?: Promise<PlayerSplitsIndex | null>;
 } = {};
 
 // 빌드 시 vite.config.ts define 으로 자동 주입 (VITE_CACHE_TAG → git short SHA → 타임스탬프)
@@ -628,9 +630,39 @@ export function loadPlayerTraitsMap(): Promise<any | null> {
   return cachedLoad('traitsMap', 'games/player_traits_map.json');
 }
 
-/** 선수 스플릿 경량 JSON 원본 (public/data/games/player_splits.json, 도감·비교 화면에서만 lazy 로드) */
-export function loadPlayerSplitsRaw(): Promise<any | null> {
-  return cachedLoad('playerSplits', 'games/player_splits.json');
+/** 선수 스플릿 샤드 인덱스 (public/data/games/splits/index.json — meta + 샤드 목록, ~9KB) */
+export function loadPlayerSplitsIndex(): Promise<PlayerSplitsIndex | null> {
+  return cachedLoad('playerSplitsIndex', 'games/splits/index.json');
+}
+
+const playerSplitShardPromises = new Map<string, Promise<Record<string, PlayerSplitsRawEntry> | null>>();
+
+/**
+ * 선수 스플릿은 선수 ID 앞 2자(소문자) 샤드로 분할되어 있다
+ * (public/data/games/splits/{prefix}.json). 전체 2.2MB(player_splits.json) 대신
+ * 그 접두사 선수만 담긴 샤드 1개(수 KB)만 받는다.
+ */
+export function playerSplitShardPrefix(playerId: string): string {
+  const prefix = String(playerId || '')
+    .trim()
+    .slice(0, 2)
+    .toLowerCase();
+  return prefix.length >= 2 ? prefix : prefix.padEnd(2, '_');
+}
+
+export function loadPlayerSplitShard(
+  prefix: string
+): Promise<Record<string, PlayerSplitsRawEntry> | null> {
+  const cached = playerSplitShardPromises.get(prefix);
+  if (cached) return cached;
+  const promise = fetchJsonPath<Record<string, PlayerSplitsRawEntry>>(
+    `games/splits/${encodeURIComponent(prefix)}.json`
+  ).then((data) => {
+    if (data == null) playerSplitShardPromises.delete(prefix); // 실패 시 재시도 가능하게
+    return data;
+  });
+  playerSplitShardPromises.set(prefix, promise);
+  return promise;
 }
 
 /** 협회 공식 팀 순위(공격·수비) 랭킹 (public/data/team_rankings_official.json) */

@@ -1,9 +1,10 @@
-// 선수 스플릿 경량 JSON(public/data/games/player_splits.json) 디코더 & 타입
+// 선수 스플릿 경량 JSON(public/data/games/splits/{xx}.json 샤드 + splits/index.json) 디코더 & 타입
 // - 파일은 용량 절감을 위해 각 스플릿 값을 배열로 저장하고, 필드 순서는 meta.fields 에 명시한다.
 // - 비율 지표(AVG/OBP/SLG/OPS/ERA7)는 meta.rateScale(1000)배 정수로 저장되어 있어 디코더에서 실수로 되돌린다.
 // - players[선수ID].b = 타자 스플릿, .p = 투수 스플릿 (투타 겸업 선수 분리)
+// - 프로필·비교 화면은 전체 player_splits.json 을 받지 않고, 해당 선수 ID 앞 2자 샤드 1개만 받는다.
 
-import { loadPlayerSplitsRaw } from './math/mathData';
+import { loadPlayerSplitShard, loadPlayerSplitsIndex, playerSplitShardPrefix } from './math/mathData';
 
 export type VsStats = {
   PA: number;
@@ -108,17 +109,28 @@ export type PitSplits = {
 
 export type PlayerSplits = { b?: BatSplits; p?: PitSplits };
 
-export type PlayerSplitsData = {
-  meta: {
-    generatedAt: string;
-    rateScale: number;
-    seasonRange: [number, number];
-    method: string;
-    counts: Record<string, number>;
-    thresholds: { h2hMinPa: number; h2hTopN: number; styleMinOuts: number; styleMinG: number };
-    fields: Record<string, string[]>;
-  };
-  players: Record<string, PlayerSplits>;
+export type PlayerSplitsMeta = {
+  generatedAt: string;
+  rateScale: number;
+  seasonRange: [number, number];
+  method: string;
+  counts: Record<string, number>;
+  thresholds: { h2hMinPa: number; h2hTopN: number; styleMinOuts: number; styleMinG: number };
+  fields: Record<string, string[]>;
+  [key: string]: unknown;
+};
+
+/** 샤드 1개의 선수 항목(원본 배열 인코딩 그대로, 디코딩 전) */
+export type PlayerSplitsRawEntry = { b?: any; p?: any };
+
+/** splits/index.json — 전체 meta + 샤드 목록(접두사 → 선수 수) */
+export type PlayerSplitsIndex = {
+  version?: number;
+  generatedAt?: string;
+  prefixLen?: number;
+  playerCount?: number;
+  shards: Record<string, number>;
+  meta: PlayerSplitsMeta;
 };
 
 const RATE_FIELDS = new Set(['AVG', 'OBP', 'SLG', 'OPS', 'ERA7']);
@@ -205,34 +217,62 @@ function decodeRole(role: any, fields: Record<string, string[]>, scale: number, 
   return out;
 }
 
-export function decodePlayerSplitsData(raw: any): PlayerSplitsData | null {
-  if (!raw || typeof raw !== 'object' || !raw.players) return null;
-  const fields: Record<string, string[]> = raw.meta?.fields || {};
-  const scale = Number(raw.meta?.rateScale) || 1000;
-  const players: Record<string, PlayerSplits> = {};
-  for (const [pid, entry] of Object.entries<any>(raw.players)) {
-    if (!entry || typeof entry !== 'object') continue;
-    const decoded: PlayerSplits = {};
-    if (entry.b) decoded.b = decodeRole(entry.b, fields, scale, false);
-    if (entry.p) decoded.p = decodeRole(entry.p, fields, scale, true);
-    players[pid] = decoded;
-  }
-  return { meta: raw.meta, players };
+export function decodePlayerSplitsEntry(raw: any, fields: Record<string, string[]>, scale: number): PlayerSplits {
+  const decoded: PlayerSplits = {};
+  if (!raw || typeof raw !== 'object') return decoded;
+  if (raw.b) decoded.b = decodeRole(raw.b, fields, scale, false) as BatSplits;
+  if (raw.p) decoded.p = decodeRole(raw.p, fields, scale, true) as PitSplits;
+  return decoded;
 }
 
-let decodedPromise: Promise<PlayerSplitsData | null> | null = null;
+let indexPromise: Promise<PlayerSplitsIndex | null> | null = null;
+const decodedShardPromises = new Map<string, Promise<Record<string, PlayerSplits> | null>>();
 
-/** player_splits.json 을 lazy 로드하고 배열 → 객체로 디코딩한다(결과는 세션 동안 캐시). */
-export function loadPlayerSplits(): Promise<PlayerSplitsData | null> {
-  if (!decodedPromise) {
-    decodedPromise = loadPlayerSplitsRaw()
-      .then((raw) => decodePlayerSplitsData(raw))
-      .then((decoded) => {
-        if (!decoded) decodedPromise = null;
-        return decoded;
-      });
+function getSplitsIndex(): Promise<PlayerSplitsIndex | null> {
+  if (!indexPromise) {
+    indexPromise = loadPlayerSplitsIndex().then((index) => {
+      if (!index || typeof index !== 'object' || !index.meta) {
+        indexPromise = null; // 실패 시 재시도 가능하게
+        return null;
+      }
+      return index;
+    });
   }
-  return decodedPromise;
+  return indexPromise;
+}
+
+function getDecodedShard(prefix: string, meta: PlayerSplitsMeta): Promise<Record<string, PlayerSplits> | null> {
+  const cached = decodedShardPromises.get(prefix);
+  if (cached) return cached;
+  const promise = loadPlayerSplitShard(prefix).then((rawShard) => {
+    if (rawShard == null) {
+      decodedShardPromises.delete(prefix); // 실패 시 다음 진입에서 재시도
+      return null;
+    }
+    const fields = meta.fields || {};
+    const scale = Number(meta.rateScale) || 1000;
+    const decoded: Record<string, PlayerSplits> = {};
+    for (const [pid, entry] of Object.entries(rawShard)) {
+      decoded[pid] = decodePlayerSplitsEntry(entry, fields, scale);
+    }
+    return decoded;
+  });
+  decodedShardPromises.set(prefix, promise);
+  return promise;
+}
+
+/**
+ * 선수 1명의 스플릿을 로드한다.
+ * splits/index.json(meta)은 최초 1회, 이후 그 선수 ID 앞 2자 샤드(splits/{xx}.json) 1개만 받는다.
+ * 같은 접두사 선수는 디코딩 캐시를 공유하므로 두 번째 선수는 네트워크 요청 없이 바로 나온다.
+ */
+export async function loadPlayerSplit(id: string): Promise<PlayerSplits | null> {
+  if (!id) return null;
+  const index = await getSplitsIndex();
+  if (!index) return null;
+  const shard = await getDecodedShard(playerSplitShardPrefix(id), index.meta);
+  if (!shard) return null;
+  return shard[id] ?? null;
 }
 
 /** 완투 경기 기준 투타 상성 한 줄 요약 문자열 (예: "vs 우투 · OPS 1.338 (35타석)") */

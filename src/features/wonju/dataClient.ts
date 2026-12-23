@@ -18,7 +18,7 @@ import {
   type LineupDefenseData,
   type Wrapped2026RawData,
 } from './math/mathData';
-import { loadPlayerSplits, type PlayerSplitsData } from './playerSplits';
+import { loadPlayerSplit, type PlayerSplits } from './playerSplits';
 import { loadGoldGlove, type GoldGloveData } from './goldGlove';
 import { loadPlayerBadges, type PlayerBadgesRawData } from './badges';
 
@@ -123,9 +123,9 @@ export function getManifest(): Promise<DataManifest | null> {
   return memo('manifest', () => fetchDataJson<DataManifest>('manifest.json'));
 }
 
-/** 선수 스플릿 (도감·비교 화면용 lazy 로드, 디코딩 캐시 공유) */
-export function getPlayerSplits(): Promise<PlayerSplitsData | null> {
-  return memo('playerSplits', () => loadPlayerSplits());
+/** 선수 1명 스플릿 — 해당 ID 앞 2자 샤드 1개만 fetch + 캐시 (전체 player_splits.json 2.2MB 미사용) */
+export function getPlayerSplit(id: string): Promise<PlayerSplits | null> {
+  return memo(`playerSplit:${id}`, () => loadPlayerSplit(id));
 }
 
 /** 골든글러브 시즌×포지션 후보 (lazy 로드) */

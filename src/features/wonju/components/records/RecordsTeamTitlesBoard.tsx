@@ -1,0 +1,510 @@
+import { useState } from 'react';
+import { ChevronDown, Shield, Trophy } from 'lucide-react';
+import type { RecordFamily } from '../../records';
+import { rowActivateProps } from '../Shared';
+import type { GameMlInsightsData } from '../../math/mathData';
+import { FAMILY_META } from './recordsMeta';
+
+export type RecordsTeamTitlesBoardProps = {
+  gameMl: GameMlInsightsData | null;
+};
+
+/** 구단 수비 · 팀워크 타이틀 보드: 시즌 5관왕 스포트라이트 + 다관왕 명예의 전당 + 연도 매트릭스 */
+export function RecordsTeamTitlesBoard({ gameMl }: RecordsTeamTitlesBoardProps) {
+  const [titleFamily, setTitleFamily] = useState<RecordFamily>('북원');
+  const [titleShowAll, setTitleShowAll] = useState(false);
+  const [titleSeason, setTitleSeason] = useState<number | null>(null);
+  const [titleFilterTeam, setTitleFilterTeam] = useState<string | null>(null);
+
+  if (!gameMl?.errorAnalytics?.teamTitlesHall || gameMl.errorAnalytics.teamTitlesHall.length === 0) return null;
+
+          const ea = gameMl.errorAnalytics!;
+          const divKey = titleFamily === '영서' ? '영서' : '북원';
+          const divFiltered = ea.teamTitlesHall.filter((t) => t.div === divKey);
+          const availableSeasons = Array.from(new Set(divFiltered.map((t) => t.season))).sort((a, b) => b - a);
+          const activeSeason =
+            titleSeason != null && availableSeasons.includes(titleSeason)
+              ? titleSeason
+              : (availableSeasons[0] ?? 2026);
+
+          const TITLE_SLOTS = [
+            {
+              id: 'defense',
+              match: (award: string) => award === '짠물 수비왕',
+              short: '짠물 수비왕',
+              sub: '경기당 최소 실책',
+              emoji: '🛡️',
+              cardCls: 'border-emerald-500/40 bg-emerald-500/[0.06]',
+              metricCls: 'text-emerald-300',
+              labelCls: 'text-emerald-300',
+            },
+            {
+              id: 'zeroErr',
+              match: (award: string) => award === '무실책 전승' || award === '무실책 필승',
+              short: '무실책 승률',
+              sub: '0실책 경기 승률',
+              emoji: '🏆',
+              cardCls: 'border-amber-500/40 bg-amber-500/[0.06]',
+              metricCls: 'text-amber-300',
+              labelCls: 'text-amber-300',
+            },
+            {
+              id: 'pressure',
+              match: (award: string) => award === '내야 압박 1위',
+              short: '내야 압박 1위',
+              sub: '상대 실책 유발/G',
+              emoji: '⚡',
+              cardCls: 'border-violet-500/40 bg-violet-500/[0.06]',
+              metricCls: 'text-violet-300',
+              labelCls: 'text-violet-300',
+            },
+            {
+              id: 'dp',
+              match: (award: string) => award === '병살타 명가',
+              short: '병살타 명가',
+              sub: '경기당 병살 수비',
+              emoji: '🔄',
+              cardCls: 'border-sky-500/40 bg-sky-500/[0.06]',
+              metricCls: 'text-sky-300',
+              labelCls: 'text-sky-300',
+            },
+            {
+              id: 'helper',
+              match: (award: string) => award === '투수 도우미',
+              short: '투수 도우미',
+              sub: '최소 비자책 실점률',
+              emoji: '🧤',
+              cardCls: 'border-cyan-500/40 bg-cyan-500/[0.06]',
+              metricCls: 'text-cyan-300',
+              labelCls: 'text-cyan-300',
+            },
+          ] as const;
+
+          const bySeason = new Map<number, typeof divFiltered>();
+          // C3: 개명 구단(club_id) 단위로 누적 다관왕을 병합한다 — 모라치기→명성 야구단(#1435) 등
+          const teamTally = new Map<string, { key: string; team: string; count: number; latest: number; emojis: string[] }>();
+          for (const item of divFiltered) {
+            const arr = bySeason.get(item.season) || [];
+            arr.push(item);
+            bySeason.set(item.season, arr);
+
+            const clubKey = (item as any).club ? String((item as any).club) : item.team;
+            const cur = teamTally.get(clubKey) || { key: clubKey, team: item.team, count: 0, latest: item.season, emojis: [] };
+            cur.count += 1;
+            if (item.season >= cur.latest) {
+              cur.latest = item.season;
+              cur.team = item.team;
+            }
+            if (!cur.emojis.includes(item.emoji)) cur.emojis.push(item.emoji);
+            teamTally.set(clubKey, cur);
+          }
+
+          const dynastyTop = Array.from(teamTally.values())
+            .sort((a, b) => b.count - a.count || b.latest - a.latest || a.team.localeCompare(b.team, 'ko'))
+            .slice(0, 6);
+
+          const seasonItems = bySeason.get(activeSeason) || [];
+          const activeFilterWins = titleFilterTeam ? divFiltered.filter((t) => ((t as any).club ? String((t as any).club) : t.team) === titleFilterTeam) : [];
+          const curveZero = ea.leagueCurve?.[0];
+          const curveThreePlus = ea.leagueCurve?.[3];
+          const winGap =
+            curveZero && curveThreePlus
+              ? (curveZero.winPct - curveThreePlus.winPct).toFixed(1)
+              : null;
+
+          const toggleTeamFilter = (teamName: string) => {
+            setTitleFilterTeam((prev) => {
+              const next = prev === teamName ? null : teamName;
+              if (next) {
+                const wins = divFiltered.filter((x) => ((x as any).club ? String((x as any).club) : x.team) === next);
+                if (wins.length > 0 && !wins.some((x) => x.season === activeSeason)) {
+                  setTitleSeason(wins[0].season);
+                }
+              }
+              return next;
+            });
+          };
+
+          return (
+            <section className="bg-card border border-line/80 rounded-xl p-4 sm:p-5 space-y-4">
+              {/* 헤더 + 리그 전환 */}
+              <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+                <div className="flex flex-wrap items-center gap-2">
+                  <Trophy className="w-4 h-4 text-amber-400 shrink-0" />
+                  <h2 className="text-base sm:text-lg font-bold text-white tracking-tight">
+                    구단 수비 · 팀워크 타이틀 보드
+                  </h2>
+                  <div className="inline-flex items-center rounded-lg bg-card-2 p-0.5 border border-line/60">
+                    {(['북원', '영서'] as const).map((lg) => (
+                      <button
+                        key={lg}
+                        type="button"
+                        onClick={() => {
+                          setTitleFamily(lg);
+                          setTitleFilterTeam(null);
+                          setTitleSeason(null);
+                        }}
+                        className={`px-2.5 py-0.5 rounded-md text-[11px] font-bold transition-colors ${
+                          divKey === lg
+                            ? 'bg-brand text-white'
+                            : 'text-ink-3 hover:text-white'
+                        }`}
+                      >
+                        {lg} ({FAMILY_META[lg].division})
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                {curveZero && curveThreePlus && winGap && (
+                  <span className="text-[11px] text-ink-2 bg-card-2/70 border border-line/60 rounded-lg px-3 py-1.5">
+                    무실책 승률이 3실책+보다 <strong className="text-emerald-300 font-mono">+{winGap}%p</strong> 높습니다
+                  </span>
+                )}
+              </div>
+
+              {/* 리그 전체 실책별 승률 곡선 — 이 화면에서만 전체 곡선으로 단일화 */}
+              {ea.leagueCurve && ea.leagueCurve.length >= 2 && (() => {
+                const curve = ea.leagueCurve;
+                const vals = curve.map((c) => c.winPct);
+                const yMin = Math.max(0, Math.floor(Math.min(...vals) / 10) * 10 - 4);
+                const yMax = Math.min(100, Math.ceil(Math.max(...vals) / 10) * 10 + 4);
+                const cW = 440;
+                const cH = 190;
+                const cPadL = 38;
+                const cPadR = 26;
+                const cPadT = 26;
+                const cPadB = 50;
+                const pW = cW - cPadL - cPadR;
+                const pH = cH - cPadT - cPadB;
+                const xAt = (i: number) => cPadL + (i / Math.max(1, curve.length - 1)) * pW;
+                const yAt = (v: number) => cPadT + pH - ((v - yMin) / Math.max(1, yMax - yMin)) * pH;
+                const pts = curve.map((c, i) => `${xAt(i).toFixed(1)},${yAt(c.winPct).toFixed(1)}`).join(' ');
+                const yMid = (yMin + yMax) / 2;
+                return (
+                  <div className="bg-canvas/75 border border-line/70 rounded-xl p-3 sm:p-4 space-y-2">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="inline-flex items-center gap-1.5 text-xs font-extrabold text-white">
+                        <Shield className="w-3.5 h-3.5 text-emerald-400" />
+                        원주 리그 실책별 승률 곡선
+                        <span className="text-[11px] font-normal text-ink-3">(전체 리그 · 2008~2026 박스스코어 실측)</span>
+                      </span>
+                      <span className="text-[11px] text-ink-3">실책이 늘수록 승률이 어떻게 달라지는지 보여줍니다</span>
+                    </div>
+                    <svg
+                      viewBox={`0 0 ${cW} ${cH}`}
+                      className="w-full h-40 sm:h-44 overflow-visible"
+                      role="img"
+                      aria-label={`원주 리그 실책별 승률 곡선: ${curve.map((c) => `${c.label} ${c.winPct}%`).join(', ')}`}
+                    >
+                      {[yMin, yMid, yMax].map((v) => (
+                        <g key={v}>
+                          <line x1={cPadL} y1={yAt(v)} x2={cW - cPadR} y2={yAt(v)} stroke="#2e2e3a" strokeDasharray="2 3" />
+                          <text x={cPadL - 6} y={yAt(v) + 4} textAnchor="end" fill="#a7a7bd" fontSize="11.5">
+                            {Math.round(v)}%
+                          </text>
+                        </g>
+                      ))}
+                      <polyline fill="none" stroke="#34d399" strokeWidth="2.4" points={pts} />
+                      {curve.map((c, i) => (
+                        <g key={c.key}>
+                          <circle
+                            cx={xAt(i)}
+                            cy={yAt(c.winPct)}
+                            r="4.2"
+                            fill={i === 0 ? '#34d399' : i === curve.length - 1 ? '#fb7185' : '#38bdf8'}
+                            stroke="#131418"
+                            strokeWidth="1.5"
+                          />
+                          <text x={xAt(i)} y={yAt(c.winPct) - 11} textAnchor="middle" fill="#e2e8f0" fontSize="12.5" fontWeight="bold">
+                            {c.winPct}%
+                          </text>
+                          <text x={xAt(i)} y={cH - 20} textAnchor="middle" fill="#a7a7bd" fontSize="12.5">
+                            {c.label.replace(' (0E)', '').replace(' 이상', '+')}
+                          </text>
+                          <text x={xAt(i)} y={cH - 5} textAnchor="middle" fill="#8b93a1" fontSize="10.5">
+                            {c.g.toLocaleString()}경기
+                          </text>
+                        </g>
+                      ))}
+                    </svg>
+                    <p className="text-[11px] text-ink-3 leading-relaxed">
+                      실책별 리그 전체 승률 곡선은 이 화면에서만 자세히 볼 수 있고, 팀 전력·경기 브리핑 화면에는 핵심 요약 수치만 표시됩니다.
+                    </p>
+                  </div>
+                );
+              })()}
+
+              {/* 역대 다관왕 구단 명예의 전당 스트립 */}
+              {dynastyTop.length > 0 && (
+                <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
+                  <span className="text-[11px] font-bold text-ink-3 mr-1">
+                    {divKey} 누적 다관왕
+                  </span>
+                  {dynastyTop.map((t, idx) => {
+                    const active = titleFilterTeam === t.key;
+                    const rankBadge = idx === 0 ? '🥇' : idx === 1 ? '🥈' : idx === 2 ? '🥉' : `${idx + 1}`;
+                    return (
+                      <button
+                        key={t.key}
+                        type="button"
+                        onClick={() => toggleTeamFilter(t.key)}
+                        className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-bold border transition-all ${
+                          active
+                            ? 'bg-amber-400/20 border-amber-400 text-amber-200 ring-1 ring-amber-400/40'
+                            : 'bg-card-2/80 border-line/60 text-ink-2 hover:border-white/30 hover:text-white'
+                        }`}
+                        title="클릭하여 이 구단의 수상 이력만 강조하기"
+                      >
+                        <span>{rankBadge}</span>
+                        <span className="truncate max-w-[110px]">{t.team}</span>
+                        <span className={`font-mono tabular-nums ${active ? 'text-amber-300' : 'text-brand-soft'}`}>
+                          {t.count}회
+                        </span>
+                      </button>
+                    );
+                  })}
+                  {titleFilterTeam && (
+                    <button
+                      type="button"
+                      onClick={() => setTitleFilterTeam(null)}
+                      className="inline-flex items-center gap-1 px-2 py-1 rounded-full text-[11px] font-semibold bg-white/10 text-ink-2 hover:text-white transition-colors"
+                    >
+                      선택 해제 × ({activeFilterWins.length}건)
+                    </button>
+                  )}
+                </div>
+              )}
+
+              {/* 연도 선택 필 + 선택 시즌 5대 타이틀 스포트라이트 */}
+              <div className="space-y-2.5">
+                <div className="flex items-center justify-between gap-2 flex-wrap">
+                  <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5 max-w-full">
+                    {availableSeasons.map((yr) => {
+                      const isSel = yr === activeSeason;
+                      const hasTeamWin =
+                        titleFilterTeam != null &&
+                        (bySeason.get(yr) || []).some((x) => ((x as any).club ? String((x as any).club) : x.team) === titleFilterTeam);
+                      return (
+                        <button
+                          key={yr}
+                          type="button"
+                          onClick={() => setTitleSeason(yr)}
+                          className={`relative px-2.5 py-1 rounded-lg text-xs font-mono font-bold shrink-0 transition-colors ${
+                            isSel
+                              ? 'bg-coral text-white'
+                              : hasTeamWin
+                                ? 'bg-amber-400/15 text-amber-200 border border-amber-400/40 hover:bg-amber-400/25'
+                                : 'bg-card-2/70 text-ink-3 hover:text-white'
+                          }`}
+                        >
+                          {yr}
+                          {hasTeamWin && !isSel && (
+                            <span className="ml-1 inline-block w-1.5 h-1.5 rounded-full bg-amber-400 align-middle" />
+                          )}
+                        </button>
+                      );
+                    })}
+                  </div>
+                  <span className="text-[11px] text-ink-3 shrink-0">
+                    {activeSeason}시즌 {divKey}리그 5대 구단 타이틀
+                  </span>
+                </div>
+
+                {/* 5열 스포트라이트 (연도 혼재 완전 방지) */}
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-2.5">
+                  {TITLE_SLOTS.map((slot) => {
+                    const hit = seasonItems.find((item) => slot.match(item.award));
+                    const isMatchTeam = !titleFilterTeam || hit?.team === titleFilterTeam;
+                    return (
+                      <button
+                        key={slot.id}
+                        type="button"
+                        disabled={!hit}
+                        onClick={() => hit && toggleTeamFilter(hit.team)}
+                        className={`text-left rounded-xl border p-3 transition-all flex flex-col justify-between gap-2 ${
+                          hit ? slot.cardCls : 'border-line/40 bg-card-2/40 opacity-50'
+                        } ${
+                          hit && titleFilterTeam && isMatchTeam
+                            ? 'ring-2 ring-amber-400/70'
+                            : hit && titleFilterTeam && !isMatchTeam
+                              ? 'opacity-40'
+                              : 'hover:brightness-110'
+                        }`}
+                      >
+                        <div className="flex items-start justify-between gap-1.5">
+                          <div className="min-w-0">
+                            <div className={`text-xs font-extrabold flex items-center gap-1 ${slot.labelCls}`}>
+                              <span>{hit?.emoji || slot.emoji}</span>
+                              <span>{hit?.award || slot.short}</span>
+                            </div>
+                            <p className="text-[10px] text-ink-3 mt-0.5">{slot.sub}</p>
+                          </div>
+                        </div>
+
+                        <div className="pt-1 border-t border-white/[0.06]">
+                          <p className="text-sm font-black text-white truncate">
+                            {hit ? hit.team : '—'}
+                          </p>
+                          <p className={`text-xs font-mono font-bold tabular-nums mt-0.5 ${slot.metricCls}`}>
+                            {hit ? hit.metric : '집계 부족'}
+                          </p>
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {/* 역대 시즌 × 5대 부문 매트릭스 토글 및 본문 */}
+              {availableSeasons.length > 1 && (
+                <div className="space-y-2.5 pt-1">
+                  <button
+                    type="button"
+                    onClick={() => setTitleShowAll((v) => !v)}
+                    className="w-full h-9 rounded-lg bg-card-2 hover:bg-white/10 text-xs font-bold text-ink-2 hover:text-white inline-flex items-center justify-center gap-1.5 transition-colors"
+                  >
+                    <ChevronDown className={`w-3.5 h-3.5 transition-transform ${titleShowAll ? 'rotate-180' : ''}`} />
+                    {titleShowAll
+                      ? '역대 시즌 매트릭스 접기'
+                      : `역대 ${availableSeasons.length}개 시즌(${availableSeasons[availableSeasons.length - 1]}~${availableSeasons[0]}) ${divKey}리그 타이틀 매트릭스 한눈에 보기`}
+                  </button>
+
+                  {titleShowAll && (
+                    <>
+                      {/* 데스크톱: 연도(행) × 5대 타이틀(열) 12줄 매트릭스 */}
+                      <div className="hidden md:block overflow-x-auto rounded-xl border border-line/60 bg-canvas/35">
+                        <table className="w-full border-collapse text-xs">
+                          <thead>
+                            <tr className="bg-black/30 text-ink-3 border-b border-line/60">
+                              <th className="py-2 px-3 text-left font-bold whitespace-nowrap">시즌</th>
+                              {TITLE_SLOTS.map((slot) => (
+                                <th key={slot.id} className="py-2 px-2.5 text-left font-bold whitespace-nowrap">
+                                  <span className="mr-1">{slot.emoji}</span>
+                                  {slot.short}
+                                </th>
+                              ))}
+                            </tr>
+                          </thead>
+                          <tbody className="divide-y divide-line/40">
+                            {availableSeasons.map((yr) => {
+                              const rowItems = bySeason.get(yr) || [];
+                              const isActiveRow = yr === activeSeason;
+                              return (
+                                <tr
+                                  key={yr}
+                                  {...rowActivateProps(() => setTitleSeason(yr), `${yr}시즌 타이틀 보기`)}
+                                  className={`cursor-pointer transition-colors ${
+                                    isActiveRow ? 'bg-brand/10' : 'hover:bg-white/[0.03]'
+                                  }`}
+                                >
+                                  <td className="py-2 px-3 font-mono font-black text-white whitespace-nowrap">
+                                    {yr}
+                                    {isActiveRow && (
+                                      <span className="ml-1.5 text-[10px] font-sans font-bold text-coral">선택</span>
+                                    )}
+                                  </td>
+                                  {TITLE_SLOTS.map((slot) => {
+                                    const hit = rowItems.find((x) => slot.match(x.award));
+                                    const isHighlighted = titleFilterTeam != null && hit?.team === titleFilterTeam;
+                                    const isDimmed = titleFilterTeam != null && hit?.team !== titleFilterTeam;
+                                    return (
+                                      <td
+                                        key={slot.id}
+                                        className={`py-2 px-2.5 align-top transition-opacity ${
+                                          isDimmed ? 'opacity-35' : ''
+                                        }`}
+                                      >
+                                        {hit ? (
+                                          <button
+                                            type="button"
+                                            onClick={(e) => {
+                                              e.stopPropagation();
+                                              setTitleSeason(yr);
+                                              toggleTeamFilter(hit.team);
+                                            }}
+                                            className={`text-left rounded-md px-1.5 py-0.5 -mx-1.5 transition-colors w-full ${
+                                              isHighlighted
+                                                ? 'bg-amber-400/20 ring-1 ring-amber-400/50'
+                                                : 'hover:bg-white/[0.06]'
+                                            }`}
+                                          >
+                                            <div className="font-bold text-white truncate max-w-[135px]">
+                                              {hit.team}
+                                            </div>
+                                            <div className={`text-[10px] font-mono tabular-nums ${slot.metricCls}`}>
+                                              {hit.metric}
+                                            </div>
+                                          </button>
+                                        ) : (
+                                          <span className="text-ink-3">—</span>
+                                        )}
+                                      </td>
+                                    );
+                                  })}
+                                </tr>
+                              );
+                            })}
+                          </tbody>
+                        </table>
+                      </div>
+
+                      {/* 모바일: 연도별 그룹 컴팩트 카드 */}
+                      <div className="md:hidden space-y-2.5">
+                        {availableSeasons.map((yr) => {
+                          const rowItems = bySeason.get(yr) || [];
+                          return (
+                            <div
+                              key={yr}
+                              className="rounded-xl border border-line/60 bg-card-2/60 p-3 space-y-2"
+                            >
+                              <div className="flex items-center justify-between">
+                                <button
+                                  type="button"
+                                  onClick={() => setTitleSeason(yr)}
+                                  className="text-xs font-mono font-black text-white flex items-center gap-1.5"
+                                >
+                                  <span>{yr} 시즌</span>
+                                  <span className="text-[10px] font-sans text-brand-soft">{divKey}</span>
+                                </button>
+                                <span className="text-[10px] text-ink-3">{rowItems.length}종 타이틀</span>
+                              </div>
+                              <div className="divide-y divide-white/[0.05]">
+                                {TITLE_SLOTS.map((slot) => {
+                                  const hit = rowItems.find((x) => slot.match(x.award));
+                                  if (!hit) return null;
+                                  const isHighlighted = titleFilterTeam != null && hit.team === titleFilterTeam;
+                                  const isDimmed = titleFilterTeam != null && hit.team !== titleFilterTeam;
+                                  return (
+                                    <button
+                                      key={slot.id}
+                                      type="button"
+                                      onClick={() => toggleTeamFilter(hit.team)}
+                                      className={`w-full py-1.5 flex items-center justify-between gap-2 text-left transition-opacity ${
+                                        isDimmed ? 'opacity-35' : ''
+                                      } ${isHighlighted ? 'text-amber-200' : ''}`}
+                                    >
+                                      <span className="text-[11px] text-ink-2 shrink-0">
+                                        {hit.emoji} {hit.award}
+                                      </span>
+                                      <span className="text-xs font-bold text-white truncate flex-1 text-right">
+                                        {hit.team}
+                                      </span>
+                                      <span className={`text-[10px] font-mono tabular-nums shrink-0 ${slot.metricCls}`}>
+                                        {hit.metric}
+                                      </span>
+                                    </button>
+                                  );
+                                })}
+                              </div>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    </>
+                  )}
+                </div>
+              )}
+            </section>
+          );
+}

@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Camera, Check, Copy, Download, Maximize2, Minimize2, Share2, X } from 'lucide-react';
 import type { GeneratedShareCard } from '../shareCard';
 
@@ -12,12 +12,28 @@ export function ShareCardPreviewModal({
   const [captureOnly, setCaptureOnly] = useState(false);
   const [copiedImg, setCopiedImg] = useState(false);
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
+  const panelRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     if (!card) return;
     setCaptureOnly(false);
     setCopiedImg(false);
     setStatusMsg(null);
+  }, [card]);
+
+  // 모달 열림 동안 배경 스크롤 잠금 · 닫힐 때 복원 + 포커스 복귀
+  useEffect(() => {
+    if (!card) return;
+    const prevOverflow = document.body.style.overflow;
+    const prevActive = document.activeElement as HTMLElement | null;
+    document.body.style.overflow = 'hidden';
+    panelRef.current?.focus({ preventScroll: true });
+    return () => {
+      document.body.style.overflow = prevOverflow;
+      if (prevActive && typeof prevActive.focus === 'function' && document.contains(prevActive)) {
+        prevActive.focus({ preventScroll: true });
+      }
+    };
   }, [card]);
 
   useEffect(() => {
@@ -91,8 +107,10 @@ export function ShareCardPreviewModal({
       className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-5 overflow-y-auto"
     >
       <div
+        ref={panelRef}
+        tabIndex={-1}
         onClick={(e) => e.stopPropagation()}
-        className="bg-card border-t sm:border border-line rounded-t-2xl sm:rounded-2xl max-w-3xl w-full p-4 sm:p-5 safe-bottom-padded space-y-3.5 shadow-2xl sm:my-auto max-h-[92vh] overflow-y-auto"
+        className="bg-card border-t sm:border border-line rounded-t-2xl sm:rounded-2xl max-w-3xl w-full p-4 sm:p-5 safe-bottom-padded space-y-3.5 shadow-2xl sm:my-auto max-h-[92vh] overflow-y-auto outline-none"
       >
         <div className="sm:hidden w-10 h-1 rounded-full bg-line mx-auto -mt-1 mb-1" />
         <div className="flex items-start justify-between gap-3">

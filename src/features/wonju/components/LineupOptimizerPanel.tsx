@@ -45,13 +45,12 @@ import {
 } from '../domain';
 import type { GeneratedShareCard } from '../shareCard';
 import {
-  BATTING_POS_CODES,
   FIELD_POS_META,
   FieldLineupBoard,
   autoAssignBattingPositions,
   type FieldPosCode,
 } from './FieldLineupBoard';
-import { TierBadge } from './Shared';
+import { MethodologyDetails, TierBadge } from './Shared';
 import { ShareCardPreviewModal } from './ShareCardPreviewModal';
 
 interface LineupResult {
@@ -149,6 +148,7 @@ const ACTIVE_STADIUMS = ['태장1구장', '태장2구장', '태장3구장'] as c
   const [extrasLoading, setExtrasLoading] = useState(false);
   const [sprayRequested, setSprayRequested] = useState(false);
   const [sprayLoading, setSprayLoading] = useState(false);
+  const [panelTab, setPanelTab] = useState<'lineup' | 'briefing'>('lineup');
   const workerRef = useRef<Worker | null>(null);
   const workerReqIdRef = useRef(0);
 
@@ -185,6 +185,11 @@ const ACTIVE_STADIUMS = ['태장1구장', '태장2구장', '태장3구장'] as c
       alive = false;
     };
   }, [extrasRequested]);
+
+  // 경기 브리핑·스카우팅 하위 탭을 열면 상세 분석 데이터를 자동으로 불러온다
+  useEffect(() => {
+    if (panelTab === 'briefing' && !extrasRequested) setExtrasRequested(true);
+  }, [panelTab, extrasRequested]);
 
   // Lazy-load spray_summary (8.5MB) only when explicitly requested
   useEffect(() => {
@@ -770,13 +775,51 @@ const ACTIVE_STADIUMS = ['태장1구장', '태장2구장', '태장3구장'] as c
 
   return (
     <div className="space-y-5">
-      {/* 1. 7이닝 마르코프 타순 최적화기 */}
+      {/* 하위 탭: 7이닝 타순 / 경기 브리핑·스카우팅 */}
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div
+          className="inline-flex bg-canvas p-1 rounded-lg"
+          role="tablist"
+          aria-label="7이닝 타순 및 경기 브리핑 하위 탭"
+        >
+          <button
+            type="button"
+            role="tab"
+            aria-selected={panelTab === 'lineup'}
+            onClick={() => setPanelTab('lineup')}
+            className={`px-3.5 py-1.5 rounded-md text-xs font-extrabold whitespace-nowrap transition-colors ${
+              panelTab === 'lineup' ? 'bg-coral text-white' : 'text-ink-2 hover:text-white'
+            }`}
+          >
+            7이닝 타순
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={panelTab === 'briefing'}
+            onClick={() => setPanelTab('briefing')}
+            className={`px-3.5 py-1.5 rounded-md text-xs font-extrabold whitespace-nowrap transition-colors ${
+              panelTab === 'briefing' ? 'bg-coral text-white' : 'text-ink-2 hover:text-white'
+            }`}
+          >
+            경기 브리핑·스카우팅
+          </button>
+        </div>
+        <span className="text-[11px] text-ink-3">
+          {panelTab === 'lineup'
+            ? '포지션 배치·타순 편성·기대 득점 탐색'
+            : '상대 팀 맞대결·스카우팅·구장 팩터·승리 확률'}
+        </span>
+      </div>
+
+      {panelTab === 'lineup' && (
+      /* 1. 7이닝 타순 최적화기 */
       <section className="bg-card border border-line/80 rounded-xl p-4 sm:p-5 space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-line/70 pb-3">
           <div>
             <h2 className="text-sm sm:text-base font-black text-white flex items-center gap-2">
               <Sparkles className="w-4 h-4 text-amber-400 shrink-0" />
-              7이닝 순환 마르코프 타순 최적화 ({summary?.team})
+              7이닝 타순 최적화 ({summary?.team})
             </h2>
             <p className="text-[11px] text-ink-3 mt-0.5">
               {activeYear === 'ALL' || statWindow === '1yr'
@@ -1001,11 +1044,10 @@ const ACTIVE_STADIUMS = ['태장1구장', '태장2구장', '태장3구장'] as c
                       {idx + 1}
                     </span>
 
-                    <select
-                      value={posCode}
-                      onChange={(e) => setBatterFieldPos(row.player.id, e.target.value as FieldPosCode)}
-                      aria-label={`${idx + 1}번 타자 수비 포지션`}
-                      className={`h-6 px-1.5 rounded text-[11px] font-black border outline-none cursor-pointer shrink-0 ${
+                    {/* 수비 포지션 변경은 위 그라운드 오더지·포지션 표에서만 가능 (중복 셀렉트 제거) */}
+                    <span
+                      title={`수비 포지션: ${FIELD_POS_META[posCode]?.label || FIELD_POS_META[posCode]?.short}`}
+                      className={`inline-flex items-center h-6 px-1.5 rounded text-[11px] font-black border shrink-0 ${
                         posCode === 'DH'
                           ? 'bg-violet-500/20 border-violet-400/40 text-violet-200'
                           : posCode === 'P'
@@ -1013,12 +1055,8 @@ const ACTIVE_STADIUMS = ['태장1구장', '태장2구장', '태장3구장'] as c
                             : 'bg-emerald-500/15 border-emerald-400/35 text-emerald-300'
                       }`}
                     >
-                      {BATTING_POS_CODES.map((c) => (
-                        <option key={c} value={c} className="bg-card text-white">
-                          {FIELD_POS_META[c].short}
-                        </option>
-                      ))}
-                    </select>
+                      {FIELD_POS_META[posCode]?.short}
+                    </span>
 
                     <div className="flex-1 min-w-0">
                       <div className="flex flex-wrap items-center gap-1.5 min-w-0">
@@ -1074,7 +1112,7 @@ const ACTIVE_STADIUMS = ['태장1구장', '태장2구장', '태장3구장'] as c
           <div className="lg:col-span-5 space-y-3">
             <div className="bg-canvas/85 border border-line/70 rounded-xl p-4 space-y-3">
               <div className="flex items-center justify-between gap-2">
-                <h3 className="text-xs font-extrabold text-white">7이닝 기대 득점 (Markov)</h3>
+                <h3 className="text-xs font-extrabold text-white">7이닝 기대 득점</h3>
                 {result && (
                   <button
                     onClick={applyBestOrder}
@@ -1111,7 +1149,7 @@ const ACTIVE_STADIUMS = ['태장1구장', '태장2구장', '태장3구장'] as c
 
                   {history.length >= 2 && (
                     <div className="space-y-1">
-                      <p className="text-[11px] text-ink-3">Multi-start 2-opt 최적화 수렴 곡선</p>
+                      <p className="text-[11px] text-ink-3">탐색 수렴 곡선 (기대 득점 변화)</p>
                       <svg viewBox="0 0 280 76" className="w-full h-20 bg-card rounded-lg border border-line/50">
                         <polyline
                           fill="none"
@@ -1149,7 +1187,7 @@ const ACTIVE_STADIUMS = ['태장1구장', '태장2구장', '태장3구장'] as c
                 </>
               ) : (
                 <p className="text-xs text-ink-3 py-3">
-                  위 로스터에서 원하는 선수를 타순에 넣은 뒤 <strong className="text-slate-200">최적 타순 탐색</strong>을 누르면 24상태 7이닝 마르코프 체인으로 기대 득점을 계산합니다.
+                  위 로스터에서 원하는 선수를 타순에 넣은 뒤 <strong className="text-slate-200">최적 타순 탐색</strong>을 누르면 7이닝 기대 득점을 계산합니다.
                 </p>
               )}
 
@@ -1162,7 +1200,7 @@ const ACTIVE_STADIUMS = ['태장1구장', '태장2구장', '태장3구장'] as c
             {markovInfo && (
               <div className="bg-canvas/85 border border-line/70 rounded-xl p-4 space-y-2.5">
                 <div className="flex flex-wrap items-center justify-between gap-1">
-                  <h3 className="text-xs font-extrabold text-white">원주 자체 7이닝 Markov wOBA 가중치</h3>
+                  <h3 className="text-xs font-extrabold text-white">원주 리그 7이닝 wOBA 가중치</h3>
                   <span className="text-[11px] font-mono text-brand-soft">
                     실측 {markovInfo.actualR7}점 ≈ 보정 {markovInfo.calibratedR7}점
                   </span>
@@ -1188,27 +1226,25 @@ const ACTIVE_STADIUMS = ['태장1구장', '태장2구장', '태장3구장'] as c
             )}
           </div>
         </div>
-      </section>
 
-      {/* 대용량 스카우팅·ML·구장팩터·왕조 데이터 온디맨드 로드 안내 */}
-      {!extrasRequested && (
-        <div className="bg-card/80 border border-line/70 rounded-xl px-4 py-3 flex flex-wrap items-center justify-between gap-2">
-          <div className="text-xs text-ink-2">
-            초기 로딩 속도를 위해 <strong className="text-white">상대 스카우팅·Elo·구장 팩터·승리확률·왕조 데이터</strong>는 필요할 때 불러옵니다.
-          </div>
-          <button
-            type="button"
-            onClick={() => setExtrasRequested(true)}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-brand/20 hover:bg-brand/30 border border-brand/40 text-xs font-bold text-brand-soft whitespace-nowrap transition-colors"
-          >
-            <Sparkles className="w-3.5 h-3.5" />
-            상세 분석 데이터 불러오기
-          </button>
-        </div>
+        <MethodologyDetails>
+          <p>
+            • 타순 탐색: 여러 출발 타순에서 2-opt(두 자리 맞바꾸기) 지역 탐색을 반복하는
+            Multi-start 2-opt로 기대 득점이 가장 높은 순서를 찾습니다. 수렴 곡선은 탐색 단계별 기대 득점 변화입니다.
+          </p>
+          <p>
+            • 기대 득점: 타순 × 주자·아웃 상태(24상태)의 7이닝 마르코프 체인으로 계산하며,
+            원주 리그 7이닝 실측 wOBA 가중치·실책출루·도루/폭투 진루를 반영합니다.
+          </p>
+        </MethodologyDetails>
+      </section>
       )}
+
+      {panelTab === 'briefing' && (
+        <>
       {extrasLoading && (
         <div className="bg-card/70 border border-brand/30 rounded-xl px-4 py-2 text-xs text-brand-soft">
-          상세 분석 데이터를 불러오는 중입니다...
+          경기 브리핑·스카우팅 데이터(상대 전력·구장 팩터·승리확률)를 불러오는 중입니다...
         </div>
       )}
 
@@ -1413,7 +1449,7 @@ const ACTIVE_STADIUMS = ['태장1구장', '태장2구장', '태장3구장'] as c
           <div className="flex items-center justify-between gap-2">
             <h3 className="text-sm font-bold text-white flex items-center gap-1.5">
               <Users className="w-4 h-4 text-emerald-400" />
-              구단 로스터 연속성 (Jaccard 왕조 지수)
+              구단 로스터 연속성 (왕조 지수)
             </h3>
             <span className="text-[11px] text-ink-3">이분 그래프 분석</span>
           </div>
@@ -1686,13 +1722,6 @@ const ACTIVE_STADIUMS = ['태장1구장', '태장2구장', '태장3구장'] as c
                       <span className="font-mono text-rose-300">
                         {gameMl.errorAnalytics.leagueCurve[3].winPct}%
                       </span>
-                      {gameMl.errorAnalytics.inningRisk?.length
-                        ? ` · 1~4회 실책 집중 ${Math.round(
-                            gameMl.errorAnalytics.inningRisk
-                              .filter((x) => x.inning <= 4)
-                              .reduce((s, x) => s + x.pct, 0)
-                          )}%`
-                        : ''}
                     </p>
                   )}
                 </div>
@@ -1718,8 +1747,7 @@ const ACTIVE_STADIUMS = ['태장1구장', '태장2구장', '태장3구장'] as c
                   </span>
                 )}
                 <span>
-                  {gameMl.winExpectancy.validation.model} 실증 · 테스트 {gameMl.winExpectancy.validation.testStates.toLocaleString()}구간 (LogLoss{' '}
-                  {gameMl.winExpectancy.validation.logLoss.toFixed(3)})
+                  실측 검증 완료 · 테스트 {gameMl.winExpectancy.validation.testStates.toLocaleString()}구간
                 </span>
               </div>
             )}
@@ -1854,6 +1882,23 @@ const ACTIVE_STADIUMS = ['태장1구장', '태장2구장', '태장3구장'] as c
             );
           })()}
         </section>
+      )}
+
+        <MethodologyDetails>
+          <p>
+            • 팀 전력: Elo 레이팅과 SRS(상대 전력 보정 득실점)로 팀 파워를 평가하며, 2008~2026 경기 기준 적중률은 {gameMl?.eloValidation?.accuracy ?? 74.3}%입니다.
+          </p>
+          <p>
+            • 구단 로스터 연속성(왕조 지수): 직전 시즌과 현 시즌 로스터의 Jaccard 유사도(교집합/합집합)로 계산합니다.
+          </p>
+          <p>
+            • 승리 확률 모델: 7이닝 상태(이닝·초말·점수차 등)를 HistGB 그래디언트 부스팅으로 학습했습니다.
+            테스트 {gameMl?.winExpectancy?.validation?.testStates?.toLocaleString?.() ?? '—'}구간(2025~2026)에서
+            LogLoss {gameMl?.winExpectancy?.validation?.logLoss?.toFixed?.(3) ?? '—'}(낮을수록 정확, 로지스틱 기준선 {' '}
+            {gameMl?.winExpectancy?.validation?.lrLogLoss?.toFixed?.(3) ?? '—'} 대비 개선)을 기록했습니다.
+          </p>
+        </MethodologyDetails>
+        </>
       )}
       <ShareCardPreviewModal card={previewCard} onClose={() => setPreviewCard(null)} />
     </div>

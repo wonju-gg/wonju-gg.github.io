@@ -26,7 +26,7 @@ import {
   type RecordCategory,
   type RecordFamily
 } from '../records';
-import { LEAGUES_CONFIG } from './Shared';
+import { LEAGUES_CONFIG, rowActivateProps } from './Shared';
 import { PageHero, Pill, RankNumber } from './Chrome';
 
 // ============================================================================
@@ -368,8 +368,8 @@ function RecordTable({
           {rows.map((row) => (
             <tr
               key={`${row.player.id}-${row.year}-${row.competition}`}
-              onClick={() => onOpen(row.player.id)}
-              className="h-12 cursor-pointer hover:bg-white/[0.04] transition-colors"
+              {...rowActivateProps(() => onOpen(row.player.id), `${row.player.name} 선수 도감 열기`)}
+              className="h-12 cursor-pointer hover:bg-white/[0.04] focus-visible:bg-white/[0.06] focus-visible:outline focus-visible:outline-1 focus-visible:outline-brand transition-colors"
             >
               {columns.map((col) => (
                 <td key={col.key} className={`px-1.5 sm:px-2 ${col.align === 'right' ? 'text-right' : 'text-left'} text-xs sm:text-sm ${col.className || ''}`}>
@@ -417,7 +417,9 @@ export default function RecordsView({
   const [categoryKey, setCategoryKey] = useState<RecordCategory['key']>('avg');
   const [pitcherCatKey, setPitcherCatKey] = useState<PitcherRecordCategory['key']>('eraSafe');
   const [yearChoice, setYearChoice] = useState('');
-  const [family, setFamily] = useState<RecordFamily>('북원');
+  // 역대 1위 보드와 구단 수비·타이틀 보드는 서로 다른 리그를 볼 수 있게 상태를 분리한다
+  const [leaderFamily, setLeaderFamily] = useState<RecordFamily>('북원');
+  const [titleFamily, setTitleFamily] = useState<RecordFamily>('북원');
   const [limit, setLimit] = useState(20);
   const [envOpen, setEnvOpen] = useState(false);
   const [mathPriors, setMathPriors] = useState<MathPriorsData | null>(null);
@@ -576,8 +578,8 @@ export default function RecordsView({
     [position, careerEntries, category]
   );
   const leaderRows = useMemo(
-    () => (position === 'BATTER' && mode === 'leaders' ? getYearLeaders(seasonEntries, family, category) : []),
-    [position, mode, seasonEntries, family, category]
+    () => (position === 'BATTER' && mode === 'leaders' ? getYearLeaders(seasonEntries, leaderFamily, category) : []),
+    [position, mode, seasonEntries, leaderFamily, category]
   );
   const pitcherCareerRows = useMemo(
     () => (position === 'PITCHER' ? rankPitcherEntries(pitcherCareerEntries, pitcherCategory) : []),
@@ -586,9 +588,9 @@ export default function RecordsView({
   const pitcherLeaderRows = useMemo(
     () =>
       position === 'PITCHER' && mode === 'leaders'
-        ? getPitcherYearLeaders(pitcherSeasonEntries, family, pitcherCategory)
+        ? getPitcherYearLeaders(pitcherSeasonEntries, leaderFamily, pitcherCategory)
         : [],
-    [position, mode, pitcherSeasonEntries, family, pitcherCategory]
+    [position, mode, pitcherSeasonEntries, leaderFamily, pitcherCategory]
   );
 
   return (
@@ -720,9 +722,9 @@ export default function RecordsView({
                 {RECORD_FAMILIES.map((f) => (
                   <button
                     key={f}
-                    onClick={() => setFamily(f)}
+                    onClick={() => setLeaderFamily(f)}
                     className={`rounded-md text-sm font-medium transition-colors ${
-                      family === f ? 'bg-brand text-white' : 'text-ink-2 hover:text-white'
+                      leaderFamily === f ? 'bg-brand text-white' : 'text-ink-2 hover:text-white'
                     }`}
                   >
                     {FAMILY_META[f].league} ({FAMILY_META[f].division})
@@ -825,9 +827,9 @@ export default function RecordsView({
               <section className="bg-card rounded-xl p-4">
                 <div className="flex items-center justify-between gap-2 mb-3">
                   <h2 className="text-lg font-semibold text-white tracking-tight">
-                    {FAMILY_META[family].league} 역대 연도별 {category.label} 1위
+                    {FAMILY_META[leaderFamily].league} 역대 연도별 {category.label} 1위
                   </h2>
-                  <Pill tone={FAMILY_META[family].tone}>{FAMILY_META[family].division}</Pill>
+                  <Pill tone={FAMILY_META[leaderFamily].tone}>{FAMILY_META[leaderFamily].division}</Pill>
                 </div>
                 <RecordTable
                   columns={buildColumns('leaders', category, true)}
@@ -920,9 +922,9 @@ export default function RecordsView({
               <section className="bg-card rounded-xl p-4">
                 <div className="flex items-center justify-between gap-2 mb-3">
                   <h2 className="text-lg font-semibold text-white tracking-tight">
-                    {FAMILY_META[family].league} 역대 연도별 {pitcherCategory.label} 1위
+                    {FAMILY_META[leaderFamily].league} 역대 연도별 {pitcherCategory.label} 1위
                   </h2>
-                  <Pill tone={FAMILY_META[family].tone}>{FAMILY_META[family].division}</Pill>
+                  <Pill tone={FAMILY_META[leaderFamily].tone}>{FAMILY_META[leaderFamily].division}</Pill>
                 </div>
                 <RecordTable
                   columns={buildPitcherColumns('leaders', pitcherCategory, true)}
@@ -966,7 +968,7 @@ export default function RecordsView({
         {/* 구단 수비 · 팀워크 타이틀 보드 (시즌 5관왕 스포트라이트 + 다관왕 명예의 전당 + 연도 매트릭스) */}
         {gameMl?.errorAnalytics?.teamTitlesHall && gameMl.errorAnalytics.teamTitlesHall.length > 0 && (() => {
           const ea = gameMl.errorAnalytics!;
-          const divKey = family === '영서' ? '영서' : '북원';
+          const divKey = titleFamily === '영서' ? '영서' : '북원';
           const divFiltered = ea.teamTitlesHall.filter((t) => t.div === divKey);
           const availableSeasons = Array.from(new Set(divFiltered.map((t) => t.season))).sort((a, b) => b - a);
           const activeSeason =
@@ -1069,7 +1071,7 @@ export default function RecordsView({
 
           return (
             <section className="bg-card border border-line/80 rounded-xl p-4 sm:p-5 space-y-4">
-              {/* 헤더 + 리그 전환 + 실책 승률 미니 게이지 */}
+              {/* 헤더 + 리그 전환 */}
               <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
                 <div className="flex flex-wrap items-center gap-2">
                   <Trophy className="w-4 h-4 text-amber-400 shrink-0" />
@@ -1082,7 +1084,7 @@ export default function RecordsView({
                         key={lg}
                         type="button"
                         onClick={() => {
-                          setFamily(lg);
+                          setTitleFamily(lg);
                           setTitleFilterTeam(null);
                           setTitleSeason(null);
                         }}
@@ -1098,30 +1100,84 @@ export default function RecordsView({
                   </div>
                 </div>
 
-                {curveZero && curveThreePlus && (
-                  <div className="flex flex-wrap items-center gap-2.5 bg-card-2/70 border border-line/60 rounded-lg px-3 py-1.5 text-[11px]">
-                    <span className="inline-flex items-center gap-1 text-ink-3">
-                      <Shield className="w-3.5 h-3.5 text-emerald-400" />
-                      원주 승률
-                    </span>
-                    <div className="flex items-center gap-1.5">
-                      <span className="text-emerald-300 font-bold tabular-nums">무실책 {curveZero.winPct}%</span>
-                      <div className="w-20 h-1.5 rounded-full bg-rose-500/35 overflow-hidden flex">
-                        <div
-                          className="h-full bg-emerald-400 rounded-l-full"
-                          style={{ width: `${Math.min(100, Math.max(10, curveZero.winPct))}%` }}
-                        />
-                      </div>
-                      <span className="text-rose-300 font-bold tabular-nums">3E+ {curveThreePlus.winPct}%</span>
-                    </div>
-                    {winGap && (
-                      <span className="px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-300 font-mono font-bold tabular-nums">
-                        +{winGap}%p
-                      </span>
-                    )}
-                  </div>
+                {curveZero && curveThreePlus && winGap && (
+                  <span className="text-[11px] text-ink-2 bg-card-2/70 border border-line/60 rounded-lg px-3 py-1.5">
+                    무실책 승률이 3실책+보다 <strong className="text-emerald-300 font-mono">+{winGap}%p</strong> 높습니다
+                  </span>
                 )}
               </div>
+
+              {/* 리그 전체 실책별 승률 곡선 — 이 화면에서만 전체 곡선으로 단일화 */}
+              {ea.leagueCurve && ea.leagueCurve.length >= 2 && (() => {
+                const curve = ea.leagueCurve;
+                const vals = curve.map((c) => c.winPct);
+                const yMin = Math.max(0, Math.floor(Math.min(...vals) / 10) * 10 - 4);
+                const yMax = Math.min(100, Math.ceil(Math.max(...vals) / 10) * 10 + 4);
+                const cW = 440;
+                const cH = 166;
+                const cPadL = 36;
+                const cPadR = 26;
+                const cPadT = 22;
+                const cPadB = 32;
+                const pW = cW - cPadL - cPadR;
+                const pH = cH - cPadT - cPadB;
+                const xAt = (i: number) => cPadL + (i / Math.max(1, curve.length - 1)) * pW;
+                const yAt = (v: number) => cPadT + pH - ((v - yMin) / Math.max(1, yMax - yMin)) * pH;
+                const pts = curve.map((c, i) => `${xAt(i).toFixed(1)},${yAt(c.winPct).toFixed(1)}`).join(' ');
+                const yMid = (yMin + yMax) / 2;
+                return (
+                  <div className="bg-canvas/75 border border-line/70 rounded-xl p-3 sm:p-4 space-y-2">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="inline-flex items-center gap-1.5 text-xs font-extrabold text-white">
+                        <Shield className="w-3.5 h-3.5 text-emerald-400" />
+                        원주 리그 실책별 승률 곡선
+                        <span className="text-[11px] font-normal text-ink-3">(전체 리그 · 2008~2026 박스스코어 실측)</span>
+                      </span>
+                      <span className="text-[11px] text-ink-3">실책이 늘수록 승률이 어떻게 달라지는지 보여줍니다</span>
+                    </div>
+                    <svg
+                      viewBox={`0 0 ${cW} ${cH}`}
+                      className="w-full h-40 sm:h-44 overflow-visible"
+                      role="img"
+                      aria-label={`원주 리그 실책별 승률 곡선: ${curve.map((c) => `${c.label} ${c.winPct}%`).join(', ')}`}
+                    >
+                      {[yMin, yMid, yMax].map((v) => (
+                        <g key={v}>
+                          <line x1={cPadL} y1={yAt(v)} x2={cW - cPadR} y2={yAt(v)} stroke="#2e2e3a" strokeDasharray="2 3" />
+                          <text x={cPadL - 6} y={yAt(v) + 3} textAnchor="end" fill="#9494a8" fontSize="9.5">
+                            {Math.round(v)}%
+                          </text>
+                        </g>
+                      ))}
+                      <polyline fill="none" stroke="#34d399" strokeWidth="2.4" points={pts} />
+                      {curve.map((c, i) => (
+                        <g key={c.key}>
+                          <circle
+                            cx={xAt(i)}
+                            cy={yAt(c.winPct)}
+                            r="4.2"
+                            fill={i === 0 ? '#34d399' : i === curve.length - 1 ? '#fb7185' : '#38bdf8'}
+                            stroke="#131418"
+                            strokeWidth="1.5"
+                          />
+                          <text x={xAt(i)} y={yAt(c.winPct) - 9} textAnchor="middle" fill="#e2e8f0" fontSize="10.5" fontWeight="bold">
+                            {c.winPct}%
+                          </text>
+                          <text x={xAt(i)} y={cH - 13} textAnchor="middle" fill="#9e9eb1" fontSize="9.5">
+                            {c.label.replace(' (0E)', '').replace(' 이상', '+')}
+                          </text>
+                          <text x={xAt(i)} y={cH - 2} textAnchor="middle" fill="#6b7280" fontSize="8.5">
+                            {c.g.toLocaleString()}경기
+                          </text>
+                        </g>
+                      ))}
+                    </svg>
+                    <p className="text-[11px] text-ink-3 leading-relaxed">
+                      실책별 리그 전체 승률 곡선은 이 화면에서만 자세히 볼 수 있고, 팀 전력·경기 브리핑 화면에는 핵심 요약 수치만 표시됩니다.
+                    </p>
+                  </div>
+                );
+              })()}
 
               {/* 역대 다관왕 구단 명예의 전당 스트립 */}
               {dynastyTop.length > 0 && (
@@ -1281,7 +1337,7 @@ export default function RecordsView({
                               return (
                                 <tr
                                   key={yr}
-                                  onClick={() => setTitleSeason(yr)}
+                                  {...rowActivateProps(() => setTitleSeason(yr), `${yr}시즌 타이틀 보기`)}
                                   className={`cursor-pointer transition-colors ${
                                     isActiveRow ? 'bg-brand/10' : 'hover:bg-white/[0.03]'
                                   }`}

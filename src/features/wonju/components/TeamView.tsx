@@ -10,7 +10,7 @@ import {
 import { buildTeamLeaderboard, buildTeamSummary, getTeamDirectory, getTeamYears } from '../team';
 import { loadGameMlInsights, type GameMlInsightsData } from '../math/mathData';
 import { PageHero, Pill } from './Chrome';
-import { DivisionChip, TierBadge } from './Shared';
+import { DivisionChip, HelpTip, MethodologyDetails, TierBadge, rowActivateProps } from './Shared';
 import { LineupOptimizerPanel } from './LineupOptimizerPanel';
 
 export default function TeamView({
@@ -870,11 +870,13 @@ export default function TeamView({
                               {myRel.balanceTag}
                             </span>
                           </div>
-                          <span
-                            title="2026 시즌 정규 타순 타석 비중 기반 Shannon 정규화 엔트로피(100%에 가까울수록 전 타선 균등 분산)"
-                            className="text-[11px] font-mono text-ink-2 tabular-nums"
-                          >
+                          <span className="inline-flex items-center gap-1 text-[11px] font-mono text-ink-2 tabular-nums">
                             타선 분산 균형도 <strong className="text-white">{myRel.entropyPct.toFixed(1)}%</strong> ({myRel.g}경기)
+                            <HelpTip
+                              text="타석을 타순별로 얼마나 고르게 배분했는지 보여주는 지표입니다. 100%에 가까울수록 모든 타선이 균등하게 타석을 가집니다."
+                              label="타선 분산 균형도 설명"
+                              align="right"
+                            />
                           </span>
                         </div>
                         <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
@@ -902,6 +904,18 @@ export default function TeamView({
                       </div>
                     );
                   })()}
+
+                  {gameMl?.teamReliance && (
+                    <MethodologyDetails>
+                      <p>
+                        • 타선 분산 균형도: 2026 시즌 정규 타순의 타석 비중을 Shannon 정규화 엔트로피(0~100%)로 나타냈습니다.
+                        100%에 가까울수록 전 타선이 귤등하게 타석을 가집니다.
+                      </p>
+                      <p>
+                        • 합류 시 7이닝 기여: 해당 선수가 합류할 때 팀 7이닝 기대 득점이 얼마나 늘어나는지 마르코프 체인으로 계산한 값입니다.
+                      </p>
+                    </MethodologyDetails>
+                  )}
 
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
                     <div className="bg-emerald-500/5 border border-emerald-500/25 rounded-xl p-3.5 space-y-2">
@@ -977,8 +991,8 @@ export default function TeamView({
                       {summary.batterRoster.map((r) => (
                         <tr
                           key={r.player.id}
-                          onClick={() => onOpenPlayer(r.player.id, 'BATTER')}
-                          className="hover:bg-white/[0.04] cursor-pointer transition-colors"
+                          {...rowActivateProps(() => onOpenPlayer(r.player.id, 'BATTER'), `${r.player.name} 선수 도감 열기`)}
+                          className="hover:bg-white/[0.04] focus-visible:bg-white/[0.06] focus-visible:outline focus-visible:outline-1 focus-visible:outline-brand cursor-pointer transition-colors"
                         >
                           <td className="sticky-col sticky-col-edge left-0 py-2.5 px-2.5 sm:px-3 font-semibold text-white">
                             <span className="block whitespace-nowrap" title={r.player.name}>{r.player.name}</span>
@@ -1021,8 +1035,8 @@ export default function TeamView({
                         summary.pitcherRoster.map((r) => (
                           <tr
                             key={r.player.id}
-                            onClick={() => onOpenPlayer(r.player.id, 'PITCHER')}
-                            className="hover:bg-white/[0.04] cursor-pointer transition-colors"
+                            {...rowActivateProps(() => onOpenPlayer(r.player.id, 'PITCHER'), `${r.player.name} 선수 도감 열기`)}
+                            className="hover:bg-white/[0.04] focus-visible:bg-white/[0.06] focus-visible:outline focus-visible:outline-1 focus-visible:outline-brand cursor-pointer transition-colors"
                           >
                             <td className="sticky-col sticky-col-edge left-0 py-2.5 px-2.5 sm:px-3 font-semibold text-white">
                               <span className="block whitespace-nowrap" title={r.player.name}>{r.player.name}</span>
@@ -1127,14 +1141,14 @@ export default function TeamView({
                         return (
                           <tr
                             key={`${boardLeague}-${row.team}`}
-                            onClick={() => {
+                            {...rowActivateProps(() => {
                               if (leagueFilter !== '전체 리그' && leagueFilter !== boardLeague) {
                                 setLeagueFilter(boardLeague);
                               }
                               onSelectTeam(row.team);
                               window.scrollTo({ top: 0, behavior: 'smooth' });
-                            }}
-                            className={`hover:bg-white/[0.04] cursor-pointer transition-colors ${
+                            }, `${row.team} 팀 전력 보기`)}
+                            className={`hover:bg-white/[0.04] focus-visible:bg-white/[0.06] focus-visible:outline focus-visible:outline-1 focus-visible:outline-brand cursor-pointer transition-colors ${
                               row.team === activeTeam ? 'bg-brand/10' : ''
                             }`}
                           >

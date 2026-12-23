@@ -9,6 +9,7 @@ import {
   type MathPriorsData,
 } from '../math/mathData';
 import { computeBatterStats, formatRate } from '../domain';
+import { HelpTip, MethodologyDetails } from './Shared';
 
 interface ProfileMathLabCardProps {
   playerId: string;
@@ -313,12 +314,14 @@ export function ProfileMathLabCard({
 
         {/* 통계적으로 유의미한 급성장 시즌에만 노출되는 배지 */}
         {mip && (
-          <span
-            title={`전년(${mip.prevYear}) 대비 OPS +${mip.delta.toFixed(3)} 상승 (통계 검증 z=${mip.z}, BH-FDR q=${mip.q})`}
-            className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-gradient-to-r from-amber-500/20 to-rose-500/20 border border-amber-400/50 text-xs font-black text-amber-200 whitespace-nowrap"
-          >
+          <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-gradient-to-r from-amber-500/20 to-rose-500/20 border border-amber-400/50 text-xs font-black text-amber-200 whitespace-nowrap">
             <Award className="w-3.5 h-3.5 text-amber-300" />
             올 시즌 급성장 선정 ({mip.year} · 전년 대비 +{mip.delta.toFixed(3)})
+            <HelpTip
+              text={`전년(${mip.prevYear}) 대비 OPS가 통계적으로 유의하게 상승한 선수입니다. 우연이 아닌 성장인지 검증했으며, 상세 수치는 아래 '분석 방법론'에서 확인할 수 있습니다.`}
+              label="급성장 선정 기준 설명"
+              align="right"
+            />
           </span>
         )}
       </div>
@@ -407,24 +410,13 @@ export function ProfileMathLabCard({
                 원주리그 타자 {cvMain.n}명의 실제 시즌으로 검증한 결과,{' '}
                 <strong className="text-white">{(cvMain.cov90 * 100).toFixed(1)}%</strong>가 AI 예상 범위 안에 적중했습니다.
               </p>
-              <details className="text-[11px] text-ink-3">
-                <summary className="cursor-pointer hover:text-ink-2 select-none inline-flex items-center gap-1">
-                  ⓘ AI 예측 모델 상세 검증 수치 보기
-                </summary>
-                <p className="mt-1 pl-3 border-l border-line/70">
-                  다변량 컴포넌트 GBDT (wMAE {cvMain.wMAE.toFixed(3)} · wRMSE {cvMain.wRMSE.toFixed(3)})
-                  {cvKalman ? ` · OU-Kalman 평균 회귀 필터 (wMAE ${cvKalman.wMAE.toFixed(3)})` : ''} ·{' '}
-                  {(cvMain.intervalMethod || 'cqr').toUpperCase()} 적응형 90% 구간 실측 커버리지{' '}
-                  {(cvMain.cov90 * 100).toFixed(1)}%
-                </p>
-              </details>
             </div>
           )}
         </div>
       )}
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
-        {/* 1. 좌측: OU-Kalman Smoothed 기량 추세 + 스카우팅 4종 요약 + 박스스코어 실전 ML */}
+        {/* 1. 좌측: 잠재 기량 추세 + 스카우팅 진단 요약 + 박스스코어 실전 ML */}
         {(allBandPts.length >= 2 || batterS) && (
           <div className="lg:col-span-7 space-y-3">
             {allBandPts.length >= 2 && (
@@ -432,7 +424,7 @@ export function ProfileMathLabCard({
                 <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
                   <span className="font-extrabold text-white inline-flex items-center gap-1.5">
                     <TrendingUp className="w-3.5 h-3.5 text-cyan-400" />
-                    잠재 기량 추세(Kalman) &amp; {nextYear} {beatsBaseline && cf ? '실측 예측' : '추세 연장'} 범위
+                    잠재 기량 추세 및 {nextYear} {beatsBaseline && cf ? '실측 예측' : '추세 연장'} 범위
                   </span>
                   {nextMu != null && nextLo != null && nextHi != null && (
                     <span className="text-[11px] font-mono text-cyan-300 tabular-nums">
@@ -509,7 +501,7 @@ export function ProfileMathLabCard({
                   </span>
                 </div>
 
-                {/* 하단 4종 실전 스카우팅 진단 요약 스트립 */}
+                {/* 하단 3종 실전 스카우팅 진단 요약 스트립 (중복됐던 '선구안·50타석' 카드는 제거) */}
                 {(() => {
                   const lastObserved = [...allBandPts].reverse().find((p) => !p.isNext);
                   const latestSeason = selfBatter?.seasons?.[0] || null;
@@ -518,15 +510,9 @@ export function ProfileMathLabCard({
                   const rawRef = latestSeasonOps ?? lastObserved?.raw ?? null;
                   const gapTrend = rawRef != null && lastObserved ? rawRef - lastObserved.mu : null;
                   const bandHalf = nextHi != null && nextLo != null ? (nextHi - nextLo) / 2 : null;
-                  const bbkVal =
-                    selfStats && selfStats.so > 0
-                      ? (selfStats.bb / selfStats.so).toFixed(2)
-                      : selfStats
-                        ? String(selfStats.bb)
-                        : null;
 
                   return (
-                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 pt-2.5 border-t border-line/60 text-center">
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 pt-2.5 border-t border-line/60 text-center">
                       <div className="bg-card-2 rounded-lg p-2">
                         <p className="text-[11px] text-ink-3">최근 실력 흐름</p>
                         <p
@@ -559,7 +545,7 @@ export function ProfileMathLabCard({
                           {peakSeason ? peakSeason.ops.toFixed(3) : '—'}
                         </p>
                         <p className="text-[11px] font-mono text-ink-3 mt-0.5 tabular-nums">
-                          {peakSeason ? `'${peakSeason.year.slice(2)} · 통산 ${selfStats ? selfStats.ops.toFixed(3) : '—'}` : '—'}
+                          {peakSeason ? `'${peakSeason.year.slice(2)} 시즌 최고` : '—'}
                         </p>
                       </div>
 
@@ -570,20 +556,6 @@ export function ProfileMathLabCard({
                         </p>
                         <p className="text-[11px] text-ink-3 mt-0.5">
                           {bandHalf == null ? '—' : bandHalf <= 0.22 ? '기복 적은 안정형' : bandHalf <= 0.34 ? '표준 변동폭' : '소표본·고변동'}
-                        </p>
-                      </div>
-
-                      <div className="bg-card-2 rounded-lg p-2">
-                        <p className="text-[11px] text-ink-3">선구안 · 50타석</p>
-                        <p className="text-sm font-black font-mono text-emerald-300 mt-0.5 tabular-nums">
-                          {bbkVal != null ? `볼넷/삼진 ${bbkVal}` : '—'}
-                        </p>
-                        <p className="text-[11px] font-mono text-ink-3 mt-0.5 tabular-nums">
-                          {cf?.exp50
-                            ? `기대 ${cf.exp50.h}안 · ${cf.exp50.hr}홈`
-                            : selfStats
-                              ? `통산 ${formatRate(selfStats.avg)}`
-                              : '—'}
                         </p>
                       </div>
                     </div>
@@ -696,25 +668,6 @@ export function ProfileMathLabCard({
                   </div>
                 )}
 
-                {batterS.dnaPeers && batterS.dnaPeers.length > 0 && (
-                  <div className="flex flex-wrap items-center gap-1.5 pt-1 text-[11px]">
-                    <span className="text-ink-3 mr-0.5">플레이 스타일 닮은꼴:</span>
-                    {batterS.dnaPeers.map(([peerId, simPct]) => {
-                      const peer = batterLookup.get(peerId);
-                      return (
-                        <button
-                          key={peerId}
-                          type="button"
-                          onClick={() => onOpenPlayer(peerId, 'BATTER')}
-                          className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-card-2 hover:bg-white/[0.08] border border-line/70 text-slate-200 transition-colors"
-                        >
-                          <span className="font-bold text-white">{peer?.name || peerId.slice(0, 6)}</span>
-                          <span className="font-mono text-emerald-300 font-bold">{simPct}%</span>
-                        </button>
-                      );
-                    })}
-                  </div>
-                )}
               </div>
             )}
           </div>
@@ -728,6 +681,11 @@ export function ProfileMathLabCard({
                 <h3 className="text-xs font-extrabold text-white flex items-center gap-1.5">
                   <Compass className="w-3.5 h-3.5 text-emerald-400" />
                   성장 그래프가 비슷한 원주 레전드 TOP 3
+                  <HelpTip
+                    text="연도별 성장 궤적의 모양이 얼마나 비슷한지 비교해 고른 선수입니다. 클릭하면 그 선수 도감으로 이동합니다."
+                    label="성장 그래프 닮은 레전드 설명"
+                    align="left"
+                  />
                 </h3>
                 <span className="text-[11px] text-ink-3">클릭해 도감 이동</span>
               </div>
@@ -741,7 +699,7 @@ export function ProfileMathLabCard({
                     <button
                       key={lid}
                       type="button"
-                      title={`연도별 성장 궤적 유사도 ${simPct}% (DTW 거리 ${dist.toFixed(3)})`}
+                      title={`연도별 성장 궤적 유사도 ${simPct}%`}
                       onClick={() => onOpenPlayer(lid, 'BATTER')}
                       className="w-full px-3 py-2 rounded-lg bg-card-2 hover:bg-white/[0.06] flex items-center justify-between gap-2 text-left transition-colors"
                     >
@@ -778,7 +736,7 @@ export function ProfileMathLabCard({
                   <h3 className="text-xs font-extrabold text-white">표본 신뢰도 &amp; 95% 진짜 실력 구간</h3>
                 </div>
                 <span className="text-[11px] font-mono text-ink-3">
-                  원주 KR-21 안정화 기준(50% 신뢰 타석 M 반영)
+                  표본 안정화 기준 반영
                 </span>
               </div>
               <div
@@ -831,12 +789,13 @@ export function ProfileMathLabCard({
                     </span>
                   )}
                   {oppAdj && (
-                    <span
-                      title={`최근 2년 상대 투수진 난이도 Ridge 보정 (${oppAdj.den}타수+출루 기준)`}
-                      className="text-[11px] px-2 py-0.5 rounded bg-sky-500/15 border border-sky-400/35 text-sky-200 font-bold tabular-nums"
-                    >
+                    <span className="inline-flex items-center gap-1 text-[11px] px-2 py-0.5 rounded bg-sky-500/15 border border-sky-400/35 text-sky-200 font-bold tabular-nums">
                       상대 투수력 보정 {oppAdj.delta >= 0 ? '+' : ''}
                       {oppAdj.delta.toFixed(3)} wOBA
+                      <HelpTip
+                        text={`최근 2년 동안 상대한 투수진의 난이도를 반영해 보정한 값입니다 (${oppAdj.den}타수+출루 기준). 상대 투수가 평균보다 강했으면 보정값이 플러스로 나타납니다.`}
+                        label="상대 투수력 보정 설명"
+                      />
                     </span>
                   )}
                 </div>
@@ -876,8 +835,14 @@ export function ProfileMathLabCard({
                     <p className="text-[11px] font-mono text-ink-3">기대장타 {formatRate(batterQ.xslg)}</p>
                   )}
                 </div>
-                <div className="bg-card-2 rounded-lg p-2" title="순수 타구 궤적·방향만으로 추정한 기대 인플레이 타율">
-                  <p className="text-[11px] text-ink-3">기대 xBABIP</p>
+                <div className="bg-card-2 rounded-lg p-2">
+                  <p className="text-[11px] text-ink-3 inline-flex items-center gap-1">
+                    기대 xBABIP
+                    <HelpTip
+                      text="순수 타구 궤적·방향만으로 추정한 기대 인플레이 타율입니다."
+                      label="기대 xBABIP 설명"
+                    />
+                  </p>
                   <p className="text-sm font-black font-mono text-emerald-300 tabular-nums">
                     {batterQ.xbabip != null ? formatRate(batterQ.xbabip) : '—'}
                   </p>
@@ -965,8 +930,12 @@ export function ProfileMathLabCard({
               {ttopCurve && ttopCurve.length === 3 && (
                 <div className="pt-2.5 border-t border-line/60 space-y-1.5">
                   <div className="flex flex-wrap items-center justify-between gap-1 text-[11px]">
-                    <span className="font-bold text-slate-200">
-                      원주 리그 타순 바퀴 피로 효과 (Within-Start TTOP)
+                    <span className="inline-flex items-center gap-1.5 font-bold text-slate-200">
+                      원주 리그 타순 바퀴 피로 효과
+                      <HelpTip
+                        text="같은 경기 안에서 타순이 1바퀴·2바퀴·3바퀴로 돌수록 상대 타자 공략이 얼마나 달라지는지 비교한 값입니다."
+                        label="타순 바퀴 피로 효과 설명"
+                      />
                     </span>
                     <span className="font-mono text-ink-3">
                       동일 완투 {ttopCurve[0].starts.toLocaleString()}경기 내 페어링
@@ -1035,6 +1004,26 @@ export function ProfileMathLabCard({
           )}
         </div>
       </div>
+
+      <MethodologyDetails>
+        <p>
+          • 2027 시즌 예상 성적: 다변량 컴포넌트 GBDT 예측에 Conformal(CQR) 적응형 90% 구간을 적용했습니다.
+          {cvMain ? (
+            <>
+              {' '}실측 검증(타자 {cvMain.n}명) wMAE {cvMain.wMAE.toFixed(3)} · wRMSE {cvMain.wRMSE.toFixed(3)} ·
+              구간 적중률 {(cvMain.cov90 * 100).toFixed(1)}%{cvKalman ? ` · 비교 모형 OU-Kalman 평균 회귀 필터 wMAE ${cvKalman.wMAE.toFixed(3)}` : ''}.
+            </>
+          ) : null}
+        </p>
+        <p>• 잠재 기량 추세: 시즌별 성적을 OU-Kalman(평균 회귀 칼만 필터)으로 평활해 기량 추세선과 90% 범위를 추정합니다.</p>
+        <p>
+          • 급성장 선정: 전년 대비 OPS 상승을 z-통계량으로 검증한 뒤 BH-FDR로 다중검정을 보정합니다(mip z={mip?.z ?? '—'}, q={mip?.q ?? '—'}).
+        </p>
+        <p>• 닮은 레전드: 연도별 성장 궤적 간 DTW(동적 시간 워핑) 거리까지 비교해 유사도를 산출합니다.</p>
+        <p>• 상대 투수력 보정은 최근 2년 상대 투수진 난이도를 Ridge 회귀(리지 보정)로 보정한 값입니다.</p>
+        <p>• 타순 바퀴 피로도는 Within-Start TTOP(같은 경기 안 1·2·3번째 바퀴 피OPS 비교)로 계산합니다.</p>
+        <p>• 표본 신뢰도는 원주 KR-21 안정화 기준(50% 신뢰 타석 M 반영)으로 계산합니다.</p>
+      </MethodologyDetails>
     </section>
   );
 }

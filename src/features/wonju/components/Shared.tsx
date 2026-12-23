@@ -1,4 +1,12 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import {
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type KeyboardEvent as ReactKeyboardEvent,
+  type ReactNode,
+  type RefObject
+} from 'react';
 import LEAGUE_RULES from '../../../../config/league-rules.json';
 import { TIER_RULE_SUMMARY } from '../constants';
 import {
@@ -105,6 +113,203 @@ export function getLeagueDivisionBadge(leagueName: string, groupCode?: string) {
   if (leagueName.includes('북원')) return LEAGUES_CONFIG['37']?.division || '2부';
   if (leagueName.includes('영서')) return LEAGUES_CONFIG['38']?.division || '3부';
   return null;
+}
+
+// ============================================================================
+// 3-1. 접근성(A11y) · 모바일 터치 공통 유틸
+// ============================================================================
+
+/** 모달 공통 동작: 배경 스크롤 잠금(닫힐 때 복원) · Escape 닫기 · 포커스 트랩 · 닫힐 때 포커스 복귀 */
+export function useDialogA11y(open: boolean, onClose: () => void, panelRef: RefObject<HTMLElement | null>) {
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
+
+  useEffect(() => {
+    if (!open) return;
+    const prevOverflow = document.body.style.overflow;
+    const prevActive = document.activeElement as HTMLElement | null;
+    document.body.style.overflow = 'hidden';
+
+    const panel = panelRef.current;
+    if (panel) {
+      panel.focus({ preventScroll: true });
+    }
+
+    const focusablesOf = (el: HTMLElement) =>
+      Array.from(
+        el.querySelectorAll<HTMLElement>(
+          'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
+        )
+      ).filter((node) => node.offsetParent !== null);
+
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        onCloseRef.current();
+        return;
+      }
+      if (e.key === 'Tab' && panelRef.current) {
+        const nodes = focusablesOf(panelRef.current);
+        if (nodes.length === 0) {
+          e.preventDefault();
+          return;
+        }
+        const first = nodes[0];
+        const last = nodes[nodes.length - 1];
+        const active = document.activeElement;
+        if (e.shiftKey) {
+          if (active === first || active === panelRef.current) {
+            e.preventDefault();
+            last.focus();
+          }
+        } else if (active === last) {
+          e.preventDefault();
+          first.focus();
+        }
+      }
+    };
+    document.addEventListener('keydown', onKeyDown);
+
+    return () => {
+      document.removeEventListener('keydown', onKeyDown);
+      document.body.style.overflow = prevOverflow;
+      if (prevActive && typeof prevActive.focus === 'function' && document.contains(prevActive)) {
+        prevActive.focus({ preventScroll: true });
+      }
+    };
+  }, [open, panelRef]);
+}
+
+/**
+ * 마우스 호버 전용 title 툴팁을 모바일(터치)에서도 확인할 수 있게 하는 "?" 버튼 + 팝오버.
+ * 팝오버는 position: fixed 로 띄워 표/스크롤 컨테이너 안에서도 잘리지 않게 합니다.
+ */
+export function HelpTip({
+  text,
+  label = '설명 보기',
+  align = 'center',
+  className = ''
+}: {
+  text: string;
+  label?: string;
+  align?: 'left' | 'center' | 'right';
+  className?: string;
+}) {
+  const [open, setOpen] = useState(false);
+  const [pos, setPos] = useState<{ top: number; left: number; width: number } | null>(null);
+  const wrapRef = useRef<HTMLSpanElement>(null);
+  const btnRef = useRef<HTMLButtonElement>(null);
+
+  const place = () => {
+    const btn = btnRef.current;
+    if (!btn) return;
+    const r = btn.getBoundingClientRect();
+    const width = Math.min(260, window.innerWidth - 16);
+    let left = r.left + r.width / 2 - width / 2;
+    if (align === 'left') left = r.left - 8;
+    if (align === 'right') left = r.right - width + 8;
+    left = Math.max(8, Math.min(left, window.innerWidth - width - 8));
+    const top = Math.max(8, Math.min(r.bottom + 6, window.innerHeight - 96));
+    setPos({ top, left, width });
+  };
+
+  useEffect(() => {
+    if (!open) return;
+    const onOutside = (e: Event) => {
+      if (wrapRef.current && !wrapRef.current.contains(e.target as Node)) setOpen(false);
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setOpen(false);
+        btnRef.current?.focus({ preventScroll: true });
+      }
+    };
+    const close = () => setOpen(false);
+    document.addEventListener('mousedown', onOutside);
+    document.addEventListener('touchstart', onOutside);
+    document.addEventListener('keydown', onKey);
+    window.addEventListener('resize', close);
+    window.addEventListener('scroll', close, true);
+    return () => {
+      document.removeEventListener('mousedown', onOutside);
+      document.removeEventListener('touchstart', onOutside);
+      document.removeEventListener('keydown', onKey);
+      window.removeEventListener('resize', close);
+      window.removeEventListener('scroll', close, true);
+    };
+  }, [open]);
+
+  return (
+    <span ref={wrapRef} className={`relative inline-flex align-middle ${className}`}>
+      <button
+        ref={btnRef}
+        type="button"
+        aria-label={label}
+        aria-expanded={open}
+        title={text}
+        onClick={(e) => {
+          e.stopPropagation();
+          if (!open) place();
+          setOpen((v) => !v);
+        }}
+        onKeyDown={(e) => {
+          // 부모 th/tr/div 의 Enter·Space 핸들러로 전파되지 않게 막는다
+          if (e.key === 'Enter' || e.key === ' ') e.stopPropagation();
+        }}
+        className="inline-flex items-center justify-center w-4 h-4 rounded-full bg-card-2 hover:bg-white/10 border border-line/80 text-[10px] font-black text-ink-2 hover:text-white leading-none shrink-0 transition-colors"
+      >
+        ?
+      </button>
+      {open && pos && (
+        <span
+          role="tooltip"
+          style={{ position: 'fixed', top: pos.top, left: pos.left, width: pos.width }}
+          className="z-[70] rounded-lg bg-card-2 border border-line px-2.5 py-2 text-[11px] font-medium text-slate-200 shadow-2xl leading-relaxed normal-case tracking-normal whitespace-normal text-left"
+        >
+          {text}
+        </span>
+      )}
+    </span>
+  );
+}
+
+/** 학술·모델 검증 용어를 접어 두는 "분석 방법론" <details> 영역 */
+export function MethodologyDetails({
+  children,
+  summary = '분석 방법론',
+  className = ''
+}: {
+  children: ReactNode;
+  summary?: string;
+  className?: string;
+}) {
+  return (
+    <details className={`group rounded-xl border border-line/70 bg-canvas/60 text-[11px] text-ink-2 ${className}`}>
+      <summary className="cursor-pointer select-none list-none [&::-webkit-details-marker]:hidden px-3 py-2 inline-flex items-center gap-1.5 font-bold text-ink-2 hover:text-white transition-colors">
+        <BookOpen className="w-3.5 h-3.5 text-brand-soft shrink-0" />
+        {summary}
+        <ChevronDown className="w-3.5 h-3.5 transition-transform group-open:rotate-180" />
+      </summary>
+      <div className="px-3.5 pb-3 pt-2 border-t border-line/50 space-y-1.5 leading-relaxed">{children}</div>
+    </details>
+  );
+}
+
+/** 클릭 가능한 <tr>/<div>/<th> 에 붙이는 키보드(Enter·Space) + role="button" 공통 props */
+export function rowActivateProps(onActivate: () => void, ariaLabel?: string) {
+  return {
+    role: 'button' as const,
+    tabIndex: 0,
+    'aria-label': ariaLabel,
+    onClick: onActivate,
+    onKeyDown: (e: ReactKeyboardEvent) => {
+      if (e.target !== e.currentTarget) return;
+      if (e.key === 'Enter' || e.key === ' ') {
+        e.preventDefault();
+        onActivate();
+      }
+    }
+  };
 }
 
 // ============================================================================
@@ -283,7 +488,7 @@ export function StatTh({
 
   return (
     <th
-      onClick={() => onSort(sortKey)}
+      {...rowActivateProps(() => onSort(sortKey), tip ? `${label} 정렬 · ${tip}` : `${label} 정렬`)}
       title={tip}
       className={`py-2 px-2 sm:py-2.5 sm:px-2.5 cursor-pointer hover:text-white transition-colors select-none whitespace-nowrap ${alignCls} ${
         isActive ? 'text-white bg-brand/10' : 'text-slate-300'
@@ -293,6 +498,7 @@ export function StatTh({
         <span className={`text-[11px] font-bold ${tip ? 'border-b border-dotted border-slate-600' : ''}`}>
           {label}
         </span>
+        {tip && <HelpTip text={tip} label={`${label} 지표 설명`} />}
         {isActive ? (
           sortConfig.dir === 'desc' ? (
             <ChevronDown className="w-3.5 h-3.5 text-brand-soft" />
@@ -311,6 +517,8 @@ export function StatTh({
 // 초보 야구인을 위한 용어 사전 모달
 export function GlossaryModal({ open, onClose }: { open: boolean; onClose: () => void }) {
   const [tab, setTab] = useState<'BATTER' | 'PITCHER'>('BATTER');
+  const panelRef = useRef<HTMLDivElement>(null);
+  useDialogA11y(open, onClose, panelRef);
   if (!open) return null;
 
   const list = tab === 'BATTER' ? BATTER_GLOSSARY : PITCHER_GLOSSARY;
@@ -321,7 +529,12 @@ export function GlossaryModal({ open, onClose }: { open: boolean; onClose: () =>
       onClick={onClose}
     >
       <div
-        className="w-full max-w-2xl max-h-[85vh] bg-card border border-line/80 rounded-2xl shadow-2xl flex flex-col overflow-hidden"
+        ref={panelRef}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="glossary-modal-title"
+        tabIndex={-1}
+        className="w-full max-w-2xl max-h-[85vh] bg-card border border-line/80 rounded-2xl shadow-2xl flex flex-col overflow-hidden outline-none"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="px-5 py-4 border-b border-line flex items-center justify-between">
@@ -330,7 +543,7 @@ export function GlossaryModal({ open, onClose }: { open: boolean; onClose: () =>
               <BookOpen className="w-4 h-4 text-brand-soft" />
             </div>
             <div>
-              <h2 className="text-base font-black text-white">초보자 야구 기록 용어 가이드</h2>
+              <h2 id="glossary-modal-title" className="text-base font-black text-white">초보자 야구 기록 용어 가이드</h2>
               <p className="text-[11px] text-slate-400">어려운 영어 약어 없이 쉽게 읽는 스탯 설명입니다.</p>
             </div>
           </div>
@@ -440,6 +653,10 @@ export function PlayerSearchSelect({
         <Search className="w-4 h-4 text-slate-500 shrink-0" />
         <input
           type="text"
+          role="combobox"
+          aria-expanded={open}
+          aria-autocomplete="list"
+          aria-label={placeholder}
           value={open ? query : selected ? `${selected.name} — ${selected.seasons[0]?.team || ''}` : ''}
           onFocus={() => {
             setOpen(true);
@@ -514,6 +731,8 @@ export function TierGuideModal({ open, onClose }: { open: boolean; onClose: () =
   const [role, setRole] = useState<'BATTER' | 'PITCHER'>('BATTER');
   const [totalGames, setTotalGames] = useState(16);
   const [forfeitGames, setForfeitGames] = useState(0);
+  const panelRef = useRef<HTMLDivElement>(null);
+  useDialogA11y(open, onClose, panelRef);
   if (!open) return null;
 
   const bt = TIER_RULE_SUMMARY.batter.thresholds as Record<string, number>;
@@ -564,7 +783,12 @@ export function TierGuideModal({ open, onClose }: { open: boolean; onClose: () =
       onClick={onClose}
     >
       <div
-        className="w-full max-w-3xl max-h-[88vh] bg-card border border-line/80 rounded-2xl shadow-2xl flex flex-col overflow-hidden"
+        ref={panelRef}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="tier-guide-modal-title"
+        tabIndex={-1}
+        className="w-full max-w-3xl max-h-[88vh] bg-card border border-line/80 rounded-2xl shadow-2xl flex flex-col overflow-hidden outline-none"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="px-5 py-4 border-b border-line flex items-center justify-between">
@@ -573,7 +797,7 @@ export function TierGuideModal({ open, onClose }: { open: boolean; onClose: () =
               <Award className="w-4 h-4 text-coral" />
             </div>
             <div>
-              <h2 className="text-base font-black text-white">원주시 사회인야구 W-Score 100 · 20–80 점수표 & 규정</h2>
+              <h2 id="tier-guide-modal-title" className="text-base font-black text-white">원주시 사회인야구 W-Score 100 · 20–80 점수표 & 규정</h2>
               <p className="text-[11px] text-slate-400">2008~2026 원주 실측 분포(시즌/통산)와 WBSA 공식 규정 기반 통일 평가 기준</p>
             </div>
           </div>

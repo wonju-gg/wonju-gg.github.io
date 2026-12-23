@@ -23,6 +23,7 @@ import {
 import { computeBatterStats, computePitcherStats, formatRate } from '../domain';
 import type { GeneratedShareCard } from '../shareCard';
 import { ShareCardPreviewModal } from './ShareCardPreviewModal';
+import { HelpTip, MethodologyDetails } from './Shared';
 
 const DEFAULT_WOBA_WEIGHTS = { BB_HBP: 0.72, '1B': 0.89, '2B': 1.27, '3B': 1.62, HR: 2.1 };
 
@@ -504,7 +505,7 @@ export function BayesianSameRolePanel({
           <div className="min-w-0">
             <h2 className="text-sm sm:text-base font-black text-white">베이지안 확률 판정 & ML 분포 비교</h2>
             <p className="text-[11px] text-ink-3">
-              {analysis.modelLabel} · ROPE {analysis.ropeLabel}
+              확률 기반 비교 · 사실상 동급으로 보는 허용 범위 {analysis.ropeLabel}
             </p>
           </div>
         </div>
@@ -562,10 +563,14 @@ export function BayesianSameRolePanel({
           )}
 
           <span
-            title={`log(BF₁₀) = ${analysis.cmp.logBF10.toFixed(2)} (Jeffreys 척도) · 베이즈 팩터(BF)는 두 선수의 차이가 우연이 아니라는 증거의 강도입니다. 10 이상 '근거 강함', 3 이상 '근거 보통', 그 미만 '표본 부족/차이 미미'`}
-            className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-extrabold border whitespace-nowrap ${bfToneCls}`}
+            className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-extrabold border whitespace-nowrap ${bfToneCls}`}
           >
             BF: {analysis.cmp.bfLabel}
+            <HelpTip
+              text="베이즈 팩터(BF)는 두 선수의 차이가 우연이 아니라는 증거의 강도입니다. 10 이상 '근거 강함', 3 이상 '근거 보통', 그 미만 '표본 부족/차이 미미'로 해석합니다."
+              label="베이즈 팩터 설명"
+              align="right"
+            />
           </span>
 
           <button
@@ -697,7 +702,7 @@ export function BayesianSameRolePanel({
             {playerA.name} 우세 <span className="font-mono text-sm font-black">{pAPct}%</span>
           </span>
           <span className="text-ink-2">
-            사실상 동급(ROPE) <span className="font-mono text-slate-200">{pTiePct}%</span>
+            사실상 동급 <span className="font-mono text-slate-200">{pTiePct}%</span>
           </span>
           <span className="text-rose-400">
             {playerB.name} 우세 <span className="font-mono text-sm font-black">{pBPct}%</span>
@@ -823,7 +828,7 @@ export function BayesianSameRolePanel({
               <div className="flex flex-wrap items-center justify-end gap-2 font-mono text-slate-200">
                 {item.fc && (
                   <span>
-                    {mlContext.model === 'marcel' ? 'Marcel' : 'Kalman'} OPS <strong>{item.fc.mu.toFixed(3)}</strong> (±{(1.645 * item.fc.sd).toFixed(3)})
+                    다음 시즌 예상 OPS <strong>{item.fc.mu.toFixed(3)}</strong> (±{(1.645 * item.fc.sd).toFixed(3)})
                   </span>
                 )}
                 {item.x && (
@@ -856,17 +861,19 @@ export function BayesianSameRolePanel({
       {/* ③ 하단 JSD 분포 차이 (타자=타석 결과 7분류 / 투수=허용한 타석 결과 7분류) */}
       <div className="bg-canvas/70 border border-line/60 rounded-xl p-3.5 space-y-2">
         <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-          <span
-            className="font-bold text-slate-200 inline-flex items-center gap-1.5"
-            title="JSD(젠슨-섀넌 거리): 두 선수의 결과 분포가 얼마나 다른지 0~100%로 나타낸 값입니다."
-          >
+          <span className="font-bold text-slate-200 inline-flex items-center gap-1.5">
             <Activity className="w-3.5 h-3.5 text-cyan-400" />
             {compareType === 'PITCHER'
-              ? 'JSD 투구 유형 분포 차이 (상대 타자에게 허용한 결과 7분류)'
-              : 'JSD 플레이 분포 거리 (타석 결과 7분류 차이)'}
+              ? '투구 유형 분포 차이 (상대 타자에게 허용한 결과 7분류)'
+              : '플레이 스타일 분포 차이 (타석 결과 7분류 차이)'}
+            <HelpTip
+              text="두 선수의 타석·투구 결과 분포가 얼마나 다른지 0~100%로 나타낸 값입니다. 클수록 플레이 스타일이 다릅니다."
+              label="플레이 스타일 분포 차이 설명"
+              align="left"
+            />
           </span>
           <span className="font-mono font-bold text-cyan-300">
-            JSD {analysis.jsd.toFixed(3)} · 스타일 차이 {analysis.jsdPct}%
+            스타일 차이 {analysis.jsdPct}%
           </span>
         </div>
         <div className="h-2 w-full rounded-full bg-card-2 overflow-hidden">
@@ -880,6 +887,24 @@ export function BayesianSameRolePanel({
           <span>100% (완전히 다른 분포)</span>
         </div>
       </div>
+
+      <MethodologyDetails>
+        <p>
+          • 사후분포 모형: {analysis.modelLabel} · 동급 허용 범위(ROPE) {analysis.ropeLabel} — 두 선수의 차이가 이 범위 안이면
+          '사실상 동급'으로 봅니다.
+        </p>
+        <p>
+          • 베이즈 팩터(BF): log(BF₁₀) = {analysis.cmp.logBF10.toFixed(2)} (Jeffreys 척도). 10 이상 '근거 강함',
+          3 이상 '근거 보통', 그 미만은 '차이 미미·표본 부족'으로 해석합니다. BF는 두 선수의 차이가 우연이 아니라는 증거의 강도입니다.
+        </p>
+        <p>
+          • JSD(젠슨-섀넌 거리): 두 선수의 결과 분포 차이를 0~100%로 환산한 값입니다.
+          현재 JSD {analysis.jsd.toFixed(3)} · 스타일 차이 {analysis.jsdPct}%.
+        </p>
+        <p>
+          • 90% 사후 신용구간과 다음 시즌 예상 성적은 {mlContext.model === 'marcel' ? 'Marcel' : 'Kalman'} 추세 모형을 사용합니다.
+        </p>
+      </MethodologyDetails>
       <ShareCardPreviewModal card={previewCard} onClose={() => setPreviewCard(null)} />
     </section>
   );
@@ -1033,7 +1058,7 @@ export function CrossMatchupPanel({ batter, pitcher, period, mlInsights }: Cross
               가상 투타 맞대결 — {batter.name} vs {pitcher.name}
             </h2>
             <p className="text-[11px] text-ink-3">
-              Dirichlet 사후 불확실성 × Tango Odds-Ratio 시뮬레이션 (타자 {sim.bPa}타석 vs 투수 {sim.pIp}이닝)
+              가상 맞대결 시뮬레이션 · 타자 {sim.bPa}타석 vs 투수 {sim.pIp}이닝 (표본 불확실성 반영)
             </p>
           </div>
         </div>
@@ -1166,7 +1191,7 @@ export function CrossMatchupPanel({ batter, pitcher, period, mlInsights }: Cross
         <div className="md:col-span-7 space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h3 className="text-xs font-extrabold text-ink-2">100타석 맞대결 기대 성적 (90% 신뢰구간)</h3>
-            <span className="text-[11px] text-ink-3 font-mono">Monte Carlo 2,000회</span>
+            <span className="text-[11px] text-ink-3">표본 불확실성 반영</span>
           </div>
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
             <div className="bg-canvas/85 border border-line/70 rounded-xl p-3">
@@ -1222,7 +1247,7 @@ export function CrossMatchupPanel({ batter, pitcher, period, mlInsights }: Cross
             <div className="flex flex-wrap gap-2 text-[11px] font-mono">
               {bForecast && (
                 <span className="px-2.5 py-1 rounded-lg bg-brand/10 border border-brand/30 text-brand-soft">
-                  타자 Kalman OPS {bForecast.mu.toFixed(3)}
+                  타자 다음 시즌 예상 OPS {bForecast.mu.toFixed(3)}
                 </span>
               )}
               {bExpected && (
@@ -1239,8 +1264,18 @@ export function CrossMatchupPanel({ batter, pitcher, period, mlInsights }: Cross
           )}
 
           <p className="text-[11px] text-ink-3 leading-relaxed">
-            투수가 리그 평균일 때 타자의 원래 확률을 보존하는 Odds-Ratio 공식을 사용하며, 표본이 적은 선수는 소속 리그 사전분포로 수축되어 90% 신뢰구간이 넓게 표시됩니다.
+            투수가 리그 평균일 때 타자의 원래 확률을 최대한 유지하는 방식으로 계산하며, 표본이 적은 선수는 소속 리그 평균 쪽으로
+            보정되어 90% 예상 범위가 넓게 표시됩니다.
           </p>
+          <MethodologyDetails>
+            <p>
+              • 타자·투수의 결과 확률은 Dirichlet 사후분포로 추정하고, Tango Odds-Ratio로 맞대결 확률을 결합합니다.
+            </p>
+            <p>
+              • 표본 불확실성을 반영한 Monte Carlo 2,000회 시뮬레이션으로 100타석 기대 성적과 90% 신뢰구간을 산출합니다.
+            </p>
+            <p>• 다음 시즌 예상 OPS는 Kalman 추세 모형 기반 참고치입니다.</p>
+          </MethodologyDetails>
         </div>
       </div>
       <ShareCardPreviewModal card={previewCard} onClose={() => setPreviewCard(null)} />

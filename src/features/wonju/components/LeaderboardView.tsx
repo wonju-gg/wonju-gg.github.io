@@ -32,7 +32,8 @@ import {
   StatTh,
   TeamBadge,
   TierBadge,
-  getLeagueDivisionBadge
+  getLeagueDivisionBadge,
+  rowActivateProps
 } from './Shared';
 
 export type LeaderboardViewProps = {
@@ -483,19 +484,21 @@ export default function LeaderboardView({
                   </button>
                 </div>
 
-                {/* 우측: 간단/상세 + 테이블/도감카드 (모바일에서는 즉시 검색 포함) */}
-                <div className="flex flex-wrap items-center justify-between sm:justify-end gap-2">
-                  <div className="relative w-full sm:hidden">
+                {/* 우측: 검색(1벌) + 간단/상세 + 테이블/도감카드 */}
+                <div className="flex flex-wrap items-center justify-between sm:justify-end gap-2 w-full sm:w-auto">
+                  <div className="relative w-full sm:w-48 lg:w-52">
                     <Search className="w-3.5 h-3.5 text-ink-3 absolute left-3 top-1/2 -translate-y-1/2" />
                     <input
                       type="text"
                       value={tableQuery ?? ''}
                       onChange={(e) => setTableQuery(e.target.value)}
                       placeholder="목록 내 이름·팀 찾기..."
+                      aria-label="목록 내 이름·팀 검색"
                       className="w-full bg-canvas border border-line focus:border-brand rounded-xl pl-8 pr-7 py-1.5 text-xs text-white placeholder:text-ink-3 outline-none"
                     />
                     {tableQuery && (
                       <button
+                        type="button"
                         onClick={() => setTableQuery('')}
                         aria-label="목록 검색어 지우기"
                         className="absolute right-2 top-1/2 -translate-y-1/2 text-ink-3 hover:text-slate-300"
@@ -551,29 +554,9 @@ export default function LeaderboardView({
                 </div>
               </div>
 
-              {/* 2행: 검색 + 티어 + 규정 충족 + 이닝 기준 + 안내 */}
+              {/* 2행: 티어 + 규정 충족 + 이닝 기준 + 안내 */}
               <div className={`${mobileFiltersOpen ? 'flex' : 'hidden sm:flex'} flex-wrap items-center justify-between gap-3 pt-3 border-t border-line/80`}>
                 <div className="flex flex-wrap items-center gap-2">
-                  <div className="hidden sm:block relative w-52">
-                    <Search className="w-3.5 h-3.5 text-ink-3 absolute left-3 top-1/2 -translate-y-1/2" />
-                    <input
-                      type="text"
-                      value={tableQuery ?? ''}
-                      onChange={(e) => setTableQuery(e.target.value)}
-                      placeholder="목록 내 이름·팀 찾기..."
-                      className="w-full bg-canvas border border-line focus:border-brand rounded-xl pl-8 pr-7 py-1.5 text-xs text-white placeholder:text-ink-3 outline-none"
-                    />
-                    {tableQuery && (
-                      <button
-                        onClick={() => setTableQuery('')}
-                        aria-label="목록 검색어 지우기"
-                        className="absolute right-2 top-1/2 -translate-y-1/2 text-ink-3 hover:text-slate-300"
-                      >
-                        <X className="w-3 h-3" />
-                      </button>
-                    )}
-                  </div>
-
                   <div className="inline-flex flex-wrap items-center gap-1 bg-canvas p-1 rounded-lg">
                     {(['ALL', ...TIER_LIST] as const).map((t) => (
                       <button
@@ -836,8 +819,11 @@ export default function LeaderboardView({
                           return (
                             <tr
                               key={player.id}
-                              onClick={() => openPlayerProfile(player.id, positionTab)}
-                              className="hover:bg-white/[0.04] transition-colors cursor-pointer group"
+                              {...rowActivateProps(
+                                () => openPlayerProfile(player.id, positionTab),
+                                `${player.name} 선수 도감 열기`
+                              )}
+                              className="hover:bg-white/[0.04] focus-visible:bg-white/[0.06] focus-visible:outline focus-visible:outline-1 focus-visible:outline-brand transition-colors cursor-pointer group"
                             >
                               <td className="sticky-col left-0 py-2.5 sm:py-3 px-1 text-center w-[38px] min-w-[38px] sm:w-[52px] sm:min-w-[52px]">
                                 <RankNumber rank={rank} />
@@ -1089,8 +1075,11 @@ export default function LeaderboardView({
                     return (
                       <div
                         key={player.id}
-                        onClick={() => openPlayerProfile(player.id, positionTab)}
-                        className={`group dex-card-${tier} border rounded-xl p-4 cursor-pointer transition-all hover:-translate-y-1 flex flex-col justify-between`}
+                        {...rowActivateProps(
+                          () => openPlayerProfile(player.id, positionTab),
+                          `${player.name} 선수 도감 열기`
+                        )}
+                        className={`group dex-card-${tier} border rounded-xl p-4 cursor-pointer transition-all hover:-translate-y-1 focus-visible:outline focus-visible:outline-1 focus-visible:outline-brand flex flex-col justify-between`}
                       >
                         <div>
                           <div className="flex items-center justify-between gap-2 mb-3">

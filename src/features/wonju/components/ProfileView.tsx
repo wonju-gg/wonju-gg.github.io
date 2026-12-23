@@ -7,7 +7,7 @@ import { getPlayerTitleAwards } from '../records';
 import { computePlayerBadges, computePlayerMilestones } from '../milestones';
 import { loadMathForecasts, loadPlayersMeta, type MathForecastsData, type PlayerBoxMeta } from '../math/mathData';
 import { TopListCard } from './Chrome';
-import { ArchetypeChip, DivisionChip, PlayerSearchSelect, TeamBadge, TierBadge } from './Shared';
+import { ArchetypeChip, DivisionChip, HelpTip, PlayerSearchSelect, TeamBadge, TierBadge } from './Shared';
 import { ProfileMathLabCard } from './ProfileMathLabCard';
 import { SprayChartCard } from './SprayChartCard';
 import { ShareCardPreviewModal } from './ShareCardPreviewModal';
@@ -82,9 +82,11 @@ export default function ProfileView({
   const [playersMetaMap, setPlayersMetaMap] = useState<Record<string, PlayerBoxMeta> | null>(null);
   const [mathForecasts, setMathForecasts] = useState<MathForecastsData | null>(null);
   const [showAllBadges, setShowAllBadges] = useState(false);
+  const [profileTab, setProfileTab] = useState<'summary' | 'scout' | 'records'>('summary');
 
   useEffect(() => {
     setShowAllBadges(false);
+    setProfileTab('summary');
     if (!selectedPlayer) return;
     let alive = true;
     loadPlayersMeta().then((d) => alive && d && setPlayersMetaMap(d));
@@ -321,6 +323,72 @@ export default function ProfileView({
               </div>
             </div>
 
+            {/* 세부 탭 바: 요약 / 타구·스카우팅 / 시즌 기록 + 공통 기간 선택 */}
+            <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-2.5 bg-card border border-line/80 rounded-xl px-3 py-2.5">
+              <div
+                className="inline-flex bg-canvas p-1 rounded-lg self-start"
+                role="tablist"
+                aria-label="선수 도감 세부 탭"
+              >
+                {([
+                  ['summary', '요약'],
+                  ['scout', '타구·스카우팅'],
+                  ['records', '시즌 기록']
+                ] as const).map(([id, label]) => (
+                  <button
+                    key={id}
+                    type="button"
+                    role="tab"
+                    aria-selected={profileTab === id}
+                    onClick={() => setProfileTab(id)}
+                    className={`px-3.5 py-1.5 rounded-md text-xs font-extrabold whitespace-nowrap transition-colors ${
+                      profileTab === id ? 'bg-coral text-white' : 'text-ink-2 hover:text-white'
+                    }`}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2">
+                <label className="inline-flex items-center gap-1.5">
+                  <span className="text-[11px] font-semibold text-ink-2 whitespace-nowrap">조회 기간</span>
+                  <select
+                    value={profilePeriod}
+                    onChange={(e) => setProfilePeriod(e.target.value)}
+                    aria-label="조회 기간 선택"
+                    className="bg-canvas border border-line rounded-lg px-3 py-1.5 text-xs font-bold text-slate-200 outline-none focus:border-brand"
+                  >
+                    <option value="ALL">전체 시즌 합산 ({profileData.uniqueYears.length}시즌)</option>
+                    {profileData.uniqueYears.map((y) => (
+                      <option key={y} value={y}>
+                        {y} 시즌만 보기
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                {selectedPlayer.type === 'PITCHER' && (
+                  <div className="inline-flex items-center gap-1 bg-canvas p-1 rounded-lg">
+                    <span className="text-[11px] text-ink-2 px-2 whitespace-nowrap">자책 기준</span>
+                    {[7, 9].map((b) => (
+                      <button
+                        key={b}
+                        type="button"
+                        onClick={() => setEraBasis(b)}
+                        className={`px-2.5 py-0.5 rounded-lg text-[11px] font-bold whitespace-nowrap ${
+                          eraBasis === b ? 'bg-brand text-white' : 'text-ink-2'
+                        }`}
+                      >
+                        {b}이닝
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
+            </div>
+
+            {profileTab === 'summary' && (
+              <>
             {/* 히어로 도감 카드 */}
             <section className={`dex-card-${profileData.tier} border rounded-xl p-4 sm:p-6`}>
               <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-5 sm:gap-6">
@@ -341,16 +409,23 @@ export default function ProfileView({
                       </h1>
                       <TierBadge tier={profileData.tier} size="lg" />
                       {profileData.tier !== 'UNRANKED' && (
-                        <span
-                          className="inline-flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[11px] font-mono font-bold text-amber-200 bg-canvas/85 px-2.5 py-1 rounded-xl sm:rounded-full border border-amber-400/30"
-                          title={`${TIER_META[profileData.tier as TierGrade]?.desc || ""} (표본 반영률 ${profileData.reliability}%)`}
-                        >
-                          <span className="whitespace-nowrap">티어 점수 {profileData.tierScore}점</span>
-                          <span className="text-ink-3">·</span>
-                          <span className="text-brand-soft whitespace-nowrap">스카우팅 {profileData.scout2080}/80</span>
-                          <span className="hidden sm:inline text-ink-3">·</span>
-                          <span className="hidden sm:inline text-ink-2 font-sans whitespace-nowrap">신뢰도 {profileData.reliability}%</span>
-                        </span>
+                        <>
+                          <span
+                            className="inline-flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[11px] font-mono font-bold text-amber-200 bg-canvas/85 px-2.5 py-1 rounded-xl sm:rounded-full border border-amber-400/30"
+                            title={`${TIER_META[profileData.tier as TierGrade]?.desc || ""} (표본 반영률 ${profileData.reliability}%)`}
+                          >
+                            <span className="whitespace-nowrap">티어 점수 {profileData.tierScore}점</span>
+                            <span className="text-ink-3">·</span>
+                            <span className="text-brand-soft whitespace-nowrap">스카우팅 {profileData.scout2080}/80</span>
+                            <span className="hidden sm:inline text-ink-3">·</span>
+                            <span className="hidden sm:inline text-ink-2 font-sans whitespace-nowrap">신뢰도 {profileData.reliability}%</span>
+                          </span>
+                          <HelpTip
+                            text={`${TIER_META[profileData.tier as TierGrade]?.desc || ''} · 티어 점수(W-Score)는 0~100점이며 표본 반영률 ${profileData.reliability}%를 반영합니다.`}
+                            label="티어 점수 설명"
+                            align="left"
+                          />
+                        </>
                       )}
                       <ArchetypeChip type={selectedPlayer.type} stats={profileData.activeStats} />
                     </div>
@@ -475,49 +550,6 @@ export default function ProfileView({
                   </div>
                 </div>
 
-                {/* 기간 선택 */}
-                <div className="flex flex-col sm:items-end gap-2">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <button
-                      onClick={() => setProfilePeriod('ALL')}
-                      className={`px-3 py-1.5 rounded-xl text-xs font-bold border whitespace-nowrap transition-colors ${
-                        profilePeriod === 'ALL'
-                          ? 'bg-brand text-white border-brand'
-                          : 'bg-canvas text-ink-2 border-line hover:text-white'
-                      }`}
-                    >
-                      통산 전체
-                    </button>
-                    <select
-                      value={profilePeriod}
-                      onChange={(e) => setProfilePeriod(e.target.value)}
-                      className="bg-canvas rounded-lg px-3 py-1.5 text-xs font-bold text-slate-200 outline-none focus:border-brand"
-                    >
-                      <option value="ALL">전체 시즌 합산 ({profileData.uniqueYears.length}시즌)</option>
-                      {profileData.uniqueYears.map((y) => (
-                        <option key={y} value={y}>
-                          {y} 시즌만 보기
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-                  {selectedPlayer.type === 'PITCHER' && (
-                    <div className="inline-flex items-center gap-1 bg-canvas p-1 rounded-lg self-start sm:self-end">
-                      <span className="text-[11px] text-ink-2 px-2 whitespace-nowrap">자책 기준</span>
-                      {[7, 9].map((b) => (
-                        <button
-                          key={b}
-                          onClick={() => setEraBasis(b)}
-                          className={`px-2.5 py-0.5 rounded-lg text-[11px] font-bold whitespace-nowrap ${
-                            eraBasis === b ? 'bg-brand text-white' : 'text-ink-2'
-                          }`}
-                        >
-                          {b}이닝
-                        </button>
-                      ))}
-                    </div>
-                  )}
-                </div>
               </div>
 
               {/* 4개 핵심 수치 타일 */}
@@ -601,6 +633,291 @@ export default function ProfileView({
               </div>
             </section>
 
+            {/* 통산 기록 요약 & 최근 폼 (요약 탭 핵심 카드) */}
+            <section className="grid grid-cols-1 lg:grid-cols-12 gap-5">
+              <div className="lg:col-span-5 bg-card rounded-xl p-5 space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <h2 className="text-sm font-extrabold text-white flex items-center gap-2">
+                    <Trophy className="w-4 h-4 text-amber-400" />
+                    통산 기록 요약
+                  </h2>
+                  <span className="text-[11px] font-mono text-ink-3 tabular-nums">
+                    {profileData.uniqueYears[profileData.uniqueYears.length - 1]}–{profileData.uniqueYears[0]} · {profileData.uniqueYears.length}시즌
+                  </span>
+                </div>
+
+                {selectedPlayer.type === 'BATTER' ? (
+                  <>
+                    <div className="grid grid-cols-4 gap-2 text-center">
+                      {[
+                        { label: '경기', value: profileData.careerStats.g },
+                        { label: '타석', value: profileData.careerStats.pa },
+                        { label: '타율', value: formatRate(profileData.careerStats.avg) },
+                        { label: 'OPS', value: profileData.careerStats.ops.toFixed(3), tone: 'text-amber-300' },
+                        { label: '홈런', value: profileData.careerStats.hr, tone: 'text-emerald-300' },
+                        { label: '타점', value: profileData.careerStats.rbi },
+                        { label: '도루', value: profileData.careerStats.sb },
+                        { label: '볼삼비', value: profileData.careerStats.bbk.toFixed(2), tone: 'text-brand-soft' }
+                      ].map((item) => (
+                        <div key={item.label} className="bg-canvas/80 border border-line/70 rounded-lg py-2 px-1">
+                          <p className="text-[11px] text-ink-3">{item.label}</p>
+                          <p className={`text-sm font-black font-mono tabular-nums mt-0.5 ${item.tone || 'text-white'}`}>
+                            {item.value}
+                          </p>
+                        </div>
+                      ))}
+                    </div>
+                    <p className="text-[11px] text-ink-2 tabular-nums leading-relaxed">
+                      안타 {profileData.careerStats.h} (2루타 {profileData.careerStats.d2} · 3루타 {profileData.careerStats.d3} · 홈런 {profileData.careerStats.hr}) · 볼넷 {profileData.careerStats.bb} · 사구 {profileData.careerStats.hbp} · 삼진 {profileData.careerStats.so}
+                    </p>
+                  </>
+                ) : (
+                  <>
+                    <div className="grid grid-cols-4 gap-2 text-center">
+                      {[
+                        { label: '경기', value: profileData.careerStats.g },
+                        { label: '이닝', value: profileData.careerStats.ipDisplay },
+                        { label: `평균자책`, value: profileData.careerStats.eraSafe == null ? '—' : profileData.careerStats.eraSafe.toFixed(2), tone: 'text-brand-soft' },
+                        { label: '이닝당 주자', value: profileData.careerStats.whipSafe == null ? '—' : profileData.careerStats.whipSafe.toFixed(2) },
+                        { label: '탈삼진', value: profileData.careerStats.so, tone: 'text-amber-300' },
+                        { label: '승-패-세', value: `${profileData.careerStats.w}-${profileData.careerStats.l}-${profileData.careerStats.sv}` },
+                        { label: '볼넷', value: profileData.careerStats.bb },
+                        { label: 'FIP', value: profileData.careerStats.fip == null ? '—' : profileData.careerStats.fip.toFixed(2) }
+                      ].map((item) => (
+                        <div key={item.label} className="bg-canvas/80 border border-line/70 rounded-lg py-2 px-1">
+                          <p className="text-[11px] text-ink-3">{item.label}</p>
+                          <p className={`text-sm font-black font-mono tabular-nums mt-0.5 ${item.tone || 'text-white'}`}>
+                            {item.value}
+                          </p>
+                        </div>
+                      ))}
+                    </div>
+                    <p className="text-[11px] text-ink-2 tabular-nums leading-relaxed">
+                      피안타 {profileData.careerStats.h} · 피홈런 {profileData.careerStats.hr} · 사구 {profileData.careerStats.hbp} · 홀드 {profileData.careerStats.hld} · 9이닝 삼진 {profileData.careerStats.k9Safe == null ? '—' : profileData.careerStats.k9Safe.toFixed(1)}
+                    </p>
+                  </>
+                )}
+                <p className="text-[11px] text-ink-3 leading-relaxed">
+                  ※ 조회 기간 선택과 관계없이 전체 시즌을 합산한 통산 누계입니다.
+                </p>
+              </div>
+
+              <div className="lg:col-span-7 bg-card rounded-xl p-5 flex flex-col justify-between">
+                <div className="flex flex-wrap items-start justify-between gap-2 mb-4">
+                  <div>
+                    <h2 className="text-sm font-extrabold text-white flex items-center gap-2">
+                      <TrendingUp className="w-4 h-4 text-emerald-400" />
+                      최근 폼 · 시즌별 {selectedPlayer.type === 'BATTER' ? '출루+장타(OPS)' : `평균자책 (${eraBasis}이닝)`} 추이
+                    </h2>
+                    <p className="text-[11px] text-ink-3 mt-1">최근 최대 6개 시즌 성적 변화</p>
+                  </div>
+                  {(() => {
+                    const latest = profileData.trendRows[0];
+                    if (!latest) return null;
+                    const isBatter = selectedPlayer.type === 'BATTER';
+                    const latestVal = isBatter ? latest.computed.ops : latest.computed.era;
+                    const careerVal = isBatter ? profileData.careerStats.ops : profileData.careerStats.eraSafe;
+                    const diff = careerVal != null ? latestVal - careerVal : null;
+                    return (
+                      <span className="text-[11px] px-2.5 py-1 rounded-lg bg-canvas border border-line font-mono tabular-nums whitespace-nowrap">
+                        최근 {latest.year}년 {isBatter ? latestVal.toFixed(3) : latestVal.toFixed(2)}
+                        {diff != null && (
+                          <span
+                            className={`ml-1.5 font-bold ${
+                              isBatter
+                                ? diff >= 0 ? 'text-emerald-300' : 'text-sky-300'
+                                : diff <= 0 ? 'text-emerald-300' : 'text-rose-300'
+                            }`}
+                          >
+                            {diff >= 0 ? '+' : ''}{isBatter ? diff.toFixed(3) : diff.toFixed(2)} vs 통산
+                          </span>
+                        )}
+                      </span>
+                    );
+                  })()}
+                </div>
+
+                <div className="flex items-end justify-around gap-2.5 h-48 pt-4 pb-2 px-3 bg-canvas/75 rounded-xl border border-line/80">
+                  {[...profileData.trendRows].reverse().map((s) => {
+                    const isBatter = selectedPlayer.type === 'BATTER';
+                    const val = isBatter ? s.computed.ops : s.computed.era;
+                    const maxRef = isBatter ? 1.4 : 6.5 * (eraBasis / 7);
+                    const pct = isBatter
+                      ? Math.min(100, Math.max(12, (val / maxRef) * 100))
+                      : Math.min(100, Math.max(12, (1 - val / maxRef) * 100));
+
+                    return (
+                      <div key={s.year} className="flex flex-col items-center gap-1.5 flex-1 h-full justify-end">
+                        <span className="text-[11px] font-mono font-bold text-slate-200 tabular-nums">
+                          {isBatter ? val.toFixed(3) : val.toFixed(2)}
+                        </span>
+                        <div className="w-full max-w-[38px] bg-slate-800/60 rounded-t-lg overflow-hidden h-28 flex items-end">
+                          <div
+                            className={`w-full rounded-t-lg transition-all duration-500 ${
+                              s.year === profileData.uniqueYears[0]
+                                ? 'bg-gradient-to-t from-brand to-cyan-400'
+                                : 'bg-slate-600/80'
+                            }`}
+                            style={{ height: `${pct}%` }}
+                          />
+                        </div>
+                        <span className="text-[11px] font-bold text-ink-2">{s.year.slice(2)}년</span>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            </section>
+
+            {/* 능력치 종합(6스탯) — 통산표·핵심 타일과 겹치던 원시 수치(raw) 열은 제거해 슬림화 */}
+            <section className="bg-card rounded-xl p-5">
+              <div className="flex items-center justify-between mb-4">
+                <h2 className="text-sm font-extrabold text-white flex items-center gap-2">
+                  <Sparkles className="w-4 h-4 text-brand" />
+                  능력치 종합 분석 ({profilePeriod === 'ALL' ? '통산' : `${profilePeriod} 시즌`})
+                </h2>
+                <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-canvas border border-line text-xs">
+                  <span className="text-ink-2 font-semibold">종합 스탯</span>
+                  <span className="font-mono font-black text-cyan-300 tabular-nums">{profileData.totalPower}</span>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-x-6 gap-y-3">
+                {profileData.statBars.map((bar) => (
+                  <div key={bar.code} className="grid grid-cols-12 items-center gap-2.5">
+                    <div className="col-span-4 flex items-center gap-1.5" title={bar.label}>
+                      <span className="text-[11px] font-extrabold px-1.5 py-0.5 rounded bg-canvas text-slate-200 border border-line shrink-0">
+                        {bar.code}
+                      </span>
+                      <span className="text-[11px] text-ink-2 truncate hidden sm:inline">
+                        {bar.label.split(' ')[0]}
+                      </span>
+                    </div>
+                    <div className="col-span-6 h-2.5 bg-canvas rounded-full overflow-hidden border border-line/80">
+                      <div
+                        className={`h-full rounded-full bg-gradient-to-r transition-all duration-500 ${getDexBarColor(bar.value)}`}
+                        style={{ width: `${bar.value}%` }}
+                      />
+                    </div>
+                    <div className="col-span-2 flex items-center justify-end">
+                      <span className={`font-mono text-sm font-black w-7 text-right tabular-nums ${getDexValueColor(bar.value)}`}>
+                        {bar.value}
+                      </span>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </section>
+
+
+              </>
+            )}
+
+            {profileTab === 'scout' && (
+              <>
+            {/* 박스스코어 타구 방향 스프레이 차트 & 수비 시프트 제안 */}
+            <SprayChartCard
+              playerId={selectedPlayer.id}
+              playerName={selectedPlayer.name}
+              playerType={selectedPlayer.type}
+              period={profilePeriod}
+            />
+
+            {/* Math Lab 고급 카드: Kalman 추세 밴드 · GMM 성향 · BH-FDR MIP · DTW 레전드 */}
+            <ProfileMathLabCard
+              playerId={selectedPlayer.id}
+              playerType={selectedPlayer.type}
+              batters={batters}
+              pitchers={pitchers}
+              onOpenPlayer={openPlayerProfile}
+            />
+
+            {/* Python 경량 ML 인사이트: 기대 성적 & 닮은꼴 선수 TOP 3 */}
+            {mlInsights && (() => {
+              const isBatter = selectedPlayer.type === 'BATTER';
+              const exp = isBatter
+                ? mlInsights.batterExpected?.[selectedPlayer.id]
+                : mlInsights.pitcherExpected?.[selectedPlayer.id];
+              const sims = isBatter
+                ? mlInsights.batterSimilar?.[selectedPlayer.id]
+                : mlInsights.pitcherSimilar?.[selectedPlayer.id];
+              const conv = isBatter ? mlInsights.divisionConversion?.batter : mlInsights.divisionConversion?.pitcher;
+              const latestLeague = selectedPlayer.seasons[0]?.league || '';
+              const isYeongseo = latestLeague.includes('영서');
+              if (!exp && (!sims || sims.length === 0)) return null;
+              return (
+                <section className="grid grid-cols-1 lg:grid-cols-12 gap-4">
+                  {exp && (
+                    <div className="lg:col-span-5 bg-card rounded-xl p-4 sm:p-5 space-y-3">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <h2 className="text-sm font-extrabold text-white">표본 보정 기대 성적 · 리그 환산</h2>
+                        <span className="text-[11px] px-2 py-0.5 rounded bg-brand/20 text-brand-soft font-bold whitespace-nowrap shrink-0">Empirical Bayes</span>
+                      </div>
+                      <div className="grid grid-cols-2 gap-2.5">
+                        {isBatter ? (
+                          <>
+                            <div className="bg-card-2 rounded-lg p-3">
+                              <p className="text-[11px] text-ink-3">기대 OPS (보정)</p>
+                              <p className="text-lg font-black font-mono text-amber-300 tabular-nums">{exp.ops.toFixed(3)}</p>
+                            </div>
+                            <div className="bg-card-2 rounded-lg p-3">
+                              <p className="text-[11px] text-ink-3">기대 타율 (보정)</p>
+                              <p className="text-lg font-black font-mono text-white tabular-nums">{formatRate(exp.avg)}</p>
+                            </div>
+                          </>
+                        ) : (
+                          <div className="col-span-2 bg-card-2 rounded-lg p-3">
+                            <p className="text-[11px] text-ink-3">기대 평균자책 (7이닝·보정)</p>
+                            <p className="text-lg font-black font-mono text-brand-soft tabular-nums">{exp.era7.toFixed(2)}</p>
+                          </div>
+                        )}
+                      </div>
+                      {conv && (
+                        <p className="text-[11px] text-ink-2 leading-relaxed">
+                          {isBatter
+                            ? isYeongseo
+                              ? `북원(2부) 환산 참고 OPS: ${(profileData.activeStats.ops * conv.opsRatioBukwonOverYeongseo).toFixed(3)} (동일 선수 ${conv.pairCount}쌍 실측 비율 ×${conv.opsRatioBukwonOverYeongseo})`
+                              : `동일 선수 ${conv.pairCount}쌍 실측 기준 북원(2부) OPS는 영서(3부)의 약 ${Math.round(conv.opsRatioBukwonOverYeongseo * 100)}% 수준입니다.`
+                            : isYeongseo
+                            ? `북원(2부) 환산 참고 ERA: ${(profileData.activeStats.era * conv.eraRatioBukwonOverYeongseo).toFixed(2)} (동일 선수 ${conv.pairCount}쌍 실측 ×${conv.eraRatioBukwonOverYeongseo})`
+                            : `동일 선수 ${conv.pairCount}쌍 실측 기준 북원(2부) ERA는 영서(3부) 대비 약 ${conv.eraRatioBukwonOverYeongseo}배입니다.`}
+                        </p>
+                      )}
+                    </div>
+                  )}
+
+                  {sims && sims.length > 0 && (
+                    <div className={`${exp ? 'lg:col-span-7' : 'lg:col-span-12'} bg-card rounded-xl p-4 sm:p-5 space-y-3`}>
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <h2 className="text-sm font-extrabold text-white">플레이 스타일 닮은꼴 TOP 3</h2>
+                        <span className="text-[11px] text-ink-3 whitespace-nowrap shrink-0">코사인 유사도 기반</span>
+                      </div>
+                      <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                        {sims.map((sim: any) => (
+                          <button
+                            key={sim.id}
+                            onClick={() => openPlayerProfile(sim.id, selectedPlayer.type)}
+                            className="bg-card-2 hover:bg-white/[0.06] rounded-xl p-3 text-left transition-colors"
+                          >
+                            <div className="flex items-center justify-between gap-1">
+                              <span className="font-bold text-sm text-white truncate">{sim.name}</span>
+                              <span className="text-xs font-mono font-black text-emerald-300">{sim.similarity}%</span>
+                            </div>
+                            <p className="mt-1 text-[11px] text-ink-2 truncate">{sim.team}</p>
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+                </section>
+              );
+            })()}
+
+              </>
+            )}
+
+            {profileTab === 'records' && (
+              <>
             {/* 시즌 규정 · 7강(PO) 출전 자격 체크 (단일 시즌 + 팀 정식경기 정보 존재 시) */}
             {profilePeriod !== 'ALL' && (() => {
               const yrRecs = (selectedPlayer.seasons || []).filter((s: any) => String(s.year) === String(profilePeriod));
@@ -782,188 +1099,6 @@ export default function ProfileView({
                       );
                     })}
                   </div>
-                </section>
-              );
-            })()}
-
-            {/* 능력치 종합(6스탯) + 최근 시즌 추이 */}
-            <section className="grid grid-cols-1 lg:grid-cols-12 gap-5">
-              <div className="lg:col-span-7 bg-card rounded-xl p-5">
-                <div className="flex items-center justify-between mb-4">
-                  <h2 className="text-sm font-extrabold text-white flex items-center gap-2">
-                    <Sparkles className="w-4 h-4 text-brand" />
-                    능력치 종합 분석 ({profilePeriod === 'ALL' ? '통산' : `${profilePeriod} 시즌`})
-                  </h2>
-                  <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-canvas border border-line text-xs">
-                    <span className="text-ink-2 font-semibold">종합 스탯</span>
-                    <span className="font-mono font-black text-cyan-300 tabular-nums">{profileData.totalPower}</span>
-                  </div>
-                </div>
-
-                <div className="space-y-3">
-                  {profileData.statBars.map((bar) => (
-                    <div key={bar.code} className="grid grid-cols-12 items-center gap-2.5">
-                      <div className="col-span-4 sm:col-span-3 flex items-center gap-1.5" title={bar.label}>
-                        <span className="text-[11px] font-extrabold px-1.5 py-0.5 rounded bg-canvas text-slate-200 border border-line shrink-0">
-                          {bar.code}
-                        </span>
-                        <span className="text-[11px] text-ink-2 truncate hidden sm:inline">
-                          {bar.label.split(' ')[0]}
-                        </span>
-                      </div>
-                      <div className="col-span-5 sm:col-span-6 h-2.5 bg-canvas rounded-full overflow-hidden border border-line/80">
-                        <div
-                          className={`h-full rounded-full bg-gradient-to-r transition-all duration-500 ${getDexBarColor(bar.value)}`}
-                          style={{ width: `${bar.value}%` }}
-                        />
-                      </div>
-                      <div className="col-span-3 flex items-center justify-end gap-2">
-                        <span className="hidden sm:inline text-[11px] font-mono text-ink-2 tabular-nums">{bar.raw}</span>
-                        <span className={`font-mono text-sm font-black w-7 text-right tabular-nums ${getDexValueColor(bar.value)}`}>
-                          {bar.value}
-                        </span>
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              </div>
-
-              <div className="lg:col-span-5 bg-card rounded-xl p-5 flex flex-col justify-between">
-                <div>
-                  <h2 className="text-sm font-extrabold text-white flex items-center gap-2 mb-1">
-                    <TrendingUp className="w-4 h-4 text-emerald-400" />
-                    시즌별 {selectedPlayer.type === 'BATTER' ? '출루+장타(OPS)' : `평균자책 (${eraBasis}이닝)`} 추이
-                  </h2>
-                  <p className="text-[11px] text-ink-3 mb-4">최근 최대 6개 시즌 성적 변화</p>
-                </div>
-
-                <div className="flex items-end justify-around gap-2.5 h-48 pt-4 pb-2 px-3 bg-canvas/75 rounded-xl border border-line/80">
-                  {[...profileData.trendRows].reverse().map((s) => {
-                    const isBatter = selectedPlayer.type === 'BATTER';
-                    const val = isBatter ? s.computed.ops : s.computed.era;
-                    const maxRef = isBatter ? 1.4 : 6.5 * (eraBasis / 7);
-                    const pct = isBatter
-                      ? Math.min(100, Math.max(12, (val / maxRef) * 100))
-                      : Math.min(100, Math.max(12, (1 - val / maxRef) * 100));
-
-                    return (
-                      <div key={s.year} className="flex flex-col items-center gap-1.5 flex-1 h-full justify-end">
-                        <span className="text-[11px] font-mono font-bold text-slate-200 tabular-nums">
-                          {isBatter ? val.toFixed(3) : val.toFixed(2)}
-                        </span>
-                        <div className="w-full max-w-[38px] bg-slate-800/60 rounded-t-lg overflow-hidden h-28 flex items-end">
-                          <div
-                            className={`w-full rounded-t-lg transition-all duration-500 ${
-                              s.year === profileData.uniqueYears[0]
-                                ? 'bg-gradient-to-t from-brand to-cyan-400'
-                                : 'bg-slate-600/80'
-                            }`}
-                            style={{ height: `${pct}%` }}
-                          />
-                        </div>
-                        <span className="text-[11px] font-bold text-ink-2">{s.year.slice(2)}년</span>
-                      </div>
-                    );
-                  })}
-                </div>
-              </div>
-            </section>
-
-
-            {/* 박스스코어 타구 방향 스프레이 차트 & 수비 시프트 제안 */}
-            <SprayChartCard
-              playerId={selectedPlayer.id}
-              playerName={selectedPlayer.name}
-              playerType={selectedPlayer.type}
-              period={profilePeriod}
-            />
-
-            {/* Math Lab 고급 카드: Kalman 추세 밴드 · GMM 성향 · BH-FDR MIP · DTW 레전드 */}
-            <ProfileMathLabCard
-              playerId={selectedPlayer.id}
-              playerType={selectedPlayer.type}
-              batters={batters}
-              pitchers={pitchers}
-              onOpenPlayer={openPlayerProfile}
-            />
-
-            {/* Python 경량 ML 인사이트: 기대 성적 & 닮은꼴 선수 TOP 3 */}
-            {mlInsights && (() => {
-              const isBatter = selectedPlayer.type === 'BATTER';
-              const exp = isBatter
-                ? mlInsights.batterExpected?.[selectedPlayer.id]
-                : mlInsights.pitcherExpected?.[selectedPlayer.id];
-              const sims = isBatter
-                ? mlInsights.batterSimilar?.[selectedPlayer.id]
-                : mlInsights.pitcherSimilar?.[selectedPlayer.id];
-              const conv = isBatter ? mlInsights.divisionConversion?.batter : mlInsights.divisionConversion?.pitcher;
-              const latestLeague = selectedPlayer.seasons[0]?.league || '';
-              const isYeongseo = latestLeague.includes('영서');
-              if (!exp && (!sims || sims.length === 0)) return null;
-              return (
-                <section className="grid grid-cols-1 lg:grid-cols-12 gap-4">
-                  {exp && (
-                    <div className="lg:col-span-5 bg-card rounded-xl p-4 sm:p-5 space-y-3">
-                      <div className="flex flex-wrap items-center justify-between gap-2">
-                        <h2 className="text-sm font-extrabold text-white">표본 보정 기대 성적 · 리그 환산</h2>
-                        <span className="text-[11px] px-2 py-0.5 rounded bg-brand/20 text-brand-soft font-bold whitespace-nowrap shrink-0">Empirical Bayes</span>
-                      </div>
-                      <div className="grid grid-cols-2 gap-2.5">
-                        {isBatter ? (
-                          <>
-                            <div className="bg-card-2 rounded-lg p-3">
-                              <p className="text-[11px] text-ink-3">기대 OPS (보정)</p>
-                              <p className="text-lg font-black font-mono text-amber-300 tabular-nums">{exp.ops.toFixed(3)}</p>
-                            </div>
-                            <div className="bg-card-2 rounded-lg p-3">
-                              <p className="text-[11px] text-ink-3">기대 타율 (보정)</p>
-                              <p className="text-lg font-black font-mono text-white tabular-nums">{formatRate(exp.avg)}</p>
-                            </div>
-                          </>
-                        ) : (
-                          <div className="col-span-2 bg-card-2 rounded-lg p-3">
-                            <p className="text-[11px] text-ink-3">기대 평균자책 (7이닝·보정)</p>
-                            <p className="text-lg font-black font-mono text-brand-soft tabular-nums">{exp.era7.toFixed(2)}</p>
-                          </div>
-                        )}
-                      </div>
-                      {conv && (
-                        <p className="text-[11px] text-ink-2 leading-relaxed">
-                          {isBatter
-                            ? isYeongseo
-                              ? `북원(2부) 환산 참고 OPS: ${(profileData.activeStats.ops * conv.opsRatioBukwonOverYeongseo).toFixed(3)} (동일 선수 ${conv.pairCount}쌍 실측 비율 ×${conv.opsRatioBukwonOverYeongseo})`
-                              : `동일 선수 ${conv.pairCount}쌍 실측 기준 북원(2부) OPS는 영서(3부)의 약 ${Math.round(conv.opsRatioBukwonOverYeongseo * 100)}% 수준입니다.`
-                            : isYeongseo
-                            ? `북원(2부) 환산 참고 ERA: ${(profileData.activeStats.era * conv.eraRatioBukwonOverYeongseo).toFixed(2)} (동일 선수 ${conv.pairCount}쌍 실측 ×${conv.eraRatioBukwonOverYeongseo})`
-                            : `동일 선수 ${conv.pairCount}쌍 실측 기준 북원(2부) ERA는 영서(3부) 대비 약 ${conv.eraRatioBukwonOverYeongseo}배입니다.`}
-                        </p>
-                      )}
-                    </div>
-                  )}
-
-                  {sims && sims.length > 0 && (
-                    <div className={`${exp ? 'lg:col-span-7' : 'lg:col-span-12'} bg-card rounded-xl p-4 sm:p-5 space-y-3`}>
-                      <div className="flex flex-wrap items-center justify-between gap-2">
-                        <h2 className="text-sm font-extrabold text-white">플레이 스타일 닮은꼴 TOP 3</h2>
-                        <span className="text-[11px] text-ink-3 whitespace-nowrap shrink-0">코사인 유사도 기반</span>
-                      </div>
-                      <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
-                        {sims.map((sim: any) => (
-                          <button
-                            key={sim.id}
-                            onClick={() => openPlayerProfile(sim.id, selectedPlayer.type)}
-                            className="bg-card-2 hover:bg-white/[0.06] rounded-xl p-3 text-left transition-colors"
-                          >
-                            <div className="flex items-center justify-between gap-1">
-                              <span className="font-bold text-sm text-white truncate">{sim.name}</span>
-                              <span className="text-xs font-mono font-black text-emerald-300">{sim.similarity}%</span>
-                            </div>
-                            <p className="mt-1 text-[11px] text-ink-2 truncate">{sim.team}</p>
-                          </button>
-                        ))}
-                      </div>
-                    </div>
-                  )}
                 </section>
               );
             })()}
@@ -1160,6 +1295,8 @@ export default function ProfileView({
                 </table>
               </div>
             </section>
+              </>
+            )}
             <ShareCardPreviewModal card={previewCard} onClose={() => setPreviewCard(null)} />
           </div>
   );

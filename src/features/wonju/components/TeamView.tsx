@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Flame, Shield, Sparkles, Star, TrendingUp, Users, Zap } from 'lucide-react';
+import { Flame, Shield, Sparkles, TrendingUp, Users, Zap } from 'lucide-react';
 import {
   TIER_LIST,
   formatInnings,
@@ -7,7 +7,8 @@ import {
   type BatterBaselines,
   type PitcherBaselines
 } from '../domain';
-import { buildTeamLeaderboard, buildTeamSummary, getTeamDirectory, getTeamYears } from '../team';
+import { buildTeamLeaderboard, buildTeamSummary, getTeamDirectory, getTeamYears, getYearLeagues } from '../team';
+import { TeamFilterBar } from './TeamFilterBar';
 import { loadGameMlInsights, type GameMlInsightsData } from '../math/mathData';
 import { PageHero, Pill } from './Chrome';
 import { DivisionChip, HelpTip, MethodologyDetails, TierBadge, rowActivateProps } from './Shared';
@@ -44,7 +45,6 @@ export default function TeamView({
   recentTeams?: string[];
   onTogglePinTeam?: (team: string) => void;
 }) {
-  const [teamQuery, setTeamQuery] = useState('');
   const [leagueFilter, setLeagueFilter] = useState<'전체 리그' | '북원리그' | '영서리그'>('전체 리그');
   const [boardLeague, setBoardLeague] = useState<'북원리그' | '영서리그'>('북원리그');
   const [teamSort, setTeamSort] = useState<'elo' | 'ops' | 'era' | 'highTier'>('elo');
@@ -52,10 +52,24 @@ export default function TeamView({
   const [gameMl, setGameMl] = useState<GameMlInsightsData | null>(null);
   const years = useMemo(() => getTeamYears(batters, pitchers), [batters, pitchers]);
   const activeYear = selectedYear || years[0] || '2026';
+  const yearLeagues = useMemo(
+    () => getYearLeagues(batters, pitchers, activeYear),
+    [batters, pitchers, activeYear]
+  );
 
   useEffect(() => {
     loadGameMlInsights().then(setGameMl);
   }, []);
+
+  // 선택한 연도에 실제로 존재하는 리그만 활성화한다 (예: 2008~2011년은 영서리그 없음)
+  useEffect(() => {
+    if (activeYear === 'ALL') return;
+    if (leagueFilter === '영서리그' && !yearLeagues.west) {
+      setLeagueFilter(yearLeagues.north ? '북원리그' : '전체 리그');
+    } else if (leagueFilter === '북원리그' && !yearLeagues.north) {
+      setLeagueFilter(yearLeagues.west ? '영서리그' : '전체 리그');
+    }
+  }, [activeYear, yearLeagues, leagueFilter]);
 
   useEffect(() => {
     if (leagueFilter === '북원리그' || leagueFilter === '영서리그') {
@@ -68,16 +82,17 @@ export default function TeamView({
     [batters, pitchers, activeYear, leagueFilter]
   );
 
-  const filteredDirectory = useMemo(() => {
-    const q = teamQuery.trim().toLowerCase();
-    if (!q) return directory;
-    return directory.filter((d) => d.team.toLowerCase().includes(q));
-  }, [directory, teamQuery]);
-
   const activeTeam =
     selectedTeam && directory.some((d) => d.team === selectedTeam)
       ? selectedTeam
       : directory[0]?.team || '';
+
+  // 리그/연도 전환으로 현재 선택 팀이 목록에 없으면 안전하게 첫 팀으로 이동한다
+  useEffect(() => {
+    if (directory.length > 0 && activeTeam && activeTeam !== selectedTeam) {
+      onSelectTeam(activeTeam);
+    }
+  }, [directory, activeTeam, selectedTeam, onSelectTeam]);
 
   const resolveTeamPower = (teamName: string) => {
     const base = gameMl?.teamPower?.[teamName] || null;
@@ -272,173 +287,23 @@ export default function TeamView({
 
       <main className="flex-1 max-w-[1240px] w-full mx-auto px-3 py-4 sm:px-4 sm:py-6 space-y-5">
         {/* 팀 & 시즌 선택 */}
-        <section className="bg-card rounded-xl p-3 sm:p-4 space-y-3">
-          <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
-            <div className="grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-2">
-              <select
-                value={activeYear}
-                onChange={(e) => onSelectYear(e.target.value)}
-                className="h-10 rounded-lg bg-card-2 px-3 text-sm font-medium text-white outline-none focus:ring-1 focus:ring-brand cursor-pointer"
-                aria-label="팀 시즌 선택"
-              >
-                <option value="ALL" className="bg-card-2">역대 통산</option>
-                {years.map((y) => (
-                  <option key={y} value={y} className="bg-card-2">{y}년</option>
-                ))}
-              </select>
-
-              <div className="inline-flex h-10 items-center justify-between sm:justify-start bg-canvas p-1 rounded-lg">
-                {([
-                  ['전체 리그', '전체'],
-                  ['북원리그', '북원'],
-                  ['영서리그', '영서']
-                ] as const).map(([val, label]) => (
-                  <button
-                    key={val}
-                    type="button"
-                    onClick={() => setLeagueFilter(val)}
-                    className={`flex-1 sm:flex-initial px-2 sm:px-2.5 py-1.5 rounded-md text-xs font-bold whitespace-nowrap transition-colors ${
-                      leagueFilter === val ? 'bg-brand text-white' : 'text-ink-2 hover:text-white'
-                    }`}
-                  >
-                    {label}
-                  </button>
-                ))}
-              </div>
-
-              <div className="col-span-2 sm:col-span-1 flex items-center gap-1.5 w-full sm:w-auto">
-                <select
-                  value={activeTeam}
-                  onChange={(e) => onSelectTeam(e.target.value)}
-                  className="h-10 rounded-lg bg-card-2 px-3 text-sm font-bold text-white outline-none focus:ring-1 focus:ring-brand cursor-pointer flex-1 min-w-0 sm:w-auto sm:max-w-[240px]"
-                  aria-label="팀 선택"
-                >
-                  {directory.map((d) => (
-                    <option key={d.team} value={d.team} className="bg-card-2">
-                      {d.team} ({d.players}명)
-                    </option>
-                  ))}
-                </select>
-                {onTogglePinTeam && activeTeam && (
-                  <button
-                    type="button"
-                    onClick={() => onTogglePinTeam(activeTeam)}
-                    title={pinnedTeam === activeTeam ? '내 팀 고정 해제' : '이 팀을 내 팀으로 고정 (다음 방문 시 기본 선택)'}
-                    className={`h-10 px-2.5 rounded-lg border inline-flex items-center gap-1 text-xs font-bold whitespace-nowrap shrink-0 transition-colors ${
-                      pinnedTeam === activeTeam
-                        ? 'bg-amber-400/20 border-amber-400/50 text-amber-200'
-                        : 'bg-canvas border-line text-ink-2 hover:text-white hover:border-amber-400/40'
-                    }`}
-                  >
-                    <Star className={`w-3.5 h-3.5 ${pinnedTeam === activeTeam ? 'fill-amber-300 text-amber-300' : ''}`} />
-                    <span>{pinnedTeam === activeTeam ? '내 팀' : '고정'}</span>
-                  </button>
-                )}
-              </div>
-
-              <input
-                type="text"
-                value={teamQuery}
-                onChange={(e) => setTeamQuery(e.target.value)}
-                placeholder="팀 빠른 필터..."
-                className="col-span-2 sm:col-span-1 h-10 w-full sm:w-40 rounded-lg bg-canvas px-3 text-xs text-white placeholder:text-ink-3 outline-none focus:ring-1 focus:ring-brand"
-              />
-            </div>
-
-            <div className="flex flex-wrap items-center justify-between sm:justify-end gap-2">
-              <div className="inline-flex bg-canvas p-1 rounded-lg">
-                <button
-                  onClick={() => setTeamSubTab('roster')}
-                  className={`px-3 py-1.5 rounded-md text-xs font-bold whitespace-nowrap transition-colors ${
-                    teamSubTab === 'roster' ? 'bg-coral text-white' : 'text-ink-2 hover:text-white'
-                  }`}
-                >
-                  전력 · 로스터
-                </button>
-                <button
-                  onClick={() => setTeamSubTab('lineup')}
-                  className={`inline-flex items-center gap-1 px-3 py-1.5 rounded-md text-xs font-bold whitespace-nowrap transition-colors ${
-                    teamSubTab === 'lineup' ? 'bg-coral text-white' : 'text-ink-2 hover:text-white'
-                  }`}
-                >
-                  <Sparkles className="w-3 h-3" />
-                  7이닝 타순 최적화
-                </button>
-              </div>
-
-              <div className="inline-flex items-center gap-1 bg-canvas p-1 rounded-lg">
-                <span className="text-[11px] text-ink-2 px-1.5 font-semibold whitespace-nowrap">투수 기준</span>
-                {[7, 9].map((basis) => (
-                  <button
-                    key={basis}
-                    onClick={() => setEraBasis(basis)}
-                    className={`px-2.5 py-1 rounded-md text-xs font-bold whitespace-nowrap transition-colors ${
-                      eraBasis === basis ? 'bg-brand text-white' : 'text-ink-2 hover:text-white'
-                    }`}
-                  >
-                    {basis}이닝
-                  </button>
-                ))}
-              </div>
-            </div>
-          </div>
-
-          {!teamQuery.trim() && (pinnedTeam || recentTeams.length > 0) && (
-            <div className="flex flex-wrap items-center gap-1.5 pt-0.5 text-[11px]">
-              <span className="text-ink-3 font-semibold mr-0.5">바로가기</span>
-              {pinnedTeam && (
-                <button
-                  type="button"
-                  onClick={() => onSelectTeam(pinnedTeam)}
-                  className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full border font-bold whitespace-nowrap transition-colors ${
-                    pinnedTeam === activeTeam
-                      ? 'bg-amber-400/20 border-amber-400/50 text-amber-200'
-                      : 'bg-canvas border-line text-amber-200 hover:border-amber-400/50'
-                  }`}
-                >
-                  <Star className="w-3 h-3 fill-amber-300 text-amber-300" />
-                  {pinnedTeam}
-                </button>
-              )}
-              {recentTeams
-                .filter((t) => t !== pinnedTeam)
-                .slice(0, 3)
-                .map((t) => (
-                  <button
-                    key={`recent-team-${t}`}
-                    type="button"
-                    onClick={() => onSelectTeam(t)}
-                    className={`px-2.5 py-1 rounded-full border font-semibold whitespace-nowrap transition-colors ${
-                      t === activeTeam
-                        ? 'bg-brand/20 border-brand/50 text-brand-soft'
-                        : 'bg-canvas border-line/70 text-ink-2 hover:text-white'
-                    }`}
-                  >
-                    {t}
-                  </button>
-                ))}
-            </div>
-          )}
-
-          {teamQuery.trim() && (
-            <div className="flex flex-wrap gap-1.5 pt-1">
-              {filteredDirectory.slice(0, 12).map((d) => (
-                <button
-                  key={d.team}
-                  onClick={() => {
-                    onSelectTeam(d.team);
-                    setTeamQuery('');
-                  }}
-                  className={`px-2.5 py-1 rounded-lg text-xs font-semibold transition-colors ${
-                    d.team === activeTeam ? 'bg-brand text-white' : 'bg-card-2 text-ink-2 hover:text-white'
-                  }`}
-                >
-                  {d.team}
-                </button>
-              ))}
-            </div>
-          )}
-        </section>
+        <TeamFilterBar
+          years={years}
+          activeYear={activeYear}
+          onSelectYear={onSelectYear}
+          leagueFilter={leagueFilter}
+          onSelectLeague={setLeagueFilter}
+          yearLeagues={yearLeagues}
+          directory={directory}
+          activeTeam={activeTeam}
+          onSelectTeam={onSelectTeam}
+          pinnedTeam={pinnedTeam}
+          onTogglePinTeam={onTogglePinTeam}
+          teamSubTab={teamSubTab}
+          onSelectSubTab={setTeamSubTab}
+          eraBasis={eraBasis}
+          onSelectEraBasis={setEraBasis}
+        />
 
         {summary && teamSubTab === 'lineup' && (
           <LineupOptimizerPanel

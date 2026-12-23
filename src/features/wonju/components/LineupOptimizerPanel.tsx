@@ -4,6 +4,9 @@ import {
   ArrowUp,
   Calendar,
   Camera,
+  ChevronsUpDown,
+  Copy,
+  Download,
   GripVertical,
   MapPin,
   Play,
@@ -47,11 +50,17 @@ import {
 } from '../domain';
 import type { GeneratedShareCard } from '../shareCard';
 import {
+  BATTING_POS_CODES,
   FIELD_POS_META,
   FieldLineupBoard,
   autoAssignBattingPositions,
   type FieldPosCode,
 } from './FieldLineupBoard';
+import {
+  buildLineupShareText,
+  downloadLineupBoardPng,
+  type LineupBoardExportPayload,
+} from '../lineupBoardExport';
 import {
   autoAssignDefense,
   buildDefaultStarters,
@@ -102,6 +111,51 @@ function scaleBatterRec(r: any, w: number) {
   };
 }
 
+const LINEUP_STORAGE_PREFIX = 'wonju-lineup-v1';
+
+type SavedLineup = {
+  lineupIds: string[];
+  fieldPositions: Record<string, FieldPosCode>;
+  absentIds: string[];
+  slotCount: number;
+  starterPitcherId?: string;
+  reliefPitcherId?: string;
+  savedAt?: number;
+};
+
+/** 팀·연도·타순 인원별 자동 저장 키 (예외 안전) */
+function lineupStorageKey(team: string, year: string, slotCount: number) {
+  return `${LINEUP_STORAGE_PREFIX}::${team}::${year}::${slotCount}`;
+}
+
+function readSavedLineup(key: string): SavedLineup | null {
+  try {
+    const raw = window.localStorage.getItem(key);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    if (!parsed || !Array.isArray(parsed.lineupIds)) return null;
+    return parsed as SavedLineup;
+  } catch {
+    return null;
+  }
+}
+
+function writeSavedLineup(key: string, value: SavedLineup) {
+  try {
+    window.localStorage.setItem(key, JSON.stringify({ ...value, savedAt: Date.now() }));
+  } catch {
+    // 저장소 용량/차단 환경에서도 앱 동작에는 영향이 없도록 무시
+  }
+}
+
+function removeSavedLineup(key: string) {
+  try {
+    window.localStorage.removeItem(key);
+  } catch {
+    // ignore
+  }
+}
+
 export function LineupOptimizerPanel({
   summary,
   teamBoard,
@@ -146,6 +200,14 @@ const ACTIVE_STADIUMS = ['태장1구장', '태장2구장', '태장3구장'] as c
   const [starterPitcherId, setStarterPitcherId] = useState<string>('');
   const [reliefPitcherId, setReliefPitcherId] = useState<string>('');
   const [dragIdx, setDragIdx] = useState<number | null>(null);
+  const [absentIds, setAbsentIds] = useState<string[]>([]);
+  const [swapSlotIdx, setSwapSlotIdx] = useState<number | null>(null);
+  const [shareStatus, setShareStatus] = useState<{ kind: 'ok' | 'error' | 'info'; text: string } | null>(null);
+  const [copyFallback, setCopyFallback] = useState<string | null>(null);
+  const [resetNonce, setResetNonce] = useState(0);
+  const [lineupCtx, setLineupCtx] = useState('');
+  const skipSaveSigRef = useRef<string | null>(null);
+  const prevResetRef = useRef(0);
   const [running, setRunning] = useState(false);
   const [result, setResult] = useState<LineupResult | null>(null);
   const [workerError, setWorkerError] = useState<string | null>(null);
@@ -308,12 +370,35 @@ const ACTIVE_STADIUMS = ['태장1구장', '태장2구장', '태장3구장'] as c
   );
   const nameOfDefensePlayer = (id: string) => playerNameMap.get(id) || rosterMap.get(id)?.player?.name || id;
 
-  // Reset lineup when team/year/slotCount changes; preserve custom selections when toggling 1yr<->2yr
+  const computeDefensePositions = (
+    ids: string[],
+    spId: string | null,
+    prevPos?: Record<string, FieldPosCode>,
+  ): Record<string, FieldPosCode> => {
+    if (ids.length === 0) return {};
+    if (defenseCtx) {
+      return autoAssignDefense(
+        ids,
+        slotCount,
+        spId,
+        defenseCtx,
+        playersMetaMap,
+        prevPos || {},
+        nameOfDefensePlayer,
+      ).positions;
+    }
+    return autoAssignBattingPositions(ids, playersMetaMap, slotCount, spId);
+  };
+
+  // Reset lineup when team/year/slotCount changes; restore saved manager lineup if any; preserve custom selections when toggling 1yr<->2yr
   const prevCtxRef = useRef('');
   useEffect(() => {
-    const ctxKey = `${summary?.team || ''}::${activeYear}::${slotCount}::${defenseLoaded ? 'def' : 'nodef'}`;
+    const ctxBase = `${summary?.team || ''}::${activeYear}`;
+    const ctxKey = `${ctxBase}::${slotCount}::${defenseLoaded ? 'def' : 'nodef'}`;
     const ctxChanged = prevCtxRef.current !== ctxKey;
     prevCtxRef.current = ctxKey;
+    const forceDefault = prevResetRef.current !== resetNonce;
+    prevResetRef.current = resetNonce;
 
     const sorted = [...roster].sort(
       (a: any, b: any) =>
@@ -324,14 +409,91 @@ const ACTIVE_STADIUMS = ['태장1구장', '태장2구장', '태장3구장'] as c
     const count = Math.min(slotCount, sorted.length);
 
     const pitcherRoster = summary?.pitcherRoster || [];
+    const defaultSpId = pitcherRoster[0]?.player?.id || '';
+    const defaultRpId = pitcherRoster[1]?.player?.id || '';
 
-    if (ctxChanged || lineupIds.length === 0) {
+    const markSkipSave = (
+      ids: string[],
+      pos: Record<string, FieldPosCode>,
+      absent: string[],
+      sp: string,
+      rp: string,
+    ) => {
+      skipSaveSigRef.current = JSON.stringify({
+        c: ctxBase,
+        s: slotCount,
+        ids,
+        pos,
+        absent,
+        sp,
+        rp,
+      });
+    };
+
+    if (ctxChanged || lineupIds.length === 0 || forceDefault) {
+      // ⓪ 감독님이 저장해 둔 오더지(결석·타순·수비)가 있으면 우선 복원
+      const storageKey = lineupStorageKey(summary?.team || '', activeYear, slotCount);
+      const saved = ctxChanged && !forceDefault ? readSavedLineup(storageKey) : null;
+      if (saved && saved.slotCount === slotCount) {
+        const absent = (saved.absentIds || []).filter((id) => rosterMap.has(id));
+        const absentSet = new Set(absent);
+        const available = sorted.filter((r: any) => !absentSet.has(r.player.id));
+        const target = Math.min(slotCount, available.length);
+        const restored: string[] = [];
+        const seen = new Set<string>();
+        for (const id of saved.lineupIds || []) {
+          if (restored.length >= target) break;
+          if (seen.has(id) || absentSet.has(id) || !rosterMap.has(id)) continue;
+          restored.push(id);
+          seen.add(id);
+        }
+        for (const r of available) {
+          if (restored.length >= target) break;
+          if (seen.has(r.player.id)) continue;
+          restored.push(r.player.id);
+          seen.add(r.player.id);
+        }
+        const savedPos = saved.fieldPositions || {};
+        const pos: Record<string, FieldPosCode> = {};
+        const usedPos = new Set<string>();
+        let positionsValid = restored.length > 0;
+        for (const id of restored) {
+          const pp = savedPos[id];
+          if (!pp || !BATTING_POS_CODES.includes(pp) || usedPos.has(pp)) {
+            positionsValid = false;
+            break;
+          }
+          pos[id] = pp;
+          usedPos.add(pp);
+        }
+        const spId =
+          saved.starterPitcherId && pitcherRoster.some((p: any) => p.player.id === saved.starterPitcherId)
+            ? saved.starterPitcherId
+            : defaultSpId;
+        const rpId =
+          saved.reliefPitcherId && pitcherRoster.some((p: any) => p.player.id === saved.reliefPitcherId)
+            ? saved.reliefPitcherId
+            : defaultRpId;
+        const finalPos = positionsValid ? pos : computeDefensePositions(restored, spId);
+        setLineupIds(restored);
+        setAbsentIds(absent);
+        setStarterPitcherId(spId);
+        setReliefPitcherId(rpId);
+        setFieldPositions(finalPos);
+        setLineupCtx(ctxBase);
+        setResult(null);
+        setAssignSummary(null);
+        setSwapSlotIdx(null);
+        markSkipSave(restored, finalPos, absent, spId, rpId);
+        return;
+      }
+
       // ① 박스스코어 실제 주전 기본 라인업이 있으면 포지션·타순을 그대로 세팅
       const def = buildDefaultStarters(lineupDefense, summary?.team, activeYear, slotCount, new Set(rosterMap.keys()));
       let initIds: string[];
       let initPos: Record<string, FieldPosCode>;
-      let spId = pitcherRoster[0]?.player?.id || '';
-      const rpId = pitcherRoster[1]?.player?.id || '';
+      let spId = defaultSpId;
+      const rpId = defaultRpId;
 
       if (def && def.ids.length > 0) {
         initIds = def.ids.slice();
@@ -368,11 +530,15 @@ const ACTIVE_STADIUMS = ['태장1구장', '태장2구장', '태장3구장'] as c
       }
 
       setLineupIds(initIds);
+      setAbsentIds([]);
       setStarterPitcherId(spId);
       setReliefPitcherId(rpId);
       setFieldPositions(initPos);
+      setLineupCtx(ctxBase);
       setResult(null);
       setAssignSummary(null);
+      setSwapSlotIdx(null);
+      markSkipSave(initIds, initPos, [], spId, rpId);
       return;
     }
 
@@ -387,6 +553,7 @@ const ACTIVE_STADIUMS = ['태장1구장', '태장2구장', '태장3구장'] as c
         }
       }
     }
+    setAbsentIds((prev) => prev.filter((id) => rosterMap.has(id)));
     setLineupIds(kept);
     setFieldPositions((prev) => {
       const valid = kept.every((id) => Boolean(prev[id]));
@@ -395,7 +562,44 @@ const ACTIVE_STADIUMS = ['태장1구장', '태장2구장', '태장3구장'] as c
     });
     setResult(null);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [summary?.team, activeYear, slotCount, roster, defenseLoaded]);
+  }, [summary?.team, activeYear, slotCount, roster, defenseLoaded, resetNonce]);
+
+  // 감독님이 수정한 오더지(결석·타순·수비)를 팀·연도별로 자동 저장 (localStorage, 예외 안전)
+  const lineupCtxBase = `${summary?.team || ''}::${activeYear}`;
+  useEffect(() => {
+    if (!lineupCtx || lineupCtx !== lineupCtxBase) return;
+    if (lineupIds.length === 0) return;
+    const sig = JSON.stringify({
+      c: lineupCtx,
+      s: slotCount,
+      ids: lineupIds,
+      pos: fieldPositions,
+      absent: absentIds,
+      sp: starterPitcherId,
+      rp: reliefPitcherId,
+    });
+    if (skipSaveSigRef.current === sig) return;
+    skipSaveSigRef.current = null;
+    writeSavedLineup(lineupStorageKey(summary?.team || '', activeYear, slotCount), {
+      lineupIds,
+      fieldPositions,
+      absentIds,
+      slotCount,
+      starterPitcherId,
+      reliefPitcherId,
+    });
+  }, [
+    lineupIds,
+    fieldPositions,
+    absentIds,
+    starterPitcherId,
+    reliefPitcherId,
+    lineupCtx,
+    lineupCtxBase,
+    summary?.team,
+    activeYear,
+    slotCount,
+  ]);
 
   const pitcherRoster = useMemo(() => {
     let recorded: any[] = summary?.pitcherRoster || [];
@@ -490,6 +694,7 @@ const ACTIVE_STADIUMS = ['태장1구장', '태장2구장', '태장3구장'] as c
     const [item] = next.splice(from, 1);
     next.splice(to, 0, item);
     setLineupIds(next);
+    setSwapSlotIdx(null);
     setResult(null);
     setAssignSummary(null);
   };
@@ -515,6 +720,7 @@ const ACTIVE_STADIUMS = ['태장1구장', '태장2구장', '태장3구장'] as c
     }
     next[idx] = newId;
     setLineupIds(next);
+    setSwapSlotIdx(null);
     setResult(null);
     setAssignSummary(null);
   };
@@ -585,6 +791,73 @@ const ACTIVE_STADIUMS = ['태장1구장', '태장2구장', '태장3구장'] as c
       if (idB) next[idB] = posA;
       return next;
     });
+  };
+
+  /** 타순 목록: 선수 한 명 탭 → 다른 선수 탭 시 자리 자동 스왑 */
+  const swapSlots = (a: number, b: number) => {
+    if (a === b || a < 0 || b < 0 || a >= lineupIds.length || b >= lineupIds.length) return;
+    const next = [...lineupIds];
+    [next[a], next[b]] = [next[b], next[a]];
+    setLineupIds(next);
+    setSwapSlotIdx(null);
+    setResult(null);
+    setAssignSummary(null);
+  };
+
+  const handleSlotTap = (idx: number) => {
+    if (swapSlotIdx === null) {
+      setSwapSlotIdx(idx);
+      return;
+    }
+    if (swapSlotIdx === idx) {
+      setSwapSlotIdx(null);
+      return;
+    }
+    swapSlots(swapSlotIdx, idx);
+  };
+
+  const sortRosterForFill = (rows: any[]) =>
+    [...rows].sort(
+      (a, b) =>
+        (a.isPrevOnly ? 1 : 0) - (b.isPrevOnly ? 1 : 0) ||
+        (b.stats.pa || 0) - (a.stats.pa || 0) ||
+        (b.stats.ops || 0) - (a.stats.ops || 0),
+    );
+
+  /** 1탭 결석 제외: 오늘 불참 토글 시 남은 인원으로 타순·수비를 즉시 재계산 */
+  const toggleAbsent = (playerId: string) => {
+    if (!playerId) return;
+    const isAbsent = absentIds.includes(playerId);
+    const nextAbsent = isAbsent ? absentIds.filter((id) => id !== playerId) : [...absentIds, playerId];
+    const availableRoster = roster.filter((r: any) => !nextAbsent.includes(r.player.id));
+    const target = Math.min(slotCount, availableRoster.length);
+    const nextIds = lineupIds
+      .filter((id) => id !== playerId && rosterMap.has(id) && !nextAbsent.includes(id))
+      .slice(0, target);
+    if (isAbsent && nextIds.length < target && rosterMap.has(playerId)) {
+      nextIds.push(playerId);
+    }
+    if (nextIds.length < target) {
+      const fillPool = sortRosterForFill(availableRoster.filter((r: any) => !nextIds.includes(r.player.id)));
+      for (const r of fillPool) {
+        if (nextIds.length >= target) break;
+        nextIds.push(r.player.id);
+      }
+    }
+    const basePos: Record<string, FieldPosCode> = {};
+    for (const id of nextIds) if (fieldPositions[id]) basePos[id] = fieldPositions[id];
+    let spId = starterPitcherId || pitcherRoster[0]?.player?.id || '';
+    if (spId === playerId) {
+      spId = pitcherRoster.find((p: any) => p.player.id !== playerId)?.player?.id || '';
+    }
+    const nextPos = computeDefensePositions(nextIds, spId || null, basePos);
+    setAbsentIds(nextAbsent);
+    setLineupIds(nextIds);
+    setFieldPositions(nextPos);
+    if (spId !== starterPitcherId) setStarterPitcherId(spId);
+    setSwapSlotIdx(null);
+    setResult(null);
+    setAssignSummary(null);
   };
 
   const autoAssignAll = () => {
@@ -696,6 +969,7 @@ const ACTIVE_STADIUMS = ['태장1구장', '태장2구장', '태장3구장'] as c
     const reordered = result.bestOrder.map((idx) => lineupIds[idx]).filter(Boolean);
     if (reordered.length === lineupIds.length) {
       setLineupIds(reordered);
+      setSwapSlotIdx(null);
     }
   };
 
@@ -873,6 +1147,90 @@ const ACTIVE_STADIUMS = ['태장1구장', '태장2구장', '태장3구장'] as c
         ? `야수 등판 · OPS ${Number(p.batterOps).toFixed(3)}`
         : '등판 기록 없음';
 
+  /** 공유용 PNG·텍스트 페이로드 (현재 그라운드 수비 배치 + 타순 기준) */
+  const buildExportPayload = (): LineupBoardExportPayload | null => {
+    if (lineupRows.length === 0) return null;
+    const rows = lineupRows.map((r: any, idx: number) => ({
+      order: idx + 1,
+      name: r.player.name,
+      code: (fieldPositions[r.player.id] || 'DH') as FieldPosCode,
+    }));
+    const positions: Partial<Record<FieldPosCode, string>> = {};
+    for (const [pid, code] of Object.entries(fieldPositions)) {
+      const nm = rosterMap.get(pid)?.player?.name || playerNameMap.get(pid) || '';
+      if (nm && !positions[code as FieldPosCode]) positions[code as FieldPosCode] = nm;
+    }
+    return {
+      team: summary?.team || '팀',
+      yearLabel: activeYear === 'ALL' ? '역대 통산' : activeYear,
+      leagueLabel: summary?.league || '',
+      rows,
+      positions,
+      starterName: starterPitcherObj?.player?.name || positions.P || null,
+      reliefName: reliefPitcherObj?.player?.name || null,
+    };
+  };
+
+  const handleResetLineup = () => {
+    removeSavedLineup(lineupStorageKey(summary?.team || '', activeYear, slotCount));
+    setResetNonce((n) => n + 1);
+    setCopyFallback(null);
+    setShareStatus({ kind: 'info', text: '원래 주전 라인업으로 초기화했습니다.' });
+  };
+
+  const handleDownloadPng = async () => {
+    const payload = buildExportPayload();
+    if (!payload) return;
+    try {
+      const res = await downloadLineupBoardPng(payload);
+      setShareStatus(
+        res
+          ? { kind: 'ok', text: `오더지 PNG를 저장했습니다 (${res.filename})` }
+          : { kind: 'error', text: 'PNG를 저장하지 못했습니다. 다시 시도해 주세요.' },
+      );
+    } catch {
+      setShareStatus({ kind: 'error', text: 'PNG 저장 중 오류가 발생했습니다.' });
+    }
+  };
+
+  const handleCopyText = async () => {
+    const payload = buildExportPayload();
+    if (!payload) return;
+    const text = buildLineupShareText(payload);
+    let ok = false;
+    try {
+      if (navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(text);
+        ok = true;
+      }
+    } catch {
+      ok = false;
+    }
+    if (!ok) {
+      try {
+        const ta = document.createElement('textarea');
+        ta.value = text;
+        ta.setAttribute('readonly', '');
+        ta.style.position = 'fixed';
+        ta.style.top = '-1000px';
+        ta.style.opacity = '0';
+        document.body.appendChild(ta);
+        ta.select();
+        ok = document.execCommand('copy');
+        ta.remove();
+      } catch {
+        ok = false;
+      }
+    }
+    if (ok) {
+      setCopyFallback(null);
+      setShareStatus({ kind: 'ok', text: '카톡 공유용 텍스트를 클립보드에 복사했습니다.' });
+    } else {
+      setCopyFallback(text);
+      setShareStatus({ kind: 'info', text: '클립보드 복사가 차단되어 아래 미리보기에서 직접 복사할 수 있어요.' });
+    }
+  };
+
   return (
     <div className="space-y-5">
       {/* 하위 탭: 7이닝 타순 / 경기 브리핑·스카우팅 */}
@@ -1047,6 +1405,71 @@ const ACTIVE_STADIUMS = ['태장1구장', '태장2구장', '태장3구장'] as c
           </div>
         </div>
 
+        {/* 조작 안내 + 자동 기억 초기화 + 단톡방 공유 2종 */}
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-canvas/70 border border-line/70 px-3 py-2">
+          <p className="text-[11px] text-ink-2 leading-snug">
+            <span className="text-amber-300 font-bold">👆 선수 두 명을 차례로 탭하면 자리를 바꿀 수 있어요</span>
+            <span className="text-ink-3"> · 타순은 ↑/↓로 바로 변경 · 출전 명단에서 오늘 불참 처리</span>
+          </p>
+          <div className="flex flex-wrap items-center gap-1.5">
+            <button
+              type="button"
+              onClick={handleResetLineup}
+              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-card-2 hover:bg-white/[0.08] border border-line/70 text-[11px] font-bold text-ink-2 hover:text-white whitespace-nowrap transition-colors"
+            >
+              <RotateCcw className="w-3 h-3" />
+              원래 주전으로 초기화
+            </button>
+            <button
+              type="button"
+              onClick={handleDownloadPng}
+              disabled={lineupRows.length === 0}
+              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-amber-400/15 hover:bg-amber-400/25 disabled:opacity-50 border border-amber-400/40 text-[11px] font-extrabold text-amber-200 whitespace-nowrap transition-colors"
+            >
+              <Download className="w-3 h-3 text-amber-300" />
+              한 장 PNG 저장
+            </button>
+            <button
+              type="button"
+              onClick={handleCopyText}
+              disabled={lineupRows.length === 0}
+              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-emerald-500/15 hover:bg-emerald-500/25 disabled:opacity-50 border border-emerald-400/40 text-[11px] font-extrabold text-emerald-200 whitespace-nowrap transition-colors"
+            >
+              <Copy className="w-3 h-3 text-emerald-300" />
+              카톡 텍스트 복사
+            </button>
+          </div>
+        </div>
+
+        {shareStatus && (
+          <div
+            role="status"
+            className={`rounded-lg px-3 py-2 text-xs font-semibold ${
+              shareStatus.kind === 'ok'
+                ? 'bg-emerald-500/10 border border-emerald-400/35 text-emerald-200'
+                : shareStatus.kind === 'error'
+                  ? 'bg-rose-500/10 border border-rose-400/35 text-rose-200'
+                  : 'bg-brand/10 border border-brand/35 text-brand-soft'
+            }`}
+          >
+            {shareStatus.text}
+          </div>
+        )}
+
+        {copyFallback && (
+          <div className="space-y-1 rounded-lg bg-amber-400/10 border border-amber-400/30 px-3 py-2">
+            <p className="text-[11px] text-amber-200 font-bold">카톡 공유용 텍스트 미리보기 (길게 눌러 전체 선택 후 복사)</p>
+            <textarea
+              readOnly
+              value={copyFallback}
+              onFocus={(e) => e.currentTarget.select()}
+              rows={Math.min(12, copyFallback.split('\n').length)}
+              aria-label="카톡 공유용 오더 텍스트"
+              className="w-full rounded-lg bg-card-2 border border-line px-3 py-2 text-xs font-mono text-white outline-none focus:border-brand"
+            />
+          </div>
+        )}
+
         {workerError && (
           <div role="alert" className="rounded-lg bg-rose-500/10 border border-rose-400/35 px-3 py-2 text-xs text-rose-200">
             {workerError}
@@ -1077,7 +1500,59 @@ const ACTIVE_STADIUMS = ['태장1구장', '태장2구장', '태장3구장'] as c
           onOpenPlayer={onOpenPlayer}
           defenseCtx={defenseCtx}
           assignSummary={assignSummary}
+          absentIds={absentIds}
         />
+
+        {/* 출전 명단 — 1탭 결석 제외 */}
+        <div className="rounded-xl bg-canvas/70 border border-line/70 px-3 py-2.5 space-y-2">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <p className="text-[11px] sm:text-xs font-extrabold text-white flex items-center gap-1.5">
+              <Users className="w-3.5 h-3.5 text-brand-soft" />
+              출전 명단
+              <span className="font-normal text-ink-3">· 오늘 불참 선수는 빼고 타순·수비를 바로 다시 짭니다</span>
+            </p>
+            <span className="text-[11px] text-ink-3 tabular-nums">
+              출전 <strong className="text-white">{Math.max(0, roster.length - absentIds.length)}</strong>명 · 불참{' '}
+              <strong className="text-rose-300">{absentIds.length}</strong>명
+            </span>
+          </div>
+          <div className="flex flex-wrap gap-1.5">
+            {roster.map((r: any) => {
+              const absent = absentIds.includes(r.player.id);
+              const orderIdx = lineupIds.indexOf(r.player.id);
+              return (
+                <div
+                  key={`att-${r.player.id}`}
+                  className={`inline-flex items-center gap-1 pl-2 pr-1 py-0.5 rounded-lg border text-[11px] font-bold ${
+                    absent
+                      ? 'bg-rose-500/10 border-rose-400/30 text-ink-3'
+                      : orderIdx >= 0
+                        ? 'bg-brand/15 border-brand/40 text-white'
+                        : 'bg-card border-line/60 text-ink-2'
+                  }`}
+                >
+                  <span className={absent ? 'line-through' : ''}>{r.player.name}</span>
+                  {!absent && orderIdx >= 0 && (
+                    <span className="text-[10px] font-mono text-brand-soft tabular-nums">{orderIdx + 1}번</span>
+                  )}
+                  <button
+                    type="button"
+                    aria-pressed={absent}
+                    aria-label={`${r.player.name} ${absent ? '오늘 불참 해제' : '오늘 불참 처리'}`}
+                    onClick={() => toggleAbsent(r.player.id)}
+                    className={`px-1.5 py-0.5 rounded-md text-[10px] font-extrabold whitespace-nowrap transition-colors ${
+                      absent
+                        ? 'bg-emerald-500/20 text-emerald-300 hover:bg-emerald-500/30'
+                        : 'bg-rose-500/15 text-rose-300 hover:bg-rose-500/25'
+                    }`}
+                  >
+                    {absent ? '복귀' : '오늘 불참'}
+                  </button>
+                </div>
+              );
+            })}
+          </div>
+        </div>
 
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
           {/* 좌측: 타순표 (포지션 + 드래그·드롭 순서) & 마운드 투수 배정 */}
@@ -1140,10 +1615,19 @@ const ACTIVE_STADIUMS = ['태장1구장', '태장2구장', '태장3구장'] as c
                       if (dragIdx !== null) moveSlot(dragIdx, idx);
                       setDragIdx(null);
                     }}
-                    className={`flex items-center gap-2 px-2.5 py-2 rounded-lg border transition-colors ${
-                      dragIdx === idx
-                        ? 'bg-brand/15 border-brand'
-                        : 'bg-canvas/85 border-line/70 hover:border-line'
+                    onClick={(e) => {
+                      const t = e.target as HTMLElement;
+                      if (t.closest('select,button,input,a,textarea')) return;
+                      handleSlotTap(idx);
+                    }}
+                    className={`flex items-center gap-2 px-2.5 py-2 rounded-lg border transition-colors cursor-pointer ${
+                      swapSlotIdx === idx
+                        ? 'bg-amber-400/15 border-amber-400 ring-1 ring-amber-400/60'
+                        : swapSlotIdx !== null
+                          ? 'bg-canvas/85 border-emerald-400/50 hover:border-emerald-300'
+                          : dragIdx === idx
+                            ? 'bg-brand/15 border-brand'
+                            : 'bg-canvas/85 border-line/70 hover:border-line'
                     }`}
                   >
                     <GripVertical className="w-4 h-4 text-ink-3 shrink-0 cursor-grab hidden sm:block" />
@@ -1167,18 +1651,33 @@ const ACTIVE_STADIUMS = ['태장1구장', '태장2구장', '태장3구장'] as c
 
                     <div className="flex-1 min-w-0">
                       <div className="flex flex-wrap items-center gap-1.5 min-w-0">
-                        <select
-                          value={row.player.id}
-                          onChange={(e) => replaceSlot(idx, e.target.value)}
-                          aria-label={`${idx + 1}번 타자 선택`}
-                          className="min-w-0 max-w-full bg-transparent text-xs sm:text-sm font-bold text-white outline-none cursor-pointer"
+                        <button
+                          type="button"
+                          onClick={() => handleSlotTap(idx)}
+                          aria-pressed={swapSlotIdx === idx}
+                          title="누른 뒤 다른 선수를 누르면 타순 자리를 맞바꿉니다"
+                          className="min-w-0 max-w-full truncate text-left text-xs sm:text-sm font-bold text-white hover:text-amber-200"
                         >
-                          {roster.map((cand: any) => (
-                            <option key={cand.player.id} value={cand.player.id} className="bg-card text-white">
-                              {cand.player.name} ({cand.stats.ops.toFixed(3)})
-                            </option>
-                          ))}
-                        </select>
+                          {row.player.name}
+                        </button>
+                        <span
+                          className="relative inline-flex items-center justify-center w-7 h-7 rounded-md bg-card-2 text-ink-3 hover:text-white shrink-0"
+                          title="다른 선수로 교체"
+                        >
+                          <ChevronsUpDown className="w-3.5 h-3.5 pointer-events-none" />
+                          <select
+                            value={row.player.id}
+                            onChange={(e) => replaceSlot(idx, e.target.value)}
+                            aria-label={`${idx + 1}번 타자 선택`}
+                            className="absolute inset-0 w-full h-full opacity-0 cursor-pointer"
+                          >
+                            {roster.map((cand: any) => (
+                              <option key={cand.player.id} value={cand.player.id} className="bg-card text-white">
+                                {cand.player.name} ({cand.stats.ops.toFixed(3)})
+                              </option>
+                            ))}
+                          </select>
+                        </span>
                         <TierBadge tier={row.tier} size="sm" />
                       </div>
                       <p className="text-[11px] font-mono text-ink-3 tabular-nums">
@@ -1195,18 +1694,18 @@ const ACTIVE_STADIUMS = ['태장1구장', '태장2구장', '태장3구장'] as c
                         onClick={() => moveSlot(idx, idx - 1)}
                         disabled={idx === 0}
                         aria-label="위로 이동"
-                        className="p-1 rounded bg-card-2 text-ink-2 hover:text-white disabled:opacity-30"
+                        className="p-1.5 rounded-md bg-card-2 text-ink-2 hover:text-white disabled:opacity-30"
                       >
-                        <ArrowUp className="w-3.5 h-3.5" />
+                        <ArrowUp className="w-4 h-4" />
                       </button>
                       <button
                         type="button"
                         onClick={() => moveSlot(idx, idx + 1)}
                         disabled={idx === lineupRows.length - 1}
                         aria-label="아래로 이동"
-                        className="p-1 rounded bg-card-2 text-ink-2 hover:text-white disabled:opacity-30"
+                        className="p-1.5 rounded-md bg-card-2 text-ink-2 hover:text-white disabled:opacity-30"
                       >
-                        <ArrowDown className="w-3.5 h-3.5" />
+                        <ArrowDown className="w-4 h-4" />
                       </button>
                     </div>
                   </div>

@@ -139,6 +139,7 @@ interface FieldLineupBoardProps {
   stadiumErrorPerGame?: number | null;
   defenseCtx?: DefenseContext | null;
   assignSummary?: DefenseAssignmentResult | null;
+  absentIds?: string[];
   onAssignFieldBatter: (pos: FieldPosCode, playerId: string) => void;
   onAssignPitcher: (role: 'P' | 'RP', playerId: string) => void;
   onSwapFieldPositions: (posA: FieldPosCode, posB: FieldPosCode) => void;
@@ -164,6 +165,7 @@ export function FieldLineupBoard({
   stadiumErrorPerGame,
   defenseCtx,
   assignSummary,
+  absentIds = [],
   onAssignFieldBatter,
   onAssignPitcher,
   onSwapFieldPositions,
@@ -174,6 +176,8 @@ export function FieldLineupBoard({
   const [pickedPlayer, setPickedPlayer] = useState<{ id: string; kind: 'BATTER' | 'PITCHER' } | null>(null);
   const [searchText, setSearchText] = useState('');
   const [dragPos, setDragPos] = useState<GroundSlotKey | null>(null);
+  /** 탭→탭 자동 맞바꾸기: 먼저 탭한 포지션 */
+  const [swapPos, setSwapPos] = useState<GroundSlotKey | null>(null);
   const [boardView, setBoardView] = useState<'ground' | 'cards'>('ground');
 
   const lineupIdxMap = useMemo(() => {
@@ -240,6 +244,7 @@ export function FieldLineupBoard({
     if (isPitcherSlot) return [];
     const q = searchText.trim().toLowerCase();
     const list = roster.filter((r) => {
+      if (absentIds.includes(r.player.id)) return false;
       if (!q) return true;
       const nm = String(r.player.name || '').toLowerCase();
       const bn = r.player.backNumber != null ? String(r.player.backNumber) : '';
@@ -252,36 +257,61 @@ export function FieldLineupBoard({
       if (expB !== expA) return expB - expA;
       return b.stats.ops - a.stats.ops;
     });
-  }, [isPitcherSlot, playersMetaMap, roster, searchText, selectedPos]);
+  }, [absentIds, isPitcherSlot, playersMetaMap, roster, searchText, selectedPos]);
 
   const candidatePitchers = useMemo(() => {
     if (!isPitcherSlot) return [];
     const q = searchText.trim().toLowerCase();
     return pitcherRoster.filter((r) => {
+      if (absentIds.includes(r.player.id)) return false;
       if (!q) return true;
       const nm = String(r.player.name || '').toLowerCase();
       const bn = r.player.backNumber != null ? String(r.player.backNumber) : '';
       return nm.includes(q) || bn.includes(q);
     });
-  }, [isPitcherSlot, pitcherRoster, searchText]);
+  }, [absentIds, isPitcherSlot, pitcherRoster, searchText]);
+
+  const isBatterFieldPos = (pos: GroundSlotKey): pos is FieldPosCode => pos !== 'P' && pos !== 'RP';
 
   const handleFieldNodeClick = (pos: GroundSlotKey) => {
     if (pickedPlayer) {
       if (pos === 'P' || pos === 'RP') {
         onAssignPitcher(pos, pickedPlayer.id);
         setPickedPlayer(null);
+        setSwapPos(null);
         setSelectedPos(pos);
         return;
       }
       if (pickedPlayer.kind === 'BATTER') {
         onAssignFieldBatter(pos, pickedPlayer.id);
         setPickedPlayer(null);
+        setSwapPos(null);
         setSelectedPos(pos);
         return;
       }
     }
+    // 탭 → 탭 자동 맞바꾸기 (그라운드 선수 두 명)
+    if (swapPos !== null && swapPos !== pos) {
+      if (isBatterFieldPos(swapPos) && isBatterFieldPos(pos)) {
+        onSwapFieldPositions(swapPos, pos);
+        setSwapPos(null);
+        setSelectedPos(pos);
+        return;
+      }
+      // 투수 자리는 선택만 한다
+      setSwapPos(null);
+      setSelectedPos(pos);
+      return;
+    }
+    if (swapPos === pos) {
+      setSwapPos(null);
+      setSelectedPos(pos);
+      return;
+    }
+    const hasBatter = isBatterFieldPos(pos) && posToBatter.has(pos);
     setSelectedPos(pos);
     setPickedPlayer(null);
+    if (hasBatter) setSwapPos(pos);
   };
 
   const getSlotDisplay = (pos: GroundSlotKey) => {
@@ -318,6 +348,8 @@ export function FieldLineupBoard({
 
   const renderNode = (pos: GroundSlotKey) => {
     const isSelected = selectedPos === pos;
+    const isSwapSource = swapPos === pos;
+    const isSwapTarget = swapPos !== null && swapPos !== pos && isBatterFieldPos(pos);
     const { meta, isP, isRP, batEntry, displayName, subText } = getSlotDisplay(pos);
     const riskHint = riskHintByPos.get(pos);
 
@@ -353,19 +385,21 @@ export function FieldLineupBoard({
         onClick={() => handleFieldNodeClick(pos)}
         style={{ left: `${meta.xPct}%`, top: `${meta.yPct}%`, transform: 'translate(-50%, -50%)' }}
         className={`absolute z-10 min-w-[78px] sm:min-w-[100px] rounded-xl px-2 py-1 text-center transition-all shadow-lg border backdrop-blur-sm ${
-          isSelected
-            ? 'z-20 bg-amber-400 text-canvas border-white ring-2 ring-amber-300/70 scale-105'
-            : canDropHere
-              ? 'bg-emerald-500/25 text-white border-emerald-400 ring-2 ring-emerald-400/50 animate-pulse'
-              : isP
-                ? 'bg-sky-950/92 text-white border-sky-400/70 hover:border-sky-300'
-                : isRP
-                  ? 'bg-emerald-950/92 text-white border-emerald-400/70 hover:border-emerald-300'
-                  : pos === 'DH'
-                    ? 'bg-violet-950/92 text-white border-violet-400/60 hover:border-violet-300'
-                    : batEntry
-                      ? 'bg-[#111827]/92 text-white border-slate-400/45 hover:border-amber-300'
-                      : 'bg-canvas/80 text-slate-300 border-dashed border-slate-500/60 hover:border-amber-300'
+          isSwapSource
+            ? 'z-20 bg-amber-400 text-canvas border-white ring-2 ring-amber-300/80 scale-105'
+            : isSelected
+              ? 'z-20 bg-amber-400 text-canvas border-white ring-2 ring-amber-300/70 scale-105'
+              : canDropHere || isSwapTarget
+                ? 'bg-emerald-500/25 text-white border-emerald-400 ring-2 ring-emerald-400/50 animate-pulse'
+                : isP
+                  ? 'bg-sky-950/92 text-white border-sky-400/70 hover:border-sky-300'
+                  : isRP
+                    ? 'bg-emerald-950/92 text-white border-emerald-400/70 hover:border-emerald-300'
+                    : pos === 'DH'
+                      ? 'bg-violet-950/92 text-white border-violet-400/60 hover:border-violet-300'
+                      : batEntry
+                        ? 'bg-[#111827]/92 text-white border-slate-400/45 hover:border-amber-300'
+                        : 'bg-canvas/80 text-slate-300 border-dashed border-slate-500/60 hover:border-amber-300'
         }`}
       >
         <div className="flex items-center justify-center gap-1 whitespace-nowrap">
@@ -431,7 +465,7 @@ export function FieldLineupBoard({
           <div className="flex items-center gap-1.5">
             <Shield className="w-4 h-4 text-emerald-400 shrink-0" />
             <span className="text-xs sm:text-sm font-extrabold text-white">그라운드 선발 오더지</span>
-            <span className="text-[11px] text-ink-3 hidden sm:inline">· 포지션을 누르거나 선수를 끌어다 놓으세요</span>
+            <span className="text-[11px] text-ink-3 hidden sm:inline">· 선수 두 명을 차례로 탭하면 자리를 바꿔요</span>
           </div>
 
           <div className="flex items-center gap-1.5">
@@ -533,6 +567,8 @@ export function FieldLineupBoard({
           <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
             {visibleFieldKeys.map((pos) => {
               const isSelected = selectedPos === pos;
+              const isSwapSource = swapPos === pos;
+              const isSwapTarget = swapPos !== null && swapPos !== pos && isBatterFieldPos(pos);
               const { meta, isP, isRP, pitEntry, batEntry, displayName } = getSlotDisplay(pos);
               const tier = isP || isRP ? pitEntry?.tier : batEntry?.row.tier;
               const cardRisk = riskHintByPos.get(pos);
@@ -552,11 +588,15 @@ export function FieldLineupBoard({
                   type="button"
                   onClick={() => handleFieldNodeClick(pos)}
                   className={`rounded-xl p-2.5 text-left border transition-all ${
-                    isSelected
-                      ? 'bg-amber-400/15 border-amber-400 ring-1 ring-amber-400/60'
-                      : cardRisk
-                        ? 'bg-rose-500/10 border-rose-400/45 hover:border-amber-400/50'
-                        : 'bg-card border-line/70 hover:border-amber-400/50'
+                    isSwapSource
+                      ? 'bg-amber-400/25 border-amber-300 ring-2 ring-amber-300/70'
+                      : isSwapTarget
+                        ? 'bg-emerald-500/15 border-emerald-400 ring-1 ring-emerald-400/60'
+                        : isSelected
+                          ? 'bg-amber-400/15 border-amber-400 ring-1 ring-amber-400/60'
+                          : cardRisk
+                            ? 'bg-rose-500/10 border-rose-400/45 hover:border-amber-400/50'
+                            : 'bg-card border-line/70 hover:border-amber-400/50'
                   }`}
                 >
                   <div className="flex items-center justify-between gap-1.5">
@@ -600,7 +640,11 @@ export function FieldLineupBoard({
             선택됨: <strong className="text-amber-300">{selectedMeta.label}</strong>
             <span className="text-ink-3 mx-1">→</span>
             <strong className="text-white">{selectedCurrentAssignee}</strong>
-            {pickedPlayer ? (
+            {swapPos && isBatterFieldPos(swapPos) ? (
+              <span className="ml-2 text-emerald-300 font-bold">
+                · {posToBatter.get(swapPos)?.row.player.name || '선수'}와 바꿀 다른 선수를 탭하세요!
+              </span>
+            ) : pickedPlayer ? (
               <span className="ml-2 text-emerald-300 font-bold">
                 · 그라운드에서 넣을 자리를 클릭하세요!
               </span>
@@ -635,7 +679,7 @@ export function FieldLineupBoard({
                 </button>
               );
             })()}
-            <span className="hidden sm:inline text-ink-3">드래그로 포지션 맞바꾸기 가능</span>
+            <span className="hidden sm:inline text-ink-3">선수 두 명을 차례로 탭해도 맞바꾸기</span>
           </div>
         </div>
 

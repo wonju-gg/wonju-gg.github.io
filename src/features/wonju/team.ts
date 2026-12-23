@@ -18,6 +18,34 @@ export function getTeamYears(batters: any[], pitchers: any[]): string[] {
   return [...years].sort((a, b) => Number(b) - Number(a));
 }
 
+export interface YearLeagueAvailability {
+  north: boolean;
+  west: boolean;
+}
+
+/**
+ * 선택한 연도에 실제 기록이 존재하는 리그(북원/영서) 여부.
+ * 예) 2008~2011년은 영서리그 기록이 없어 west=false.
+ */
+export function getYearLeagues(batters: any[], pitchers: any[], year: string): YearLeagueAvailability {
+  if (year === 'ALL') return { north: true, west: true };
+  let north = false;
+  let west = false;
+  const scan = (players: any[]) => {
+    for (const p of players) {
+      for (const s of p.seasons || []) {
+        if (String(s.year) !== year) continue;
+        if (!north && matchesLeagueFilter(s, '북원리그')) north = true;
+        if (!west && matchesLeagueFilter(s, '영서리그')) west = true;
+        if (north && west) return;
+      }
+    }
+  };
+  scan(batters);
+  if (!(north && west)) scan(pitchers);
+  return { north, west };
+}
+
 export function getTeamDirectory(
   batters: any[],
   pitchers: any[],

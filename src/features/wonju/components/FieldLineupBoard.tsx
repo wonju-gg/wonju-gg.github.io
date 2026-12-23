@@ -435,11 +435,11 @@ export function FieldLineupBoard({
           </div>
 
           <div className="flex items-center gap-1.5">
-            <div className="inline-flex bg-card border border-line/70 rounded-lg p-0.5">
+            <div className="inline-flex bg-card border border-line/70 rounded-lg p-0.5 shrink-0">
               <button
                 type="button"
                 onClick={() => setBoardView('ground')}
-                className={`inline-flex items-center gap-1 px-2 py-1 rounded-md text-[11px] font-bold transition-colors ${
+                className={`inline-flex items-center gap-1 px-2 py-1 rounded-md text-[11px] font-bold whitespace-nowrap shrink-0 transition-colors ${
                   boardView === 'ground' ? 'bg-brand text-white' : 'text-ink-2 hover:text-white'
                 }`}
               >
@@ -449,7 +449,7 @@ export function FieldLineupBoard({
               <button
                 type="button"
                 onClick={() => setBoardView('cards')}
-                className={`inline-flex items-center gap-1 px-2 py-1 rounded-md text-[11px] font-bold transition-colors ${
+                className={`inline-flex items-center gap-1 px-2 py-1 rounded-md text-[11px] font-bold whitespace-nowrap shrink-0 transition-colors ${
                   boardView === 'cards' ? 'bg-brand text-white' : 'text-ink-2 hover:text-white'
                 }`}
               >
@@ -662,7 +662,7 @@ export function FieldLineupBoard({
                 )}
               </span>
               {activeStadiumName && stadiumErrorPerGame != null && (
-                <span className="font-mono text-rose-300 font-bold shrink-0">
+                <span className="font-mono text-slate-300/90 font-semibold shrink-0 border-l border-line/60 pl-2">
                   {activeStadiumName} 평균 실책 {stadiumErrorPerGame.toFixed(1)}개/G
                 </span>
               )}

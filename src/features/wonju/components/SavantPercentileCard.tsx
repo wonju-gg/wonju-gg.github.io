@@ -89,6 +89,12 @@ export function SavantPercentileCard({ entry }: { entry: WrappedPlayerEntry }) {
   const isBatter = entry.kind === 'BATTER';
   const primaryOfficial = entry.official.slice(0, 4);
   const secondaryOfficial = entry.official.slice(4);
+  const leagueFamily = entry.league.includes('북원')
+    ? '북원'
+    : entry.league.includes('영서')
+      ? '영서'
+      : entry.league.replace(/리그$/, '');
+  const officialBasisLabel = `2026 ${leagueFamily} 공식`;
   const sampleText = isBatter
     ? `${entry.stats.g}경기 · ${entry.stats.pa}타석`
     : `${entry.stats.g}경기 · ${entry.stats.ipDisplay}이닝`;
@@ -113,6 +119,12 @@ export function SavantPercentileCard({ entry }: { entry: WrappedPlayerEntry }) {
             />
             <span className="text-[11px] px-2 py-0.5 rounded-md bg-canvas border border-line text-ink-2 font-semibold whitespace-nowrap">
               {entry.league} · {entry.team}
+            </span>
+            <span
+              className="text-[11px] px-2 py-0.5 rounded-md bg-amber-400/15 border border-amber-400/35 text-amber-200 font-extrabold whitespace-nowrap"
+              title={`${entry.team} 소속 ${entry.league} 2026 공식 시즌 기록 기준`}
+            >
+              {officialBasisLabel}
             </span>
           </div>
           <p className="mt-1 text-[11px] text-ink-3">
@@ -185,7 +197,7 @@ export function SavantPercentileCard({ entry }: { entry: WrappedPlayerEntry }) {
       <div className="rounded-xl bg-canvas/60 border border-line/70 p-3 sm:p-4 space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-1.5">
           <h3 className="text-xs sm:text-sm font-extrabold text-slate-100">
-            2026 공식 시즌 지표
+            2026 {leagueFamily} 공식 시즌 지표
             <span className="ml-1.5 text-[11px] font-semibold text-ink-3">
               {entry.league} 규정 충족자 기준 리그 내 백분위
             </span>

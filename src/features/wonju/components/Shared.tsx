@@ -1,5 +1,6 @@
 import {
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -199,6 +200,7 @@ export function HelpTip({
   const [pos, setPos] = useState<{ top: number; left: number; width: number } | null>(null);
   const wrapRef = useRef<HTMLSpanElement>(null);
   const btnRef = useRef<HTMLButtonElement>(null);
+  const popRef = useRef<HTMLSpanElement>(null);
 
   const place = () => {
     const btn = btnRef.current;
@@ -209,9 +211,34 @@ export function HelpTip({
     if (align === 'left') left = r.left - 8;
     if (align === 'right') left = r.right - width + 8;
     left = Math.max(8, Math.min(left, window.innerWidth - width - 8));
-    const top = Math.max(8, Math.min(r.bottom + 6, window.innerHeight - 96));
+    // 실제 높이는 렌더 직후 useLayoutEffect에서 측정해 위/아래를 다시 결정한다.
+    const top = Math.max(8, r.bottom + 6);
     setPos({ top, left, width });
   };
+
+  // 팝오버 실제 높이를 기준으로 하단이 좁으면 위로 반전하고, 화면 밖으로 나가지 않게 보정한다.
+  useLayoutEffect(() => {
+    if (!open || !pos) return;
+    const btn = btnRef.current;
+    const pop = popRef.current;
+    if (!btn || !pop) return;
+    const r = btn.getBoundingClientRect();
+    const height = pop.offsetHeight;
+    const gap = 6;
+    const margin = 8;
+    const spaceBelow = window.innerHeight - r.bottom - gap - margin;
+    const spaceAbove = r.top - gap - margin;
+    let top: number;
+    if (spaceBelow >= height) top = r.bottom + gap;
+    else if (spaceAbove >= height) top = r.top - gap - height;
+    else if (spaceBelow >= spaceAbove) top = window.innerHeight - margin - height;
+    else top = margin;
+    const maxTop = Math.max(margin, window.innerHeight - margin - height);
+    top = Math.max(margin, Math.min(top, maxTop));
+    if (Math.abs(top - pos.top) > 0.5) {
+      setPos((prev) => (prev ? { ...prev, top } : prev));
+    }
+  }, [open, pos]);
 
   useEffect(() => {
     if (!open) return;
@@ -262,6 +289,7 @@ export function HelpTip({
       </button>
       {open && pos && (
         <span
+          ref={popRef}
           role="tooltip"
           style={{ position: 'fixed', top: pos.top, left: pos.left, width: pos.width }}
           className="z-[70] rounded-lg bg-card-2 border border-line px-2.5 py-2 text-[11px] font-medium text-slate-200 shadow-2xl leading-relaxed normal-case tracking-normal whitespace-normal text-left"

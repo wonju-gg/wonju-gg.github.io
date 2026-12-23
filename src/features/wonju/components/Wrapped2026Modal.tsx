@@ -33,6 +33,13 @@ function fmtOps(ops: number): string {
   return ops.toFixed(3);
 }
 
+/** 결과 배지: 패배는 빨강 대신 차분한 회색으로 낮춰 '인생 경기'의 활약이 묻히지 않게 한다. */
+function resultBadgeClass(result: string): string {
+  if (result.includes('패')) return 'bg-slate-700/55 border-slate-600/60 text-slate-300';
+  if (result.includes('승')) return 'bg-emerald-500/15 border-emerald-400/30 text-emerald-300';
+  return 'bg-white/10 border-white/10 text-slate-300';
+}
+
 function BatSplitBox({
   label,
   icon,
@@ -246,9 +253,14 @@ export function Wrapped2026Modal({
       setStatus(null);
       const { renderWrapped2026ShareCard, triggerCardFileDownload } = await import('../shareCard');
       const chips = coverChips.map((c) => ({ label: c.label, value: c.value }));
-      const blocks: { title: string; line1: string; line2: string }[] = [];
+      const blocks: { title: string; line1: string; line2: string; result?: string | null }[] = [];
       if (bestGame) {
-        blocks.push({ title: '인생 경기', line1: `${bestGame.date} vs ${bestGame.opponent} · ${bestGame.stadium}`, line2: bestGame.line });
+        blocks.push({
+          title: '인생 경기',
+          line1: `${bestGame.date} vs ${bestGame.opponent} · ${bestGame.stadium}`,
+          line2: bestGame.line,
+          result: bestGame.result,
+        });
       }
       if (bestStadium) {
         blocks.push({
@@ -427,7 +439,9 @@ export function Wrapped2026Modal({
                         {bestGame.stadium}
                       </span>
                       {bestGame.result && (
-                        <span className="px-1.5 py-0.5 rounded bg-white/10 text-slate-200 font-bold">
+                        <span
+                          className={`px-1.5 py-0.5 rounded border font-bold ${resultBadgeClass(bestGame.result)}`}
+                        >
                           {bestGame.result}
                         </span>
                       )}
@@ -532,11 +546,11 @@ export function Wrapped2026Modal({
                 )}
               </div>
 
-              <div>
-                <h3 className="text-lg font-black text-white flex items-center gap-1.5">
-                  <Swords className="w-4 h-4 text-rose-400" /> 강했던 상대팀
-                </h3>
-                {favoriteOpponent ? (
+              {favoriteOpponent && (
+                <div>
+                  <h3 className="text-lg font-black text-white flex items-center gap-1.5">
+                    <Swords className="w-4 h-4 text-rose-400" /> 강했던 상대팀
+                  </h3>
                   <div className="mt-2 rounded-xl bg-canvas/75 border border-rose-400/30 p-3.5">
                     <p className="text-xl font-black text-white">vs {favoriteOpponent.opponent}</p>
                     <p className="mt-0.5 text-[11px] text-ink-2 font-mono tabular-nums">{favoriteDetail}</p>
@@ -555,12 +569,8 @@ export function Wrapped2026Modal({
                       ))}
                     </div>
                   </div>
-                ) : (
-                  <p className="mt-2 text-xs text-ink-3 rounded-xl bg-canvas/70 border border-line/70 p-3">
-                    상대팀 표본이 부족해(2경기 또는 {isBatter ? '5타석' : '10아웃'} 이상) 강했던 상대를 아직 뽑지 못했습니다.
-                  </p>
-                )}
-              </div>
+                </div>
+              )}
             </div>
           )}
 
@@ -580,10 +590,12 @@ export function Wrapped2026Modal({
                 {entry.tools.map((t) => {
                   const color = t.pct != null ? savantColor(t.pct) : '#475569';
                   return (
-                    <div key={t.key} className="flex items-center gap-2.5">
-                      <div className="w-16 sm:w-20 shrink-0">
+                    <div key={t.key} className="flex items-center gap-2 sm:gap-2.5">
+                      <div className="w-[92px] sm:w-24 shrink-0 min-w-0">
                         <p className="text-xs font-extrabold text-white leading-tight">{t.label}</p>
-                        <p className="text-[10px] text-ink-3 font-mono truncate">{t.rawShort}</p>
+                        <p className="text-[10px] text-ink-3 font-mono leading-tight whitespace-normal break-words [overflow-wrap:anywhere]">
+                          {t.rawShort}
+                        </p>
                       </div>
                       <div className="flex-1 h-2.5 rounded-full bg-black/40 border border-white/10 overflow-hidden">
                         <div

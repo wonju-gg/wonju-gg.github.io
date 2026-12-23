@@ -38,6 +38,17 @@ import {
 type AppView = 'leaderboard' | 'records' | 'team' | 'profile' | 'compare';
 const VALID_VIEWS = new Set<AppView>(['leaderboard', 'records', 'team', 'profile', 'compare']);
 
+/** 선수 도감 첫 진입 시 홈 랭킹과 같은 최신 시즌을 기본 조회 기간으로 사용한다. */
+function latestSeasonForPlayer(player: any): string {
+  const seasons = player?.seasons || [];
+  let latest = 0;
+  for (const season of seasons) {
+    const year = Number(season?.year);
+    if (Number.isFinite(year) && year > latest) latest = year;
+  }
+  return latest > 0 ? String(latest) : 'ALL';
+}
+
 function readUrlState(): { view: AppView; player: string | null; type: 'BATTER' | 'PITCHER' | null; a: string | null; b: string | null; team: string | null; year: string | null } {
   if (typeof window === 'undefined') return { view: 'leaderboard', player: null, type: null, a: null, b: null, team: null, year: null };
   const params = new URLSearchParams(window.location.search);
@@ -91,6 +102,7 @@ export function useWonjuPage() {
     archiveLoading,
     archiveCutoffYear,
     ensureArchiveLoaded,
+    ensureMlInsightsLoaded,
     lastUpdated,
     mlInsights,
     loadWarning
@@ -149,7 +161,8 @@ export function useWonjuPage() {
   // 프로필 상태 (직접 선수를 고르기 전에는 비워 두고 도감 검색 허브를 띄운다)
   const [selectedPlayerId, setSelectedPlayerIdState] = useState(initialUrl.current.player || '');
   const [profileType, setProfileTypeState] = useState<'BATTER' | 'PITCHER'>(initialUrl.current.type || 'BATTER');
-  const [profilePeriod, setProfilePeriod] = useState('ALL');
+  // 기본값은 최신 시즌(예: 2026). 선수가 정해지면 해당 선수의 최신 보유 연도로 맞춘다.
+  const [profilePeriod, setProfilePeriod] = useState('2026');
   const [pinnedTeam, setPinnedTeamState] = useState<string | null>(() => loadPinnedTeam());
   const [recentTeams, setRecentTeams] = useState<string[]>(() => loadRecentTeams());
   const [selectedTeam, setSelectedTeamState] = useState(initialUrl.current.team || loadPinnedTeam() || '');
@@ -290,7 +303,9 @@ export function useWonjuPage() {
 
   const setProfileType = (nextType: 'BATTER' | 'PITCHER') => {
     setProfileTypeState(nextType);
-    setProfilePeriod('ALL');
+    const nextPool = nextType === 'BATTER' ? batters : pitchers;
+    const nextPlayer = nextPool.find((p) => p.id === selectedPlayerId) || null;
+    setProfilePeriod(latestSeasonForPlayer(nextPlayer));
     if (activeView === 'profile' && selectedPlayerId) {
       writeUrlState({ view: 'profile', player: selectedPlayerId, type: nextType }, 'replace');
     }
@@ -305,8 +320,11 @@ export function useWonjuPage() {
       return;
     }
     const nextType = batters.some((p) => p.id === id) ? 'BATTER' : 'PITCHER';
+    const nextPool = nextType === 'BATTER' ? batters : pitchers;
+    const nextPlayer = nextPool.find((p) => p.id === id) || null;
     setSelectedPlayerIdState(id);
     setProfileTypeState(nextType);
+    setProfilePeriod(latestSeasonForPlayer(nextPlayer));
     if (activeView === 'profile') {
       writeUrlState({ view: 'profile', player: id, type: nextType }, 'push');
     }
@@ -338,6 +356,17 @@ export function useWonjuPage() {
 
   const deferredSearchQuery = useDeferredValue(searchQuery);
   const deferredTableQuery = useDeferredValue(tableQuery);
+
+  // ml_insights.json(약 209KB gz)은 홈 초기 로드에서 받지 않고 프로필·비교·검색 진입 시에만 지연 로드한다.
+  useEffect(() => {
+    const needsMlInsights =
+      activeView === 'profile' ||
+      activeView === 'compare' ||
+      (searchOpen && deferredSearchQuery.trim().length > 0);
+    if (needsMlInsights) {
+      void ensureMlInsightsLoaded();
+    }
+  }, [activeView, deferredSearchQuery, ensureMlInsightsLoaded, searchOpen]);
 
   const setSelectedTeam = (team: string) => {
     setSelectedTeamState(team);
@@ -407,7 +436,7 @@ export function useWonjuPage() {
     }
     setSelectedPlayerIdState(playerId);
     setProfileTypeState(nextType);
-    setProfilePeriod('ALL');
+    setProfilePeriod(latestSeasonForPlayer(targetObj));
     setActiveViewState('profile');
     writeUrlState({ view: 'profile', player: playerId, type: nextType }, 'push');
     setSearchOpen(false);
@@ -542,6 +571,11 @@ export function useWonjuPage() {
 
   // 상단 스포트라이트 (최고의 타자 / 최고의 투수)
   const topHighlights = useMemo(() => {
+    const emptyHighlights = { topBatters: [], topPitchers: [] };
+    // 도감 검색 허브(선수 미선택)는 TOP 5를 계속 쓰지만, 실제 프로필·다른 뷰에서는
+    // 아카이브 도착 시 3,310명 전수 스캔을 반복하지 않는다.
+    const needsTopHighlights = activeView === 'leaderboard' || (activeView === 'profile' && !selectedPlayerId);
+    if (!needsTopHighlights) return emptyHighlights;
     const isCareer = period === 'ALL';
     const topBatters = batters
       .map((p) => {
@@ -582,7 +616,7 @@ export function useWonjuPage() {
       topBatters: topBatters.slice(0, 5),
       topPitchers: topPitchers.slice(0, 5)
     };
-  }, [batters, pitchers, baselines, pitcherBaselines, period, eraBasis]);
+  }, [activeView, selectedPlayerId, batters, pitchers, baselines, pitcherBaselines, period, eraBasis]);
 
   // 2026 현 시즌 기준 대시보드 TOP 4 (북원/영서 리그 분리 · 규정 충족자 중 리그 내 Z-score + 소표본 보정 100점 순)
   const dashboardTop4 = useMemo(() => {
@@ -717,6 +751,12 @@ export function useWonjuPage() {
     [pitcherById, selectedPlayer]
   );
 
+  // 선수가 바뀌면 해당 선수의 최신 보유 시즌을 기본값으로 맞춘다(수동 기간 선택은 유지).
+  useEffect(() => {
+    if (!selectedPlayer) return;
+    setProfilePeriod(latestSeasonForPlayer(selectedPlayer));
+  }, [selectedPlayer?.id, profileType]);
+
   const profileData = useMemo(() => {
     if (activeView !== 'profile' || !selectedPlayer) return null;
     const isCareer = profilePeriod === 'ALL';
@@ -734,14 +774,22 @@ export function useWonjuPage() {
         ? computeBatterStats(targetRecords, baselines)
         : computePitcherStats(targetRecords, eraBasis, pitcherBaselines);
 
+    // 단일 시즌에 이중 등록(복수 리그/팀)한 선수는 홈 랭킹과 같은 주 소속(primary) 리그의
+    // 공식 시즌 기록으로 티어를 계산한다. 표시용 핵심 수치는 전팀 합산(activeStats)을 유지한다.
+    const tierRecords = !isCareer && targetRecords.length > 1 ? [targetRecords[0]] : targetRecords;
+    const tierStats =
+      selectedPlayer.type === 'BATTER'
+        ? computeBatterStats(tierRecords, baselines)
+        : computePitcherStats(tierRecords, eraBasis, pitcherBaselines);
+
     const composite =
       selectedPlayer.type === 'BATTER'
-        ? computeBatterComposite(activeStats, isCareer)
-        : computePitcherComposite(activeStats, isCareer, eraBasis);
+        ? computeBatterComposite(tierStats, isCareer)
+        : computePitcherComposite(tierStats, isCareer, eraBasis);
     const tier =
       selectedPlayer.type === 'BATTER'
-        ? computeBatterTier(activeStats, isCareer, composite.score)
-        : computePitcherTier(activeStats, isCareer, eraBasis, composite.score);
+        ? computeBatterTier(tierStats, isCareer, composite.score)
+        : computePitcherTier(tierStats, isCareer, eraBasis, composite.score);
 
     const statBars = computePkmnStatBars(selectedPlayer, activeStats, eraBasis);
     const totalPower = statBars.reduce((acc, b) => acc + b.value, 0);

@@ -47,7 +47,7 @@ DEF_SHRINK = 3.0           # 베이지안 수축 사전 경기 수 (lineupDefens
 PITCHER_MIN_OUTS = 10      # 투수 수록/Savant 백분위 최소 아웃(3.1이닝)
 BEST_STADIUM_MIN_G = 3     # 최애 구장 최소 경기
 FAVORITE_MIN_G = 2         # 강했던 상대팀 최소 경기
-FAVORITE_MIN_PA = 5        # 또는 최소 타석
+FAVORITE_MIN_PA = 6        # 또는 최소 타석 (1경기 5타석 이하 소표본 제외)
 PITCHER_STADIUM_MIN_G = 2
 PITCHER_FAV_MIN_G = 2
 PITCHER_FAV_MIN_OUTS = 10
@@ -1052,7 +1052,7 @@ def main() -> int:
             "2026 시즌 공식 기록(몰수·기권 제외)과 경기별 박스스코어를 합산한 Savant 백분위·Wrapped 요약. "
             "백분위는 같은 리그(북원/영서) 안에서의 상대 순위(0~99, 높을수록 우수)이며 "
             "공식 시즌 지표는 규정 충족자, Savant 5툴은 최소 15타석 이상만 산출(규정 미달은 소표본 표시), "
-            "투수 4툴은 최소 10아웃 이상만 산출합니다."
+            "투수 4툴은 최소 10아웃 이상만 산출합니다. 강했던 상대팀은 최소 2경기 이상 또는 6타석 이상만 산출합니다."
         ),
     }
 

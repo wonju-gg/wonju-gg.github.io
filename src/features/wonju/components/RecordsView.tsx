@@ -1114,11 +1114,11 @@ export default function RecordsView({
                 const yMin = Math.max(0, Math.floor(Math.min(...vals) / 10) * 10 - 4);
                 const yMax = Math.min(100, Math.ceil(Math.max(...vals) / 10) * 10 + 4);
                 const cW = 440;
-                const cH = 166;
-                const cPadL = 36;
+                const cH = 190;
+                const cPadL = 38;
                 const cPadR = 26;
-                const cPadT = 22;
-                const cPadB = 32;
+                const cPadT = 26;
+                const cPadB = 50;
                 const pW = cW - cPadL - cPadR;
                 const pH = cH - cPadT - cPadB;
                 const xAt = (i: number) => cPadL + (i / Math.max(1, curve.length - 1)) * pW;
@@ -1144,7 +1144,7 @@ export default function RecordsView({
                       {[yMin, yMid, yMax].map((v) => (
                         <g key={v}>
                           <line x1={cPadL} y1={yAt(v)} x2={cW - cPadR} y2={yAt(v)} stroke="#2e2e3a" strokeDasharray="2 3" />
-                          <text x={cPadL - 6} y={yAt(v) + 3} textAnchor="end" fill="#9494a8" fontSize="9.5">
+                          <text x={cPadL - 6} y={yAt(v) + 4} textAnchor="end" fill="#a7a7bd" fontSize="11.5">
                             {Math.round(v)}%
                           </text>
                         </g>
@@ -1160,13 +1160,13 @@ export default function RecordsView({
                             stroke="#131418"
                             strokeWidth="1.5"
                           />
-                          <text x={xAt(i)} y={yAt(c.winPct) - 9} textAnchor="middle" fill="#e2e8f0" fontSize="10.5" fontWeight="bold">
+                          <text x={xAt(i)} y={yAt(c.winPct) - 11} textAnchor="middle" fill="#e2e8f0" fontSize="12.5" fontWeight="bold">
                             {c.winPct}%
                           </text>
-                          <text x={xAt(i)} y={cH - 13} textAnchor="middle" fill="#9e9eb1" fontSize="9.5">
+                          <text x={xAt(i)} y={cH - 20} textAnchor="middle" fill="#a7a7bd" fontSize="12.5">
                             {c.label.replace(' (0E)', '').replace(' 이상', '+')}
                           </text>
-                          <text x={xAt(i)} y={cH - 2} textAnchor="middle" fill="#6b7280" fontSize="8.5">
+                          <text x={xAt(i)} y={cH - 5} textAnchor="middle" fill="#8b93a1" fontSize="10.5">
                             {c.g.toLocaleString()}경기
                           </text>
                         </g>

@@ -54,6 +54,8 @@ export function useWonjuData() {
 
   const metaRef = useRef<{ ver: string; batters: any[]; pitchers: any[] } | null>(null);
   const archivePromiseRef = useRef<Promise<void> | null>(null);
+  const mlInsightsPromiseRef = useRef<Promise<void> | null>(null);
+  const mlInsightsLoadedRef = useRef(false);
   const mountedRef = useRef(true);
   const controllerRef = useRef<AbortController | null>(null);
 
@@ -94,14 +96,7 @@ export function useWonjuData() {
           setPlayerData({ batters: recentBatters, pitchers: recentPitchers });
           setDataStatus(recentBatters.length === 0 && recentPitchers.length === 0 ? 'empty' : 'live');
 
-          // Load ML insights in background; defer seasons_archive.json (9.2MB) until requested
-          fetchJson(`ml_insights.json?v=${ver}`)
-            .then(setMlInsights)
-            .catch((err) => {
-              if (err?.name === 'AbortError') return;
-              console.warn('ml_insights.json 로드 실패:', err);
-              setLoadWarning((prev) => prev || '고급 분석(ML) 데이터를 불러오지 못했습니다. 기본 기록은 정상 이용 가능합니다.');
-            });
+          // seasons_archive.json(9.2MB)과 ml_insights.json(약 209KB gz)은 필요할 때 지연 로드한다.
           return;
         } catch (recentErr: any) {
           if (recentErr?.name === 'AbortError') throw recentErr;
@@ -117,16 +112,10 @@ export function useWonjuData() {
         }
         const batters = groupBatterSeasons(batterRecords);
         const pitchers = groupPitcherSeasons(pitcherRecords);
+        metaRef.current = { ver, batters, pitchers };
         setPlayerData({ batters, pitchers });
         setArchiveLoaded(true);
         setDataStatus(batters.length === 0 && pitchers.length === 0 ? 'empty' : 'live');
-        fetchJson(`ml_insights.json?v=${ver}`)
-          .then(setMlInsights)
-          .catch((err) => {
-            if (err?.name === 'AbortError') return;
-            console.warn('ml_insights.json 로드 실패:', err);
-            setLoadWarning('고급 분석(ML) 데이터를 불러오지 못했습니다. 기본 기록은 정상 이용 가능합니다.');
-          });
       } catch (error: any) {
         if (error?.name !== 'AbortError') {
           console.warn('공개 데이터를 불러오지 못해 예시 데이터를 사용합니다.', error);
@@ -184,6 +173,34 @@ export function useWonjuData() {
     return promise;
   }, [archiveLoaded]);
 
+  const ensureMlInsightsLoaded = useCallback((): Promise<void> => {
+    if (mlInsightsLoadedRef.current) return Promise.resolve();
+    if (mlInsightsPromiseRef.current) return mlInsightsPromiseRef.current;
+    const base = metaRef.current;
+    if (!base) return Promise.resolve();
+
+    const signal = controllerRef.current?.signal;
+    const promise = fetch(`${import.meta.env.BASE_URL}data/ml_insights.json?v=${base.ver}`, { signal })
+      .then((res) => {
+        if (!res.ok) throw new Error(`ml_insights.json request failed: ${res.status}`);
+        return res.json();
+      })
+      .then((data) => {
+        if (!mountedRef.current) return;
+        mlInsightsLoadedRef.current = true;
+        setMlInsights(data);
+      })
+      .catch((err) => {
+        if (err?.name === 'AbortError' || !mountedRef.current) return;
+        console.warn('ml_insights.json 로드 실패:', err);
+        setLoadWarning((prev) => prev || '고급 분석(ML) 데이터를 불러오지 못했습니다. 기본 기록은 정상 이용 가능합니다.');
+        mlInsightsPromiseRef.current = null;
+      });
+
+    mlInsightsPromiseRef.current = promise;
+    return promise;
+  }, []);
+
   return {
     ...playerData,
     dataStatus,
@@ -191,6 +208,7 @@ export function useWonjuData() {
     archiveLoading,
     archiveCutoffYear,
     ensureArchiveLoaded,
+    ensureMlInsightsLoaded,
     lastUpdated,
     mlInsights,
     loadWarning

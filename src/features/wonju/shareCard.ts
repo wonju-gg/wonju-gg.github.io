@@ -60,7 +60,7 @@ export type WrappedShareCardPayload = {
   seasonLabel: string;
   headline: string;
   chips: { label: string; value: string }[];
-  blocks: { title: string; line1: string; line2: string }[];
+  blocks: { title: string; line1: string; line2: string; result?: string | null }[];
   timeSplitTag: string;
   tools: { label: string; pct: number | null; raw: string }[];
   highlights: string[];
@@ -458,6 +458,31 @@ export function renderWrapped2026ShareCard(payload: WrappedShareCardPayload): Ge
     ctx.fillStyle = '#7dd3fc';
     ctx.font = '800 13px sans-serif';
     ctx.fillText(b.title, 64, y + 24);
+    if (b.result) {
+      const isLoss = b.result.includes('패');
+      const isWin = b.result.includes('승');
+      ctx.font = '800 12px sans-serif';
+      const pillW = Math.max(34, ctx.measureText(b.result).width + 20);
+      const pillX = W - 64 - pillW;
+      roundRect(ctx, pillX, y + 10, pillW, 22, 11);
+      ctx.fillStyle = isLoss
+        ? 'rgba(100, 116, 139, 0.38)'
+        : isWin
+          ? 'rgba(16, 185, 129, 0.18)'
+          : 'rgba(148, 163, 184, 0.18)';
+      ctx.fill();
+      ctx.lineWidth = 1;
+      ctx.strokeStyle = isLoss
+        ? 'rgba(148, 163, 184, 0.45)'
+        : isWin
+          ? 'rgba(16, 185, 129, 0.42)'
+          : 'rgba(148, 163, 184, 0.35)';
+      ctx.stroke();
+      ctx.fillStyle = isLoss ? '#cbd5e1' : isWin ? '#6ee7b7' : '#cbd5e1';
+      ctx.textAlign = 'center';
+      ctx.fillText(b.result, pillX + pillW / 2, y + 25);
+      ctx.textAlign = 'left';
+    }
     ctx.fillStyle = '#ffffff';
     ctx.font = '800 20px sans-serif';
     ctx.fillText(fitText(ctx, b.line1, W - 128), 64, y + 50);

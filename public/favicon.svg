@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="WONJU.GG">
+  <rect width="64" height="64" rx="14" fill="#131418"/>
+  <circle cx="32" cy="32" r="21" fill="#f8fafc"/>
+  <circle cx="32" cy="32" r="21" fill="none" stroke="#fbbf24" stroke-width="2" opacity="0.85"/>
+  <path d="M18.5 17.5c7.2 8.4 7.2 20.6 0 29" fill="none" stroke="#ef4444" stroke-width="2.6" stroke-linecap="round"/>
+  <path d="M45.5 17.5c-7.2 8.4-7.2 20.6 0 29" fill="none" stroke="#ef4444" stroke-width="2.6" stroke-linecap="round"/>
+  <path d="M15.8 24.5l4.1 1.6M14.7 32l4.4.2M15.8 39.5l4.1-1.6M48.2 24.5l-4.1 1.6M49.3 32l-4.4.2M48.2 39.5l-4.1-1.6" fill="none" stroke="#ef4444" stroke-width="1.8" stroke-linecap="round"/>
+</svg>

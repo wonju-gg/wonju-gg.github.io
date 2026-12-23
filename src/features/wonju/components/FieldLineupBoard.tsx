@@ -389,7 +389,7 @@ export function FieldLineupBoard({
           </span>
           {riskHint && (
             <span
-              title={`추정 실책 ${riskHint.ePerG.toFixed(2)}/G (리그 ${riskHint.lg.toFixed(2)})`}
+              title={`추정 실책 ${riskHint.ePerG.toFixed(2)}/G (리그 ${riskHint.lg.toFixed(2)}) · P(λ>μ) ${(riskHint.postProb * 100).toFixed(0)}% · p=${riskHint.pValue.toFixed(3)}`}
               className={`px-1 rounded text-[9px] font-black leading-tight shrink-0 ${
                 riskHint.level === 'high' ? 'bg-rose-500/35 text-rose-100' : 'bg-amber-500/30 text-amber-100'
               }`}
@@ -468,7 +468,7 @@ export function FieldLineupBoard({
             </button>
             <HelpTip
               align="right"
-              text="박스스코어 포지션 선발 경험 + ROE(실책출루)에서 귀속한 추정 실책율을 함께 점수화해 9/10개 포지션을 최적으로 다시 배정합니다. 표본이 3경기 미만이면 리그 평균으로 완만하게 수축(베이지안)합니다."
+              text="박스스코어 포지션 선발 경험 + ROE(실책출루)에서 귀속한 추정 실책율을 함께 점수화해 9/10개 포지션을 최적으로 다시 배정합니다. 실책율은 포지션별 Gamma-Poisson EB(사전 경기수 K_pos)로 수축하고, 목적함수는 EDRS(기대 실점 절감, 실점 단위) = −R_per_E × (λ̂ − μ_pos) × 기회 기반 노출량 + 약한 경험 안정화 항입니다."
             />
           </div>
         </div>
@@ -579,7 +579,7 @@ export function FieldLineupBoard({
                     {displayName}
                     {cardRisk && (
                       <span
-                        title={`추정 실책 ${cardRisk.ePerG.toFixed(2)}/G (리그 ${cardRisk.lg.toFixed(2)})`}
+                        title={`추정 실책 ${cardRisk.ePerG.toFixed(2)}/G (리그 ${cardRisk.lg.toFixed(2)}) · P(λ>μ) ${(cardRisk.postProb * 100).toFixed(0)}% · p=${cardRisk.pValue.toFixed(3)}`}
                         className="ml-1 text-amber-300 text-xs align-middle"
                       >
                         ⚠
@@ -696,7 +696,7 @@ export function FieldLineupBoard({
               💡 실책 최소화 추천
               <HelpTip
                 align="left"
-                text="해당 경기 상대 타자 ROE(실책출루)의 수비 포지션을 그 경기 선발 수비수에게 귀속한 '선발 기준 추정' 실책율입니다. 대수비 교체 이닝의 실책도 선발자에게 귀속될 수 있으며, 표본 3경기 미만은 리그 평균으로 수축 반영했습니다."
+                text="해당 경기 상대 타자 ROE(실책출루)의 수비 포지션을 그 경기 선발 수비수에게 귀속한 '선발 기준 추정' 실책율입니다. 포지션별 Gamma-Poisson 경험베이즈 사전경기수 K_pos로 수축하며, 사후확률 P(λ>μ_pos) ≥ 80%이면서 Poisson 단측 p < 0.10인 경우에만 표시합니다(높음: P ≥ 90% 또는 p < 0.05)."
               />
               <span className="font-normal text-ink-3 ml-0.5">선발 기준 추정</span>
             </p>
@@ -706,7 +706,7 @@ export function FieldLineupBoard({
                 <span className={h.level === 'high' ? 'text-rose-300 font-bold' : 'text-amber-200 font-bold'}>
                   {h.level === 'high' ? '높음' : '주의'}
                 </span>{' '}
-                ({h.ePerG.toFixed(2)}개/G, 리그 {h.lg.toFixed(2)})
+                ({h.ePerG.toFixed(2)}개/G, 리그 {h.lg.toFixed(2)} · {'P(λ>μ)'} {(h.postProb * 100).toFixed(0)}%, p={h.pValue.toFixed(3)})
                 {h.targets.length > 0 && (
                   <>
                     {' '}

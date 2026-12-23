@@ -414,14 +414,19 @@ export interface LineupDefenseClub {
   name: string;
   /** p[pidx] = player_id */
   p: string[];
-  /** season -> [[pidx, [[posIdx, g, estE, errFreeG], ...]], ...] */
-  ps: Record<string, [number, [number, number, number, number][]][]>;
-  /** season -> [[pidx, posIdx], ...] 실제 주전 기본 라인업 (타순 순) */
-  ds: Record<string, [number, number][]>;
+  /** season -> [[pidx, [[posIdx, g, estE, errFreeG, chances?], ...]], ...] */
+  ps: Record<string, [number, [number, number, number, number, number?][]][]>;
+  /**
+   * season -> [[pidx, posIdx, wStart?], ...] 최근성 가중 P(start) 상위 10인 기본 라인업 (타순 순)
+   * wStart: 최근성 지수감쇠(H=120일) 가중 선발률 (0~1)
+   */
+  ds: Record<string, [number, number, number?][]>;
   /** season -> [[pidx, avgSlot, modeSlot], ...] 선발 출전 기준 평균·최빈 타순 */
   sl?: Record<string, [number, number, number][]>;
   /** season -> 1=지명타자(DH) 주력, 0=투수 타격(P) 주력 */
   fmt?: Record<string, number>;
+  /** season -> [[pidx, n], ...] 포지션=None·같은 포지션 중복 선발로 포지션이 확정되지 않은 선발 횟수 */
+  um?: Record<string, [number, number][]>;
 }
 
 export interface Wrapped2026RawData {
@@ -456,9 +461,23 @@ export interface LineupDefenseData {
     seasons: string[];
     positions: string[];
     description?: string;
+    /** 최근성 지수감쇠 반감기(일) — game_date 기준 (기본 H=120일) */
+    recency?: { halfLifeDays: number; anchor?: string };
+    /** 수비 배정 목적함수: EDRS + 경험 안정화 항 상수 */
+    scoring?: { expWeight?: number; expCap?: number; primaryBonus?: number };
+    /** 포지션별 Gamma-Poisson EB 사전 경기수 K_pos (pooled marginal MLE, [10,80] 안정화) */
+    kPos?: Record<string, number>;
+    kPosMle?: Record<string, number>;
+    /** 실책 1개당 실점 R_per_E (연도별·3년 pooled OLS) */
+    rPerE?: { pooled: number; seasons?: Record<string, number> };
+    fields?: Record<string, string>;
   };
   /** season -> positions 순서의 리그 평균 추정 실책/선발경기 */
   lgPos: Record<string, number[]>;
+  /** season -> positions 순서의 리그 평균 타구 기회/선발경기 */
+  lgCh?: Record<string, number[]>;
+  /** season -> positions 순서의 리그 평균 추정 실책/타구 기회 */
+  muCh?: Record<string, number[]>;
   /** season -> teamName -> club_id */
   teamMap: Record<string, Record<string, string>>;
   clubs: Record<string, LineupDefenseClub>;
@@ -477,7 +496,7 @@ const cache: {
   wrapped2026?: Promise<Wrapped2026RawData | null>;
 } = {};
 
-const DATA_CACHE_TAG = '20261221_06';
+const DATA_CACHE_TAG = '20261223_01';
 
 async function fetchJsonPath<T>(relPath: string): Promise<T | null> {
   const sep = relPath.includes('?') ? '&' : '?';

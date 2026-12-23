@@ -268,12 +268,6 @@ export default function GoldGloveView({ onOpenPlayer }: Props) {
             <span className="inline-flex items-center h-6 px-2 rounded-md bg-amber-300/15 border border-amber-300/35 text-[11px] font-bold text-amber-100">
               🏆 {leagueName} {division}
             </span>
-            <span className="inline-flex items-center h-6 px-2 rounded-md bg-slate-800/70 border border-slate-600/60 text-[11px] font-semibold text-slate-300">
-              원주시야구소프트볼협회 2026.02.28 개정 규정
-            </span>
-            <span className="inline-flex items-center h-6 px-2 rounded-md bg-slate-800/70 border border-slate-600/60 text-[11px] font-semibold text-slate-300">
-              Empirical Bayes · EDRS
-            </span>
           </div>
         </div>
       </section>

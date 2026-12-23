@@ -190,9 +190,7 @@ export function TeamFilterBar({
   pinnedTeam,
   onTogglePinTeam,
   teamSubTab,
-  onSelectSubTab,
-  eraBasis,
-  onSelectEraBasis
+  onSelectSubTab
 }: {
   years: string[];
   activeYear: string;
@@ -207,16 +205,14 @@ export function TeamFilterBar({
   onTogglePinTeam?: (team: string) => void;
   teamSubTab: 'roster' | 'lineup';
   onSelectSubTab: (tab: 'roster' | 'lineup') => void;
-  eraBasis: number;
-  onSelectEraBasis: (basis: number) => void;
 }) {
   const missingLeagues = [
     !yearLeagues.north ? '북원리그' : null,
     !yearLeagues.west ? '영서리그' : null
   ].filter(Boolean) as string[];
 
+  // 전체 버튼은 제거 — 북원 / 영서 두 개만 노출한다
   const leagueItems: { val: LeagueFilter; label: string }[] = [
-    { val: '전체 리그', label: '전체' },
     { val: '북원리그', label: '북원' },
     { val: '영서리그', label: '영서' }
   ];
@@ -240,7 +236,7 @@ export function TeamFilterBar({
           <ChevronDown className="w-4 h-4 text-ink-3 absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
         </div>
 
-        {/* 전체 / 북원 / 영서 (연도에 없는 리그는 비활성) */}
+        {/* 북원 / 영서 (연도에 없는 리그는 비활성) */}
         <div className="inline-flex h-10 shrink-0 items-center bg-canvas p-1 rounded-lg" role="group" aria-label="리그 필터">
           {leagueItems.map(({ val, label }) => {
             const disabled = val === '북원리그' ? !yearLeagues.north : val === '영서리그' ? !yearLeagues.west : false;
@@ -287,7 +283,7 @@ export function TeamFilterBar({
           )}
         </div>
 
-        {/* 보기 탭 + 투수 기준 */}
+        {/* 보기 탭 (팀 전력은 7이닝 고정) */}
         <div className="flex items-center gap-1.5 ml-auto">
           <div className="inline-flex h-10 items-center bg-canvas p-1 rounded-lg">
             <button
@@ -309,23 +305,6 @@ export function TeamFilterBar({
               <Sparkles className="w-3 h-3" />
               7이닝 타순
             </button>
-          </div>
-
-          <div className="inline-flex h-10 items-center gap-0.5 bg-canvas p-1 rounded-lg">
-            <span className="text-[11px] text-ink-2 px-1 font-semibold whitespace-nowrap hidden sm:inline">투수</span>
-            {[7, 9].map((basis) => (
-              <button
-                key={basis}
-                type="button"
-                onClick={() => onSelectEraBasis(basis)}
-                aria-pressed={eraBasis === basis}
-                className={`h-8 px-2 rounded-md text-xs font-bold whitespace-nowrap transition-colors ${
-                  eraBasis === basis ? 'bg-brand text-white' : 'text-ink-2 hover:text-white'
-                }`}
-              >
-                {basis}이닝
-              </button>
-            ))}
           </div>
         </div>
       </div>

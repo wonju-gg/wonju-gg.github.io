@@ -14,13 +14,22 @@ import { PageHero, Pill } from './Chrome';
 import { DivisionChip, HelpTip, MethodologyDetails, TierBadge, rowActivateProps } from './Shared';
 import { LineupOptimizerPanel } from './LineupOptimizerPanel';
 
+/** 팀 전력 화면은 이닝 토글을 제거하고 7이닝 고정으로 동작한다. */
+const TEAM_ERA_BASIS = 7;
+
+/** URL ?league= 값을 북원/영서로 정규화한다. (all 등 기타 값은 기본 북원 → 연도별 자동 보정) */
+function normalizeTeamLeagueFromUrl(): '북원리그' | '영서리그' {
+  if (typeof window === 'undefined') return '북원리그';
+  const raw = (new URLSearchParams(window.location.search).get('league') || '').trim().toLowerCase();
+  if (['영서리그', '영서', 'west', 'yeongseo'].includes(raw)) return '영서리그';
+  return '북원리그';
+}
+
 export default function TeamView({
   batters,
   pitchers,
   batterBaselines,
   pitcherBaselines,
-  eraBasis,
-  setEraBasis,
   selectedTeam,
   selectedYear,
   onSelectTeam,
@@ -34,8 +43,6 @@ export default function TeamView({
   pitchers: any[];
   batterBaselines: BatterBaselines;
   pitcherBaselines: PitcherBaselines;
-  eraBasis: number;
-  setEraBasis: (b: number) => void;
   selectedTeam: string;
   selectedYear: string;
   onSelectTeam: (team: string) => void;
@@ -45,8 +52,11 @@ export default function TeamView({
   recentTeams?: string[];
   onTogglePinTeam?: (team: string) => void;
 }) {
-  const [leagueFilter, setLeagueFilter] = useState<'전체 리그' | '북원리그' | '영서리그'>('전체 리그');
-  const [boardLeague, setBoardLeague] = useState<'북원리그' | '영서리그'>('북원리그');
+  const eraBasis = TEAM_ERA_BASIS;
+  const [leagueFilter, setLeagueFilter] = useState<'전체 리그' | '북원리그' | '영서리그'>(normalizeTeamLeagueFromUrl);
+  const [boardLeague, setBoardLeague] = useState<'북원리그' | '영서리그'>(() =>
+    normalizeTeamLeagueFromUrl() === '영서리그' ? '영서리그' : '북원리그'
+  );
   const [teamSort, setTeamSort] = useState<'elo' | 'ops' | 'era' | 'highTier'>('elo');
   const [teamSubTab, setTeamSubTab] = useState<'roster' | 'lineup'>('roster');
   const [gameMl, setGameMl] = useState<GameMlInsightsData | null>(null);
@@ -62,12 +72,19 @@ export default function TeamView({
   }, []);
 
   // 선택한 연도에 실제로 존재하는 리그만 활성화한다 (예: 2008~2011년은 영서리그 없음)
+  // 기본 북원 → 북원이 없으면 영서 → 둘 다 없으면 기존 전체 목록으로 안전하게 되돌린다.
   useEffect(() => {
-    if (activeYear === 'ALL') return;
-    if (leagueFilter === '영서리그' && !yearLeagues.west) {
-      setLeagueFilter(yearLeagues.north ? '북원리그' : '전체 리그');
-    } else if (leagueFilter === '북원리그' && !yearLeagues.north) {
-      setLeagueFilter(yearLeagues.west ? '영서리그' : '전체 리그');
+    if (activeYear === 'ALL') {
+      if (leagueFilter === '전체 리그') setLeagueFilter('북원리그');
+      return;
+    }
+    const { north, west } = yearLeagues;
+    if (leagueFilter === '영서리그' && !west) {
+      setLeagueFilter(north ? '북원리그' : '전체 리그');
+    } else if (leagueFilter === '북원리그' && !north) {
+      setLeagueFilter(west ? '영서리그' : '전체 리그');
+    } else if (leagueFilter === '전체 리그' && (north || west)) {
+      setLeagueFilter(north ? '북원리그' : '영서리그');
     }
   }, [activeYear, yearLeagues, leagueFilter]);
 
@@ -301,8 +318,6 @@ export default function TeamView({
           onTogglePinTeam={onTogglePinTeam}
           teamSubTab={teamSubTab}
           onSelectSubTab={setTeamSubTab}
-          eraBasis={eraBasis}
-          onSelectEraBasis={setEraBasis}
         />
 
         {summary && teamSubTab === 'lineup' && (

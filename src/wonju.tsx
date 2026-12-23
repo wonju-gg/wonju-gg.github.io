@@ -226,8 +226,6 @@ export default function App() {
             pitchers={pitchers}
             batterBaselines={baselines}
             pitcherBaselines={pitcherBaselines}
-            eraBasis={eraBasis}
-            setEraBasis={setEraBasis}
             selectedTeam={selectedTeam}
             selectedYear={teamYear}
             onSelectTeam={setSelectedTeam}

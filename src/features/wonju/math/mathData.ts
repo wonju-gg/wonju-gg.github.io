@@ -498,6 +498,7 @@ const cache: {
   playoffSummary?: Promise<any | null>;
   traitsMap?: Promise<any | null>;
   officialRanks?: Promise<any | null>;
+  playerSplits?: Promise<any | null>;
 } = {};
 
 // 빌드 시 vite.config.ts define 으로 자동 주입 (VITE_CACHE_TAG → git short SHA → 타임스탬프)
@@ -625,6 +626,11 @@ export function loadPlayoffSummary(): Promise<any | null> {
 /** 선수 투타 유형 배지 맵 (public/data/games/player_traits_map.json) */
 export function loadPlayerTraitsMap(): Promise<any | null> {
   return cachedLoad('traitsMap', 'games/player_traits_map.json');
+}
+
+/** 선수 스플릿 경량 JSON 원본 (public/data/games/player_splits.json, 도감·비교 화면에서만 lazy 로드) */
+export function loadPlayerSplitsRaw(): Promise<any | null> {
+  return cachedLoad('playerSplits', 'games/player_splits.json');
 }
 
 /** 협회 공식 팀 순위(공격·수비) 랭킹 (public/data/team_rankings_official.json) */

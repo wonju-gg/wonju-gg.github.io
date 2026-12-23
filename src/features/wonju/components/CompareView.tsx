@@ -3,6 +3,181 @@ import { ArrowLeftRight, Award, BarChart3, Check, Link2, Swords } from 'lucide-r
 import { formatInnings, formatRate } from '../domain';
 import { ArchetypeChip, PlayerSearchSelect, TeamBadge, TierBadge } from './Shared';
 import { BayesianSameRolePanel, CrossMatchupPanel } from './BayesianComparePanel';
+import { loadPlayerTraitsMap } from '../math/mathData';
+import { loadPlayerSplits, vsSummary, type PlayerSplitsData } from '../playerSplits';
+
+// 팀 컬러 포인트(결정적 해시) — 스포츠 중계 VS 헤더용
+const TEAM_ACCENTS = ['#38bdf8', '#818cf8', '#34d399', '#fbbf24', '#fb7185', '#a78bfa', '#22d3ee', '#fb923c'];
+function teamAccent(team: string) {
+  let hash = 0;
+  const text = String(team || '');
+  for (let i = 0; i < text.length; i += 1) hash = (hash * 31 + text.charCodeAt(i)) >>> 0;
+  return TEAM_ACCENTS[hash % TEAM_ACCENTS.length];
+}
+
+function CompareVsHeader({
+  a,
+  b,
+  compareType,
+  eraBasis,
+  handA,
+  handB,
+  onOpenPlayer,
+  onSwap
+}: {
+  a: any;
+  b: any;
+  compareType: 'BATTER' | 'PITCHER';
+  eraBasis: number;
+  handA?: string | null;
+  handB?: string | null;
+  onOpenPlayer: (id: string, type?: 'BATTER' | 'PITCHER') => void;
+  onSwap: () => void;
+}) {
+  const accentA = teamAccent(a.team);
+  const accentB = teamAccent(b.team);
+
+  const side = (bundle: any, accent: string, hand: string | null | undefined, align: 'left' | 'right') => {
+    const right = align === 'right';
+    return (
+      <div className={`flex items-center gap-2 sm:gap-3 min-w-0 ${right ? 'flex-row-reverse' : ''}`}>
+        <div
+          className="w-10 h-10 sm:w-16 sm:h-16 rounded-xl flex flex-col items-center justify-center shrink-0 border-2 bg-canvas/85"
+          style={{ borderColor: accent, boxShadow: `0 0 20px ${accent}33` }}
+        >
+          <span className="text-[11px] font-bold leading-none text-ink-3">#</span>
+          <span className="text-sm sm:text-2xl font-black font-mono leading-tight tabular-nums" style={{ color: accent }}>
+            {bundle.player.backNumber != null ? bundle.player.backNumber : '—'}
+          </span>
+        </div>
+        <div className={`min-w-0 flex-1 ${right ? 'text-right' : 'text-left'}`}>
+          <div className={`flex items-center gap-1.5 flex-wrap ${right ? 'justify-end' : ''}`}>
+            <button
+              type="button"
+              onClick={() => onOpenPlayer(bundle.player.id, compareType)}
+              title={`${bundle.player.name} 선수 도감 보기`}
+              className="text-[15px] sm:text-2xl font-black text-white tracking-tight hover:underline truncate max-w-full cursor-pointer leading-tight"
+            >
+              {bundle.player.name}
+            </button>
+            <TierBadge tier={bundle.tier} size="sm" />
+          </div>
+          <div className={`mt-1.5 flex items-center gap-1.5 flex-wrap ${right ? 'justify-end' : ''}`}>
+            <TeamBadge team={bundle.team} />
+            {hand && (
+              <span
+                className="inline-flex items-center px-1.5 py-0.5 rounded-md bg-slate-700/70 border border-line text-[11px] font-bold text-slate-100 whitespace-nowrap"
+                title="라커룸 등록 투타 유형"
+              >
+                {hand}
+              </span>
+            )}
+            <span className="text-[11px] font-mono text-ink-3 tabular-nums whitespace-nowrap">종합 {bundle.totalPower}</span>
+          </div>
+        </div>
+      </div>
+    );
+  };
+
+  return (
+    <section className="relative overflow-hidden rounded-2xl border border-line/70 bg-card" aria-label={`${a.player.name} vs ${b.player.name} VS 헤더`}>
+      <div
+        className="absolute inset-0 pointer-events-none"
+        style={{ background: `linear-gradient(90deg, ${accentA}24 0%, rgba(28,28,31,0) 42%, rgba(28,28,31,0) 58%, ${accentB}24 100%)` }}
+      />
+      <div className="absolute -left-10 top-1/2 -translate-y-1/2 w-36 h-36 rounded-full blur-2xl opacity-25 pointer-events-none" style={{ background: accentA }} />
+      <div className="absolute -right-10 top-1/2 -translate-y-1/2 w-36 h-36 rounded-full blur-2xl opacity-25 pointer-events-none" style={{ background: accentB }} />
+
+      <div className="relative grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-2 sm:gap-4 px-3 py-4 sm:px-6 sm:py-5">
+        {side(a, accentA, handA, 'left')}
+
+        <div className="flex flex-col items-center gap-1.5 shrink-0">
+          <div className="relative flex items-center justify-center">
+            <div className="absolute inset-0 rounded-full blur-md opacity-50" style={{ background: `linear-gradient(135deg, ${accentA}, ${accentB})` }} />
+            <div
+              className="relative w-10 h-10 sm:w-16 sm:h-16 rounded-full flex items-center justify-center border-2 border-white/25 bg-canvas"
+              style={{ boxShadow: `inset 0 0 18px ${accentA}33` }}
+            >
+              <span className="text-sm sm:text-2xl font-black italic tracking-tight bg-gradient-to-r from-brand-soft via-white to-rose-300 bg-clip-text text-transparent">
+                VS
+              </span>
+            </div>
+          </div>
+          <span className="text-[11px] font-bold text-ink-2 whitespace-nowrap">
+            {compareType === 'BATTER' ? '타자 대결' : '투수 대결'} · {eraBasis}이닝
+          </span>
+          <button
+            type="button"
+            onClick={onSwap}
+            title="선수 A ⇄ B 자리 바꾸기"
+            className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-card-2/90 border border-line text-[11px] font-bold text-slate-200 hover:text-white whitespace-nowrap transition-colors"
+          >
+            <ArrowLeftRight className="w-3 h-3 text-brand-soft" />
+            자리 바꾸기
+          </button>
+        </div>
+
+        {side(b, accentB, handB, 'right')}
+      </div>
+
+      <div className="relative grid grid-cols-2 h-1">
+        <div style={{ background: `linear-gradient(90deg, ${accentA}, transparent)` }} />
+        <div style={{ background: `linear-gradient(270deg, ${accentB}, transparent)` }} />
+      </div>
+    </section>
+  );
+}
+
+function CrossH2hBonus({
+  batterId,
+  pitcherId,
+  splitsData
+}: {
+  batterId: string;
+  pitcherId: string;
+  splitsData: PlayerSplitsData | null;
+}) {
+  if (!splitsData) return null;
+  const batterSplit = splitsData.players?.[batterId]?.b;
+  const pitcherSplit = splitsData.players?.[pitcherId]?.p;
+  const h2h =
+    batterSplit?.h2h?.find((row) => row.id === pitcherId) || pitcherSplit?.h2h?.find((row) => row.id === batterId);
+  const batterVsLine = vsSummary(batterSplit?.vsThrows, 'throws');
+  const pitcherVsLine = vsSummary(pitcherSplit?.vsBats, 'bats');
+  if (!h2h && !batterVsLine && !pitcherVsLine) return null;
+  return (
+    <div className="bg-card border border-amber-400/30 rounded-xl px-3.5 py-2.5 space-y-1 text-[11px] sm:text-xs">
+      <div className="flex flex-wrap items-center justify-between gap-1">
+        <span className="font-extrabold text-amber-200">⚔️ 상대 투수 확정 경기 기준 맞대결 · 상성 한 줄</span>
+        <span className="text-ink-3 leading-relaxed">완투 + 투수교체 BF·기록 100% 일치 · 불일치 경기 제외</span>
+      </div>
+      {h2h ? (
+        <p className="font-mono text-slate-100 tabular-nums leading-relaxed">
+          <span className="font-sans font-bold text-amber-200">6PA+ 맞대결</span> {h2h.PA}타석 · AVG {formatRate(h2h.AVG)} · SLG{' '}
+          {formatRate(h2h.SLG)} · <span className="font-black text-amber-300">OPS {h2h.OPS.toFixed(3)}</span>
+          <span className="text-ink-3 font-sans"> (홈런 {h2h.HR} · 볼넷 {h2h.BB} · 삼진 {h2h.SO})</span>
+        </p>
+      ) : (
+        <p className="text-ink-2 leading-relaxed">상대 투수 확정 경기 기준 6타석 이상 맞대결 표본은 아직 없어요.</p>
+      )}
+      {(batterVsLine || pitcherVsLine) && (
+        <p className="font-mono text-ink-2 tabular-nums leading-relaxed">
+          {batterVsLine && (
+            <span>
+              <span className="font-sans font-bold text-brand-soft">타자</span> {batterVsLine}
+            </span>
+          )}
+          {batterVsLine && pitcherVsLine && <span className="text-ink-3"> · </span>}
+          {pitcherVsLine && (
+            <span>
+              <span className="font-sans font-bold text-rose-300">투수</span> {pitcherVsLine}
+            </span>
+          )}
+        </p>
+      )}
+    </div>
+  );
+}
 
 export type CompareViewProps = {
   compareType: 'BATTER' | 'PITCHER';
@@ -52,6 +227,22 @@ export default function CompareView({
   const [crossMode, setCrossMode] = useState(false);
   const [matchBatterId, setMatchBatterId] = useState('');
   const [matchPitcherId, setMatchPitcherId] = useState('');
+  const [traitsMap, setTraitsMap] = useState<any | null>(null);
+  const [splitsData, setSplitsData] = useState<PlayerSplitsData | null>(null);
+
+  // 투타 유형 배지 + 스플릿 경량 JSON(완투 상성·6PA+ 맞대결) — 비교 화면에서만 lazy 로드
+  useEffect(() => {
+    let alive = true;
+    loadPlayerTraitsMap().then((d) => {
+      if (alive && d) setTraitsMap(d);
+    });
+    loadPlayerSplits().then((d) => {
+      if (alive && d) setSplitsData(d);
+    });
+    return () => {
+      alive = false;
+    };
+  }, []);
 
   const allBatterPool = allBatters && allBatters.length > 0 ? allBatters : batters;
   const allPitcherPool = allPitchers && allPitchers.length > 0 ? allPitchers : pitchers;
@@ -209,7 +400,10 @@ export default function CompareView({
                   </section>
 
                   {matchBatter && matchPitcher ? (
-                    <CrossMatchupPanel batter={matchBatter} pitcher={matchPitcher} period={comparePeriod} mlInsights={mlInsights} onOpenPlayer={openPlayerProfile} />
+                    <>
+                      <CrossH2hBonus batterId={matchBatter.id} pitcherId={matchPitcher.id} splitsData={splitsData} />
+                      <CrossMatchupPanel batter={matchBatter} pitcher={matchPitcher} period={comparePeriod} mlInsights={mlInsights} onOpenPlayer={openPlayerProfile} />
+                    </>
                   ) : (
                     <section className="bg-card rounded-xl py-10 px-4 text-center text-sm text-ink-2">
                       선수 시즌 기록을 불러오는 중...
@@ -256,23 +450,6 @@ export default function CompareView({
                   )}
                 </div>
 
-                {compareData.a && compareData.b && (
-                  <div className="md:order-3 md:col-span-2 flex justify-center -my-1.5 md:my-0">
-                    <button
-                      type="button"
-                      onClick={() => {
-                        const aId = compareData.a.player.id;
-                        const bId = compareData.b.player.id;
-                        swapComparePlayers(aId, bId);
-                      }}
-                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-card-2 border border-line text-xs font-bold text-slate-200 hover:text-white shadow"
-                    >
-                      <ArrowLeftRight className="w-3.5 h-3.5 text-brand-soft" />
-                      선수 A ⇄ B 자리 바꾸기
-                    </button>
-                  </div>
-                )}
-
                 <div className="md:order-2 bg-card border-2 border-rose-500/50 rounded-xl p-4 sm:p-5 space-y-3">
                   <div className="flex items-center justify-between">
                     <span className="text-xs font-black text-rose-400">선수 B</span>
@@ -310,6 +487,19 @@ export default function CompareView({
                   )}
                 </div>
               </section>
+
+              {compareData.a && compareData.b && (
+                <CompareVsHeader
+                  a={compareData.a}
+                  b={compareData.b}
+                  compareType={compareType}
+                  eraBasis={eraBasis}
+                  handA={traitsMap?.players?.[compareData.a.player.id]?.hand}
+                  handB={traitsMap?.players?.[compareData.b.player.id]?.hand}
+                  onOpenPlayer={openPlayerProfile}
+                  onSwap={() => swapComparePlayers(compareData.a.player.id, compareData.b.player.id)}
+                />
+              )}
 
               {!compareData.a || !compareData.b ? (
                 (compareData.aId && !compareData.a) || (compareData.bId && !compareData.b) ? (
@@ -393,6 +583,37 @@ export default function CompareView({
                   </button>
                 </div>
 
+                {/* 완투 경기 기준 상성 보너스 한 줄 (vs 우투/좌투 · vs 우타/좌타) */}
+                {(() => {
+                  const role = compareType === 'BATTER' ? 'b' : 'p';
+                  const sa: any = splitsData?.players?.[compareData.a.player.id]?.[role];
+                  const sb: any = splitsData?.players?.[compareData.b.player.id]?.[role];
+                  const lineA = compareType === 'BATTER' ? vsSummary(sa?.vsThrows, 'throws') : vsSummary(sa?.vsBats, 'bats');
+                  const lineB = compareType === 'BATTER' ? vsSummary(sb?.vsThrows, 'throws') : vsSummary(sb?.vsBats, 'bats');
+                  if (!lineA && !lineB) return null;
+                  return (
+                    <div className="rounded-lg bg-canvas/80 border border-line/70 px-3 py-2 text-[11px] sm:text-xs space-y-1">
+                      <div className="flex flex-wrap items-center justify-between gap-1">
+                        <span className="font-extrabold text-emerald-300">⚔️ 상대 투수 확정 경기 기준 상성 보너스</span>
+                        <span className="text-ink-3 leading-relaxed">
+                          {compareType === 'BATTER' ? '투수' : '타자'} 확정 경기(완투 + 투수교체 BF 100% 일치) · 불일치 제외 · 2011~2026 통산
+                        </span>
+                      </div>
+                      <p className="font-mono text-slate-100 tabular-nums leading-relaxed">
+                        <span className="font-sans font-bold text-brand-soft">{compareData.a.player.name}</span>{' '}
+                        {lineA || <span className="text-ink-3 font-sans">완투 상성 표본 없음</span>}
+                      </p>
+                      <p className="font-mono text-slate-100 tabular-nums leading-relaxed">
+                        <span className="font-sans font-bold text-rose-300">{compareData.b.player.name}</span>{' '}
+                        {lineB || <span className="text-ink-3 font-sans">완투 상성 표본 없음</span>}
+                      </p>
+                      {compareType === 'PITCHER' && (
+                        <p className="text-[11px] text-ink-3 leading-relaxed">※ 투수 상성 수치는 상대 타자들이 기록한 성적입니다(낮을수록 좋아요).</p>
+                      )}
+                    </div>
+                  );
+                })()}
+
                 {(compareType === 'BATTER'
                   ? [
                       { label: '타율 (안타 확률)', a: compareData.a.stats.avg, b: compareData.b.stats.avg, fmt: formatRate, lowerBetter: false },
@@ -424,43 +645,45 @@ export default function CompareView({
                       { label: '7이닝당 볼넷 (낮을수록 우수)', a: (compareData.a.stats.bb9 * 7) / 9, b: (compareData.b.stats.bb9 * 7) / 9, fmt: (v: number) => `${v.toFixed(1)}개`, lowerBetter: true }
                     ]
                 ).map((m) => {
-                  const aWins = m.lowerBetter ? m.a < m.b : m.a > m.b;
-                  const bWins = m.lowerBetter ? m.b < m.a : m.b > m.a;
-                  const maxVal = Math.max(m.a, m.b, 0.001);
-                  const pctA = Math.max(8, (m.a / maxVal) * 100);
-                  const pctB = Math.max(8, (m.b / maxVal) * 100);
+                  const tied = m.a === m.b;
+                  const aWins = !tied && (m.lowerBetter ? m.a < m.b : m.a > m.b);
+                  const bWins = !tied && (m.lowerBetter ? m.b < m.a : m.b > m.a);
+                  // 대칭 줄다리기 막대: 두 값의 우열 강도를 합 100%로 나눠 가운데에서 좌/우로 길어지게
+                  const strengthA = m.lowerBetter ? Math.max(0, m.b) : Math.max(0, m.a);
+                  const strengthB = m.lowerBetter ? Math.max(0, m.a) : Math.max(0, m.b);
+                  const totalStrength = strengthA + strengthB;
+                  const rawShareA = tied || totalStrength <= 0 ? 50 : (strengthA / totalStrength) * 100;
+                  const shareA = Math.max(8, Math.min(92, rawShareA));
+                  const shareB = 100 - shareA;
 
                   return (
                     <div key={m.label} className="space-y-1.5">
                       <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,1.45fr)_minmax(0,1fr)] items-center gap-1 text-xs sm:text-sm">
-                        <div className={`font-mono font-black flex items-center gap-1 tabular-nums whitespace-nowrap ${aWins ? 'text-brand-soft' : 'text-ink-3'}`}>
+                        <div className={`font-mono font-black flex items-center gap-1 tabular-nums whitespace-nowrap ${aWins ? 'text-brand-soft' : tied ? 'text-slate-200' : 'text-ink-3'}`}>
                           {m.fmt(m.a)}
                           {aWins && <Award className="w-3.5 h-3.5 text-amber-400 shrink-0" />}
                         </div>
                         <div className="text-center text-[11px] sm:text-xs font-bold text-slate-300 leading-snug">{m.label}</div>
-                        <div className={`font-mono font-black flex items-center justify-end gap-1 tabular-nums whitespace-nowrap ${bWins ? 'text-rose-400' : 'text-ink-3'}`}>
+                        <div className={`font-mono font-black flex items-center justify-end gap-1 tabular-nums whitespace-nowrap ${bWins ? 'text-rose-400' : tied ? 'text-slate-200' : 'text-ink-3'}`}>
                           {bWins && <Award className="w-3.5 h-3.5 text-amber-400 shrink-0" />}
                           {m.fmt(m.b)}
                         </div>
                       </div>
 
-                      <div className="grid grid-cols-2 gap-1.5">
-                        <div className="h-2.5 bg-canvas rounded-l-full overflow-hidden flex justify-end">
-                          <div
-                            className={`h-full rounded-l-full transition-all duration-500 ${
-                              aWins ? 'bg-gradient-to-l from-brand to-cyan-400' : 'bg-brand/30'
-                            }`}
-                            style={{ width: `${pctA}%` }}
-                          />
-                        </div>
-                        <div className="h-2.5 bg-canvas rounded-r-full overflow-hidden flex justify-start">
-                          <div
-                            className={`h-full rounded-r-full transition-all duration-500 ${
-                              bWins ? 'bg-gradient-to-r from-rose-500 to-orange-400' : 'bg-rose-500/30'
-                            }`}
-                            style={{ width: `${pctB}%` }}
-                          />
-                        </div>
+                      <div className="relative h-3 w-full rounded-full overflow-hidden flex bg-canvas border border-line/70">
+                        <div
+                          className={`h-full transition-all duration-500 ${
+                            aWins ? 'bg-gradient-to-r from-brand to-cyan-400' : 'bg-brand/30'
+                          }`}
+                          style={{ width: `${shareA}%` }}
+                        />
+                        <div
+                          className={`h-full transition-all duration-500 ${
+                            bWins ? 'bg-gradient-to-r from-orange-400 to-rose-500' : 'bg-rose-500/30'
+                          }`}
+                          style={{ width: `${shareB}%` }}
+                        />
+                        <div className="absolute inset-y-0 left-1/2 w-px bg-white/30 pointer-events-none" />
                       </div>
                     </div>
                   );

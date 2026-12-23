@@ -523,6 +523,183 @@ def check_sharded_data() -> None:
                     )
 
 
+def check_player_splits() -> None:
+    """선수 스플릿 경량 JSON(games/player_splits.json) 존재·구조·표본 규칙 검증."""
+    label = "games/player_splits.json"
+    path = GAMES / "player_splits.json"
+    if not path.exists():
+        fail(f"[{label}] 파일이 없습니다 — scripts/build_player_splits.py 를 실행하세요")
+        return
+    data = load_json(path, label)
+    if not isinstance(data, dict):
+        if data is not None:
+            fail(f"[{label}] 최상위가 객체가 아닙니다")
+        return
+
+    meta = data.get("meta")
+    players = data.get("players")
+    if not isinstance(meta, dict):
+        fail(f"[{label}] meta 객체가 없습니다")
+        meta = {}
+    if not isinstance(players, dict) or not players:
+        fail(f"[{label}] players 객체가 비어 있습니다")
+        return
+
+    if meta.get("seasonRange") != [2011, 2026]:
+        fail(f"[{label}] meta.seasonRange 가 [2011, 2026] 이 아닙니다: {meta.get('seasonRange')!r}")
+    if 2010 not in (meta.get("excludedSeasons") or []):
+        fail(f"[{label}] meta.excludedSeasons 에 2010 이 없습니다")
+    if meta.get("forfeitExcluded") is not True:
+        fail(f"[{label}] meta.forfeitExcluded 가 true 가 아닙니다")
+    scale = meta.get("rateScale")
+    if not isinstance(scale, (int, float)) or scale <= 0:
+        fail(f"[{label}] meta.rateScale 이 올바르지 않습니다")
+        scale = 1000
+
+    fields = meta.get("fields") or {}
+    required_fields = (
+        "vs",
+        "batStadium",
+        "pitStadium",
+        "batTime",
+        "pitTime",
+        "batInning",
+        "poBat",
+        "poPit",
+        "h2h",
+        "h2hEntry",
+    )
+    missing_fields = [key for key in required_fields if not isinstance(fields.get(key), list) or not fields.get(key)]
+    if missing_fields:
+        fail(f"[{label}] meta.fields 누락: {missing_fields}")
+        return
+
+    thresholds = meta.get("thresholds") or {}
+    if thresholds.get("h2hMinPa") != 6:
+        fail(f"[{label}] thresholds.h2hMinPa 가 6 이 아닙니다")
+
+    counts = meta.get("counts") or {}
+    if counts.get("players") != len(players):
+        fail(f"[{label}] meta.counts.players={counts.get('players')!r} 가 실제 {len(players)} 명과 다릅니다")
+    verified = counts.get("verifiedTeamGames")
+    if not isinstance(verified, int) or verified <= 0:
+        fail(f"[{label}] meta.counts.verifiedTeamGames 가 올바르지 않습니다")
+    elif counts.get("teamGames") and verified / counts["teamGames"] < 0.8:
+        fail(f"[{label}] 상대 투수 확정 복원율이 80% 미만입니다 ({verified}/{counts['teamGames']})")
+    elif counts.get("verifiedByBf") is not None and counts.get("verifiedByDpUnique") is not None:
+        if counts.get("verifiedByBf", 0) + counts.get("verifiedByDpUnique", 0) != verified:
+            fail(f"[{label}] verifiedByBf + verifiedByDpUnique 가 verifiedTeamGames 와 다릅니다")
+
+    rate_keys = {"AVG", "OBP", "SLG", "OPS"}
+    bad_rows = 0
+    bad_rates = 0
+    bad_h2h = 0
+    role_count = {"b": 0, "p": 0}
+
+    def check_array(arr, field_key: str, where: str) -> bool:
+        nonlocal bad_rows, bad_rates
+        names = fields[field_key]
+        if not isinstance(arr, list) or len(arr) != len(names):
+            bad_rows += 1
+            return False
+        for name, value in zip(names, arr):
+            if not isinstance(value, (int, float)) or isinstance(value, bool) or value < 0:
+                bad_rows += 1
+                return False
+            if name in rate_keys and isinstance(scale, (int, float)):
+                # 비율 지표는 ×1000 정수(최대 9.999 수준)로 저장된다
+                if value > 10 * scale:
+                    bad_rates += 1
+                    return False
+        return True
+
+    for pid, entry in players.items():
+        if not isinstance(entry, dict):
+            bad_rows += 1
+            continue
+        unknown_roles = [k for k in entry if k not in ("b", "p")]
+        if unknown_roles:
+            fail(f"[{label}] players[{pid}] 알 수 없는 역할 키: {unknown_roles}")
+            break
+        for role_key, role in entry.items():
+            if role_key not in ("b", "p") or not isinstance(role, dict):
+                continue
+            role_count[role_key] += 1
+            is_pit = role_key == "p"
+            for key, arr in role.items():
+                where = f"{pid}.{role_key}.{key}"
+                if key in ("vsThrows", "vsBats"):
+                    if not isinstance(arr, dict):
+                        bad_rows += 1
+                        continue
+                    for hand, bucket in arr.items():
+                        if hand not in ("R", "L") or not check_array(bucket, "vs", where):
+                            bad_rows += 1
+                elif key in ("stadiums", "timeSplits", "inningSplits"):
+                    if not isinstance(arr, dict):
+                        bad_rows += 1
+                        continue
+                    if key == "stadiums":
+                        fkey = "pitStadium" if is_pit else "batStadium"
+                    elif key == "timeSplits":
+                        fkey = "pitTime" if is_pit else "batTime"
+                    else:
+                        fkey = "batInning"
+                    for _, bucket in arr.items():
+                        check_array(bucket, fkey, where)
+                elif key == "regularVsPo":
+                    if not isinstance(arr, dict):
+                        bad_rows += 1
+                        continue
+                    fkey = "poPit" if is_pit else "poBat"
+                    for _, bucket in arr.items():
+                        check_array(bucket, fkey, where)
+                elif key == "h2h":
+                    if not isinstance(arr, list):
+                        bad_rows += 1
+                        continue
+                    for item in arr:
+                        if not isinstance(item, list) or len(item) != len(fields["h2hEntry"]) + len(fields["h2h"]):
+                            bad_rows += 1
+                            continue
+                        stats = item[len(fields["h2hEntry"]):]
+                        if not check_array(stats, "h2h", where):
+                            continue
+                        pa_val = stats[fields["h2h"].index("PA")] if "PA" in fields["h2h"] else 0
+                        if pa_val < 6:
+                            bad_h2h += 1
+                elif key == "pitcherBest":
+                    if not isinstance(arr, dict) or "date" not in arr or "score" not in arr:
+                        bad_rows += 1
+                elif key == "pitcherStyle":
+                    if not isinstance(arr, list) or not arr or len(arr) > 2:
+                        bad_rows += 1
+                else:
+                    bad_rows += 1
+
+    if bad_rows:
+        fail(f"[{label}] 잘못된 스플릿 행이 {bad_rows}건 있습니다")
+    if bad_rates:
+        fail(f"[{label}] 비율 지표 스케일이 이상한 행이 {bad_rates}건 있습니다 (rateScale={scale})")
+    if bad_h2h:
+        fail(f"[{label}] h2h 최소 타석(6PA) 미달 항목이 {bad_h2h}건 있습니다")
+
+    # 대표 표본 회귀 방지: 원영식(타자) · 김민범(투수)
+    won = players.get("1VI4ULP7M2BG000000U840Y", {})
+    won_b = won.get("b") if isinstance(won, dict) else None
+    if not isinstance(won_b, dict) or not all(k in won_b for k in ("vsThrows", "stadiums", "timeSplits", "inningSplits")):
+        fail(f"[{label}] 원영식 타자 스플릿(vsThrows·stadiums·timeSplits·inningSplits)이 없습니다")
+    ace = players.get("BF9857BD7FA8DEFCB7DCA4FB2930758C", {})
+    ace_p = ace.get("p") if isinstance(ace, dict) else None
+    if not isinstance(ace_p, dict) or not all(k in ace_p for k in ("pitcherBest", "pitcherStyle", "vsBats", "stadiums")):
+        fail(f"[{label}] 김민범 투수 스플릿(pitcherBest·pitcherStyle·vsBats·stadiums)이 없습니다")
+
+    if not errors or all(not e.startswith(f"[{label}]") for e in errors):
+        checked.append(
+            f"games/player_splits.json: {len(players)}명 (타자 {role_count['b']} · 투수 {role_count['p']}) · h2h {counts.get('h2hPairs', 0)}쌍"
+        )
+
+
 def check_game_ml_fixes() -> None:
     """C1 몰수경기 · C2 팀키 · M2 2010 제외 · C3 계보 · 포스트시즌 보류 규칙 회귀 방지."""
     label = "math/game_ml_insights.json"
@@ -594,6 +771,7 @@ def main() -> int:
     check_wrapped_2026()
     check_official_seasons()
     check_sharded_data()
+    check_player_splits()
     check_game_ml_fixes()
 
     if errors:

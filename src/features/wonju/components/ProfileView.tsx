@@ -15,6 +15,8 @@ import { ShareCardPreviewModal } from './ShareCardPreviewModal';
 import { SavantPercentileCard } from './SavantPercentileCard';
 import { PlayerBadgesBar } from './PlayerBadgesBar';
 import { Wrapped2026Modal } from './Wrapped2026Modal';
+import { loadPlayerSplits, type PlayerSplitsData } from '../playerSplits';
+import { BatterSplitsSection, PitcherSplitsSection } from './PlayerSplitsCards';
 
 const POS_LABEL_MAP: Record<string, string> = {
   투: '투수',
@@ -97,12 +99,17 @@ export default function ProfileView({
   const [wrappedOpen, setWrappedOpen] = useState(false);
   const [gameMlForPrediction, setGameMlForPrediction] = useState<GameMlInsightsData | null>(null);
   const [traitsMap, setTraitsMap] = useState<any | null>(null);
+  const [playerSplitsData, setPlayerSplitsData] = useState<PlayerSplitsData | null>(null);
   const [predictionSourceChecked, setPredictionSourceChecked] = useState(false);
 
   useEffect(() => {
     let alive = true;
     loadPlayerTraitsMap().then((d) => {
       if (alive && d) setTraitsMap(d);
+    });
+    // 선수 스플릿 경량 JSON — 도감 화면이 열릴 때만 lazy-load (홈 초기 로드 영향 0)
+    loadPlayerSplits().then((d) => {
+      if (alive && d) setPlayerSplitsData(d);
     });
     return () => {
       alive = false;
@@ -949,6 +956,20 @@ export default function ProfileView({
                 </div>
               </div>
             </section>
+
+            {/* 구장·시간대·이닝·투타 상성 스플릿 + 투수 인생 등판·스타일 칩 (lazy JSON, 2011~2026 통산) */}
+            {(() => {
+              const entry = selectedPlayer ? playerSplitsData?.players?.[selectedPlayer.id] : null;
+              if (!entry) return null;
+              const periodNote = profilePeriod === 'ALL' ? '2011~2026 통산 기준' : `${profilePeriod} 조회 중 · 스플릿은 2011~2026 통산 기준`;
+              if (selectedPlayer.type === 'BATTER' && entry.b) {
+                return <BatterSplitsSection splits={entry.b} periodNote={periodNote} onOpenPlayer={openPlayerProfile} />;
+              }
+              if (selectedPlayer.type === 'PITCHER' && entry.p) {
+                return <PitcherSplitsSection splits={entry.p} periodNote={periodNote} onOpenPlayer={openPlayerProfile} />;
+              }
+              return null;
+            })()}
 
             {/* 능력치 종합(6스탯) — 통산표·핵심 타일과 겹치던 원시 수치(raw) 열은 제거해 슬림화 */}
             <section className="bg-card rounded-xl p-5">

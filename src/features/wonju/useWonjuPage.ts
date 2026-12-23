@@ -35,8 +35,8 @@ import {
   type SearchChipItem
 } from './searchSuggestions';
 
-type AppView = 'leaderboard' | 'records' | 'team' | 'profile' | 'compare';
-const VALID_VIEWS = new Set<AppView>(['leaderboard', 'records', 'team', 'profile', 'compare']);
+type AppView = 'leaderboard' | 'records' | 'goldglove' | 'team' | 'profile' | 'compare';
+const VALID_VIEWS = new Set<AppView>(['leaderboard', 'records', 'goldglove', 'team', 'profile', 'compare']);
 
 /** 선수 도감 첫 진입 시 홈 랭킹과 같은 최신 시즌을 기본 조회 기간으로 사용한다. */
 function latestSeasonForPlayer(player: any): string {

@@ -9,11 +9,12 @@ import { TeamBadge, TierBadge } from './Shared';
 // OP.GG 포켓몬 챔피언스의 레이아웃 문법을 참고해 WONJU.GG 용으로 재구성
 // ============================================================================
 
-export type AppView = 'leaderboard' | 'records' | 'team' | 'profile' | 'compare';
+export type AppView = 'leaderboard' | 'records' | 'goldglove' | 'team' | 'profile' | 'compare';
 
-const NAV_TABS: { id: AppView; label: string; shortLabel: string; icon: typeof BarChart3 }[] = [
+const NAV_TABS: { id: AppView; label: string; shortLabel: string; icon: typeof BarChart3; emoji?: string }[] = [
   { id: 'leaderboard', label: '티어 랭킹', shortLabel: '랭킹', icon: BarChart3 },
   { id: 'records', label: '역대 기록', shortLabel: '기록', icon: Medal },
+  { id: 'goldglove', label: '골든글러브', shortLabel: '골든글러브', icon: Award, emoji: '🥇' },
   { id: 'team', label: '팀 전력', shortLabel: '팀전력', icon: Users },
   { id: 'profile', label: '선수 도감', shortLabel: '도감', icon: User },
   { id: 'compare', label: '1:1 비교', shortLabel: '1:1비교', icon: Swords }
@@ -416,7 +417,11 @@ export function AppHeader({
                   active ? 'text-white' : 'text-ink-2 hover:text-white'
                 }`}
               >
-                <Icon className="w-4 h-4 shrink-0" />
+                {tab.emoji ? (
+                  <span className="text-base leading-none shrink-0">{tab.emoji}</span>
+                ) : (
+                  <Icon className="w-4 h-4 shrink-0" />
+                )}
                 <span className="sm:hidden">{tab.shortLabel}</span>
                 <span className="hidden sm:inline">{tab.label}</span>
                 {active && <span className="absolute left-1.5 right-1.5 sm:left-0 sm:right-0 bottom-0 h-[3px] bg-coral rounded-t" />}
@@ -441,7 +446,7 @@ export function MobileBottomNav({
       aria-label="모바일 하단 내비게이션"
       className="sm:hidden fixed bottom-0 inset-x-0 z-40 bg-card/95 backdrop-blur-md border-t border-line/80 safe-bottom shadow-[0_-4px_20px_rgba(0,0,0,0.45)]"
     >
-      <div className="grid grid-cols-5">
+      <div className="grid grid-cols-6">
         {NAV_TABS.map((tab) => {
           const Icon = tab.icon;
           const active = activeView === tab.id;
@@ -453,12 +458,16 @@ export function MobileBottomNav({
                 onChangeView(tab.id);
                 window.scrollTo({ top: 0, behavior: 'smooth' });
               }}
-              className={`relative h-14 inline-flex flex-col items-center justify-center gap-0.5 text-[11px] font-semibold whitespace-nowrap transition-colors ${
+              className={`relative h-14 inline-flex flex-col items-center justify-center gap-0.5 text-[10px] min-[380px]:text-[11px] font-semibold whitespace-nowrap transition-colors ${
                 active ? 'text-white' : 'text-ink-2 hover:text-white'
               }`}
             >
-              {active && <span className="absolute top-0 left-2.5 right-2.5 h-[2.5px] bg-coral rounded-b" />}
-              <Icon className={`w-4 h-4 ${active ? 'text-coral' : 'text-ink-2'}`} />
+              {active && <span className="absolute top-0 left-2 right-2 h-[2.5px] bg-coral rounded-b" />}
+              {tab.emoji ? (
+                <span className={`text-[15px] leading-none ${active ? '' : 'opacity-80 grayscale'}`}>{tab.emoji}</span>
+              ) : (
+                <Icon className={`w-4 h-4 ${active ? 'text-coral' : 'text-ink-2'}`} />
+              )}
               <span>{tab.shortLabel}</span>
             </button>
           );

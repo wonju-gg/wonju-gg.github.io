@@ -6,6 +6,7 @@ import { GlossaryModal, TierGuideModal } from './features/wonju/components/Share
 
 const LeaderboardView = lazy(() => import('./features/wonju/components/LeaderboardView'));
 const RecordsView = lazy(() => import('./features/wonju/components/RecordsView'));
+const GoldGloveView = lazy(() => import('./features/wonju/components/GoldGloveView'));
 const TeamView = lazy(() => import('./features/wonju/components/TeamView'));
 const ProfileView = lazy(() => import('./features/wonju/components/ProfileView'));
 const CompareView = lazy(() => import('./features/wonju/components/CompareView'));
@@ -191,6 +192,8 @@ export default function App() {
       <Suspense fallback={<ViewFallback />}>
         {activeView === 'records' ? (
           <RecordsView batters={batters} pitchers={pitchers} baselines={baselines} pitcherBaselines={pitcherBaselines} eraBasis={eraBasis} onOpenPlayer={openPlayerProfile} />
+        ) : activeView === 'goldglove' ? (
+          <GoldGloveView onOpenPlayer={openPlayerProfile} />
         ) : activeView === 'team' ? (
           <TeamView
             batters={batters}

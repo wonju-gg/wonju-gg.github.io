@@ -196,14 +196,10 @@ export default function GoldGloveView({ onOpenPlayer }: Props) {
     return best?.pos ?? null;
   }, [seasonData]);
 
-  // 리그·시즌·모드 전환 시 선택 포지션을 시즌 최고점 또는 null 로 초기화
+  // 진입·리그·시즌·모드 전환 시 선택 포지션 초기화 (기본 미선택)
   useEffect(() => {
-    if (mode === 'season') {
-      setSelectedPos(mvpPos);
-    } else {
-      setSelectedPos(null);
-    }
-  }, [leagueId, season, mode, mvpPos]);
+    setSelectedPos(null);
+  }, [leagueId, season, mode]);
 
   useEffect(() => {
     if (selectedPos && showcaseRef.current) {
@@ -848,8 +844,11 @@ export default function GoldGloveView({ onOpenPlayer }: Props) {
                     })()}
 
                     {!selectedPos && (
-                      <p className="text-[11px] text-slate-400 px-0.5">
-                        포지션 칩(또는 리스트)을 누르면 수상자 상세 카드가 열립니다.
+                      <p
+                        data-testid="gg-select-hint"
+                        className="text-center text-[11px] sm:text-xs text-slate-400 px-2 py-1"
+                      >
+                        그라운드나 표에서 포지션을 탭하면 수상자 상세 성적을 볼 수 있어요.
                       </p>
                     )}
                   </>

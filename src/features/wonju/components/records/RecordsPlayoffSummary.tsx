@@ -6,10 +6,9 @@ export type RecordsPlayoffSummaryProps = {
   onOpenPlayer: (playerId: string, type?: 'BATTER' | 'PITCHER') => void;
 };
 
-type PlayoffLeagues = '전체' | '북원' | '영서';
+type PlayoffLeagues = '북원' | '영서';
 
 const PO_TABS: { key: PlayoffLeagues; label: string }[] = [
-  { key: '전체', label: '전체' },
   { key: '북원', label: '북원 (2부)' },
   { key: '영서', label: '영서 (3부)' }
 ];
@@ -53,19 +52,18 @@ function statLeagues(row: any, statKey: string): string[] {
   return Array.isArray(row?.lg) ? row.lg.map(String) : [];
 }
 
-/** 가을야구(포스트시즌): 전체/북원/영서 탭 · 역대 우승·준우승 · 통산 홈런/탈삼진 순위(리그 표기) */
+/** 가을야구(포스트시즌): 북원/영서 탭 · 역대 우승·준우승 · 통산 홈런/탈삼진 순위(리그 표기) */
 export function RecordsPlayoffSummary({ playoffSummary, onOpenPlayer }: RecordsPlayoffSummaryProps) {
-  const [poLeague, setPoLeague] = useState<PlayoffLeagues>('전체');
+  const [poLeague, setPoLeague] = useState<PlayoffLeagues>('북원');
   if (!playoffSummary) return null;
 
   const byLeague = playoffSummary.byLeague || {};
-  const leagueData = poLeague === '전체' ? null : byLeague[poLeague];
-  const battingTopHr = leagueData ? leagueData.battingTopHr || [] : playoffSummary.battingTopHr || [];
-  const pitchingTopSo = leagueData ? leagueData.pitchingTopSo || [] : playoffSummary.pitchingTopSo || [];
+  const leagueData = byLeague[poLeague];
+  const battingTopHr = leagueData?.battingTopHr || [];
+  const pitchingTopSo = leagueData?.pitchingTopSo || [];
   const allChampions = (playoffSummary.champions || []) as any[];
-  const champions = poLeague === '전체' ? allChampions : allChampions.filter((c) => championFamily(c) === poLeague);
-  const games = leagueData ? leagueData.games : playoffSummary.meta?.games;
-  const leagueGames = playoffSummary.meta?.leagueGames || {};
+  const champions = allChampions.filter((c) => championFamily(c) === poLeague);
+  const games = leagueData?.games;
 
   return (
     <>
@@ -104,9 +102,7 @@ export function RecordsPlayoffSummary({ playoffSummary, onOpenPlayer }: RecordsP
             <p className="text-xs font-bold text-amber-300 mb-1.5">
               역대 우승 · 준우승
               <span className="ml-1.5 text-[11px] font-normal text-ink-3">
-                {poLeague === '전체'
-                  ? `전체 ${allChampions.length}회 (북원 ${leagueGames['북원'] ?? 0}경기 · 영서 ${leagueGames['영서'] ?? 0}경기 · 토요 ${leagueGames['토요'] ?? 0}경기)`
-                  : `${poLeague} ${leagueData?.games ?? 0}경기 · 결승 ${champions.length}회`}
+                {`${poLeague} ${leagueData?.games ?? 0}경기 · 결승 ${champions.length}회`}
               </span>
             </p>
             <div className="max-h-72 overflow-y-auto rounded-lg border border-line/60 divide-y divide-line/40">
@@ -139,7 +135,7 @@ export function RecordsPlayoffSummary({ playoffSummary, onOpenPlayer }: RecordsP
               <p className="text-xs font-bold text-amber-300 mb-1.5">
                 가을야구 통산 홈런 TOP 5
                 <span className="ml-1.5 text-[11px] font-normal text-ink-3">
-                  {poLeague === '전체' ? '전체 리그 합산 · 배지 = 홈런이 나온 리그' : `${poLeague} 리그 경기만`}
+                  {`${poLeague} 리그 경기만 · 배지 = 기록이 나온 리그`}
                 </span>
               </p>
               <div className="rounded-lg border border-line/60 divide-y divide-line/40">
@@ -181,7 +177,7 @@ export function RecordsPlayoffSummary({ playoffSummary, onOpenPlayer }: RecordsP
               <p className="text-xs font-bold text-emerald-300 mb-1.5">
                 가을야구 통산 탈삼진 TOP 3
                 <span className="ml-1.5 text-[11px] font-normal text-ink-3">
-                  {poLeague === '전체' ? '전체 리그 합산 · 배지 = 탈삼진이 나온 리그' : `${poLeague} 리그 경기만`}
+                  {`${poLeague} 리그 경기만 · 배지 = 기록이 나온 리그`}
                 </span>
               </p>
               <div className="rounded-lg border border-line/60 divide-y divide-line/40">
@@ -221,7 +217,7 @@ export function RecordsPlayoffSummary({ playoffSummary, onOpenPlayer }: RecordsP
 
             <p className="text-[11px] text-ink-3 leading-relaxed">
               ※ 리그 구분은 포스트시즌 박스스코어의 실제 경기 리그(<span className="font-mono">league_norm</span>) 기준입니다. 2014~2015
-              영서리그 클래식·챌린저부는 영서 계열로 묶었고, 2011 토요리그는 북원·영서 어느 부에도 속하지 않아 '전체' 탭에만 포함됩니다.
+              영서리그 클래식·챌린저부는 영서 계열로 묶었습니다. 2011 토요리그는 북원·영서 어느 부에도 속하지 않아 이 집계에서 제외했습니다.
               리더보드의 배지는 해당 기록이 실제로 나온 리그이며, '북원·영서'는 두 리그 기록을 합산한 통산 수치(옆에 리그별 내역 표기)입니다.
               2021 영서리그 결승(원주다저스 5:5 명성S)은 협회 미표기로 우승이 확정되지 않아 '미확정(보류)'로 두었습니다. 정규리그 티어·골든글러브·규정타석
               기록에는 포스트시즌 경기를 합산하지 않습니다.

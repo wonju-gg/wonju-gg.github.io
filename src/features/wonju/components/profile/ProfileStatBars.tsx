@@ -1,5 +1,6 @@
 import { Sparkles } from 'lucide-react';
 import { getDexBarColor, getDexValueColor } from '../../domain';
+import { HelpTip } from '../Shared';
 
 export type ProfileStatBarsProps = {
   profileData: { totalPower: number; statBars: { code: string; label: string; value: number }[] };
@@ -12,14 +13,24 @@ export function ProfileStatBars({ profileData, profileBasisLabel }: ProfileStatB
     <>
             {/* 능력치 종합(6스탯) — 통산표·핵심 타일과 겹치던 원시 수치(raw) 열은 제거해 슬림화 */}
             <section className="bg-card rounded-xl p-5">
-              <div className="flex items-center justify-between mb-4">
-                <h2 className="text-sm font-extrabold text-white flex items-center gap-2">
+              <div className="flex items-center justify-between gap-2 mb-4">
+                <h2 className="text-sm font-extrabold text-white flex flex-wrap items-center gap-x-2 gap-y-1 min-w-0">
                   <Sparkles className="w-4 h-4 text-brand" />
                   능력치 종합 분석 ({profileBasisLabel})
+                  <HelpTip
+                    text="여섯 가지 능력을 리그 기준으로 0~100점으로 바꾼 막대 그래프입니다. 컨택=타율, 장타=장타율, 출루=출루율, 선구=볼삼비(볼넷/삼진), 해결=타점, 주루=도루. 투수는 구위·제구·억제·안정·체력·기여로 평가합니다."
+                    label="능력치 종합 분석 설명"
+                    align="left"
+                  />
                 </h2>
-                <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-canvas border border-line text-xs">
+                <div className="shrink-0 whitespace-nowrap inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-canvas border border-line text-xs">
                   <span className="text-ink-2 font-semibold">종합 스탯</span>
                   <span className="font-mono font-black text-cyan-300 tabular-nums">{profileData.totalPower}</span>
+                  <HelpTip
+                    text="여섯 개 능력치 점수를 모두 더한 종합 점수입니다. 높을수록 여러 능력이 고루 뛰어납니다."
+                    label="종합 스탯 설명"
+                    align="right"
+                  />
                 </div>
               </div>
 
@@ -30,7 +41,7 @@ export function ProfileStatBars({ profileData, profileBasisLabel }: ProfileStatB
                       <span className="text-[11px] font-extrabold px-1.5 py-0.5 rounded bg-canvas text-slate-200 border border-line shrink-0">
                         {bar.code}
                       </span>
-                      <span className="text-[11px] text-ink-2 truncate hidden sm:inline">
+                      <span className="text-[10.5px] sm:text-[11px] text-ink-3 leading-tight break-keep min-w-0">
                         {bar.label.split(' ')[0]}
                       </span>
                     </div>

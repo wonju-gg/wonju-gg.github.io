@@ -55,7 +55,7 @@ function OfficialTile({ m, big = false }: { m: WrappedMetric; big?: boolean }) {
       } flex flex-col justify-between gap-1 min-w-0`}
     >
       <div className="flex items-center justify-between gap-1">
-        <p className={`${big ? 'text-[11px]' : 'text-[10px]'} font-semibold text-ink-2 truncate`}>{m.label}</p>
+        <p className={`${big ? 'text-[11px]' : 'text-[10px]'} font-semibold text-ink-2 leading-tight break-keep min-w-0`}>{m.label}</p>
         {pct != null && (
           <span
             className={`${big ? 'text-[10px]' : 'text-[10px]'} font-mono font-bold px-1.5 py-0.5 rounded-md border whitespace-nowrap tabular-nums`}
@@ -164,7 +164,7 @@ export function SavantPercentileCard({ entry }: { entry: WrappedPlayerEntry }) {
                     {tool.label}
                   </span>
                   <HelpTip text={toolTooltip(tool, entry)} label={`${tool.label} 지표 설명`} align="left" />
-                  <span className="text-[11px] text-ink-2 font-mono truncate">{tool.rawShort}</span>
+                  <span className="text-[11px] text-ink-2 font-mono min-w-0 leading-tight break-keep">{tool.rawShort}</span>
                 </div>
                 <PctBadge pct={pct} />
               </div>

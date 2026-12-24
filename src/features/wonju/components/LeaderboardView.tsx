@@ -256,6 +256,7 @@ function LeaderboardView({
               <TopListCard
                 title={`${topSeasonLabel} 타자 TOP 4`}
                 badge="W-Score · 공식규정"
+                badgeTip="W-Score(티어 점수)는 타자의 경우 EB-wOBA(출루·장타·선구안 종합), 투수의 경우 FIP7·ERA7·WHIP·이닝을 연도·리그 평균에 맞춰 0~100점으로 바꾼 값입니다. 50점이 평균입니다."
                 valueLabel="티어 · W-Score"
                 tabs={topTabs}
                 activeTab={batterTopTab}
@@ -276,6 +277,7 @@ function LeaderboardView({
                 <TopListCard
                   title={`${topSeasonLabel} 투수 TOP 4`}
                   badge="W-Score · 공식규정"
+                  badgeTip="W-Score(티어 점수)는 투수의 경우 FIP7(수비 무관 자책)·ERA7·WHIP·이닝 소화를 연도·리그 평균에 맞춰 0~100점으로 바꾼 값입니다. 50점이 평균이고 승패 운은 뺐습니다."
                   valueLabel="티어 · W-Score"
                   tabs={topTabs}
                   activeTab={pitcherTopTab}

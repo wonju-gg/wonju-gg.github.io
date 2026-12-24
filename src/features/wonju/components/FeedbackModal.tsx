@@ -50,6 +50,27 @@ function currentPageUrl(): string {
 
 export default function FeedbackFab() {
   const [open, setOpen] = useState(false);
+  // 스크롤 중에는 플로팅 버튼을 잠시 숨겨 본문·버튼을 가리지 않게 한다 (위로 스크롤하거나 멈추면 다시 표시)
+  const [fabHidden, setFabHidden] = useState(false);
+  useEffect(() => {
+    let lastY = window.scrollY;
+    let idleTimer: number | undefined;
+    const onScroll = () => {
+      const y = window.scrollY;
+      const diff = y - lastY;
+      if (Math.abs(diff) < 8) return;
+      lastY = y;
+      const atBottom = y + window.innerHeight >= document.documentElement.scrollHeight - 24;
+      setFabHidden(diff > 0 && y > 80 && !atBottom);
+      if (idleTimer) window.clearTimeout(idleTimer);
+      if (diff < 0) idleTimer = window.setTimeout(() => setFabHidden(false), 500);
+    };
+    window.addEventListener('scroll', onScroll, { passive: true });
+    return () => {
+      window.removeEventListener('scroll', onScroll);
+      if (idleTimer) window.clearTimeout(idleTimer);
+    };
+  }, []);
   const [category, setCategory] = useState<Category>("bug");
   const [message, setMessage] = useState("");
   const [contact, setContact] = useState("");
@@ -134,11 +155,16 @@ export default function FeedbackFab() {
         type="button"
         onClick={openModal}
         data-testid="feedback-fab"
-        className="fixed right-2.5 bottom-[4.5rem] sm:bottom-5 sm:right-5 z-40 inline-flex items-center gap-1 sm:gap-1.5 h-8 sm:h-10 pl-2 pr-2.5 sm:px-3.5 rounded-full bg-brand hover:brightness-110 text-white text-[11px] sm:text-xs font-extrabold shadow-lg shadow-black/40 border border-white/10"
+        aria-label="개선 제보"
+        aria-hidden={fabHidden || undefined}
+        tabIndex={fabHidden ? -1 : 0}
+        className={`fixed right-3 bottom-[4.75rem] sm:bottom-5 sm:right-5 z-40 inline-flex items-center justify-center gap-1 sm:gap-1.5 h-10 w-10 sm:w-auto sm:h-10 sm:px-3.5 rounded-full bg-brand hover:brightness-110 text-white text-[11px] sm:text-xs font-extrabold shadow-lg shadow-black/40 border border-white/10 transition-all duration-200 ${
+          fabHidden ? 'opacity-0 translate-y-2 pointer-events-none' : 'opacity-100 translate-y-0'
+        }`}
         title="개선 제보"
       >
-        <MessageSquarePlus className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
-        <span>개선 제보</span>
+        <MessageSquarePlus className="w-4 h-4 sm:w-4 sm:h-4" />
+        <span className="sr-only sm:not-sr-only sm:inline">개선 제보</span>
       </button>
 
       {open && (

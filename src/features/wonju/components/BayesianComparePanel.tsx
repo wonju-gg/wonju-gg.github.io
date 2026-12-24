@@ -505,7 +505,14 @@ export function BayesianSameRolePanel({
             <Sparkles className="w-4 h-4 text-brand-soft" />
           </div>
           <div className="min-w-0">
-            <h2 className="text-sm sm:text-base font-black text-white">베이지안 확률 판정 & ML 분포 비교</h2>
+            <h2 className="text-sm sm:text-base font-black text-white inline-flex items-center gap-1.5">
+              베이지안 확률 판정 & ML 분포 비교
+              <HelpTip
+                text="베이지안은 관측된 기록으로 '누가 더 나을 확률'을 계산하는 통계 방법이고, ML은 과거 기록 추세로 다음 시즌을 예상하는 머신러닝입니다. 두 선수의 실력 차이가 우연인지 함께 판정합니다."
+                label="베이지안 확률 판정 설명"
+                align="left"
+              />
+            </h2>
             <p className="text-[11px] text-ink-3">
               확률 기반 비교 · 사실상 동급으로 보는 허용 범위 {analysis.ropeLabel}
             </p>
@@ -873,23 +880,28 @@ export function BayesianSameRolePanel({
             { id: playerA.id, name: playerA.name, fc: mlContext.fcA, x: mlContext.xA, cls: 'border-brand/35 text-brand-soft' },
             { id: playerB.id, name: playerB.name, fc: mlContext.fcB, x: mlContext.xB, cls: 'border-rose-500/35 text-rose-400' },
           ].map((item, idx) => (
-            <div key={idx} className={`bg-canvas/70 border rounded-xl px-3.5 py-2.5 flex items-center justify-between gap-2 text-[11px] ${item.cls}`}>
-              <span className="font-bold truncate">
+            <div key={idx} className={`bg-canvas/70 border rounded-xl px-3.5 py-2.5 flex flex-col sm:flex-row sm:items-center justify-between gap-1.5 sm:gap-2 text-[11px] ${item.cls}`}>
+              <span className="font-bold inline-flex items-center gap-1 min-w-0">
                 {onOpenPlayer ? (
                   <button
                     type="button"
                     onClick={() => onOpenPlayer(item.id, compareType)}
                     title={`${item.name} 선수 도감 보기`}
-                    className="cursor-pointer hover:underline"
+                    className="cursor-pointer hover:underline whitespace-nowrap"
                   >
                     {item.name}
                   </button>
                 ) : (
                   item.name
                 )}{' '}
-                ML 전망
+                <span className="whitespace-nowrap">ML 전망</span>
+                <HelpTip
+                  text="ML(머신러닝) 모델이 과거 추세와 나이·표본 수를 반영해 다음 시즌 성적을 예상한 값입니다. 괄호(±)는 예상 범위이고, xOPS·xAVG는 운을 걷어낸 기대 OPS·기대 타율입니다."
+                  label="ML 전망 설명"
+                  align="left"
+                />
               </span>
-              <div className="flex flex-wrap items-center justify-end gap-2 font-mono text-slate-200">
+              <div className="flex flex-wrap items-center justify-start sm:justify-end gap-x-2 gap-y-0.5 font-mono text-slate-200">
                 {item.fc && (
                   <span>
                     다음 시즌 예상 OPS <strong>{item.fc.mu.toFixed(3)}</strong> (±{(1.645 * item.fc.sd).toFixed(3)})
@@ -897,7 +909,7 @@ export function BayesianSameRolePanel({
                 )}
                 {item.x && (
                   <span className="text-amber-300">
-                    xOPS {item.x.ops.toFixed(3)} · xAVG {formatRate(item.x.avg)}
+                    기대 OPS {item.x.ops.toFixed(3)} · 기대 타율 {formatRate(item.x.avg)}
                   </span>
                 )}
               </div>
@@ -912,21 +924,26 @@ export function BayesianSameRolePanel({
             { id: playerA.id, name: playerA.name, px: mlContext.pXA, cls: 'border-brand/35 text-brand-soft' },
             { id: playerB.id, name: playerB.name, px: mlContext.pXB, cls: 'border-rose-500/35 text-rose-400' },
           ].map((item, idx) => (
-            <div key={idx} className={`bg-canvas/70 border rounded-xl px-3.5 py-2.5 flex items-center justify-between gap-2 text-[11px] ${item.cls}`}>
-              <span className="font-bold truncate">
+            <div key={idx} className={`bg-canvas/70 border rounded-xl px-3.5 py-2.5 flex flex-col sm:flex-row sm:items-center justify-between gap-1.5 sm:gap-2 text-[11px] ${item.cls}`}>
+              <span className="font-bold inline-flex items-center gap-1 min-w-0">
                 {onOpenPlayer ? (
                   <button
                     type="button"
                     onClick={() => onOpenPlayer(item.id, compareType)}
                     title={`${item.name} 선수 도감 보기`}
-                    className="cursor-pointer hover:underline"
+                    className="cursor-pointer hover:underline whitespace-nowrap"
                   >
                     {item.name}
                   </button>
                 ) : (
                   item.name
                 )}{' '}
-                ML 기대 ERA
+                <span className="whitespace-nowrap">ML 기대 ERA</span>
+                <HelpTip
+                  text="ML(머신러닝) 모델이 과거 추세를 바탕으로 다음 시즌 7이닝 기준 평균자책(ERA)을 예상한 값입니다. 낮을수록 좋습니다."
+                  label="ML 기대 ERA 설명"
+                  align="left"
+                />
               </span>
               <span className="font-mono text-amber-300 font-bold">
                 {item.px ? `기대 ERA(7회) ${item.px.era7.toFixed(2)}` : '데이터 없음'}

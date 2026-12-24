@@ -28,7 +28,7 @@ import {
 } from '../goldGlove';
 import GoldGloveField from './GoldGloveField';
 import { getGoldGlove } from '../dataClient';
-import { MethodologyDetails, TeamBadge } from './Shared';
+import { HelpTip, MethodologyDetails, TeamBadge } from './Shared';
 
 import { GoldGloveSkeleton } from './Skeleton';
 type Props = {
@@ -350,6 +350,28 @@ export default function GoldGloveView({ onOpenPlayer }: Props) {
                 </button>
               </div>
             </section>
+
+            {/* 초보자용 한줄 용어 안내 */}
+            <p className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[11px] text-slate-400 px-1 leading-snug">
+              <span className="inline-flex items-center gap-1 font-bold text-amber-200/90">
+                GG-Score
+                <HelpTip
+                  text="GG-Score(골든글러브 점수)는 공격(투수는 투구) 점수와 수비 점수를 포지션별 가중치로 합친 0~100점 종합 점수입니다. 높을수록 좋습니다."
+                  label="GG-Score 설명"
+                  align="left"
+                />
+                <span className="font-normal text-slate-400">= 골든글러브 종합 점수(공격·수비 100점 만점)</span>
+              </span>
+              <span className="inline-flex items-center gap-1">
+                <span className="font-bold text-slate-300">EDRS</span>
+                <HelpTip
+                  text="EDRS(기대실점 방지)는 그 선수의 수비 덕분에 팀이 아낀 기대 실점입니다. 실책률과 타구 기회를 포지션 평균과 비교하며 높을수록 수비가 좋습니다."
+                  label="EDRS 수비 지표 설명"
+                  align="left"
+                />
+                <span>= 수비 기대실점 방지</span>
+              </span>
+            </p>
 
             {/* 2) 시즌별 수상자 */}
             {mode === 'season' && (
@@ -1069,7 +1091,7 @@ export default function GoldGloveView({ onOpenPlayer }: Props) {
                               <span className="text-sm font-black text-amber-100 font-mono tabular-nums shrink-0">
                                 {year}
                               </span>
-                              <span className="text-[11px] text-slate-400 truncate">
+                              <span className="text-[11px] text-slate-400 leading-snug break-keep">
                                 {yearSummary.awardPositions}개 포지션
                                 {yearSummary.topTeam
                                   ? ` · 최다 배출 ${yearSummary.topTeam.team} (${yearSummary.topTeam.count}명)`

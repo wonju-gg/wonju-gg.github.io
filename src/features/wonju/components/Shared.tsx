@@ -100,6 +100,23 @@ export const PITCHER_GLOSSARY = [
   { term: '비자책 비율', abbr: '비자책%', desc: '총 실점 중 투수 자책점이 아닌 실점의 비율입니다.' }
 ];
 
+export const TEAM_GLOSSARY = [
+  { term: '티어 점수', abbr: 'W-Score', desc: '타자·투수의 실력을 0~100점으로 바꾼 종합 점수입니다. 50점이 원주 규정 충족 선수 평균이고 높을수록 강합니다. 타자는 EB-wOBA, 투수는 FIP7·ERA7·WHIP·이닝으로 계산합니다.' },
+  { term: '보정 가중출루율', abbr: 'EB-wOBA', desc: '연도·리그 평균을 맞춘 가중출루율(wOBA)을 표본 수로 한 번 더 보정한 공격 종합 지표입니다. 타자 티어 점수(W-Score)는 이 값만으로 매기고 타점·도루는 뺍니다.' },
+  { term: '골든글러브 점수', abbr: 'GG-Score', desc: '골든글러브 수상자를 가리는 0~100점 종합 점수입니다. 공격(투수는 투구) 점수와 수비 점수(EDRS)를 포지션별 가중치로 합칩니다. 높을수록 좋습니다.' },
+  { term: '기대실점 방지 (수비)', abbr: 'EDRS', desc: '그 선수의 수비 덕분에 팀이 아낀 기대 실점입니다. 실책률과 타구 기회를 포지션 평균과 비교해 계산하며, 높을수록 수비가 좋습니다.' },
+  { term: '팀 실력 점수', abbr: 'Elo', desc: '체스에서 온 팀 전력 점수입니다. 경기 승패와 상대 팀 수준을 반영해 팀 실력을 하나의 숫자로 나타냅니다. 원주 리그 상위권은 대략 1700대입니다.' },
+  { term: '전력 보정 득실', abbr: 'SRS', desc: '경기당 평균 득점−실점을 상대 팀 전력과 경기 수까지 보정한 값입니다. +이면 상대보다 평균적으로 더 많이 이겼다는 뜻입니다.' },
+  { term: '피타고리안 기대승률', abbr: '득점^1.83 공식', desc: '득점과 실점만으로 계산한 기대 승률입니다(득점^1.83 ÷ (득점^1.83 + 실점^1.83)). 실제 승률보다 높으면 운이 나빴다고 봅니다.' },
+  { term: '리그 백분위', abbr: 'Savant 백분위', desc: '같은 리그 선수들 사이에서의 상대 순위(0~99)입니다. 99가 최상위이며 50이 리그 중간입니다.' },
+  { term: '기대 OPS · 기대 타율', abbr: 'xOPS · xAVG', desc: '안타 종류와 타구 질을 반영해 운을 걷어낸 기대 성적입니다. 실제 OPS보다 높으면 다음 시즌 반등을 기대할 수 있습니다.' },
+  { term: '머신러닝 예측', abbr: 'ML 전망', desc: '과거 추세·나이·표본을 반영한 통계 모델이 다음 시즌 성적을 예상한 값입니다. 어디까지나 참고용입니다.' },
+  { term: '명예 지수', abbr: 'Hall of Fame 0~100', desc: '명예의 전당 순위를 가르는 0~100점입니다. 통산 누적 가치·통산 효율·수상(골든글러브·타이틀)을 합쳐 계산합니다.' },
+  { term: '7이닝 기준 수비무관 자책 / 평균자책', abbr: 'FIP7 · ERA7', desc: '원주 리그는 7이닝 경기가 기본이라 모든 투수 지표를 7이닝 기준으로 환산합니다. FIP7은 수비·실책 운을 뺀 실력, ERA7은 실제 자책점입니다.' },
+  { term: '실책 출루', abbr: 'ROE', desc: '상대 수비 실책으로 1루에 나간 횟수입니다. 안타로는 인정되지 않습니다.' },
+  { term: '삼진율−볼넷율', abbr: 'K%−BB%', desc: '타석에서 삼진을 당한 비율에서 볼넷으로 나간 비율을 뺀 값입니다. +일수록 공을 골라내고 덜 헛치는 선구안이 좋은 타자입니다.' }
+];
+
 export function getTeamBadgeClass(team: string) {
   let hash = 0;
   for (let i = 0; i < team.length; i += 1) {
@@ -547,12 +564,12 @@ export function StatTh({
 
 // 초보 야구인을 위한 용어 사전 모달
 export function GlossaryModal({ open, onClose }: { open: boolean; onClose: () => void }) {
-  const [tab, setTab] = useState<'BATTER' | 'PITCHER'>('BATTER');
+  const [tab, setTab] = useState<'BATTER' | 'PITCHER' | 'TEAM'>('BATTER');
   const panelRef = useRef<HTMLDivElement>(null);
   useDialogA11y(open, onClose, panelRef);
   if (!open) return null;
 
-  const list = tab === 'BATTER' ? BATTER_GLOSSARY : PITCHER_GLOSSARY;
+  const list = tab === 'BATTER' ? BATTER_GLOSSARY : tab === 'PITCHER' ? PITCHER_GLOSSARY : TEAM_GLOSSARY;
 
   return (
     <div
@@ -587,10 +604,10 @@ export function GlossaryModal({ open, onClose }: { open: boolean; onClose: () =>
           </button>
         </div>
 
-        <div className="px-5 pt-3 pb-2 border-b border-line/70 flex items-center gap-2">
+        <div className="px-5 pt-3 pb-2 border-b border-line/70 flex flex-wrap items-center gap-2">
           <button
             onClick={() => setTab('BATTER')}
-            className={`px-3.5 py-1.5 rounded-lg text-xs font-extrabold transition-colors ${
+            className={`px-2.5 sm:px-3.5 py-1.5 rounded-lg text-xs font-extrabold whitespace-nowrap transition-colors ${
               tab === 'BATTER' ? 'bg-amber-400 text-canvas' : 'bg-canvas text-slate-400 hover:text-white'
             }`}
           >
@@ -598,11 +615,19 @@ export function GlossaryModal({ open, onClose }: { open: boolean; onClose: () =>
           </button>
           <button
             onClick={() => setTab('PITCHER')}
-            className={`px-3.5 py-1.5 rounded-lg text-xs font-extrabold transition-colors ${
+            className={`px-2.5 sm:px-3.5 py-1.5 rounded-lg text-xs font-extrabold whitespace-nowrap transition-colors ${
               tab === 'PITCHER' ? 'bg-emerald-400 text-canvas' : 'bg-canvas text-slate-400 hover:text-white'
             }`}
           >
             투수 기록 용어
+          </button>
+          <button
+            onClick={() => setTab('TEAM')}
+            className={`px-2.5 sm:px-3.5 py-1.5 rounded-lg text-xs font-extrabold whitespace-nowrap transition-colors ${
+              tab === 'TEAM' ? 'bg-brand text-white' : 'bg-canvas text-slate-400 hover:text-white'
+            }`}
+          >
+            팀·수상·예측 용어
           </button>
         </div>
 

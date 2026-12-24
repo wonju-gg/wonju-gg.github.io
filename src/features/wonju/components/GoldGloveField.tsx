@@ -7,7 +7,7 @@ import {
   type CareerWin,
   type GoldGloveSeason
 } from '../goldGlove';
-import { rowActivateProps } from './Shared';
+import { HelpTip, rowActivateProps } from './Shared';
 
 // ============================================================================
 // 골든글러브 그라운드 — 나이트 스타디움 다이아몬드 위에
@@ -17,15 +17,15 @@ import { rowActivateProps } from './Shared';
 
 const FIELD_SLOTS: { pos: string; xPct: number; yPct: number }[] = [
   { pos: 'CF', xPct: 50, yPct: 15 },
-  { pos: 'LF', xPct: 17, yPct: 31 },
-  { pos: 'RF', xPct: 83, yPct: 31 },
-  { pos: 'SS', xPct: 31, yPct: 47 },
-  { pos: '2B', xPct: 69, yPct: 47 },
-  { pos: '3B', xPct: 15, yPct: 65 },
-  { pos: '1B', xPct: 85, yPct: 65 },
-  { pos: 'P', xPct: 50, yPct: 61 },
+  { pos: 'LF', xPct: 12, yPct: 31 },
+  { pos: 'RF', xPct: 88, yPct: 31 },
+  { pos: 'SS', xPct: 35, yPct: 38 },
+  { pos: '2B', xPct: 65, yPct: 38 },
+  { pos: '3B', xPct: 12, yPct: 60 },
+  { pos: '1B', xPct: 88, yPct: 60 },
+  { pos: 'P', xPct: 50, yPct: 60 },
   { pos: 'C', xPct: 50, yPct: 80 },
-  { pos: 'DH', xPct: 76, yPct: 91 }
+  { pos: 'DH', xPct: 76, yPct: 89 }
 ];
 
 type Props = {
@@ -56,7 +56,7 @@ export default function GoldGloveField({ seasonData, careerById, selectedPos, mv
           <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-amber-300/10 border border-amber-300/30 text-[10px] font-black tracking-[0.18em] text-amber-200 whitespace-nowrap">
             FIELD VIEW
           </span>
-          <span className="text-[11px] text-slate-400 truncate">수상자 칩을 누르면 아래에 상세 카드가 열려요</span>
+          <span className="text-[11px] text-slate-400 leading-snug">수상자 칩을 누르면 아래에 상세 카드가 열려요</span>
         </div>
         {mvp && (
           <button
@@ -218,7 +218,7 @@ export default function GoldGloveField({ seasonData, careerById, selectedPos, mv
               )}
               aria-pressed={isSelected}
               style={{ left: `${xPct}%`, top: `${yPct}%`, transform: 'translate(-50%, -50%)' }}
-              className={`absolute z-10 w-[82px] sm:w-[118px] md:w-[128px] rounded-xl px-1.5 py-1 sm:px-2 sm:py-1.5 text-left backdrop-blur-md border transition-all duration-150 cursor-pointer ${
+              className={`absolute z-10 w-[72px] sm:w-[118px] md:w-[128px] rounded-xl px-1.5 py-1 sm:px-2 sm:py-1.5 text-left backdrop-blur-md border transition-all duration-150 cursor-pointer ${
                 isSelected
                   ? 'z-20 border-amber-200 bg-gradient-to-b from-amber-300/30 via-slate-950/90 to-slate-950/95 ring-2 ring-amber-300/70 scale-[1.05] shadow-[0_0_26px_rgba(251,191,36,0.42)]'
                   : isMvp
@@ -249,7 +249,7 @@ export default function GoldGloveField({ seasonData, careerById, selectedPos, mv
                     className="inline-flex items-center gap-0.5 min-w-0 text-[11px] sm:text-[13px] font-black text-white hover:text-amber-200 hover:underline cursor-pointer truncate leading-tight"
                   >
                     <span className="truncate">{w.n}</span>
-                    <ArrowUpRight className="w-2.5 h-2.5 sm:w-3 sm:h-3 shrink-0 text-slate-400" />
+                    <ArrowUpRight className="hidden sm:block w-2.5 h-2.5 sm:w-3 sm:h-3 shrink-0 text-slate-400" />
                   </button>
                 ) : (
                   <span className="text-[11px] sm:text-[13px] font-black text-white truncate leading-tight">{w.n}</span>
@@ -277,7 +277,7 @@ export default function GoldGloveField({ seasonData, careerById, selectedPos, mv
                   </span>
                 )}
                 {multiChamp && (
-                  <span className="text-[8.5px] sm:text-[9.5px] font-bold text-amber-200/80 whitespace-nowrap truncate" title="명예 다관왕 (통산 3회 이상)">
+                  <span className="hidden sm:inline text-[9.5px] font-bold text-amber-200/80 whitespace-nowrap" title="명예 다관왕 (통산 3회 이상)">
                     다관왕
                   </span>
                 )}
@@ -288,6 +288,14 @@ export default function GoldGloveField({ seasonData, careerById, selectedPos, mv
       </div>
 
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[10px] text-slate-400 px-0.5 max-w-[1040px] mx-auto">
+        <span className="inline-flex items-center gap-1">
+          GG = 골든글러브 종합 점수(공격·수비 100점 만점)
+          <HelpTip
+            text="GG-Score(골든글러브 점수)는 공격(투수는 투구) 점수와 수비 점수(EDRS)를 포지션별 가중치로 합친 0~100점 종합 점수입니다. 높을수록 좋습니다."
+            label="GG-Score 설명"
+            align="left"
+          />
+        </span>
         <span>👑 시즌 10포지션 최고 GG-Score</span>
         <span>🥇 N회 = 해당 리그 통산 N회 수상</span>
         <span>NEW = 첫 수상</span>

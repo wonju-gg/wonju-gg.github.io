@@ -40,10 +40,10 @@ export function ProfileSeasonTable({ selectedPlayer, profileData, eraBasis }: Pr
                           <th className="py-2.5 px-2.5 text-right">사구</th>
                           <th className="py-2.5 px-2.5 text-right">삼진</th>
                           <th className="py-2.5 px-2.5 text-right">도루</th>
-                          <th className="py-2.5 px-2.5 text-right">타율</th>
-                          <th className="py-2.5 px-2.5 text-right">출루율</th>
-                          <th className="py-2.5 px-2.5 text-right">장타율</th>
-                          <th className="py-2.5 px-3 text-right">출루+장타</th>
+                          <th className="py-2.5 px-2.5 text-right" title="타수 대비 안타 비율">타율</th>
+                          <th className="py-2.5 px-2.5 text-right" title="안타·볼넷·사구로 출루한 비율">출루율</th>
+                          <th className="py-2.5 px-2.5 text-right" title="타수당 평균 진루 베이스(장타력)">장타율</th>
+                          <th className="py-2.5 px-3 text-right" title="출루율 + 장타율 (OPS, 높을수록 강한 타자)">출루+장타</th>
                           <th className="py-2.5 px-2.5 text-right" title="장타율 − 타율">순장타율</th>
                           <th className="py-2.5 px-2.5 text-right" title="인플레이 타구의 안타 비율">인플레이 타율</th>
                           <th className="py-2.5 px-2.5 text-right" title="리그 기록 기반 추정치">가중출루율<span className="text-[11px] text-ink-3">(추정)</span></th>
@@ -61,14 +61,14 @@ export function ProfileSeasonTable({ selectedPlayer, profileData, eraBasis }: Pr
                           <th className="py-2.5 px-2.5 text-right">볼넷</th>
                           <th className="py-2.5 px-2.5 text-right">사구</th>
                           <th className="py-2.5 px-2.5 text-right">탈삼진</th>
-                          <th className="py-2.5 px-3 text-right">평균자책({eraBasis}회)</th>
-                          <th className="py-2.5 px-3 text-right">이닝당 주자</th>
-                          <th className="py-2.5 px-3 text-right">7이닝 삼진</th>
+                          <th className="py-2.5 px-3 text-right" title={`${eraBasis}이닝 기준 평균 자책점 (낮을수록 좋음)`}>평균자책({eraBasis}회)</th>
+                          <th className="py-2.5 px-3 text-right" title="1이닝당 안타+볼넷 허용 주자 수 (WHIP, 낮을수록 좋음)">이닝당 주자</th>
+                          <th className="py-2.5 px-3 text-right" title="7이닝으로 환산한 탈삼진 수 (K/7)">7이닝 삼진</th>
                           <th className="py-2.5 px-2.5 text-right">투구수</th>
-                          <th className="py-2.5 px-2.5 text-right">FIP<span className="text-[11px] text-ink-3">(참고)</span></th>
-                          <th className="py-2.5 px-2.5 text-right">ERA−</th>
-                          <th className="py-2.5 px-2.5 text-right">K%−BB%</th>
-                          <th className="py-2.5 px-4 text-right">이닝당 투구</th>
+                          <th className="py-2.5 px-2.5 text-right" title="홈런·볼넷·사구·탈삼진만으로 계산한 수비 무관 투구 실력 (낮을수록 좋음)">FIP<span className="text-[11px] text-ink-3">(참고)</span></th>
+                          <th className="py-2.5 px-2.5 text-right" title="연도·리그 평균을 100으로 놓고 비교한 평균자책 (낮을수록 좋음)">ERA−</th>
+                          <th className="py-2.5 px-2.5 text-right" title="삼진율에서 볼넷율을 뺀 값 — 높을수록 선구안이 좋음">K%−BB%</th>
+                          <th className="py-2.5 px-4 text-right" title="1이닝당 평균 투구 수">이닝당 투구</th>
                         </>
                       )}
                     </tr>

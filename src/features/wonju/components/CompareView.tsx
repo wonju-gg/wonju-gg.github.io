@@ -42,13 +42,13 @@ function CompareVsHeader({
   const side = (bundle: any, accent: string, hand: string | null | undefined, align: 'left' | 'right') => {
     const right = align === 'right';
     return (
-      <div className={`flex items-center gap-2 sm:gap-3 min-w-0 ${right ? 'flex-row-reverse' : ''}`}>
+      <div className={`flex items-center gap-1.5 sm:gap-3 min-w-0 ${right ? 'flex-row-reverse' : ''}`}>
         <div
-          className="w-10 h-10 sm:w-16 sm:h-16 rounded-xl flex flex-col items-center justify-center shrink-0 border-2 bg-canvas/85"
+          className="w-8 h-8 sm:w-16 sm:h-16 rounded-lg sm:rounded-xl flex flex-col items-center justify-center shrink-0 border-2 bg-canvas/85"
           style={{ borderColor: accent, boxShadow: `0 0 20px ${accent}33` }}
         >
-          <span className="text-[11px] font-bold leading-none text-ink-3">#</span>
-          <span className="text-sm sm:text-2xl font-black font-mono leading-tight tabular-nums" style={{ color: accent }}>
+          <span className="hidden sm:block text-[11px] font-bold leading-none text-ink-3">#</span>
+          <span className="text-[11px] sm:text-2xl font-black font-mono leading-tight tabular-nums" style={{ color: accent }}>
             {bundle.player.backNumber != null ? bundle.player.backNumber : '—'}
           </span>
         </div>
@@ -90,32 +90,34 @@ function CompareVsHeader({
       <div className="absolute -left-10 top-1/2 -translate-y-1/2 w-36 h-36 rounded-full blur-2xl opacity-25 pointer-events-none" style={{ background: accentA }} />
       <div className="absolute -right-10 top-1/2 -translate-y-1/2 w-36 h-36 rounded-full blur-2xl opacity-25 pointer-events-none" style={{ background: accentB }} />
 
-      <div className="relative grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-2 sm:gap-4 px-3 py-4 sm:px-6 sm:py-5">
+      <div className="relative grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-1.5 sm:gap-4 px-2.5 py-4 sm:px-6 sm:py-5">
         {side(a, accentA, handA, 'left')}
 
-        <div className="flex flex-col items-center gap-1.5 shrink-0">
+        <div className="flex flex-col items-center gap-1 sm:gap-1.5 shrink-0">
           <div className="relative flex items-center justify-center">
             <div className="absolute inset-0 rounded-full blur-md opacity-50" style={{ background: `linear-gradient(135deg, ${accentA}, ${accentB})` }} />
             <div
-              className="relative w-10 h-10 sm:w-16 sm:h-16 rounded-full flex items-center justify-center border-2 border-white/25 bg-canvas"
+              className="relative w-8 h-8 sm:w-16 sm:h-16 rounded-full flex items-center justify-center border-2 border-white/25 bg-canvas"
               style={{ boxShadow: `inset 0 0 18px ${accentA}33` }}
             >
-              <span className="text-sm sm:text-2xl font-black italic tracking-tight bg-gradient-to-r from-brand-soft via-white to-rose-300 bg-clip-text text-transparent">
+              <span className="text-xs sm:text-2xl font-black italic tracking-tight bg-gradient-to-r from-brand-soft via-white to-rose-300 bg-clip-text text-transparent">
                 VS
               </span>
             </div>
           </div>
-          <span className="text-[11px] font-bold text-ink-2 whitespace-nowrap">
-            {compareType === 'BATTER' ? '타자 대결' : '투수 대결'} · {eraBasis}이닝
+          <span className="text-[10px] sm:text-[11px] font-bold text-ink-2 text-center leading-tight max-w-[64px] sm:max-w-none">
+            {compareType === 'BATTER' ? '타자 대결' : '투수 대결'}
+            <span className="sm:inline block">· {eraBasis}이닝</span>
           </span>
           <button
             type="button"
             onClick={onSwap}
+            aria-label="선수 A와 B 자리 바꾸기"
             title="선수 A ⇄ B 자리 바꾸기"
-            className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-card-2/90 border border-line text-[11px] font-bold text-slate-200 hover:text-white whitespace-nowrap transition-colors"
+            className="inline-flex items-center gap-1 px-1.5 sm:px-2 py-0.5 rounded-full bg-card-2/90 border border-line text-[11px] font-bold text-slate-200 hover:text-white whitespace-nowrap transition-colors"
           >
             <ArrowLeftRight className="w-3 h-3 text-brand-soft" />
-            자리 바꾸기
+            <span className="hidden min-[380px]:inline">자리 바꾸기</span>
           </button>
         </div>
 

@@ -664,7 +664,7 @@ export function ProfileMathLabCard({
                       <div className="bg-card-2 rounded-lg p-2.5 flex items-center justify-between gap-2">
                         <div className="min-w-0">
                           <p className="text-[11px] text-ink-3">멀티히트 · 해결사 폭발력</p>
-                          <p className="text-xs font-extrabold text-rose-200 truncate">{scoutMultiHit.tag}</p>
+                          <p className="text-xs font-extrabold text-rose-200 leading-snug break-keep">{scoutMultiHit.tag}</p>
                         </div>
                         <div className="text-right shrink-0 font-mono tabular-nums">
                           <p className="text-xs font-black text-white">2안타+ {scoutMultiHit.pct}%</p>
@@ -679,7 +679,7 @@ export function ProfileMathLabCard({
                       <div className="bg-card-2 rounded-lg p-2.5 flex items-center justify-between gap-2">
                         <div className="min-w-0">
                           <p className="text-[11px] text-ink-3">기동력 · 작전 기여</p>
-                          <p className="text-xs font-extrabold text-cyan-200 truncate">{scoutSpeedOps.tag}</p>
+                          <p className="text-xs font-extrabold text-cyan-200 leading-snug break-keep">{scoutSpeedOps.tag}</p>
                         </div>
                         <div className="text-right shrink-0 font-mono tabular-nums">
                           <p className="text-xs font-black text-white">

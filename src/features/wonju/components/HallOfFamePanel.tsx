@@ -8,7 +8,7 @@ import {
   type HofClub,
   type HofPitcherLegend
 } from '../hallOfFame';
-import { MethodologyDetails, rowActivateProps } from './Shared';
+import { HelpTip, MethodologyDetails, rowActivateProps } from './Shared';
 
 type Props = {
   onOpenPlayer: (id: string, type?: 'BATTER' | 'PITCHER') => void;
@@ -181,6 +181,48 @@ export function HallOfFamePanel({ onOpenPlayer }: Props) {
               자격 풀 {data.legends.pools[legendKind].count.toLocaleString()}명
             </span>
           </div>
+
+          {/* 초보자용 용어 한줄 안내 */}
+          <p className="flex flex-wrap items-center gap-x-3 gap-y-1.5 text-[11px] text-ink-2 px-1 leading-snug">
+            <span className="inline-flex items-center gap-1">
+              <b className="text-amber-200">명예 지수</b>
+              <HelpTip
+                text="명예의 전당 순위를 가르는 0~100점입니다. 통산 누적 가치 · 통산 효율 · 수상(골든글러브·타이틀)을 합쳐 계산하며 높을수록 위대한 선수입니다."
+                label="명예 지수 설명"
+                align="left"
+              />
+              <span className="text-ink-3">= 누적 가치·효율·수상 0~100점</span>
+            </span>
+            {legendKind === 'batters' ? (
+              <span className="inline-flex items-center gap-1">
+                <b className="text-amber-200">EB-wOBA</b>
+                <HelpTip
+                  text="출루·장타·선구안을 한 점수로 합친 공격 종합 지표입니다. 연도·리그 평균을 맞추고 표본이 적으면 평균 쪽으로 보정합니다. 높을수록 강한 타자입니다."
+                  label="EB-wOBA 설명"
+                  align="left"
+                />
+                <span className="text-ink-3">= 공격 종합 점수(출루·장타·선구안)</span>
+              </span>
+            ) : (
+              <span className="inline-flex items-center gap-1">
+                <b className="text-amber-200">FIP7</b>
+                <HelpTip
+                  text="7이닝 기준 수비 무관 평균자책점입니다. 홈런·볼넷·사구·탈삼진만으로 계산해 수비·실책 운을 뺀 투수 실력을 보여줍니다. 낮을수록 좋습니다."
+                  label="FIP7 설명"
+                  align="left"
+                />
+                <span className="text-ink-3">= 7이닝 기준 수비 무관 자책(낮을수록 좋음)</span>
+              </span>
+            )}
+            <span className="inline-flex items-center gap-1">
+              <b className="text-amber-200">누적 가치</b>
+              <HelpTip
+                text="통산 성적을 점수로 환산한 값입니다. 타자는 평균 대비 출루·장타 생산을 타석 수만큼, 투수는 평균 대비 아낀 실점을 합산했습니다. +가 클수록 팀에 기여가 큽니다."
+                label="누적 가치 설명"
+                align="left"
+              />
+            </span>
+          </p>
 
           <ol className="space-y-2.5">
             {legendKind === 'batters'
@@ -524,13 +566,13 @@ function ClubLegendCard({
               <ChevronRight className="w-3 h-3 text-ink-3 shrink-0" />
             </p>
             <p
-              className="mt-0.5 text-[10px] text-ink-2 tabular-nums truncate"
+              className="mt-0.5 text-[10px] text-ink-2 tabular-nums leading-snug break-keep"
               title={`OPS ${bt.ops == null ? '—' : bt.ops.toFixed(3)} · ${bt.hr}홈런 ${bt.rbi}타점`}
             >
               OPS {bt.ops == null ? '—' : bt.ops.toFixed(3)} · {bt.hr}홈런 {bt.rbi}타점
             </p>
             <p
-              className="text-[10px] text-ink-3 tabular-nums truncate"
+              className="text-[10px] text-ink-3 tabular-nums leading-snug break-keep"
               title={`${bt.seasons} · ${bt.pa}타석 · 가치 ${formatSigned(bt.value)}`}
             >
               {bt.seasons} · 가치 {formatSigned(bt.value)}
@@ -555,13 +597,13 @@ function ClubLegendCard({
               <ChevronRight className="w-3 h-3 text-ink-3 shrink-0" />
             </p>
             <p
-              className="mt-0.5 text-[10px] text-ink-2 tabular-nums truncate"
+              className="mt-0.5 text-[10px] text-ink-2 tabular-nums leading-snug break-keep"
               title={`ERA ${pt.era7 == null ? '—' : pt.era7.toFixed(2)} · ${pt.so}K · ${pt.w}승`}
             >
               ERA {pt.era7 == null ? '—' : pt.era7.toFixed(2)} · {pt.so}K · {pt.w}승
             </p>
             <p
-              className="text-[10px] text-ink-3 tabular-nums truncate"
+              className="text-[10px] text-ink-3 tabular-nums leading-snug break-keep"
               title={`${pt.seasons} · ${pt.ip}이닝 · 가치 ${formatSigned(pt.value)}`}
             >
               {pt.seasons} · 가치 {formatSigned(pt.value)}

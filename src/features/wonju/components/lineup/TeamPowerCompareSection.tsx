@@ -4,6 +4,7 @@ import type { GameMlInsightsData, StadiumSummary } from '../../math/mathData';
 import type { GeneratedShareCard } from '../../shareCard';
 import type { PlayerWithSeasons, SeasonLike } from './lineupTypes';
 import { CustomSelectSheet } from '../CustomSelectSheet';
+import { HelpTip } from '../Shared';
 
 export type TeamPowerCompareSectionProps = {
   oppLeague: string;
@@ -202,7 +203,10 @@ export function TeamPowerCompareSection({
                   <div className="bg-canvas/85 border border-line/60 rounded-lg p-2.5 space-y-1.5">
                     <div className="flex items-center justify-between text-[11px] font-bold">
                       <span className="text-brand-soft font-mono">예상 승률 {eloWinA}%</span>
-                      <span className="text-ink-3">2008~2026 Elo (적중률 {gameMl?.eloValidation?.accuracy ?? 74.3}%)</span>
+                      <span className="text-ink-3 inline-flex items-center gap-1">
+                        2008~2026 Elo (적중률 {gameMl?.eloValidation?.accuracy ?? 74.3}%)
+                        <HelpTip text="Elo는 팀 실력 점수입니다. 두 팀의 Elo 차이로 이 경기의 예상 승률을 계산하며, 지난 2008~2026 경기에서 이 예상이 맞은 비율이 적중률입니다." label="Elo 예상 승률 설명" align="right" />
+                      </span>
                       <span className="text-rose-400 font-mono">{eloWinB}%</span>
                     </div>
                     <div className="h-2.5 w-full rounded-full overflow-hidden flex bg-card-2">
@@ -237,7 +241,21 @@ export function TeamPowerCompareSection({
                       <span className={`font-mono font-black tabular-nums ${aWin ? 'text-brand-soft' : 'text-ink-3'}`}>
                         {m.fmt(m.a)}
                       </span>
-                      <span className="text-center text-[11px] text-ink-2 font-semibold">{m.label}</span>
+                      <span className="text-center text-[11px] text-ink-2 font-semibold inline-flex items-center justify-center gap-1">
+                        <span>{m.label}</span>
+                        {m.label.includes('Elo') && (
+                          <HelpTip text="팀 실력 점수. 승패와 상대 수준을 반영하며 높을수록 강한 팀입니다." label="Elo 설명" align="center" />
+                        )}
+                        {m.label.includes('SRS') && (
+                          <HelpTip text="전력 보정 득실. 경기당 득점−실점을 상대 전력까지 보정한 값으로 +일수록 강합니다." label="SRS 설명" align="center" />
+                        )}
+                        {m.label === '팀 OPS' && (
+                          <HelpTip text="팀 타선의 출루율 + 장타율. 높을수록 공격력이 좋습니다." label="팀 OPS 설명" align="center" />
+                        )}
+                        {m.label.startsWith('팀 ERA') && (
+                          <HelpTip text="7이닝 기준 평균 자책점. 낮을수록 좋은 마운드입니다." label="팀 ERA 설명" align="center" />
+                        )}
+                      </span>
                       <span className={`font-mono font-black text-right tabular-nums ${bWin ? 'text-rose-400' : 'text-ink-3'}`}>
                         {m.fmt(m.b)}
                       </span>

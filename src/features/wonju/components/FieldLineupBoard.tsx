@@ -465,7 +465,9 @@ export function FieldLineupBoard({
           <div className="flex items-center gap-1.5 min-w-0">
             <Shield className="w-4 h-4 text-emerald-400 shrink-0" />
             <span className="text-xs sm:text-sm font-extrabold text-white whitespace-nowrap">그라운드 선발 오더지</span>
-            <span className="text-[11px] text-ink-3 hidden sm:inline truncate">· 선수 두 명을 차례로 탭하면 자리를 바꿔요</span>
+            <span className="text-[11px] text-ink-3 hidden sm:inline whitespace-nowrap" title="선수 두 명을 차례로 탭하면 자리를 바꿔요">
+              · 두 명 탭해 자리 바꾸기
+            </span>
           </div>
 
           <div className="w-full sm:w-auto space-y-2 sm:space-y-0 sm:flex sm:items-center sm:gap-1.5">

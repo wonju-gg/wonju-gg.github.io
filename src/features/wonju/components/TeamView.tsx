@@ -398,13 +398,19 @@ export default function TeamView({
                     </p>
                   </div>
                   <div className="bg-card-2 rounded-lg p-2.5">
-                    <p className="text-[11px] text-ink-3">팀 OPS</p>
+                    <p className="text-[11px] text-ink-3 inline-flex items-center justify-center gap-1">
+                      팀 OPS
+                      <HelpTip text="팀 타자들의 출루율 + 장타율을 합친 종합 공격력입니다. 높을수록 점수를 많이 냅니다." label="팀 OPS 설명" />
+                    </p>
                     <p className="text-base font-black font-mono text-amber-300 tabular-nums">
                       {summary.teamBatting.ops.toFixed(3)}
                     </p>
                   </div>
                   <div className="bg-card-2 rounded-lg p-2.5">
-                    <p className="text-[11px] text-ink-3">wRC+(추정)</p>
+                    <p className="text-[11px] text-ink-3 inline-flex items-center justify-center gap-1">
+                      wRC+<span className="hidden sm:inline">(추정)</span>
+                      <HelpTip text="연도·리그 평균을 100으로 놓고 팀 타선의 득점 생산력을 비교한 추정치입니다. 121이면 리그 평균보다 21% 더 많이 생산했습니다." label="wRC+ 설명" />
+                    </p>
                     <p className="text-base font-black font-mono text-brand-soft tabular-nums">
                       {summary.teamBatting.wrcPlus == null ? '—' : Math.round(summary.teamBatting.wrcPlus)}
                     </p>
@@ -433,19 +439,28 @@ export default function TeamView({
                 </div>
                 <div className="grid grid-cols-3 gap-2 text-center">
                   <div className="bg-card-2 rounded-lg p-2.5">
-                    <p className="text-[11px] text-ink-3">ERA({eraBasis}회)</p>
+                    <p className="text-[11px] text-ink-3 inline-flex items-center justify-center gap-1">
+                      ERA({eraBasis}회)
+                      <HelpTip text={`${eraBasis}이닝 기준 평균 자책점입니다. 낮을수록 실점을 적게 내주는 좋은 마운드입니다.`} label="ERA 설명" />
+                    </p>
                     <p className="text-base font-black font-mono text-brand-soft tabular-nums">
                       {summary.teamPitching.eraSafe == null ? '—' : summary.teamPitching.eraSafe.toFixed(2)}
                     </p>
                   </div>
                   <div className="bg-card-2 rounded-lg p-2.5">
-                    <p className="text-[11px] text-ink-3">WHIP</p>
+                    <p className="text-[11px] text-ink-3 inline-flex items-center justify-center gap-1">
+                      WHIP
+                      <HelpTip text="1이닝당 안타와 볼넷으로 내보낸 주자 수입니다. 낮을수록 주자를 적게 쌓아 안정적입니다." label="WHIP 설명" />
+                    </p>
                     <p className="text-base font-black font-mono text-white tabular-nums">
                       {summary.teamPitching.whipSafe == null ? '—' : summary.teamPitching.whipSafe.toFixed(2)}
                     </p>
                   </div>
                   <div className="bg-card-2 rounded-lg p-2.5">
-                    <p className="text-[11px] text-ink-3">FIP(참고)</p>
+                    <p className="text-[11px] text-ink-3 inline-flex items-center justify-center gap-1">
+                      FIP(참고)
+                      <HelpTip text="홈런·볼넷·사구·탈삼진만으로 계산한 수비 무관 투구 실력입니다. 수비·실책 운을 뺀 값으로 낮을수록 좋습니다." label="FIP 설명" />
+                    </p>
                     <p className="text-base font-black font-mono text-amber-300 tabular-nums">
                       {summary.teamPitching.fip == null ? '—' : summary.teamPitching.fip.toFixed(2)}
                     </p>
@@ -660,10 +675,12 @@ export default function TeamView({
                       <div className="grid grid-cols-2 gap-2 w-full text-xs sm:w-auto sm:flex sm:flex-wrap sm:items-center">
                         <span className="flex min-h-[40px] items-center justify-center gap-1 rounded-lg bg-sky-500/15 border border-sky-500/30 px-2 text-sky-300 font-mono font-bold tabular-nums whitespace-nowrap">
                           Elo {Math.round(myPwr.elo)}
+                          <HelpTip text="팀 실력 점수(Elo)입니다. 경기 승패와 상대 팀 수준을 반영하며, 원주 리그 상위권은 대략 1700대입니다. 높을수록 강한 팀입니다." label="Elo 팀 실력 점수 설명" align="left" />
                         </span>
                         {myPwr.srs != null && (
                           <span className="flex min-h-[40px] items-center justify-center gap-1 rounded-lg bg-card-2 border border-line px-2 text-ink-2 font-mono tabular-nums whitespace-nowrap">
                             SRS {myPwr.srs >= 0 ? `+${myPwr.srs.toFixed(2)}` : myPwr.srs.toFixed(2)}
+                            <HelpTip text="전력 보정 득실(SRS)입니다. 경기당 득점−실점을 상대 팀 전력과 경기 수까지 보정한 값으로, +이면 상대보다 평균적으로 더 많이 이겼다는 뜻입니다." label="SRS 전력 보정 득실 설명" align="left" />
                           </span>
                         )}
                         <span className="col-span-2 sm:col-auto flex min-h-[40px] items-center justify-center gap-1.5 rounded-lg bg-card-2 border border-line px-2 text-ink-2 whitespace-nowrap">
@@ -716,7 +733,10 @@ export default function TeamView({
                             className="flex min-h-[44px] items-center justify-between gap-1.5 rounded-lg bg-sky-500/10 border border-sky-400/30 px-2.5 py-1.5"
                             title={`득점 ${rs} · 실점 ${ra} → 득점^1.83 / (득점^1.83 + 실점^1.83)`}
                           >
-                            <span className="text-[10.5px] font-bold text-sky-200/80 whitespace-nowrap">피타고리안</span>
+                            <span className="text-[10.5px] font-bold text-sky-200/80 whitespace-nowrap inline-flex items-center gap-1">
+                              피타고리안
+                              <HelpTip text="득점과 실점만으로 계산한 기대 승률입니다(득점^1.83 ÷ (득점^1.83 + 실점^1.83)). 실제 승률보다 높으면 운이 나빴다고 봅니다." label="피타고리안 기대승률 설명" align="left" />
+                            </span>
                             <span className="font-mono font-black text-sky-200 tabular-nums whitespace-nowrap">{(pyth * 100).toFixed(1)}%</span>
                           </div>
                         )}
@@ -973,7 +993,12 @@ export default function TeamView({
                         <th className="py-2 px-1.5 sm:px-2 text-right">타석</th>
                         <th className="py-2 px-1.5 sm:px-2 text-right">타율</th>
                         <th className="py-2 px-1.5 sm:px-2 text-right">홈런</th>
-                        <th className="py-2 px-2.5 sm:px-3 text-right">OPS</th>
+                        <th className="py-2 px-2.5 sm:px-3 text-right">
+                          <span className="inline-flex items-center gap-1">
+                            OPS
+                            <HelpTip text="출루율 + 장타율. 높을수록 강한 타자입니다." label="OPS 설명" align="right" />
+                          </span>
+                        </th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-canvas">
@@ -1012,7 +1037,12 @@ export default function TeamView({
                         <th className="py-2 px-1.5 sm:px-2 text-right">이닝</th>
                         <th className="py-2 px-1.5 sm:px-2 text-right">승-패</th>
                         <th className="py-2 px-1.5 sm:px-2 text-right">탈삼진</th>
-                        <th className="py-2 px-2.5 sm:px-3 text-right">ERA</th>
+                        <th className="py-2 px-2.5 sm:px-3 text-right">
+                          <span className="inline-flex items-center gap-1">
+                            ERA
+                            <HelpTip text={`${eraBasis}이닝 기준 평균 자책점. 낮을수록 좋습니다.`} label="ERA 설명" align="right" />
+                          </span>
+                        </th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-canvas">
@@ -1103,13 +1133,38 @@ export default function TeamView({
                       <th className="sticky-col left-0 py-2 px-1.5 sm:px-3 w-8 sm:w-10">순위</th>
                       <th className="sticky-col sticky-col-edge left-8 sm:left-10 py-2 px-1.5 sm:px-3">팀</th>
                       <th className="py-2 px-2 hidden sm:table-cell">리그</th>
-                      <th className="py-2 px-1 sm:px-2 text-right">Elo</th>
-                      <th className="py-2 px-2 text-right hidden md:table-cell">SRS</th>
+                      <th className="py-2 px-1 sm:px-2 text-right">
+                        <span className="inline-flex items-center gap-1">
+                          Elo
+                          <HelpTip text="팀 실력 점수입니다. 승패와 상대 팀 수준을 반영해 높을수록 강한 팀입니다." label="Elo 설명" align="right" />
+                        </span>
+                      </th>
+                      <th className="py-2 px-2 text-right hidden md:table-cell">
+                        <span className="inline-flex items-center gap-1">
+                          SRS
+                          <HelpTip text="전력 보정 득실. 경기당 득점−실점을 상대 전력까지 보정한 값으로 +일수록 강합니다." label="SRS 설명" align="right" />
+                        </span>
+                      </th>
                       <th className="py-2 px-2 text-center hidden md:table-cell">최근5G</th>
                       <th className="py-2 px-1 sm:px-2 text-right hidden sm:table-cell">타율</th>
-                      <th className="py-2 px-1 sm:px-2 text-right"><span className="hidden sm:inline">팀 </span>OPS</th>
-                      <th className="py-2 px-2 text-right hidden lg:table-cell">wRC+</th>
-                      <th className="py-2 px-1 sm:px-2 text-right">ERA<span className="hidden sm:inline">({eraBasis}회)</span></th>
+                      <th className="py-2 px-1 sm:px-2 text-right">
+                        <span className="inline-flex items-center gap-1">
+                          <span><span className="hidden sm:inline">팀 </span>OPS</span>
+                          <HelpTip text="팀 타선의 출루율 + 장타율. 높을수록 공격력이 좋습니다." label="팀 OPS 설명" align="right" />
+                        </span>
+                      </th>
+                      <th className="py-2 px-2 text-right hidden lg:table-cell">
+                        <span className="inline-flex items-center gap-1">
+                          wRC+
+                          <HelpTip text="리그 평균을 100으로 놓은 득점 생산력. 120이면 평균보다 20% 더 생산적입니다." label="wRC+ 설명" align="right" />
+                        </span>
+                      </th>
+                      <th className="py-2 px-1 sm:px-2 text-right">
+                        <span className="inline-flex items-center gap-1">
+                          <span>ERA<span className="hidden sm:inline">({eraBasis}회)</span></span>
+                          <HelpTip text={`${eraBasis}이닝 기준 평균 자책점. 낮을수록 좋습니다.`} label="ERA 설명" align="right" />
+                        </span>
+                      </th>
                       <th className="py-2 px-2 text-right hidden xl:table-cell">실책/G</th>
                       <th className="py-2 px-1.5 sm:px-3 text-right">S+·S</th>
                     </tr>

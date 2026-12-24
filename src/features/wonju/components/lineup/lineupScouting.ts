@@ -100,7 +100,7 @@ export function buildOpponentScouting({
       const tto3 = gameMl?.ttopCurve?.[2];
       if (tto1 && tto3) {
         tips.push(
-          `원주 완투 기준 타순 3바퀴째(19타자~) 평균 피OPS ${tto3.ops.toFixed(3)} · 삼진율 ${tto3.kPct.toFixed(1)}%(1바퀴 ${tto1.kPct.toFixed(1)}%) — 중반 이후 재공략 노림수 유효`
+          `원주 완투 기준 타순 3바퀴째(19타자~) 평균 피OPS(투수가 허용한 OPS) ${tto3.ops.toFixed(3)} · 삼진율 ${tto3.kPct.toFixed(1)}%(1바퀴 ${tto1.kPct.toFixed(1)}%) — 중반 이후 재공략 노림수 유효`
         );
       }
     }
@@ -114,7 +114,7 @@ export function buildOpponentScouting({
     if ((oppBoardRow.teamEra ?? 0) >= 6.0) {
       tips.push(`상대 팀 ERA ${oppBoardRow.teamEra.toFixed(2)} — 장타 위주 빅이닝 공략 가능`);
     } else if (oppBoardRow.teamOps >= 0.9) {
-      tips.push(`상대 팀 OPS ${oppBoardRow.teamOps.toFixed(3)} 강타선 — 주자 모으기 전 핵심 타자 1·2번과의 정면 승부 볼배합 집중`);
+      tips.push(`상대 팀 OPS(출루+장타) ${oppBoardRow.teamOps.toFixed(3)} 강타선 — 주자 모으기 전 핵심 타자 1·2번과의 정면 승부 볼배합 집중`);
     }
     if (tips.length === 0) {
       tips.push('타선·마운드 지표가 균형 잡힌 상대입니다. 상위 타선 출루 후 클린업 연결에 초점을 맞추세요.');

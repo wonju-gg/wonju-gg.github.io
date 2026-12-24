@@ -2,7 +2,7 @@ import { useMemo, useRef, useState, type ReactNode, type RefObject } from 'react
 import { Award, BarChart3, BookOpen, Clock, Eye, Flame, Medal, Search, Sparkles, Star, Swords, Trash2, Trophy, Users, X } from 'lucide-react';
 import { computeBatterStats, computePitcherStats, formatInnings, formatRate } from '../domain';
 import type { SearchChipItem } from '../searchSuggestions';
-import { TeamBadge, TierBadge, useDialogA11y } from './Shared';
+import { HelpTip, TeamBadge, TierBadge, useDialogA11y } from './Shared';
 
 // ============================================================================
 // 공통 크롬: 3단 헤더(상단 스트립 · 검색 행 · 코랄 밑줄 탭) + 히어로 배너 + TOP 리스트 카드
@@ -584,6 +584,7 @@ export type TopListRow = {
 export function TopListCard({
   title,
   badge,
+  badgeTip,
   valueLabel,
   rows,
   onOpen,
@@ -594,6 +595,7 @@ export function TopListCard({
 }: {
   title: string;
   badge?: string;
+  badgeTip?: string;
   valueLabel: string;
   rows: TopListRow[];
   onOpen: (playerId: string, type?: 'BATTER' | 'PITCHER') => void;
@@ -608,6 +610,8 @@ export function TopListCard({
   const panelRef = useRef<HTMLDivElement>(null);
   const closePreview = () => setPreviewIndex(null);
   useDialogA11y(previewRow !== null, closePreview, panelRef);
+  // 티어 배지가 없는 목록(선수 도감 TOP 5 등)은 모바일에서 수치 열을 좁혀 팀명이 잘리지 않게 한다
+  const valueColClass = rows.some((r) => r.tier) ? 'w-24 sm:w-28' : 'w-[68px] sm:w-28';
 
   return (
     <>
@@ -616,6 +620,7 @@ export function TopListCard({
           <h2 className="text-lg font-semibold text-white tracking-tight">{title}</h2>
           <div className="flex items-center gap-1.5 shrink-0">
             {badge && <Pill tone="brand">{badge}</Pill>}
+            {badgeTip && <HelpTip text={badgeTip} label={`${badge || '기준'} 설명`} align="right" />}
             {onOpenGuide && (
               <button
                 type="button"
@@ -649,7 +654,7 @@ export function TopListCard({
         <div className="mt-3 flex items-center h-[30px] px-2 sm:px-3 rounded bg-black/25 text-xs text-ink-2">
           <span className="w-7 sm:w-9">순위</span>
           <span className="flex-1">선수</span>
-          <span className="w-24 sm:w-28 text-right">{valueLabel}</span>
+          <span className={`${valueColClass} text-right`}>{valueLabel}</span>
         </div>
         {rows.length === 0 ? (
           <p className="py-8 text-center text-xs text-ink-3">조건에 맞는 기록이 없습니다.</p>
@@ -673,13 +678,21 @@ export function TopListCard({
                       <TeamBadge team={row.team} />
                     </div>
                   </div>
-                  <div className="w-24 sm:w-28 shrink-0 flex flex-col items-end justify-center">
+                  <div className={`${valueColClass} shrink-0 flex flex-col items-end justify-center`}>
                     <div className="inline-flex items-center gap-1.5">
                       {row.tier && <TierBadge tier={row.tier} size="sm" />}
                       <span className="text-sm font-extrabold text-white tabular-nums">{row.value}</span>
                     </div>
                     {row.subValue && (
-                      <span className="mt-0.5 text-[11px] font-mono text-ink-3 tabular-nums">{row.subValue}</span>
+                      <span className="mt-0.5 inline-flex items-center gap-1 text-[11px] font-mono text-ink-3 tabular-nums">
+                        {row.subValue}
+                        {row.subValue.startsWith('OPS') && (
+                          <HelpTip text="OPS = 출루율 + 장타율. 출루와 장타를 한 번에 보여주는 공격력 지표로 높을수록 강한 타자입니다." label="OPS 설명" align="right" />
+                        )}
+                        {row.subValue.startsWith('ERA') && (
+                          <HelpTip text="ERA = 7이닝 기준 평균 자책점. 낮을수록 실점을 적게 내주는 좋은 투수입니다." label="ERA 설명" align="right" />
+                        )}
+                      </span>
                     )}
                   </div>
                 </button>

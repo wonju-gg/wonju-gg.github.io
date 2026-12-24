@@ -1,227 +1,130 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
-  ExternalLink,
-  Github,
+  AlertCircle,
+  CheckCircle2,
+  Lock,
   MessageSquarePlus,
   Send,
-  Settings,
   X,
 } from "lucide-react";
 
 // ============================================================================
-// 「개선 제보 · 자유 댓글」
-//   1) Giscus(무료·키 불필요) — GitHub Discussions에 댓글 저장, GitHub 계정으로 로그인
-//      · repoId·categoryId는 공개 정보이며, Discussions `General` 카테고리에 연결한다
-//        (Announcements는 관리자만 글을 쓸 수 있어 누구나 쓰는 General을 기본값으로 씀).
-//      · VITE_GISCUS_CATEGORY / VITE_GISCUS_CATEGORY_ID 환경변수로 override 가능.
-//   2) (선택) 기존 Supabase REST 폴백 — VITE_SUPABASE_URL / VITE_SUPABASE_ANON_KEY가 있을 때만.
-//      설정: docs/feedback-supabase-setup.md (참고용 보존)
+// 「개선 제보」 — 익명 · 비공개 제보함 (Supabase REST INSERT 전용)
+//   · 로그인 없이 누구나 익명으로 보낼 수 있고, 운영자만 Supabase 대시보드에서
+//     비공개로 확인한다. 공개 게시판(GitHub Discussions/Issues 등)으로는
+//     아무것도 노출하지 않는다.
+//   · VITE_SUPABASE_URL + VITE_SUPABASE_ANON_KEY 가 설정되면
+//     POST /rest/v1/feedback (Prefer: return=minimal) 로 INSERT 만 호출한다.
+//     SELECT / UPDATE / DELETE 호출은 코드에 존재하지 않으며, DB RLS·권한에서도
+//     anon 역할은 INSERT 외 전부 차단한다(docs/feedback-supabase-setup.md).
+//   · 키가 아직 없으면 「제보 수신함 연결 준비 중」 안내만 표시하고
+//     콘솔 오류 없이 조용히 동작한다.
 // ============================================================================
 
-const GISCUS_REPO = "wonju-gg/wonju-gg.github.io";
-const GISCUS_REPO_ID = "R_kgDOWYJCZQ";
-const GISCUS_CATEGORY_DEFAULT = "General";
-const GISCUS_CATEGORY_ID_DEFAULT = "DIC_kwDOWYJCZc4DOOki";
-const GISCUS_CATEGORY_ID_ENV: string =
-  (import.meta as any).env?.VITE_GISCUS_CATEGORY_ID ||
-  GISCUS_CATEGORY_ID_DEFAULT;
-const GISCUS_CATEGORY_ENV: string =
-  (import.meta as any).env?.VITE_GISCUS_CATEGORY || GISCUS_CATEGORY_DEFAULT;
-const GISCUS_SETTINGS_URL = `https://github.com/${GISCUS_REPO}/settings`;
-const GISCUS_APP_URL = "https://github.com/apps/giscus/installations/new";
-const GISCUS_DISCUSSIONS_URL = `https://github.com/${GISCUS_REPO}/discussions`;
-const GISCUS_ISSUES_URL = `https://github.com/${GISCUS_REPO}/issues/new`;
+const SUPABASE_URL = (import.meta.env.VITE_SUPABASE_URL ?? "")
+  .trim()
+  .replace(/\/+$/, "");
+const SUPABASE_ANON_KEY = (import.meta.env.VITE_SUPABASE_ANON_KEY ?? "").trim();
 
-type GiscusConfig = { repoId: string; category: string; categoryId: string };
-type GiscusState =
-  | { status: "checking" }
-  | ({ status: "ready" } & GiscusConfig)
-  | { status: "inactive"; reason: string };
+const TABLE = "feedback";
+const MAX_MESSAGE = 1000;
+const MIN_MESSAGE = 2;
+const MAX_CONTACT = 80;
+const MAX_PAGE_URL = 500;
 
-function resolveGiscusConfig(): GiscusConfig {
-  // 카테고리 ID는 Discussions 활성화 + giscus 앱 설치 후 repo→category 목록에서 확인한 값.
-  // (giscus 공개 API는 브라우저 교차 출처(CORS)를 막아 두어 런타임 자동 조회는 쓰지 않는다.)
-  return {
-    repoId: GISCUS_REPO_ID,
-    category: GISCUS_CATEGORY_ENV,
-    categoryId: GISCUS_CATEGORY_ID_ENV,
-  };
-}
+const CONFIGURED = Boolean(SUPABASE_URL && SUPABASE_ANON_KEY);
 
-function GiscusWidget({ config }: { config: GiscusConfig }) {
-  const hostRef = useRef<HTMLDivElement>(null);
+type Category = "bug" | "data" | "idea" | "other";
 
-  useEffect(() => {
-    const host = hostRef.current;
-    if (!host) return;
-    host.innerHTML = "";
-    const script = document.createElement("script");
-    script.src = "https://giscus.app/client.js";
-    script.async = true;
-    script.crossOrigin = "anonymous";
-    script.setAttribute("data-repo", GISCUS_REPO);
-    script.setAttribute("data-repo-id", config.repoId);
-    script.setAttribute("data-category", config.category);
-    script.setAttribute("data-category-id", config.categoryId);
-    script.setAttribute("data-mapping", "pathname");
-    script.setAttribute("data-strict", "0");
-    script.setAttribute("data-reactions-enabled", "1");
-    script.setAttribute("data-emit-metadata", "0");
-    script.setAttribute("data-input-position", "top");
-    script.setAttribute("data-theme", "dark");
-    script.setAttribute("data-lang", "ko");
-    script.setAttribute("data-loading", "lazy");
-    host.appendChild(script);
-    return () => {
-      host.innerHTML = "";
-    };
-  }, [config.repoId, config.category, config.categoryId]);
-
-  return (
-    <div className="min-w-0">
-      <div
-        ref={hostRef}
-        className="giscus min-h-[180px]"
-        data-testid="giscus-widget"
-      />
-      <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-ink-3">
-        <a
-          href={GISCUS_DISCUSSIONS_URL}
-          target="_blank"
-          rel="noopener noreferrer"
-          className="inline-flex items-center gap-1 font-bold text-brand-soft hover:underline"
-        >
-          GitHub Discussions에서 직접 보기 <ExternalLink className="w-3 h-3" />
-        </a>
-        <a
-          href={GISCUS_ISSUES_URL}
-          target="_blank"
-          rel="noopener noreferrer"
-          className="inline-flex items-center gap-1 font-bold text-ink-2 hover:text-white"
-        >
-          Issues로 제보하기 <ExternalLink className="w-3 h-3" />
-        </a>
-      </div>
-    </div>
-  );
-}
-
-type Kind = "idea" | "bug" | "data";
-const KIND_OPTIONS: { id: Kind; label: string; emoji: string }[] = [
-  { id: "idea", label: "아이디어", emoji: "💡" },
-  { id: "bug", label: "오류 제보", emoji: "🐛" },
-  { id: "data", label: "기록 정정", emoji: "📝" },
+const CATEGORIES: { id: Category; label: string; emoji: string }[] = [
+  { id: "bug", label: "버그", emoji: "🐛" },
+  { id: "data", label: "데이터 오류", emoji: "📊" },
+  { id: "idea", label: "기능 제안", emoji: "💡" },
+  { id: "other", label: "기타", emoji: "💬" },
 ];
 
-function timeAgo(iso: string): string {
-  const t = Date.parse(iso);
-  if (!Number.isFinite(t)) return "";
-  const diff = Math.max(0, Date.now() - t) / 1000;
-  if (diff < 60) return "방금";
-  if (diff < 3600) return `${Math.floor(diff / 60)}분 전`;
-  if (diff < 86400) return `${Math.floor(diff / 3600)}시간 전`;
-  return `${Math.floor(diff / 86400)}일 전`;
+function currentPageUrl(): string {
+  if (typeof window === "undefined") return "";
+  return window.location.href.slice(0, MAX_PAGE_URL);
 }
-
-type Row = {
-  id?: string;
-  created_at?: string;
-  kind?: string;
-  author?: string;
-  body?: string;
-  page?: string;
-};
-
-const SUPABASE_URL: string = (import.meta as any).env?.VITE_SUPABASE_URL || "";
-const SUPABASE_ANON: string =
-  (import.meta as any).env?.VITE_SUPABASE_ANON_KEY || "";
-const TABLE = "wonju_feedback";
 
 export default function FeedbackFab() {
   const [open, setOpen] = useState(false);
-  const [giscus, setGiscus] = useState<GiscusState>({ status: "checking" });
-
-  // (선택) Supabase 폴백 상태
-  const [kind, setKind] = useState<Kind>("idea");
-  const [author, setAuthor] = useState("");
-  const [body, setBody] = useState("");
-  const [rows, setRows] = useState<Row[]>([]);
-  const [loading, setLoading] = useState(false);
-  const [loaded, setLoaded] = useState(false);
+  const [category, setCategory] = useState<Category>("bug");
+  const [message, setMessage] = useState("");
+  const [contact, setContact] = useState("");
+  const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [sent, setSent] = useState(false);
 
-  const configured = Boolean(SUPABASE_URL && SUPABASE_ANON);
+  const trimmed = message.trim();
+  const length = message.length;
+  const tooShort = trimmed.length < MIN_MESSAGE;
+  const tooLong = length > MAX_MESSAGE;
+  const canSubmit = CONFIGURED && !submitting && !tooShort && !tooLong;
 
-  const load = async () => {
-    if (!configured) return;
-    setLoading(true);
-    setError(null);
-    try {
-      const res = await fetch(
-        `${SUPABASE_URL}/rest/v1/${TABLE}?select=id,created_at,kind,author,body,page&order=created_at.desc&limit=30`,
-        {
-          headers: {
-            apikey: SUPABASE_ANON,
-            Authorization: `Bearer ${SUPABASE_ANON}`,
-          },
-        },
-      );
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      const json = (await res.json()) as Row[];
-      setRows(Array.isArray(json) ? json : []);
-    } catch (e: any) {
-      setError("댓글을 불러오지 못했어요. 잠시 뒤 다시 시도해 주세요.");
-    } finally {
-      setLoading(false);
-      setLoaded(true);
-    }
-  };
+  const pageUrl = useMemo(() => (open ? currentPageUrl() : ""), [open]);
+
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape" && !submitting) setOpen(false);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [open, submitting]);
 
   const openModal = () => {
     setOpen(true);
     setSent(false);
     setError(null);
-    if (!loaded && configured) void load();
   };
 
-  useEffect(() => {
-    if (!open) return;
-    const cfg = resolveGiscusConfig();
-    setGiscus({ status: "ready", ...cfg });
-  }, [open]);
+  const closeModal = () => {
+    if (submitting) return;
+    setOpen(false);
+    setSent(false);
+    setError(null);
+  };
 
   const submit = async () => {
-    const text = body.trim();
-    if (text.length < 2) return;
-    if (!configured) return;
+    if (submitting) return;
+    const text = message.trim();
+    if (text.length < MIN_MESSAGE || text.length > MAX_MESSAGE) return;
+    if (!CONFIGURED) return;
+
+    setSubmitting(true);
     setError(null);
+
     try {
+      // INSERT 전용 — SELECT / UPDATE / DELETE 요청은 존재하지 않는다.
       const res = await fetch(`${SUPABASE_URL}/rest/v1/${TABLE}`, {
         method: "POST",
         headers: {
-          apikey: SUPABASE_ANON,
-          Authorization: `Bearer ${SUPABASE_ANON}`,
+          apikey: SUPABASE_ANON_KEY,
+          Authorization: `Bearer ${SUPABASE_ANON_KEY}`,
           "Content-Type": "application/json",
           Prefer: "return=minimal",
         },
         body: JSON.stringify({
-          kind,
-          author: author.trim().slice(0, 20) || "익명",
-          body: text.slice(0, 500),
-          page:
-            typeof window !== "undefined"
-              ? window.location.hash || window.location.pathname
-              : "",
+          category,
+          message: text.slice(0, MAX_MESSAGE),
+          contact: contact.trim() ? contact.trim().slice(0, MAX_CONTACT) : null,
+          page_url: currentPageUrl() || null,
         }),
       });
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      setBody("");
+      setMessage("");
+      setContact("");
+      setCategory("bug");
       setSent(true);
-      setLoaded(false);
-      void load();
-    } catch {
-      setError("등록에 실패했어요. 잠시 뒤 다시 시도해 주세요.");
+    } catch (err) {
+      console.warn("[feedback] 전송 실패", err);
+      setError(
+        "전송에 실패했어요. 잠시 뒤 다시 시도해 주세요. 계속 안 되면 운영자에게 알려 주세요.",
+      );
+    } finally {
+      setSubmitting(false);
     }
   };
 
@@ -232,7 +135,7 @@ export default function FeedbackFab() {
         onClick={openModal}
         data-testid="feedback-fab"
         className="fixed right-2.5 bottom-[4.5rem] sm:bottom-5 sm:right-5 z-40 inline-flex items-center gap-1 sm:gap-1.5 h-8 sm:h-10 pl-2 pr-2.5 sm:px-3.5 rounded-full bg-brand hover:brightness-110 text-white text-[11px] sm:text-xs font-extrabold shadow-lg shadow-black/40 border border-white/10"
-        title="개선 제보 · 자유 댓글"
+        title="개선 제보"
       >
         <MessageSquarePlus className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
         <span>개선 제보</span>
@@ -242,252 +145,233 @@ export default function FeedbackFab() {
         <div
           className="fixed inset-0 z-50 bg-black/70 flex items-end sm:items-center justify-center p-0 sm:p-4"
           onClick={(e) => {
-            if (e.target === e.currentTarget) setOpen(false);
+            if (e.target === e.currentTarget) closeModal();
           }}
           role="dialog"
           aria-modal="true"
-          aria-label="개선 제보 · 자유 댓글"
+          aria-label="개선 제보"
+          data-testid="feedback-modal"
         >
           <div className="w-full sm:max-w-lg max-h-[88vh] overflow-y-auto bg-card border border-line rounded-t-2xl sm:rounded-2xl p-4 sm:p-5 safe-bottom-padded space-y-3">
             <div className="flex items-center justify-between gap-2">
               <h2 className="text-base font-black text-white flex items-center gap-2">
                 <MessageSquarePlus className="w-4 h-4 text-brand-soft" />
-                개선 제보 · 자유 댓글
+                개선 제보
               </h2>
               <button
                 type="button"
-                onClick={() => setOpen(false)}
-                className="w-8 h-8 inline-flex items-center justify-center rounded-lg hover:bg-white/10 text-ink-2 hover:text-white"
+                onClick={closeModal}
+                disabled={submitting}
+                className="w-8 h-8 inline-flex items-center justify-center rounded-lg hover:bg-white/10 text-ink-2 hover:text-white disabled:opacity-40"
                 aria-label="닫기"
+                data-testid="feedback-close"
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
 
-            {/* Giscus 실시간 댓글 */}
-            {giscus.status === "checking" && (
+            {/* 상단 안내 */}
+            <div
+              data-testid="feedback-notice"
+              className="flex items-start gap-2 rounded-xl border border-brand/30 bg-brand/10 px-3 py-2.5 text-[11.5px] leading-relaxed text-slate-100"
+            >
+              <Lock className="w-3.5 h-3.5 mt-0.5 shrink-0 text-brand-soft" />
+              <span>
+                로그인 없이 익명으로 전송되며,{" "}
+                <b className="text-white">운영자만 비공개로 확인</b>합니다.
+              </span>
+            </div>
+
+            {sent ? (
+              /* 접수 완료 */
               <div
-                data-testid="giscus-checking"
-                className="rounded-xl border border-line/70 bg-canvas/70 px-4 py-6 text-center text-[11.5px] text-ink-3"
+                data-testid="feedback-success"
+                className="rounded-xl border border-emerald-400/30 bg-emerald-400/10 px-4 py-6 text-center space-y-2"
               >
-                댓글창을 불러오는 중...
-              </div>
-            )}
-
-            {giscus.status === "ready" && (
-              <GiscusWidget
-                config={{
-                  repoId: giscus.repoId,
-                  category: giscus.category,
-                  categoryId: giscus.categoryId,
-                }}
-              />
-            )}
-
-            {giscus.status === "inactive" && (
-              <div data-testid="giscus-setup" className="space-y-2.5">
-                <div className="rounded-xl border border-line/70 bg-canvas/70 p-3.5 text-xs leading-relaxed text-ink-2 space-y-2">
-                  <p className="font-bold text-white">
-                    💬 GitHub 댓글창(giscus)을 준비 중이에요
-                  </p>
-                  <p>
-                    GitHub Discussions에 댓글이 쌓이는 무료 댓글창이에요. 아래
-                    두 가지를 켜면 이 자리에 댓글창이 연결돼요.
-                  </p>
-                  <ol className="space-y-1.5 text-[11.5px]">
-                    <li className="flex items-start gap-1.5">
-                      <span className="shrink-0 font-mono font-bold text-brand-soft">
-                        1
-                      </span>
-                      <span>
-                        GitHub 레포{" "}
-                        <b className="text-white">
-                          Settings → Features → Discussions
-                        </b>{" "}
-                        체크{" "}
-                        <a
-                          href={GISCUS_SETTINGS_URL}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="inline-flex items-center gap-0.5 font-bold text-brand-soft hover:underline"
-                        >
-                          설정 열기 <ExternalLink className="w-2.5 h-2.5" />
-                        </a>
-                      </span>
-                    </li>
-                    <li className="flex items-start gap-1.5">
-                      <span className="shrink-0 font-mono font-bold text-brand-soft">
-                        2
-                      </span>
-                      <span>
-                        <b className="text-white">giscus</b> GitHub App
-                        설치(레포 선택){" "}
-                        <a
-                          href={GISCUS_APP_URL}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="inline-flex items-center gap-0.5 font-bold text-brand-soft hover:underline"
-                        >
-                          설치 열기 <ExternalLink className="w-2.5 h-2.5" />
-                        </a>
-                      </span>
-                    </li>
-                  </ol>
-                  <p className="text-[10.5px] text-ink-3 flex items-center gap-1">
-                    <Settings className="w-3 h-3 shrink-0" />
-                    저장소 {GISCUS_REPO} · 연결 ID {GISCUS_REPO_ID}
-                  </p>
-                </div>
-                <div
-                  data-testid="giscus-fallback"
-                  className="grid grid-cols-2 gap-2"
-                >
-                  <a
-                    href={GISCUS_DISCUSSIONS_URL}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="h-9 px-2 rounded-lg bg-brand hover:brightness-110 text-white text-[11.5px] font-bold inline-flex items-center justify-center gap-1"
-                  >
-                    <Github className="w-3.5 h-3.5" /> Discussions 열기{" "}
-                    <ExternalLink className="w-3 h-3" />
-                  </a>
-                  <a
-                    href={GISCUS_ISSUES_URL}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="h-9 px-2 rounded-lg bg-card-2 border border-line hover:border-brand/60 text-white text-[11.5px] font-bold inline-flex items-center justify-center gap-1"
-                  >
-                    <Github className="w-3.5 h-3.5" /> Issues로 제보{" "}
-                    <ExternalLink className="w-3 h-3" />
-                  </a>
-                </div>
-                <p className="text-[10.5px] text-ink-3 leading-relaxed">
-                  ※ 댓글은 GitHub 계정으로 로그인해 남겨요.
-                  개인정보(전화번호·생년월일 등)나 욕설·광고는 남기지 마세요.
+                <CheckCircle2 className="w-8 h-8 mx-auto text-emerald-300" />
+                <p className="text-sm font-black text-white">
+                  비공개로 접수했어요
                 </p>
+                <p className="text-[11.5px] leading-relaxed text-ink-2">
+                  소중한 제보 감사합니다. 운영자만 확인하며, 연락처를 남기신
+                  경우에만 답변을 드려요.
+                </p>
+                <div className="pt-1 flex items-center justify-center gap-2">
+                  <button
+                    type="button"
+                    onClick={closeModal}
+                    className="h-9 px-4 rounded-lg bg-brand hover:brightness-110 text-white text-xs font-bold"
+                  >
+                    닫기
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setSent(false)}
+                    className="h-9 px-3 rounded-lg bg-card-2 border border-line hover:border-brand/60 text-ink-2 hover:text-white text-xs font-bold"
+                  >
+                    하나 더 보내기
+                  </button>
+                </div>
               </div>
-            )}
+            ) : (
+              <form
+                className="space-y-3"
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  void submit();
+                }}
+              >
+                {!CONFIGURED && (
+                  <div
+                    data-testid="feedback-unconfigured"
+                    className="flex items-start gap-2 rounded-xl border border-amber-400/30 bg-amber-400/10 px-3 py-2.5 text-[11.5px] leading-relaxed text-amber-100"
+                  >
+                    <AlertCircle className="w-3.5 h-3.5 mt-0.5 shrink-0" />
+                    <span>
+                      <b className="text-white">제보 수신함 연결 준비 중</b>
+                      <br />
+                      지금은 제보를 보낼 수 없어요. 곧 열릴 예정이니 조금만
+                      기다려 주세요.
+                    </span>
+                  </div>
+                )}
 
-            {/* (선택) Supabase 폴백 — 환경변수가 설정된 경우에만 표시 */}
-            {configured && (
-              <div className="border-t border-line/70 pt-3 space-y-2">
-                <div className="space-y-2">
-                  <div className="flex items-center gap-1.5">
-                    {KIND_OPTIONS.map((o) => (
-                      <button
-                        key={o.id}
-                        type="button"
-                        onClick={() => setKind(o.id)}
-                        className={`h-8 px-2.5 rounded-lg text-[11.5px] font-bold border transition-colors ${
-                          kind === o.id
-                            ? "bg-brand/25 border-brand/60 text-white"
-                            : "bg-card-2 border-line text-ink-2 hover:text-white"
-                        }`}
-                      >
-                        {o.emoji} {o.label}
-                      </button>
-                    ))}
+                {/* 분류 */}
+                <div className="space-y-1.5">
+                  <p className="text-[11px] font-bold text-ink-2">
+                    어떤 제보인가요?
+                  </p>
+                  <div
+                    className="flex flex-wrap gap-1.5"
+                    role="group"
+                    aria-label="제보 분류"
+                  >
+                    {CATEGORIES.map((c) => {
+                      const active = category === c.id;
+                      return (
+                        <button
+                          key={c.id}
+                          type="button"
+                          onClick={() => setCategory(c.id)}
+                          aria-pressed={active}
+                          data-testid={`feedback-category-${c.id}`}
+                          className={`h-8 px-2.5 rounded-lg text-[11.5px] font-bold border transition-colors ${
+                            active
+                              ? "bg-brand/25 border-brand/60 text-white"
+                              : "bg-card-2 border-line text-ink-2 hover:text-white"
+                          }`}
+                        >
+                          {c.emoji} {c.label}
+                        </button>
+                      );
+                    })}
                   </div>
-                  <div className="flex gap-2">
-                    <input
-                      type="text"
-                      value={author}
-                      onChange={(e) => setAuthor(e.target.value)}
-                      placeholder="닉네임 (선택)"
-                      maxLength={20}
-                      className="w-32 bg-canvas border border-line rounded-lg px-2.5 py-2 text-xs text-white outline-none focus:border-brand"
-                    />
-                    <input
-                      type="text"
-                      value={body}
-                      onChange={(e) => setBody(e.target.value)}
-                      placeholder="아이디어나 오류를 적어 주세요 (최대 500자)"
-                      maxLength={500}
-                      onKeyDown={(e) => {
-                        if (e.key === "Enter" && !e.shiftKey) {
-                          e.preventDefault();
-                          void submit();
-                        }
-                      }}
-                      className="flex-1 bg-canvas border border-line rounded-lg px-2.5 py-2 text-xs text-white outline-none focus:border-brand"
-                    />
-                    <button
-                      type="button"
-                      onClick={() => void submit()}
-                      disabled={body.trim().length < 2}
-                      className="h-9 px-3 rounded-lg bg-brand hover:brightness-110 disabled:opacity-40 text-white text-xs font-bold inline-flex items-center gap-1"
+                </div>
+
+                {/* 내용 */}
+                <div className="space-y-1.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <label
+                      htmlFor="feedback-message"
+                      className="text-[11px] font-bold text-ink-2"
                     >
-                      <Send className="w-3.5 h-3.5" />
-                      등록
-                    </button>
+                      내용 <span className="text-rose-300">*</span>
+                    </label>
+                    <span
+                      className={`text-[10.5px] font-mono ${
+                        tooLong ? "text-rose-300" : "text-ink-3"
+                      }`}
+                    >
+                      {length.toLocaleString()} / {MAX_MESSAGE.toLocaleString()}
+                    </span>
                   </div>
-                  {sent && (
-                    <p className="text-[11px] text-emerald-300 font-bold">
-                      등록했어요. 감사합니다!
-                    </p>
-                  )}
-                  {error && (
+                  <textarea
+                    id="feedback-message"
+                    data-testid="feedback-message"
+                    value={message}
+                    onChange={(e) =>
+                      setMessage(e.target.value.slice(0, MAX_MESSAGE))
+                    }
+                    rows={5}
+                    maxLength={MAX_MESSAGE}
+                    placeholder={
+                      "어떤 점을 고치면 좋을지 적어 주세요.\n(예: ○○ 선수 2026년 타율이 실제 기록과 달라요)"
+                    }
+                    className="w-full resize-y min-h-[104px] bg-canvas border border-line rounded-lg px-3 py-2.5 text-xs leading-relaxed text-white placeholder:text-ink-3 outline-none focus:border-brand"
+                  />
+                  <p className="text-[10.5px] text-ink-3 leading-relaxed flex items-start gap-1">
+                    <span className="shrink-0">🔗</span>
+                    <span className="min-w-0 break-all">
+                      현재 페이지 주소가 함께 첨부돼요
+                      {pageUrl ? (
+                        <>
+                          {": "}
+                          <span className="font-mono text-ink-2">
+                            {pageUrl}
+                          </span>
+                        </>
+                      ) : (
+                        "."
+                      )}
+                    </span>
+                  </p>
+                  {tooLong && (
                     <p className="text-[11px] text-rose-300 font-bold">
-                      {error}
+                      내용은 최대 {MAX_MESSAGE.toLocaleString()}자까지 보낼 수
+                      있어요.
                     </p>
                   )}
                 </div>
 
-                <div className="border-t border-line/70 pt-2 space-y-1.5">
-                  <div className="flex items-center justify-between">
-                    <p className="text-[11px] font-bold text-ink-2">
-                      최근 댓글
-                    </p>
-                    <button
-                      type="button"
-                      onClick={() => void load()}
-                      className="text-[11px] font-bold text-brand-soft hover:underline"
-                    >
-                      새로고침
-                    </button>
-                  </div>
-                  {loading && rows.length === 0 ? (
-                    <p className="text-[11px] text-ink-3 py-4 text-center">
-                      불러오는 중...
-                    </p>
-                  ) : rows.length === 0 ? (
-                    <p className="text-[11px] text-ink-3 py-4 text-center">
-                      아직 댓글이 없어요. 첫 제보를 남겨 주세요!
-                    </p>
-                  ) : (
-                    <ul className="space-y-1.5">
-                      {rows.map((r, i) => {
-                        const kindMeta = KIND_OPTIONS.find(
-                          (o) => o.id === r.kind,
-                        );
-                        return (
-                          <li
-                            key={r.id || i}
-                            className="bg-canvas/70 border border-line/60 rounded-lg px-2.5 py-2"
-                          >
-                            <div className="flex items-center justify-between gap-2 text-[10.5px] text-ink-3">
-                              <span className="truncate">
-                                <span className="font-bold text-ink-2">
-                                  {kindMeta
-                                    ? `${kindMeta.emoji} ${kindMeta.label}`
-                                    : "💬"}
-                                </span>{" "}
-                                · {r.author || "익명"}
-                              </span>
-                              <span className="shrink-0">
-                                {r.created_at ? timeAgo(r.created_at) : ""}
-                              </span>
-                            </div>
-                            <p className="text-xs text-slate-100 mt-0.5 whitespace-pre-wrap break-words">
-                              {r.body}
-                            </p>
-                          </li>
-                        );
-                      })}
-                    </ul>
-                  )}
+                {/* 연락처 */}
+                <div className="space-y-1.5">
+                  <label
+                    htmlFor="feedback-contact"
+                    className="block text-[11px] font-bold text-ink-2"
+                  >
+                    연락처 / 이름{" "}
+                    <span className="font-normal text-ink-3">(선택)</span>
+                  </label>
+                  <input
+                    id="feedback-contact"
+                    data-testid="feedback-contact"
+                    type="text"
+                    value={contact}
+                    onChange={(e) =>
+                      setContact(e.target.value.slice(0, MAX_CONTACT))
+                    }
+                    maxLength={MAX_CONTACT}
+                    autoComplete="off"
+                    placeholder="답변받고 싶을 때만 적어 주세요"
+                    className="w-full bg-canvas border border-line rounded-lg px-3 py-2.5 text-xs text-white placeholder:text-ink-3 outline-none focus:border-brand"
+                  />
                 </div>
-              </div>
+
+                {error && (
+                  <p
+                    role="alert"
+                    data-testid="feedback-error"
+                    className="text-[11px] text-rose-300 font-bold leading-relaxed"
+                  >
+                    {error}
+                  </p>
+                )}
+
+                <button
+                  type="submit"
+                  data-testid="feedback-submit"
+                  disabled={!canSubmit}
+                  className="w-full h-10 rounded-xl bg-brand hover:brightness-110 disabled:opacity-40 disabled:cursor-not-allowed text-white text-xs font-extrabold inline-flex items-center justify-center gap-1.5"
+                >
+                  <Send className="w-3.5 h-3.5" />
+                  {submitting ? "보내는 중..." : "비공개로 보내기"}
+                </button>
+
+                <p className="text-[10.5px] text-ink-3 leading-relaxed">
+                  ※ 전화번호·생년월일 등 민감한 개인정보는 적지 마세요. 제보
+                  내용은 운영자만 확인하며 공개 게시판에는 올라가지 않습니다.
+                </p>
+              </form>
             )}
           </div>
         </div>

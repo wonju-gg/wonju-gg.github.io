@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Flame, Shield, Sparkles, TrendingUp, Users, Zap } from 'lucide-react';
+import { ChevronRight, Flame, Shield, Sparkles, TrendingUp, Users, Zap } from 'lucide-react';
 import {
   TIER_LIST,
   formatInnings,
@@ -14,6 +14,10 @@ import { getTeamLineage } from '../dataClient';
 import { PageHero, Pill } from './Chrome';
 import { DivisionChip, HelpTip, MethodologyDetails, TierBadge, rowActivateProps } from './Shared';
 import { LineupOptimizerPanel } from './LineupOptimizerPanel';
+import { SeasonSim2027Panel } from './SeasonSim2027Panel';
+import type { Sim2027LeagueId } from '../seasonSim2027';
+
+type TeamSubTab = 'roster' | 'lineup' | 'sim';
 
 /** 팀 전력 화면은 이닝 토글을 제거하고 7이닝 고정으로 동작한다. */
 const TEAM_ERA_BASIS = 7;
@@ -59,7 +63,7 @@ export default function TeamView({
     normalizeTeamLeagueFromUrl() === '영서리그' ? '영서리그' : '북원리그'
   );
   const [teamSort, setTeamSort] = useState<'elo' | 'ops' | 'era' | 'highTier'>('elo');
-  const [teamSubTab, setTeamSubTab] = useState<'roster' | 'lineup'>('roster');
+  const [teamSubTab, setTeamSubTab] = useState<TeamSubTab>('roster');
   const [gameMl, setGameMl] = useState<GameMlInsightsData | null>(null);
   const [lineage, setLineage] = useState<any | null>(null);
   const [officialRanks, setOfficialRanks] = useState<any | null>(null);
@@ -332,6 +336,33 @@ export default function TeamView({
       </PageHero>
 
       <main className="flex-1 max-w-[1240px] w-full mx-auto px-3 py-4 sm:px-4 sm:py-6 space-y-5">
+        {/* 2027 우승 확률 시뮬레이터 진입 배너 (서브 탭과 동일 동작) */}
+        {teamSubTab !== 'sim' && (
+          <button
+            type="button"
+            onClick={() => setTeamSubTab('sim')}
+            aria-label="2027 우승 확률 · 예상 순위 시뮬레이터 보기"
+            className="w-full rounded-xl border border-amber-400/30 bg-gradient-to-r from-[#1a2342] via-card to-card px-3.5 py-3 flex items-center justify-between gap-3 text-left hover:border-amber-300/60 transition-colors"
+          >
+            <span className="flex items-center gap-2.5 min-w-0">
+              <span className="shrink-0 inline-flex items-center justify-center w-8 h-8 rounded-lg bg-amber-400/15 border border-amber-300/35">
+                <Flame className="w-4 h-4 text-amber-300" />
+              </span>
+              <span className="min-w-0">
+                <span className="block text-[13px] font-black text-white leading-tight">
+                  2027 우승 확률 · 예상 순위 시뮬레이터
+                </span>
+                <span className="block text-[11px] text-ink-2 truncate">
+                  2026 참가 팀 기준 사전 예측 · 10,000회 몬테카를로
+                </span>
+              </span>
+            </span>
+            <span className="shrink-0 inline-flex items-center gap-0.5 text-[11px] font-bold text-amber-200 whitespace-nowrap">
+              보기 <ChevronRight className="w-3.5 h-3.5" />
+            </span>
+          </button>
+        )}
+
         {/* 팀 & 시즌 선택 */}
         <TeamFilterBar
           years={years}
@@ -348,6 +379,19 @@ export default function TeamView({
           teamSubTab={teamSubTab}
           onSelectSubTab={setTeamSubTab}
         />
+
+        {teamSubTab === 'sim' && (
+          <SeasonSim2027Panel
+            onPickTeam={(team, leagueId: Sim2027LeagueId) => {
+              // 팀 클릭 → 2026 시즌·해당 리그의 팀 전력(로스터) 화면으로 바로 이동
+              setLeagueFilter(leagueId === 'bukwon' ? '북원리그' : '영서리그');
+              onSelectYear('2026');
+              onSelectTeam(team);
+              setTeamSubTab('roster');
+              window.scrollTo({ top: 0, behavior: 'smooth' });
+            }}
+          />
+        )}
 
         {summary && teamSubTab === 'lineup' && (
           <LineupOptimizerPanel

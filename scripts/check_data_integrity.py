@@ -905,6 +905,125 @@ def check_game_ml_fixes() -> None:
         )
 
 
+def check_sim_2027() -> None:
+    """2027 우승 확률 사전 시뮬레이터 (games/sim_2027.json)."""
+    label = "sim_2027.json"
+    data = load_json(GAMES / "sim_2027.json", label)
+    if not isinstance(data, dict):
+        if data is not None:
+            fail(f"[{label}] 최상위가 객체가 아닙니다")
+        return
+    meta = data.get("meta") or {}
+    if int(meta.get("targetSeason") or 0) != 2027:
+        fail(f"[{label}] meta.targetSeason 이 2027 이 아닙니다: {meta.get('targetSeason')!r}")
+    if int(meta.get("baseSeason") or 0) != 2026:
+        fail(f"[{label}] meta.baseSeason 이 2026 이 아닙니다: {meta.get('baseSeason')!r}")
+    if int(meta.get("simulations") or 0) != 10000 or int(meta.get("seed") or 0) != 2027:
+        fail(f"[{label}] 시뮬레이션 설정이 10,000회 · 고정 시드 2027 이 아닙니다")
+    excluded = meta.get("excludedSeasons") or []
+    if int(EXCLUDED_SEASON) not in [int(x) for x in excluded if str(x).isdigit()]:
+        fail(f"[{label}] meta.excludedSeasons 에 {EXCLUDED_SEASON} 이 없습니다")
+    leagues = data.get("leagues")
+    if not isinstance(leagues, dict):
+        fail(f"[{label}] leagues 객체가 없습니다")
+        return
+    for league_id, expected_teams, expected_games in (("bukwon", 17, 16), ("yeongseo", 15, 14)):
+        lg = leagues.get(league_id)
+        if not isinstance(lg, dict):
+            fail(f"[{label}] leagues.{league_id} 가 없습니다")
+            continue
+        teams = lg.get("teamList") or []
+        if len(teams) != expected_teams:
+            fail(f"[{label}] leagues.{league_id} 팀이 {len(teams)}개입니다 (2026 기준 {expected_teams}개 필요)")
+        if int(lg.get("gamesPerTeam") or 0) != expected_games:
+            fail(f"[{label}] leagues.{league_id}.gamesPerTeam 이 {expected_games} 이 아닙니다: {lg.get('gamesPerTeam')!r}")
+        if int(lg.get("playoffTeams") or 0) != 7:
+            fail(f"[{label}] leagues.{league_id}.playoffTeams 가 7 이 아닙니다")
+        champ_sum = sum(float(t.get("champProb") or 0) for t in teams)
+        po_sum = sum(float(t.get("poProb") or 0) for t in teams)
+        if abs(champ_sum - 100.0) > 1.5:
+            fail(f"[{label}] leagues.{league_id} 우승 확률 합이 100% 가 아닙니다: {champ_sum:.1f}")
+        if abs(po_sum - 700.0) > 4.0:
+            fail(f"[{label}] leagues.{league_id} PO 진출 확률 합이 700%(상위 7팀) 가 아닙니다: {po_sum:.1f}")
+        for t in teams:
+            for key in ("clubId", "team", "powerRank", "rating", "expW", "expL", "expWinPct", "poProb", "champProb"):
+                if key not in t:
+                    fail(f"[{label}] {league_id} 팀 '{t.get('team')}' 필수 키 '{key}' 누락")
+            if not (0.0 <= float(t.get("champProb") or 0) <= 100.0) or not (0.0 <= float(t.get("poProb") or 0) <= 100.0):
+                fail(f"[{label}] {league_id} '{t.get('team')}' 확률이 0~100 범위를 벗어났습니다")
+            if abs(float(t.get("expW") or 0) + float(t.get("expL") or 0) - expected_games) > 0.2:
+                fail(f"[{label}] {league_id} '{t.get('team')}' 예상 승+패 합이 {expected_games} 이 아닙니다")
+    if not errors:
+        checked.append(
+            f"{label}: 북원 {len((leagues.get('bukwon') or {}).get('teamList') or [])}팀 · "
+            f"영서 {len((leagues.get('yeongseo') or {}).get('teamList') or [])}팀 · 10,000회 · seed 2027"
+        )
+
+
+def check_hall_of_fame() -> None:
+    """원주 야구 명예의 전당 (games/hall_of_fame.json) — 2008~2026 전체 시즌, 2010 제외."""
+    label = "hall_of_fame.json"
+    data = load_json(GAMES / "hall_of_fame.json", label)
+    if not isinstance(data, dict):
+        if data is not None:
+            fail(f"[{label}] 최상위가 객체가 아닙니다")
+        return
+    meta = data.get("meta") or {}
+    seasons = [str(s) for s in (meta.get("seasons") or [])]
+    if EXCLUDED_SEASON in seasons:
+        fail(f"[{label}] meta.seasons 에 제외 시즌 {EXCLUDED_SEASON} 이 있습니다")
+    if "2008" not in seasons or "2026" not in seasons:
+        fail(f"[{label}] meta.seasons 가 2008~2026 전체 기간을 포함하지 않습니다")
+    excluded = meta.get("excludedSeasons") or []
+    if int(EXCLUDED_SEASON) not in [int(x) for x in excluded if str(x).isdigit()]:
+        fail(f"[{label}] meta.excludedSeasons 에 {EXCLUDED_SEASON} 이 없습니다")
+    if "2008~2026" not in str(meta.get("basisLabel") or ""):
+        fail(f"[{label}] meta.basisLabel 이 2008~2026 기준으로 표기되지 않았습니다: {meta.get('basisLabel')!r}")
+    legends = data.get("legends") if isinstance(data.get("legends"), dict) else {}
+    for group, extra_keys in (
+        ("batters", ("ebWoba", "value", "pa")),
+        ("pitchers", ("fip7", "era7", "value", "outs")),
+    ):
+        rows = legends.get(group) or []
+        if len(rows) < 10:
+            fail(f"[{label}] legends.{group} 가 {len(rows)}명뿐입니다 (TOP 10 필요)")
+            continue
+        scores = []
+        for i, r in enumerate(rows):
+            if int(r.get("rank") or 0) != i + 1:
+                fail(f"[{label}] legends.{group}[{i}] rank 가 순번과 다릅니다: {r.get('rank')!r}")
+            for key in ("playerId", "name", "team", "firstSeason", "lastSeason", "hofScore", "ggCount", "titleCount"):
+                if key not in r or r.get(key) in (None, ""):
+                    fail(f"[{label}] legends.{group}[{i}] ('{r.get('name')}') 필수 키 '{key}' 누락")
+            for key in extra_keys:
+                if key not in r or r.get(key) is None:
+                    fail(f"[{label}] legends.{group}[{i}] ('{r.get('name')}') 필수 키 '{key}' 누락")
+            if str(r.get("firstSeason")) == EXCLUDED_SEASON or str(r.get("lastSeason")) == EXCLUDED_SEASON:
+                fail(f"[{label}] legends.{group}[{i}] '{r.get('name')}' 시즌에 {EXCLUDED_SEASON} 이 있습니다")
+            for tag in (r.get("gg") or []) + (r.get("titles") or []):
+                if str(tag).strip().startswith(EXCLUDED_SEASON):
+                    fail(f"[{label}] legends.{group}[{i}] '{r.get('name')}' 수상에 {EXCLUDED_SEASON} 이 있습니다: {tag}")
+            scores.append(float(r.get("hofScore") or 0))
+        if any(scores[i] < scores[i + 1] for i in range(len(scores) - 1)):
+            fail(f"[{label}] legends.{group} 가 명예 지수 내림차순이 아닙니다: {scores}")
+    clubs = data.get("clubs") or []
+    if len(clubs) < 30:
+        fail(f"[{label}] clubs 가 {len(clubs)}개뿐입니다 (활성 32 + 명문 필요)")
+    active = [c for c in clubs if c.get("active2026")]
+    if len(active) != 32:
+        fail(f"[{label}] 활성(2026 참가) 구단이 {len(active)}개입니다 (32개 필요)")
+    for c in clubs:
+        for key in ("clubId", "name", "league", "batter", "pitcher"):
+            if key not in c or (key in ("clubId", "name", "league") and not c.get(key)):
+                fail(f"[{label}] clubs '{c.get('name') or c.get('clubId')}' 필수 키 '{key}' 누락")
+        if not c.get("batter") or not c.get("pitcher"):
+            fail(f"[{label}] clubs '{c.get('name')}' 에 타자/투수 프랜차이즈 스타가 없습니다")
+    if not errors:
+        checked.append(
+            f"{label}: 2008~2026(2010 제외) · 타자/투수 레전드 TOP 10 · 구단 {len(clubs)}개(활성 {len(active)})"
+        )
+
+
 def main() -> int:
     check_gold_glove()
     check_player_badges()
@@ -914,6 +1033,8 @@ def main() -> int:
     check_sharded_data()
     check_player_splits()
     check_game_ml_fixes()
+    check_sim_2027()
+    check_hall_of_fame()
 
     if errors:
         print(f"❌ 데이터 무결성 검증 실패 ({len(errors)}건)", file=sys.stderr)

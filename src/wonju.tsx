@@ -1,7 +1,7 @@
 import { lazy, Suspense } from 'react';
 import { Trophy } from 'lucide-react';
 import { useWonjuPage } from './features/wonju/useWonjuPage';
-import { AppHeader, MobileBottomNav, PageHero, Pill } from './features/wonju/components/Chrome';
+import { AppHeader, DailyHitsBadge, MobileBottomNav, PageHero, Pill } from './features/wonju/components/Chrome';
 import { GlossaryModal, TierGuideModal } from './features/wonju/components/Shared';
 import ErrorBoundary from './features/wonju/components/ErrorBoundary';
 import FeedbackFab from './features/wonju/components/FeedbackModal';
@@ -181,7 +181,7 @@ export default function App() {
       {activeView === 'leaderboard' && (
         <PageHero
           title="원주시 사회인야구 티어 랭킹"
-          subtitle="어려운 영어 기록 대신 쉬운 한글 지표로 한눈에 확인하세요. 항목 이름을 누르면 정렬되고, 마우스를 올리면 설명이 뜹니다."
+          subtitle="어려운 영어 기록 대신 쉬운 한글 지표로 한눈에 확인하세요. 항목 이름을 누르면 정렬되고, ?를 탭하면 설명이 뜹니다."
         >
           <Pill tone="brand">{period === 'ALL' ? `통산 (${seasonSpanLabel})` : `${period} 시즌`}</Pill>
           {pinnedTeam && (
@@ -349,9 +349,13 @@ export default function App() {
             <span>
               WONJU.GG · 원주시 사회인야구 (북원리그 2부 · 영서리그 3부) 비공식 데이터 기록실
             </span>
-            <span className="font-mono text-ink-3">
-              {lastUpdated ? `최근 업데이트 ${lastUpdated.slice(0, 10)}` : '정적 기록 엔진'}
-            </span>
+            <div className="flex items-center gap-2">
+              {/* 모바일에서는 상단 헤더 대신 여기서 TODAY/ALL 조회수를 보여준다 */}
+              <DailyHitsBadge className="inline-flex sm:hidden" />
+              <span className="font-mono text-ink-3">
+                {lastUpdated ? `최근 업데이트 ${lastUpdated.slice(0, 10)}` : '정적 기록 엔진'}
+              </span>
+            </div>
           </div>
           <p className="text-[10px] text-ink-3/85 text-center sm:text-left leading-relaxed">
             본 서비스는 원주시야구소프트볼협회 공식 홈페이지가 아닌 동호인 데이터 분석 플랫폼이며, 티어 점수·티어·AI 예측·수비 지표는 협회 공식 시상·징계 기준이 아닙니다.

@@ -158,7 +158,7 @@ export default function FeedbackFab() {
         aria-label="개선 제보"
         aria-hidden={fabHidden || undefined}
         tabIndex={fabHidden ? -1 : 0}
-        className={`fixed right-3 bottom-[4.75rem] sm:bottom-5 sm:right-5 z-40 inline-flex items-center justify-center gap-1 sm:gap-1.5 h-10 w-10 sm:w-auto sm:h-10 sm:px-3.5 rounded-full bg-brand hover:brightness-110 text-white text-[11px] sm:text-xs font-extrabold shadow-lg shadow-black/40 border border-white/10 transition-all duration-200 ${
+        className={`fixed right-3 bottom-[calc(4.75rem+env(safe-area-inset-bottom,0px))] sm:bottom-5 sm:right-5 z-40 inline-flex items-center justify-center gap-1 sm:gap-1.5 h-10 w-10 sm:w-auto sm:h-10 sm:px-3.5 rounded-full bg-brand hover:brightness-110 text-white text-[11px] sm:text-xs font-extrabold shadow-lg shadow-black/40 border border-white/10 transition-all duration-200 ${
           fabHidden ? 'opacity-0 translate-y-2 pointer-events-none' : 'opacity-100 translate-y-0'
         }`}
         title="개선 제보"

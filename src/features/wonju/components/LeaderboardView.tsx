@@ -826,7 +826,9 @@ function LeaderboardView({
                                 () => openPlayerProfile(player.id, positionTab),
                                 `${player.name} 선수 도감 열기`
                               )}
-                              className="hover:bg-white/[0.04] focus-visible:bg-white/[0.06] focus-visible:outline focus-visible:outline-1 focus-visible:outline-brand transition-colors cursor-pointer group"
+                              className={`hover:bg-white/[0.04] focus-visible:bg-white/[0.06] focus-visible:outline focus-visible:outline-1 focus-visible:outline-brand transition-colors cursor-pointer group${
+                                rank === 1 ? ' rank-one-row' : ''
+                              }`}
                             >
                               <td className="sticky-col left-0 py-2.5 sm:py-3 px-1 text-center w-[38px] min-w-[38px] sm:w-[52px] sm:min-w-[52px]">
                                 <RankNumber rank={rank} />

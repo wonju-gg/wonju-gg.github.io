@@ -23,7 +23,7 @@ const HITS_BADGE_URL =
   'https://hits.sh/wonju-gg.github.io.svg?view=today-total&style=flat&label=TODAY%2FALL&color=2E4668&labelColor=121A2B';
 const HITS_DASHBOARD_URL = 'https://hits.sh/wonju-gg.github.io/';
 
-function DailyHitsBadge() {
+export function DailyHitsBadge({ className = 'inline-flex' }: { className?: string } = {}) {
   const [hidden, setHidden] = useState(false);
   const isLocal =
     typeof window !== 'undefined' &&
@@ -35,7 +35,7 @@ function DailyHitsBadge() {
     return (
       <span
         title="배포 환경(wonju-gg.github.io)에서 일별/누적 조회수가 자동 집계됩니다"
-        className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-card-2 border border-line/70 text-[11px] font-mono text-ink-2 whitespace-nowrap shrink-0"
+        className={`${className} items-center gap-1 px-1.5 py-0.5 rounded bg-card-2 border border-line/70 text-[11px] font-mono text-ink-2 whitespace-nowrap shrink-0`}
       >
         <Eye className="w-3 h-3 text-brand-soft" />
         오늘/누적
@@ -49,7 +49,7 @@ function DailyHitsBadge() {
       target="_blank"
       rel="noopener noreferrer"
       title="오늘 / 누적 조회수 (클릭하면 일별·월별 방문 통계 대시보드 확인)"
-      className="inline-flex items-center shrink-0 hover:opacity-90 transition-opacity"
+      className={`${className} items-center shrink-0 hover:opacity-90 transition-opacity`}
     >
       <img
         src={HITS_BADGE_URL}
@@ -161,7 +161,8 @@ export function AppHeader({
           </div>
           <div className="flex items-center gap-2 sm:gap-3 shrink-0 text-ink-3">
             {updated && <span className="hidden sm:inline tabular-nums">데이터 기준 {updated}</span>}
-            <DailyHitsBadge />
+            {/* 모바일(<640px)에서는 헤더 폭이 부족해 로고와 겹치므로 숨기고 푸터에 표시한다 */}
+            <DailyHitsBadge className="hidden sm:inline-flex" />
             <button
               onClick={onOpenTierGuide}
               className="sm:hidden inline-flex items-center gap-1 min-h-[40px] px-1.5 text-slate-200 hover:text-white transition-colors whitespace-nowrap"
@@ -475,14 +476,15 @@ export function MobileBottomNav({
   activeView: AppView;
   onChangeView: (view: AppView) => void;
 }) {
-  // 고정 하단 내비게이션 모바일 스크롤 GPU 비용 제거: 배경이 95% 불투명이라 blur 효과가 거의 안 보이고,
-  // Chrome/Safari 에서 스크롤 프레임마다 backdrop 재계산을 유발했다.
+  // 플로팅 글래스 내비 (2026-12-24): 바닥에 붙은 풀폭 바 대신 하단 여백 + 둥근 모서리 +
+  // 반투명 딥 네이비(rgba(15,23,42,0.88)) + backdrop-blur + 미세 화이트 보더로 네이티브 앱 느낌.
   return (
     <nav
       aria-label="모바일 하단 내비게이션"
-      className="sm:hidden fixed bottom-0 inset-x-0 z-40 bg-[#0d1424]/95 border-t border-line/80 safe-bottom shadow-[0_-6px_24px_rgba(0,0,0,0.5)]"
+      style={{ bottom: 'calc(0.5rem + env(safe-area-inset-bottom, 0px))' }}
+      className="sm:hidden fixed left-3 right-3 z-40 rounded-2xl bg-[rgba(15,23,42,0.88)] backdrop-blur-md border border-white/10 shadow-[0_10px_30px_rgba(0,0,0,0.5)] overflow-hidden"
     >
-      <div className="grid grid-cols-5">
+      <div className="grid grid-cols-5 px-1">
         {NAV_TABS.map((tab) => {
           const Icon = tab.icon;
           const active = activeView === tab.id;
@@ -494,7 +496,7 @@ export function MobileBottomNav({
                 onChangeView(tab.id);
                 window.scrollTo({ top: 0, behavior: 'smooth' });
               }}
-              className={`relative h-[58px] inline-flex flex-col items-center justify-center gap-1 text-[11px] font-semibold whitespace-nowrap transition-colors ${
+              className={`relative h-[56px] inline-flex flex-col items-center justify-center gap-1 text-[11px] font-semibold whitespace-nowrap transition-colors ${
                 active ? 'text-white' : 'text-ink-3 hover:text-slate-100'
               }`}
             >
@@ -524,10 +526,11 @@ export function PageHero({
 }) {
   return (
     <section className="hero-banner border-b border-line/70">
-      <div className="max-w-[1240px] mx-auto px-4 pt-9 pb-10 sm:pt-14 sm:pb-16">
-        <h1 className="text-[26px] sm:text-[32px] font-bold text-white tracking-tight leading-tight">{title}</h1>
-        <p className="mt-2.5 text-sm sm:text-[15px] text-ink-2 max-w-xl leading-relaxed">{subtitle}</p>
-        {children && <div className="mt-4 flex flex-wrap items-center gap-2">{children}</div>}
+      {/* 모바일 히어로 슬림화 (2026-12-24): 상하 여백·제목·부제를 컴팩트하게 줄여 첫 화면에 핵심 지표가 더 빨리 올라온다 */}
+      <div className="max-w-[1240px] mx-auto px-4 pt-4 pb-4 sm:pt-14 sm:pb-16">
+        <h1 className="text-[21px] sm:text-[32px] font-bold text-white tracking-tight leading-tight">{title}</h1>
+        <p className="mt-1.5 text-xs sm:text-[15px] sm:mt-2.5 text-ink-2 max-w-xl leading-snug sm:leading-relaxed">{subtitle}</p>
+        {children && <div className="mt-2.5 sm:mt-4 flex flex-wrap items-center gap-2">{children}</div>}
       </div>
     </section>
   );
@@ -664,7 +667,14 @@ export function TopListCard({
         ) : (
           <ul>
             {rows.map((row, idx) => (
-              <li key={row.player.id} className="gg-row">
+              <li
+                key={row.player.id}
+                className={
+                  idx === 0
+                    ? 'gg-row rounded-xl border border-[rgba(229,184,75,0.45)] bg-[rgba(229,184,75,0.06)]'
+                    : 'gg-row'
+                }
+              >
                 <button
                   type="button"
                   onClick={() => setPreviewIndex(idx)}

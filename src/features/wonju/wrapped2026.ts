@@ -205,17 +205,23 @@ function mixHex(a: string, b: string, t: number): string {
   return `#${[r, g, bl].map((v) => v.toString(16).padStart(2, '0')).join('')}`;
 }
 
-/** Baseball Savant 스타일 색 스케일: 0 파랑(#3b82f6) → 50 회색(#94a3b8) → 99 빨강(#ef4444) */
+/** Savant 백분위 색 스케일 (2026-12-24 1톤 통일): 0 스틸 슬레이트(#64748b) → 99 샴페인 골드(#e5b84b)
+ *  기존 파랑→회색→빨강 무지개 대신 옵시디언 네이비·로얄 골드 테마에 맞춘 절제된 1톤 그라데이션 */
 export function savantColor(pct: number): string {
   const t = Math.max(0, Math.min(99, pct)) / 99;
-  if (t <= 0.5) return mixHex('#3b82f6', '#94a3b8', t / 0.5);
-  return mixHex('#94a3b8', '#ef4444', (t - 0.5) / 0.5);
+  return mixHex('#64748b', '#e5b84b', t);
+}
+
+/** 백분위 원형 배지·칩 위 글자색 — 밝은 샴페인 골드 구간에서는 옵시디언 잉크, 낮은 구간은 화이트 */
+export function savantInkColor(pct: number): string {
+  const t = Math.max(0, Math.min(99, pct)) / 99;
+  return t >= 0.42 ? '#0b1120' : '#f8fafc';
 }
 
 /** 게이지 바 그라데이션용: 현재 백분위 색상 계열 */
 export function savantBarGradient(pct: number): string {
   const c = savantColor(pct);
-  return `linear-gradient(90deg, ${c}bf 0%, ${c} 100%)`;
+  return `linear-gradient(90deg, ${c}99 0%, ${c} 100%)`;
 }
 
 function batAvg(ab: number, h: number): number {

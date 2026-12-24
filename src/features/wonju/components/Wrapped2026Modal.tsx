@@ -16,6 +16,7 @@ import { useDialogA11y } from './Shared';
 import {
   savantBarGradient,
   savantColor,
+  savantInkColor,
   topPercentText,
   wrappedHeadline,
   type WrappedPlayerEntry,
@@ -607,8 +608,11 @@ export function Wrapped2026Modal({
                         />
                       </div>
                       <span
-                        className="w-9 h-9 rounded-full inline-flex items-center justify-center text-xs font-black text-white tabular-nums shrink-0 border border-white/20"
-                        style={{ backgroundColor: t.pct != null ? color : 'rgba(71,85,105,0.35)' }}
+                        className="w-9 h-9 rounded-full inline-flex items-center justify-center text-xs font-black tabular-nums shrink-0 border border-white/20"
+                        style={{
+                          backgroundColor: t.pct != null ? color : 'rgba(71,85,105,0.35)',
+                          color: t.pct != null ? savantInkColor(t.pct) : '#f8fafc',
+                        }}
                         title={t.pct != null ? `백분위 ${t.pct} · ${topPercentText(t.pct)}` : '표본 부족'}
                       >
                         {t.pct != null ? t.pct : '—'}

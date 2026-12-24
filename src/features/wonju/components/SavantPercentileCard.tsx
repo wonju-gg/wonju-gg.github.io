@@ -3,6 +3,7 @@ import { HelpTip } from './Shared';
 import {
   savantBarGradient,
   savantColor,
+  savantInkColor,
   topPercentText,
   type WrappedMetric,
   type WrappedPlayerEntry,
@@ -32,9 +33,10 @@ function PctBadge({ pct, size = 'md' }: { pct: number | null; size?: 'sm' | 'md'
   const color = savantColor(pct);
   return (
     <span
-      className={`inline-flex items-center justify-center rounded-full ${dim} font-black tabular-nums text-white shrink-0 border-2`}
+      className={`inline-flex items-center justify-center rounded-full ${dim} font-black tabular-nums shrink-0 border-2`}
       style={{
         backgroundColor: color,
+        color: savantInkColor(pct),
         borderColor: 'rgba(255,255,255,0.22)',
         boxShadow: `0 0 14px ${color}55`,
       }}
@@ -170,7 +172,7 @@ export function SavantPercentileCard({ entry }: { entry: WrappedPlayerEntry }) {
               </div>
               <div className="flex items-center gap-2">
                 <span className="text-[10px] text-ink-3 w-3 text-right tabular-nums">0</span>
-                <div className="relative flex-1 h-2.5 rounded-full bg-[#181920] border border-line/50 overflow-hidden">
+                <div className="relative flex-1 h-2.5 rounded-full bg-[#141c2c] border border-line/50 overflow-hidden">
                   <div
                     className="h-full rounded-full transition-all duration-500"
                     style={{
@@ -192,7 +194,7 @@ export function SavantPercentileCard({ entry }: { entry: WrappedPlayerEntry }) {
         <span className="text-[10px] text-ink-3 whitespace-nowrap">리그 하위</span>
         <div
           className="h-1.5 flex-1 rounded-full"
-          style={{ background: 'linear-gradient(90deg,#3b82f6,#94a3b8,#ef4444)' }}
+          style={{ background: 'linear-gradient(90deg,#64748b 0%,#e5b84b 100%)' }}
         />
         <span className="text-[10px] text-ink-3 whitespace-nowrap">리그 최상위</span>
       </div>

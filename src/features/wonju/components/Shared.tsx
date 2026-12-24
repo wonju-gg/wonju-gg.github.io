@@ -785,7 +785,6 @@ export function PlayerSearchSelect({
 }
 
 export function TierGuideModal({ open, onClose }: { open: boolean; onClose: () => void }) {
-  const [role, setRole] = useState<'BATTER' | 'PITCHER'>('BATTER');
   const [totalGames, setTotalGames] = useState(16);
   const [forfeitGames, setForfeitGames] = useState(0);
   const panelRef = useRef<HTMLDivElement>(null);
@@ -852,6 +851,11 @@ export function TierGuideModal({ open, onClose }: { open: boolean; onClose: () =
     { tier: 'C' as TierGrade, cut: `${bt.B}점 미만`, cutP: `${ptT.B}점 미만`, cls: 'text-slate-300' }
   ];
 
+  const detailWeightRows = [
+    { key: 'batter', title: '타자 상세 — EB-wOBA (100%)', tone: 'text-amber-300', rows: batterWeights },
+    { key: 'pitcher', title: '투수 상세 — 정석 투수 공식', tone: 'text-emerald-300', rows: pitcherWeights }
+  ];
+
   return (
     <div
       className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4"
@@ -872,8 +876,8 @@ export function TierGuideModal({ open, onClose }: { open: boolean; onClose: () =
               <Award className="w-4 h-4 text-gold" />
             </div>
             <div>
-              <h2 id="tier-guide-modal-title" className="text-base font-bold text-white">원주시 사회인야구 W-Score 100 · 20–80 점수표 & 규정</h2>
-              <p className="text-[11px] text-slate-400">2008~2026 원주 실측 분포(시즌/통산)와 WBSA 공식 규정 기반 통일 평가 기준</p>
+              <h2 id="tier-guide-modal-title" className="text-base font-bold text-white">티어 점수 &amp; 규정 안내</h2>
+              <p className="text-[11px] text-slate-400">2008~2026 원주 기록 기준 · 50점이 평균</p>
             </div>
           </div>
           <button
@@ -886,105 +890,48 @@ export function TierGuideModal({ open, onClose }: { open: boolean; onClose: () =
         </div>
 
         <div className="p-5 overflow-y-auto space-y-5 text-xs">
-          {/* 1. W-Score 100 & 20-80 */}
-          <div className="bg-canvas rounded-xl p-4 border border-line/70 space-y-2.5">
+          {/* 1. 점수는 어떻게 매기나요? */}
+          <div className="bg-canvas rounded-xl p-4 border border-line/70 space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <h3 className="text-sm font-extrabold text-white">1. W-Score 100 &amp; 20–80 스카우팅 기준</h3>
-              <span className="text-[11px] font-bold px-2 py-0.5 rounded bg-brand/20 text-brand-soft">타자·투수 공통 평균 = 50.0점</span>
+              <h3 className="text-sm font-extrabold text-white">1. 점수는 어떻게 매기나요?</h3>
+              <span className="text-[11px] font-bold px-2 py-0.5 rounded bg-brand/20 text-brand-soft">50점이 평균</span>
             </div>
-            <p className="text-ink-2 leading-relaxed">
-              원주시 2008~2026, 2010 제외 실측 규정 충족자 분포를 바탕으로, 타자와 투수 모두 <strong className="text-white">규정 풀 평균 = 50.0점</strong>이 되도록
-              표준화한 뒤 소표본 수축을 거쳐 <strong className="text-white">W-Score(0–100점)</strong> 및 <strong className="text-white">20–80 스케일</strong>(50 + (점수 − 50) × 0.9)을 산출합니다.
-            </p>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-              <div className="bg-card rounded-lg p-2.5 border border-amber-400/25">
-                <p className="text-[11px] font-bold text-amber-300">타자 티어 = EB-wOBA</p>
-                <p className="text-[11px] text-ink-2 leading-relaxed mt-1">타점·팀 운을 뺀 순수 개인 득점 기여도(EB-wOBA · 출루·장타·선구안)</p>
+              <div className="bg-card rounded-lg p-3 border border-amber-400/25">
+                <p className="text-[12px] font-bold text-amber-300">타자 · 개인 타격 실력</p>
+                <p className="text-[11px] text-ink-2 leading-relaxed mt-1">
+                  안타·장타·볼넷·사구로 만든 <strong className="text-white">순수 출루·장타력(EB-wOBA)</strong>만 봅니다.
+                </p>
+                <p className="text-[11px] text-ink-3 leading-relaxed mt-0.5">타점·도루 같은 팀 상황 기록은 빼요.</p>
               </div>
-              <div className="bg-card rounded-lg p-2.5 border border-emerald-400/25">
-                <p className="text-[11px] font-bold text-emerald-300">투수 티어 = 정석 투수 공식</p>
-                <p className="text-[11px] text-ink-2 leading-relaxed mt-1">승패 운을 뺀 순수 투구 실력(FIP7 45% · ERA7 30% · WHIP 15% · 이닝소화 10%)</p>
+              <div className="bg-card rounded-lg p-3 border border-emerald-400/25">
+                <p className="text-[12px] font-bold text-emerald-300">투수 · 순수 투구 실력</p>
+                <p className="text-[11px] text-ink-2 leading-relaxed mt-1">
+                  <strong className="text-white">수비무관 자책(FIP7) 45% · 평균자책 30% · 이닝당 주자 15% · 이닝 10%</strong>로 봅니다.
+                </p>
+                <p className="text-[11px] text-ink-3 leading-relaxed mt-0.5">승패 운은 빼요.</p>
               </div>
             </div>
-            <p className="text-[11px] text-amber-200/90 bg-amber-500/10 border border-amber-400/25 rounded-lg px-3 py-2 leading-relaxed">
-              • <strong className="text-amber-300">통합 기준 &amp; 비공식 안내</strong>: 시즌(정식경기×2, 투수는 1/2 이상 등판 포함)·통산(300타석/60이닝)·프로필·TOP 4 모두 동일한
-              W-Score 100 기준을 적용합니다. 2026 TOP 4는 <strong className="text-white">북원(2부) · 영서(3부)</strong>를 분리 선정하며,
-              W-Score와 티어는 협회 공식 시상이 아닌 데이터 분석 참고 지표입니다.
+            <p className="text-[11px] text-ink-2 bg-card rounded-lg border border-line/60 px-3 py-2 leading-relaxed">
+              경기가 적을수록 과대·과소평가를 막기 위해 평균 쪽으로 살짝 보정합니다.
             </p>
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 pt-1">
-              <div className="bg-card rounded-lg p-2.5 text-center">
-                <p className="text-[11px] text-ink-3">상위 3% · 타자 {bt['S+']}점+ · 투수 {ptT['S+']}점+</p>
-                <p className="font-black text-rose-300">S+ 초월 레전드</p>
-              </div>
-              <div className="bg-card rounded-lg p-2.5 text-center">
-                <p className="text-[11px] text-ink-3">상위 18% · 타자 {bt['A+']}점+ · 투수 {ptT['A+']}점+</p>
-                <p className="font-black text-amber-300">S ~ A+ 올스타</p>
-              </div>
-              <div className="bg-card rounded-lg p-2.5 text-center">
-                <p className="text-[11px] text-ink-3">상위 50% · 타자 {bt['B+']}점+ · 투수 {ptT['B+']}점+</p>
-                <p className="font-black text-emerald-300">B+ ~ A 주전급</p>
-              </div>
-              <div className="bg-card rounded-lg p-2.5 text-center">
-                <p className="text-[11px] text-ink-3">그 아래 · B ~ C</p>
-                <p className="font-black text-slate-300">B ~ C 육성형</p>
-              </div>
-            </div>
-            <p className="text-[11px] text-ink-3 leading-relaxed pt-1">
-              • <strong className="text-slate-300">반짝 성적 거품 방지(표본 수축)</strong>: 타자 PA/(PA+25·통산 60), 투수 아웃/(아웃+36·통산 90)으로 표본이 적을수록 평균(50.0점)으로 수축합니다.
+            <p className="text-[11px] text-ink-3 leading-relaxed">
+              시즌·통산·프로필·TOP 4 모두 같은 기준이고, <strong className="text-slate-200">최신 시즌 TOP 4</strong>는{' '}
+              <strong className="text-slate-200">북원(2부) · 영서(3부)</strong>를 나눠 뽑습니다. 점수와 티어는 협회 공식 시상이 아닌
+              데이터 분석 참고 지표입니다.
             </p>
           </div>
 
-          {/* 2. 항목별 배점표 */}
-          <div className="space-y-2.5">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <h3 className="text-sm font-extrabold text-white">2. 항목별 가중치 &amp; 원주 실측 기준선</h3>
-              <div className="inline-flex bg-card-2 border border-line/70 p-1 rounded-xl shrink-0">
-                <button
-                  onClick={() => setRole('BATTER')}
-                  className={`h-10 px-3.5 rounded-lg text-sm font-semibold whitespace-nowrap transition-colors ${
-                    role === 'BATTER' ? 'bg-slate-100 text-slate-900 shadow-sm' : 'text-ink-2 hover:text-white'
-                  }`}
-                >
-                  타자 기준표
-                </button>
-                <button
-                  onClick={() => setRole('PITCHER')}
-                  className={`h-10 px-3.5 rounded-lg text-sm font-semibold whitespace-nowrap transition-colors ${
-                    role === 'PITCHER' ? 'bg-slate-100 text-slate-900 shadow-sm' : 'text-ink-2 hover:text-white'
-                  }`}
-                >
-                  투수 기준표
-                </button>
-              </div>
-            </div>
-
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-              {(role === 'BATTER' ? batterWeights : pitcherWeights).map((item) => (
-                <div key={item.name} className="bg-canvas border border-line/70 rounded-xl p-3 flex items-start justify-between gap-2">
-                  <div className="min-w-0">
-                    <div className="font-bold text-white">{item.name}</div>
-                    <p className="text-[11px] text-ink-2 mt-0.5">{item.desc}</p>
-                    <p className="text-[11px] text-ink-3 mt-1">원주 평균: <span className="font-mono text-slate-300">{item.avg}</span></p>
-                  </div>
-                  <span className="shrink-0 px-2 py-0.5 rounded-md bg-brand/20 text-brand-soft font-mono font-black">
-                    {item.weight}
-                  </span>
-                </div>
-              ))}
-            </div>
-          </div>
-
-          {/* 3. 7티어 커트라인 표 */}
+          {/* 2. 티어 등급 기준표 */}
           <div className="space-y-2">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <h3 className="text-sm font-extrabold text-white">3. 7단계 티어 커트라인 (타자·투수 각 점수 분포 기준)</h3>
+              <h3 className="text-sm font-extrabold text-white">2. 티어 등급 기준표</h3>
               <span className="text-[11px] text-ink-3">
-                시즌 = 정식경기×2·투수 1/2등판 (폴백 {TIER_RULE_SUMMARY.batter.minPaSeason}PA/{formatInnings(TIER_RULE_SUMMARY.pitcher.minOutsSeason)}IP) · 통산 = {TIER_RULE_SUMMARY.batter.minPaCareer}PA/{formatInnings(TIER_RULE_SUMMARY.pitcher.minOutsCareer)}IP
+                시즌 = 정식경기×2·투수 1/2 이상 등판 (폴백 {TIER_RULE_SUMMARY.batter.minPaSeason}타석/
+                {formatInnings(TIER_RULE_SUMMARY.pitcher.minOutsSeason)}이닝) · 통산 = {TIER_RULE_SUMMARY.batter.minPaCareer}
+                타석/{formatInnings(TIER_RULE_SUMMARY.pitcher.minOutsCareer)}이닝
               </span>
             </div>
-            <p className="text-[11px] text-ink-3 leading-relaxed">
-              커트라인은 새 점수 분포(2008~2026, 2010 제외 규정 충족 시즌 4,496타자행·438투수행)의 상위 3 / 8 / 18 / 32 / 50 / 72% 분위수입니다. 타자(EB-wOBA)와 투수(FIP7·ERA7·WHIP·이닝)는 점수 분포가 달라 컷을 따로 둡니다.
-            </p>
             <p className="sm:hidden text-[11px] text-ink-3 text-right">좌우로 스크롤하여 전체 표를 확인하세요</p>
             <div className="overflow-x-auto rounded-xl border border-line/70 bg-canvas">
               <table className="w-full min-w-[540px] text-left border-collapse tabular-nums">
@@ -992,9 +939,9 @@ export function TierGuideModal({ open, onClose }: { open: boolean; onClose: () =
                   <tr className="bg-black/30 text-[11px] text-ink-2 border-b border-line/70 whitespace-nowrap">
                     <th className="py-2 px-3">티어</th>
                     <th className="py-2 px-3">등급 · 비율</th>
-                    <th className="py-2 px-3 text-right">타자 W-Score</th>
-                    <th className="py-2 px-3 text-right">투수 W-Score</th>
-                    <th className="py-2 px-3 min-w-[180px]">한줄 코멘트</th>
+                    <th className="py-2 px-3 text-right">타자 점수</th>
+                    <th className="py-2 px-3 text-right">투수 점수</th>
+                    <th className="py-2 px-3 min-w-[180px]">한 줄 설명</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-line/50">
@@ -1018,10 +965,10 @@ export function TierGuideModal({ open, onClose }: { open: boolean; onClose: () =
             </div>
           </div>
 
-          {/* 4. 우리 팀 WBSA 공식 규정타석·규정이닝 계산기 */}
+          {/* 3. 규정타석 · 규정이닝 계산기 */}
           <div className="bg-canvas rounded-xl p-4 border border-line/70 space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <h3 className="text-sm font-extrabold text-white">4. 우리 팀 WBSA 공식 규정타석·규정이닝 계산기</h3>
+              <h3 className="text-sm font-extrabold text-white">3. 규정타석 · 규정이닝 계산기</h3>
               <span className="text-[11px] text-ink-3">정식경기 = 총경기 − 몰수경기 · 7이닝 기본({pt.basisInnings}회)</span>
             </div>
             <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2.5 items-center">
@@ -1079,10 +1026,63 @@ export function TierGuideModal({ open, onClose }: { open: boolean; onClose: () =
                 • <strong className="text-emerald-300">방어율상(제10조 4항 ③)</strong>: 규정이닝(<strong className="text-slate-300">{reqIp}.0이닝</strong>) 충족 + 리그 정식경기 1/2 이상(<strong className="text-slate-300">{minPitchAppearances}경기 이상</strong>, 소수점 버림) 투수 등판.
               </p>
               <p>
-                • 정식경기 성립 전 몰수승 당일 출전 자격 선수는 출전으로 인정(제10조 4항 ⑩), 기록실 오더 제출 후 교체 선수는 미인정(제7조 5항) · 기준: WBSA 대회요강({LEAGUE_RULES.gameRules.rulesRevision} 개정).
+                • 정식경기 성립 전 몰수승 당일 출전 자격 선수는 출전으로 인정(제10조 4항 ⑩), 기록실 오더 제출 후 교체 선수는 미인정(제7조 5항) · 기준: 원주시야구소프트볼협회 대회요강({LEAGUE_RULES.gameRules.rulesRevision} 개정).
               </p>
             </div>
           </div>
+
+          {/* 접이식: 자세한 계산 기준 */}
+          <details className="group bg-canvas rounded-xl border border-line/70">
+            <summary className="cursor-pointer select-none list-none [&::-webkit-details-marker]:hidden px-4 py-3 flex items-center justify-between gap-2 text-sm font-bold text-ink-2 hover:text-white transition-colors">
+              <span className="inline-flex items-center gap-1.5">
+                <BookOpen className="w-4 h-4 text-brand-soft shrink-0" />
+                자세한 계산 기준 보기
+              </span>
+              <ChevronDown className="w-4 h-4 text-ink-3 transition-transform group-open:rotate-180" />
+            </summary>
+            <div className="px-4 pb-4 pt-3 border-t border-line/60 space-y-4 text-[11px] text-ink-2 leading-relaxed">
+              <div className="space-y-1.5">
+                <p className="font-bold text-slate-200">점수 계산 (W-Score 100)</p>
+                <p>
+                  원주시 2008~2026(2010 제외) 규정 충족 선수 분포를 기준으로, 타자·투수 모두 <strong className="text-white">규정 풀 평균 = 50.0점</strong>이
+                  되도록 표준화한 0~100점 점수입니다. 미국식 스카우팅 <strong className="text-white">20–80 스케일</strong>은 50 + (점수 − 50) × 0.9로
+                  환산합니다.
+                </p>
+                <p>
+                  <strong className="text-slate-300">반짝 성적 거품 방지(표본 수축)</strong>: 타자 PA/(PA+25·통산 60), 투수 아웃/(아웃+36·통산 90)으로
+                  표본이 적을수록 평균(50.0점)으로 수축합니다.
+                </p>
+              </div>
+
+              {detailWeightRows.map((group) => (
+                <div key={group.key} className="space-y-1.5">
+                  <p className={`font-bold ${group.tone}`}>{group.title}</p>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                    {group.rows.map((item) => (
+                      <div key={item.name} className="bg-card border border-line/70 rounded-lg p-2.5">
+                        <div className="flex items-start justify-between gap-2">
+                          <span className="font-bold text-white">{item.name}</span>
+                          <span className="shrink-0 px-2 py-0.5 rounded-md bg-brand/20 text-brand-soft font-mono font-black text-[11px]">
+                            {item.weight}
+                          </span>
+                        </div>
+                        <p className="text-[11px] text-ink-2 mt-0.5">{item.desc}</p>
+                        <p className="text-[11px] text-ink-3 mt-1">원주 평균: <span className="font-mono text-slate-300">{item.avg}</span></p>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              ))}
+
+              <div className="space-y-1">
+                <p className="font-bold text-slate-200">티어 커트라인 기준</p>
+                <p>
+                  커트라인은 2008~2026, 2010 제외 규정 충족 시즌 기록(4,496타자행 · 438투수행)의 상위 3 / 8 / 18 / 32 / 50 / 72% 분위수입니다.
+                  타자(EB-wOBA)와 투수(FIP7·ERA7·WHIP·이닝)는 점수 분포가 달라 컷을 따로 둡니다.
+                </p>
+              </div>
+            </div>
+          </details>
         </div>
       </div>
     </div>

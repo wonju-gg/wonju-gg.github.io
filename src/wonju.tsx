@@ -328,8 +328,7 @@ export default function App() {
       <footer className="border-t border-line/80 bg-canvas/85 mt-8 sm:mt-10">
         <div className="max-w-[1240px] mx-auto px-3 sm:px-4 py-4 space-y-2 text-[11px] text-ink-3 text-center">
           <div className="flex flex-col sm:flex-row flex-wrap items-center justify-center gap-x-1.5 gap-y-0.5">
-            <span>WONJU.GG · 원주시 사회인야구 비공식 데이터 기록실</span>
-            <span className="text-ink-3/70">북원리그 2부 · 영서리그 3부</span>
+            <span>WONJU.GG · 북원리그 2부 · 영서리그 3부</span>
           </div>
           <div className="flex flex-wrap items-center justify-center gap-x-3 gap-y-2">
             {/* 모바일에서는 상단 헤더 대신 여기서 TODAY/ALL 조회수를 보여준다 */}
@@ -339,7 +338,7 @@ export default function App() {
             </span>
           </div>
           <p className="text-[10px] text-ink-3/85 leading-relaxed text-center max-w-2xl mx-auto">
-            WONJU.GG · 원주시야구소프트볼협회 비공식 기록실 · 원천: 게임원 공개 기록 · 정정 요청은 제보함
+            원주시야구소프트볼협회 비공식 기록실 · 원천: 게임원 공개 기록 · 정정 요청은 제보함
           </p>
         </div>
       </footer>

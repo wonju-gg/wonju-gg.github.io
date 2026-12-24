@@ -1,4 +1,5 @@
 import { memo, useCallback, useEffect, useMemo, useState } from 'react';
+import { CustomSelectSheet } from './CustomSelectSheet';
 import { ChevronLeft, ChevronRight, Compass, ShieldAlert } from 'lucide-react';
 import {
   loadPitcherBipSolo,
@@ -330,7 +331,7 @@ const StaticStadiumLayer = memo(function StaticStadiumLayer({ playerId }: { play
           dominantBaseline="central"
           fill="#94a3b8"
           fillOpacity="0.72"
-          fontSize="9.5"
+          fontSize="11"
           fontWeight="700"
           className="pointer-events-none"
         >
@@ -725,30 +726,29 @@ export const SprayChartCard = memo(function SprayChartCard({ playerId, playerNam
                         <ChevronLeft className="w-3.5 h-3.5" />
                       </button>
 
-                      <select
-                        aria-label="타구 스프레이 차트 연도 선택"
+                      <CustomSelectSheet
+                        ariaLabel="타구 스프레이 차트 연도 선택"
+                        sheetTitle="연도 선택"
                         value={isYearActive ? selectedScope : 'career'}
-                        onChange={(e) => {
-                          setSelectedScope(e.target.value);
+                        onChange={(v) => {
+                          setSelectedScope(v);
                           setHoverDot(null);
                         }}
-                        className={`rounded-md px-2.5 py-1 text-xs font-bold outline-none cursor-pointer transition-colors ${
+                        options={[
+                          ...(scopes.includes('career')
+                            ? [{ value: 'career', label: `연도별 (${yearScopes.length}시즌)` }]
+                            : []),
+                          ...yearScopes.map((yr) => ({
+                            value: yr,
+                            label: `${yr}년 · ${scopeCounts[yr] ?? 0}타구`
+                          }))
+                        ]}
+                        className={`rounded-md px-2.5 py-1 text-xs font-bold cursor-pointer transition-colors ${
                           isYearActive
                             ? 'bg-brand text-white'
                             : 'bg-card-2 text-slate-200 hover:text-white'
                         }`}
-                      >
-                        {scopes.includes('career') && (
-                          <option value="career" className="bg-card text-slate-200">
-                            연도별 ({yearScopes.length}시즌)
-                          </option>
-                        )}
-                        {yearScopes.map((yr) => (
-                          <option key={yr} value={yr} className="bg-card text-slate-200">
-                            {yr}년 · {scopeCounts[yr] ?? 0}타구
-                          </option>
-                        ))}
-                      </select>
+                      />
 
                       <button
                         type="button"

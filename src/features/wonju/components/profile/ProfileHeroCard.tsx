@@ -113,7 +113,7 @@ export function ProfileHeroCard({
           <span className="text-lg sm:text-2xl font-black text-white leading-none">
             {selectedPlayer.backNumber != null
               ? selectedPlayer.backNumber
-              : selectedPlayer.name.slice(0, 1)}
+              : '—'}
           </span>
           <span className="text-[10px] sm:text-[11px] font-extrabold text-brand-soft mt-0.5 leading-none">
             {selectedPlayer.type === "BATTER" ? "타자" : "투수"}
@@ -222,7 +222,7 @@ export function ProfileHeroCard({
                   출루+장타{" "}
                   <span className="text-slate-600 font-mono">OPS</span>
                 </p>
-                <span className="sm:hidden text-[9px] font-extrabold text-brand-soft whitespace-nowrap">
+                <span className="sm:hidden text-[11px] font-extrabold text-brand-soft whitespace-nowrap">
                   {basisShort}
                 </span>
                 <span className="hidden sm:inline text-[10px] font-extrabold text-brand-soft whitespace-nowrap">
@@ -238,7 +238,7 @@ export function ProfileHeroCard({
                 <p className="text-[10px] sm:text-[11px] font-semibold text-ink-2 leading-tight">
                   타율 (안타 확률)
                 </p>
-                <span className="sm:hidden text-[9px] font-extrabold text-brand-soft whitespace-nowrap">
+                <span className="sm:hidden text-[11px] font-extrabold text-brand-soft whitespace-nowrap">
                   {basisShort}
                 </span>
                 <span className="hidden sm:inline text-[10px] font-extrabold text-brand-soft whitespace-nowrap">
@@ -254,7 +254,7 @@ export function ProfileHeroCard({
                 <p className="text-[10px] sm:text-[11px] font-semibold text-ink-2 leading-tight">
                   홈런 / 타점 / 총루타
                 </p>
-                <span className="sm:hidden text-[9px] font-extrabold text-brand-soft whitespace-nowrap">
+                <span className="sm:hidden text-[11px] font-extrabold text-brand-soft whitespace-nowrap">
                   {basisShort}
                 </span>
                 <span className="hidden sm:inline text-[10px] font-extrabold text-brand-soft whitespace-nowrap">
@@ -298,7 +298,7 @@ export function ProfileHeroCard({
                 <p className="text-[10px] sm:text-[11px] font-semibold text-ink-2 leading-tight">
                   출루율 / 볼삼비
                 </p>
-                <span className="sm:hidden text-[9px] font-extrabold text-brand-soft whitespace-nowrap">
+                <span className="sm:hidden text-[11px] font-extrabold text-brand-soft whitespace-nowrap">
                   {basisShort}
                 </span>
                 <span className="hidden sm:inline text-[10px] font-extrabold text-brand-soft whitespace-nowrap">
@@ -320,7 +320,7 @@ export function ProfileHeroCard({
                 <p className="text-[10px] sm:text-[11px] font-semibold text-ink-2 leading-tight">
                   평균자책 ({eraBasis}이닝)
                 </p>
-                <span className="sm:hidden text-[9px] font-extrabold text-brand-soft whitespace-nowrap">
+                <span className="sm:hidden text-[11px] font-extrabold text-brand-soft whitespace-nowrap">
                   {basisShort}
                 </span>
                 <span className="hidden sm:inline text-[10px] font-extrabold text-brand-soft whitespace-nowrap">
@@ -337,7 +337,7 @@ export function ProfileHeroCard({
                   이닝당 주자{" "}
                   <span className="text-slate-600 font-mono">WHIP</span>
                 </p>
-                <span className="sm:hidden text-[9px] font-extrabold text-brand-soft whitespace-nowrap">
+                <span className="sm:hidden text-[11px] font-extrabold text-brand-soft whitespace-nowrap">
                   {basisShort}
                 </span>
                 <span className="hidden sm:inline text-[10px] font-extrabold text-brand-soft whitespace-nowrap">
@@ -353,7 +353,7 @@ export function ProfileHeroCard({
                 <p className="text-[10px] sm:text-[11px] font-semibold text-ink-2 leading-tight">
                   승 - 패 - 세이브
                 </p>
-                <span className="sm:hidden text-[9px] font-extrabold text-brand-soft whitespace-nowrap">
+                <span className="sm:hidden text-[11px] font-extrabold text-brand-soft whitespace-nowrap">
                   {basisShort}
                 </span>
                 <span className="hidden sm:inline text-[10px] font-extrabold text-brand-soft whitespace-nowrap">
@@ -370,7 +370,7 @@ export function ProfileHeroCard({
                 <p className="text-[10px] sm:text-[11px] font-semibold text-ink-2 leading-tight">
                   소화 이닝 / 탈삼진
                 </p>
-                <span className="sm:hidden text-[9px] font-extrabold text-brand-soft whitespace-nowrap">
+                <span className="sm:hidden text-[11px] font-extrabold text-brand-soft whitespace-nowrap">
                   {basisShort}
                 </span>
                 <span className="hidden sm:inline text-[10px] font-extrabold text-brand-soft whitespace-nowrap">

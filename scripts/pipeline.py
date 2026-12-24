@@ -7,7 +7,7 @@
 
 `--all` 의존성 순서
   build_game_ml.py → build_gold_glove.py → build_badges.py → build_lineup_defense.py
-  → build_wrapped_2026.py → build_player_splits.py → build_season_sim_2027.py
+  → build_wrapped_2026.py → build_player_splits.py
   → build_hall_of_fame.py → check_data_integrity.py → --manifest
 """
 
@@ -39,7 +39,7 @@ from core.loader import DATA, EXCLUDED_SEASONS  # noqa: E402
 MANIFEST_PATH = DATA / "manifest.json"
 KST = timezone(timedelta(hours=9))
 
-#: `--all` 의존성 순서 (build_game_ml → gold_glove → badges → lineup_defense → wrapped → splits → sim_2027 → hall_of_fame)
+#: `--all` 의존성 순서 (build_game_ml → gold_glove → badges → lineup_defense → wrapped → splits → hall_of_fame)
 BUILD_ORDER: tuple[str, ...] = (
     "build_game_ml.py",
     "build_gold_glove.py",
@@ -47,7 +47,6 @@ BUILD_ORDER: tuple[str, ...] = (
     "build_lineup_defense.py",
     "build_wrapped_2026.py",
     "build_player_splits.py",
-    "build_season_sim_2027.py",
     "build_hall_of_fame.py",
 )
 

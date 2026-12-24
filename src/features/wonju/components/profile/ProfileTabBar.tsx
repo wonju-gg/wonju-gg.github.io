@@ -1,3 +1,5 @@
+import { CustomSelectSheet } from '../CustomSelectSheet';
+
 export type ProfileTabBarProps = {
   profileTab: 'summary' | 'scout' | 'records';
   setProfileTab: (tab: 'summary' | 'scout' | 'records') => void;
@@ -49,22 +51,26 @@ export function ProfileTabBar({
               </div>
 
               <div className="flex flex-wrap items-center gap-2">
-                <label className="inline-flex items-center gap-1.5">
+                <div className="inline-flex items-center gap-1.5">
                   <span className="text-[11px] font-semibold text-ink-2 whitespace-nowrap">조회 기간</span>
-                  <select
+                  <CustomSelectSheet
                     value={profilePeriod}
-                    onChange={(e) => setProfilePeriod(e.target.value)}
-                    aria-label="조회 기간 선택"
-                    className="bg-canvas border border-line rounded-lg px-3 py-1.5 text-xs font-bold text-slate-200 outline-none focus:border-brand"
-                  >
-                    <option value="ALL">전체 시즌 합산 ({profileData.uniqueYears.length}시즌)</option>
-                    {profileData.uniqueYears.map((y: string) => (
-                      <option key={y} value={y}>
-                        {y} 시즌만 보기
-                      </option>
-                    ))}
-                  </select>
-                </label>
+                    onChange={setProfilePeriod}
+                    ariaLabel="조회 기간 선택"
+                    sheetTitle="조회 기간"
+                    options={[
+                      {
+                        value: 'ALL',
+                        label: `전체 시즌 합산 (${profileData.uniqueYears.length}시즌)`
+                      },
+                      ...profileData.uniqueYears.map((y: string) => ({
+                        value: y,
+                        label: `${y} 시즌만 보기`
+                      }))
+                    ]}
+                    className="bg-canvas border border-line rounded-lg px-3 py-1.5 text-xs font-bold text-slate-200 hover:border-slate-500"
+                  />
+                </div>
                 {selectedPlayer.type === 'PITCHER' && (
                   <div className="inline-flex items-center gap-1 bg-canvas p-1 rounded-lg">
                     <span className="text-[11px] text-ink-2 px-2 whitespace-nowrap">자책 기준</span>

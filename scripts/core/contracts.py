@@ -138,14 +138,6 @@ CONTRACTS: tuple[CoreContract, ...] = (
         ),
     ),
     CoreContract(
-        key="sim_2027",
-        path="games/sim_2027.json",
-        required_keys=("meta", "leagues"),
-        min_counts=(("leagues", 2),),
-        schema_version=1,
-        exclusion_rule="meta.excludedSeasons 에 2010 포함 · baseSeason 2026(2010 없음)",
-    ),
-    CoreContract(
         key="hall_of_fame",
         path="games/hall_of_fame.json",
         required_keys=("meta", "legends", "clubs"),
@@ -277,11 +269,6 @@ def _check_2010_rule(contract: CoreContract, data: Any) -> list[str]:
                     bad_pairs.append(pair)
         if bad_pairs:
             errs.append(f"{label} xwobaCv.pairsTested 에 2010 쌍이 남아 있습니다: {bad_pairs}")
-    elif key == "sim_2027":
-        if 2010 not in _ints(meta.get("excludedSeasons")):
-            errs.append(f"{label} meta.excludedSeasons 에 2010 이 없습니다")
-        if str(meta.get("baseSeason")) != "2026":
-            errs.append(f"{label} meta.baseSeason 이 2026 이 아닙니다: {meta.get('baseSeason')!r}")
     elif key == "hall_of_fame":
         seasons = {str(s) for s in (meta.get("seasons") or [])}
         if "2010" in seasons:

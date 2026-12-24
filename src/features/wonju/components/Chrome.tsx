@@ -567,7 +567,7 @@ export function PlayerAvatar({ player, size = 'md' }: { player: any; size?: 'md'
     <div
       className={`${box} shrink-0 rounded-md bg-card-2 border border-line/60 flex items-center justify-center font-black text-white`}
     >
-      {player.backNumber != null ? player.backNumber : player.name.slice(0, 1)}
+      {player.backNumber != null ? player.backNumber : '—'}
     </div>
   );
 }

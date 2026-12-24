@@ -28,6 +28,7 @@ import { RecordsPitcherBoards } from './records/RecordsPitcherBoards';
 import { RecordsTeamTitlesBoard } from './records/RecordsTeamTitlesBoard';
 import { RecordsPlayoffSummary } from './records/RecordsPlayoffSummary';
 import { HallOfFamePanel } from './HallOfFamePanel';
+import { RecordsSkeleton } from './Skeleton';
 
 // ============================================================================
 // 역대 기록실: KBO 기록실처럼 [연도 · 선수 · 소속 · 타수 · 안타 · 타율] 중심으로
@@ -269,10 +270,7 @@ export default function RecordsView({
         />
 
         {mode !== 'year' && !allYearsLoaded && archiveLoading ? (
-          <section className="bg-card rounded-xl py-12 px-4 text-center">
-            <p className="text-sm font-bold text-white">역대 시즌 기록을 불러오는 중...</p>
-            <p className="mt-1.5 text-xs text-ink-2">2008~2026 전체 시즌 데이터를 준비하고 있습니다.</p>
-          </section>
+          <RecordsSkeleton label="역대 시즌 기록을 불러오는 중..." />
         ) : position === 'BATTER' ? (
           <RecordsBatterBoards
             mode={mode}

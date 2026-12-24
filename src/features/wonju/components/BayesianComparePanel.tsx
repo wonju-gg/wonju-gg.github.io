@@ -853,7 +853,7 @@ export function BayesianSameRolePanel({
               y={svgH - 6}
               textAnchor="middle"
               fill="#9e9eb1"
-              fontSize="10"
+              fontSize="11"
               fontFamily="ui-monospace, monospace"
             >
               {analysis.formatVal(t)}

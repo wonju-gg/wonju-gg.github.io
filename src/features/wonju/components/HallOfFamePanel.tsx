@@ -326,7 +326,7 @@ function BatterLegendCard({
           </p>
         </div>
         <div className="shrink-0 text-right">
-          <p className="text-[9px] font-bold text-amber-300/80 leading-none">명예 지수</p>
+          <p className="text-[11px] font-bold text-amber-300/80 leading-none">명예 지수</p>
           <p className="mt-0.5 text-lg font-black text-amber-200 tabular-nums leading-none">{b.hofScore.toFixed(1)}</p>
         </div>
       </div>
@@ -415,7 +415,7 @@ function PitcherLegendCard({
           </p>
         </div>
         <div className="shrink-0 text-right">
-          <p className="text-[9px] font-bold text-amber-300/80 leading-none">명예 지수</p>
+          <p className="text-[11px] font-bold text-amber-300/80 leading-none">명예 지수</p>
           <p className="mt-0.5 text-lg font-black text-amber-200 tabular-nums leading-none">{p.hofScore.toFixed(1)}</p>
         </div>
       </div>
@@ -479,7 +479,7 @@ function ClubLegendCard({
           <div className="flex items-center gap-1.5 min-w-0">
             <h4 className="text-[13px] font-black text-white truncate">{club.name}</h4>
             {club.group === 'legacy' && (
-              <span className="shrink-0 rounded px-1 py-0.5 text-[9px] font-bold bg-amber-300/15 border border-amber-300/30 text-amber-200 leading-none">
+              <span className="shrink-0 rounded px-1 py-0.5 text-[11px] font-bold bg-amber-300/15 border border-amber-300/30 text-amber-200 leading-none">
                 명문
               </span>
             )}
@@ -578,7 +578,7 @@ function ClubLegendCard({
 function StatCell({ label, value, accent = false }: { label: string; value: string; accent?: boolean }) {
   return (
     <div className="rounded-lg bg-canvas/70 border border-line/50 px-1 py-1.5">
-      <p className="text-[9px] text-ink-3 font-bold leading-none">{label}</p>
+      <p className="text-[11px] text-ink-3 font-bold leading-none">{label}</p>
       <p className={`mt-1 text-[13px] font-black tabular-nums leading-none ${accent ? 'text-amber-200' : 'text-white'}`}>
         {value}
       </p>

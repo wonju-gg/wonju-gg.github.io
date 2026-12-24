@@ -27,6 +27,7 @@ import { ProfileEligibilityCard } from './profile/ProfileEligibilityCard';
 import { ProfileMilestonesCard } from './profile/ProfileMilestonesCard';
 import { ProfileSeasonTable } from './profile/ProfileSeasonTable';
 
+import { ProfileSkeleton } from './Skeleton';
 const POS_LABEL_MAP: Record<string, string> = {
   투: '투수',
   포: '포수',
@@ -287,10 +288,7 @@ export default function ProfileView({
   if (selectedPlayerLoading) {
     return (
       <div className="space-y-5">
-        <section className="bg-card rounded-xl p-10 text-center">
-          <h1 className="text-base font-black text-white">선수 시즌 기록 불러오는 중...</h1>
-          <p className="mt-2 text-xs text-ink-2">해당 선수의 시즌별 기록을 불러오고 있습니다.</p>
-        </section>
+        <ProfileSkeleton label="선수 시즌 기록 불러오는 중..." />
       </div>
     );
   }

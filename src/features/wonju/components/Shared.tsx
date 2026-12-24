@@ -430,7 +430,7 @@ export function TierBadge({ tier, size = 'md' }: { tier: string; size?: 'sm' | '
   }
   return (
     <span
-      className={`inline-flex items-center justify-center rounded-full bg-slate-900/75 text-slate-500 border border-line whitespace-nowrap ${sizeClass}`}
+      className={`inline-flex items-center justify-center rounded-full bg-slate-900/75 text-slate-400 border border-line whitespace-nowrap ${sizeClass}`}
       title={tip}
     >
       미달
@@ -538,7 +538,7 @@ export function StatTh({
           <ArrowUpDown className="w-2.5 h-2.5 text-slate-600" />
         )}
       </div>
-      {sub && <div className="text-[11px] font-mono text-slate-500 font-medium leading-tight mt-0.5">{sub}</div>}
+      {sub && <div className="text-[11px] font-mono text-slate-400 font-medium leading-tight mt-0.5">{sub}</div>}
     </th>
   );
 }
@@ -679,7 +679,7 @@ export function PlayerSearchSelect({
         onClick={() => setOpen(true)}
         className={`flex items-center gap-2 bg-canvas border border-line ${borderFocus} rounded-xl px-3 py-2.5 cursor-text transition-colors`}
       >
-        <Search className="w-4 h-4 text-slate-500 shrink-0" />
+        <Search className="w-4 h-4 text-slate-400 shrink-0" />
         <input
           type="text"
           role="combobox"
@@ -696,9 +696,9 @@ export function PlayerSearchSelect({
             setOpen(true);
           }}
           placeholder={placeholder}
-          className="w-full min-w-0 bg-transparent text-xs sm:text-sm font-bold text-white placeholder:text-slate-500 outline-none truncate"
+          className="w-full min-w-0 bg-transparent text-xs sm:text-sm font-bold text-white placeholder:text-slate-400 outline-none truncate"
         />
-        <ChevronDown className="w-4 h-4 text-slate-500 shrink-0" />
+        <ChevronDown className="w-4 h-4 text-slate-400 shrink-0" />
       </div>
 
       {open && (
@@ -960,7 +960,7 @@ export function TierGuideModal({ open, onClose }: { open: boolean; onClose: () =
             </p>
             <p className="sm:hidden text-[11px] text-ink-3 text-right">좌우로 스크롤하여 전체 표를 확인하세요</p>
             <div className="overflow-x-auto rounded-xl border border-line/70 bg-canvas">
-              <table className="w-full min-w-[540px] text-left border-collapse">
+              <table className="w-full min-w-[540px] text-left border-collapse tabular-nums">
                 <thead>
                   <tr className="bg-black/30 text-[11px] text-ink-2 border-b border-line/70 whitespace-nowrap">
                     <th className="py-2 px-3">티어</th>

@@ -455,7 +455,7 @@ export function ProfileMathLabCard({
                     return (
                       <g key={t}>
                         <line x1={padL} y1={y} x2={svgW - padR} y2={y} stroke="#2e2e3a" strokeDasharray="2 3" />
-                        <text x={padL - 6} y={y + 3} textAnchor="end" fill="#9e9eb1" fontSize="9.5" fontFamily="ui-monospace, monospace">
+                        <text x={padL - 6} y={y + 3} textAnchor="end" fill="#9e9eb1" fontSize="11" fontFamily="ui-monospace, monospace">
                           {v.toFixed(2)}
                         </text>
                       </g>
@@ -505,7 +505,7 @@ export function ProfileMathLabCard({
                         >
                           <title>{`${p.year} ${p.isNext ? (beatsBaseline && cf ? 'AI 다음 시즌 예측 OPS (90% 실측 구간)' : '잠재 기량 기반 예측') : '잠재 기량 추세(기복 보정)'}: ${p.mu.toFixed(3)} (범위 ${p.lo.toFixed(3)}~${p.hi.toFixed(3)})`}</title>
                         </circle>
-                        <text x={cx} y={svgH - 6} textAnchor="middle" fill={p.isNext ? '#fbbf24' : '#9e9eb1'} fontSize="10" fontWeight={p.isNext ? 'bold' : 'normal'}>
+                        <text x={cx} y={svgH - 6} textAnchor="middle" fill={p.isNext ? '#fbbf24' : '#9e9eb1'} fontSize="11" fontWeight={p.isNext ? 'bold' : 'normal'}>
                           {p.isNext ? `${String(p.year).slice(2)}예상` : `${String(p.year).slice(2)}년`}
                         </text>
                       </g>

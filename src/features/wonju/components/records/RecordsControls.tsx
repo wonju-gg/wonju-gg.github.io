@@ -1,5 +1,6 @@
 import { PITCHER_RECORD_CATEGORIES, RECORD_CATEGORIES, RECORD_FAMILIES, type PitcherRecordCategory, type RecordCategory, type RecordFamily } from '../../records';
 import { FAMILY_META, MODES, type Mode } from './recordsMeta';
+import { CustomSelectSheet } from '../CustomSelectSheet';
 
 export type RecordsControlsProps = {
   hasPitchers: boolean;
@@ -81,21 +82,17 @@ export function RecordsControls({
             </div>
 
             {mode === 'year' && (
-              <select
+              <CustomSelectSheet
                 value={year}
-                onChange={(e) => {
-                  setYearChoice(e.target.value);
+                onChange={(v) => {
+                  setYearChoice(v);
                   setLimit(20);
                 }}
-                className="h-10 rounded-lg bg-card-2 px-3 text-sm font-medium text-white outline-none focus:ring-1 focus:ring-brand cursor-pointer"
-                aria-label="연도 선택"
-              >
-                {years.map((y) => (
-                  <option key={y} value={y} className="bg-card-2">
-                    {y}년
-                  </option>
-                ))}
-              </select>
+                ariaLabel="연도 선택"
+                sheetTitle="연도 선택"
+                options={years.map((y) => ({ value: y, label: `${y}년` }))}
+                className="h-10 rounded-lg bg-card-2 px-3 text-sm font-medium text-white hover:bg-card-2/80"
+              />
             )}
 
             {mode === 'leaders' && (

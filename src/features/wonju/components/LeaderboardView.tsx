@@ -25,6 +25,7 @@ import {
 } from '../domain';
 import { buildUpcomingMilestonesBoard } from '../milestones';
 import { Pill, RankNumber, TopListCard } from './Chrome';
+import { CustomSelectSheet } from './CustomSelectSheet';
 import {
   ArchetypeChip,
   DivisionChip,
@@ -445,22 +446,21 @@ function LeaderboardView({
                         >
                           <ChevronLeft className="w-3.5 h-3.5" />
                         </button>
-                        <select
+                        <CustomSelectSheet
                           value={period}
-                          onChange={(e) => setPeriod(e.target.value)}
-                          aria-label="연도별 시즌 선택"
-                          className={`px-2 py-1 rounded-md text-xs font-bold outline-none cursor-pointer transition-colors ${
+                          onChange={setPeriod}
+                          ariaLabel="연도별 시즌 선택"
+                          sheetTitle="시즌 선택"
+                          options={seasonOptions.map((s) => ({
+                            value: s,
+                            label: s === 'ALL' ? '시즌별' : `${s} 시즌`
+                          }))}
+                          className={`px-2 py-1 rounded-md text-xs font-bold cursor-pointer transition-colors ${
                             period !== 'ALL'
                               ? 'bg-brand text-white shadow-sm'
                               : 'bg-card-2/80 text-ink-2 hover:text-white'
                           }`}
-                        >
-                          {seasonOptions.map((s) => (
-                            <option key={s} value={s} className="bg-card text-slate-100">
-                              {s === 'ALL' ? '시즌별' : `${s} 시즌`}
-                            </option>
-                          ))}
-                        </select>
+                        />
                         <button
                           type="button"
                           onClick={() => newerTarget && setPeriod(newerTarget)}
@@ -709,7 +709,7 @@ function LeaderboardView({
                   </div>
                 </div>
                 <div ref={tableScrollRef} className="overflow-auto max-h-[68vh] sm:max-h-[74vh] overscroll-x-contain">
-                  <table className="w-full text-left border-collapse">
+                  <table className="w-full text-left border-collapse tabular-nums">
                     <thead className="sticky top-0 z-20 bg-card-2 shadow-[0_2px_10px_rgba(0,0,0,0.45)]">
                       <tr className="bg-card-2 border-b border-line">
                         <th className="sticky-col left-0 py-2 sm:py-2.5 px-1 text-center text-[11px] font-bold text-ink-2 w-[38px] min-w-[38px] sm:w-[52px] sm:min-w-[52px]">순위</th>
@@ -1107,7 +1107,7 @@ function LeaderboardView({
                           <div className="flex items-center gap-3">
                             <div className="w-12 h-12 rounded-xl bg-canvas/90 border border-line/80 flex flex-col items-center justify-center shrink-0 ring-1 ring-white/5">
                               <span className="text-base font-black text-white leading-none">
-                                {player.backNumber != null ? player.backNumber : player.name.slice(0, 1)}
+                                {player.backNumber != null ? player.backNumber : '—'}
                               </span>
                               <span className="text-[11px] font-bold text-brand-soft mt-0.5">
                                 {positionTab === 'BATTER' ? '타자' : '투수'}

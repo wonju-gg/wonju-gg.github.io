@@ -90,7 +90,7 @@ export function ShareCardPreviewModal({
           alt={card.title}
           className="max-w-full max-h-[90vh] w-auto h-auto object-contain rounded-2xl shadow-2xl"
         />
-        <span className="mt-3 text-[11px] text-slate-500/80 font-medium inline-flex items-center gap-1 select-none">
+        <span className="mt-3 text-[11px] text-slate-400/80 font-medium inline-flex items-center gap-1 select-none">
           <Minimize2 className="w-3 h-3" />
           캡처 후 화면 아무 곳이나 누르면 돌아갑니다
         </span>

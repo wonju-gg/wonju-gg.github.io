@@ -313,7 +313,7 @@ export function RecordTable({
   }
   return (
     <div className="overflow-x-auto overscroll-x-contain -mx-1 px-1">
-      <table className="w-full border-collapse min-w-[520px] sm:min-w-0">
+      <table className="w-full border-collapse min-w-[520px] sm:min-w-0 tabular-nums">
         <thead>
           <tr className="h-[30px] bg-black/25 text-[11px] sm:text-xs text-ink-2">
             {columns.map((col) => (

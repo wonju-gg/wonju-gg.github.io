@@ -18,7 +18,7 @@ export function ProfileSeasonTable({ selectedPlayer, profileData, eraBasis }: Pr
                 <span className="text-[11px] text-ink-2">총 {profileData.seasonRows.length}개 리그 기록 · 좌우 스크롤 가능</span>
               </div>
               <div className="overflow-x-auto">
-                <table className="w-full text-left border-collapse text-xs sm:text-sm whitespace-nowrap">
+                <table className="w-full text-left border-collapse text-xs sm:text-sm whitespace-nowrap tabular-nums">
                   <thead>
                     <tr className="bg-card-2 border-b border-line text-[11px] text-slate-300">
                       <th className="py-2.5 px-4">시즌</th>

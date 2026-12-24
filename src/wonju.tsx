@@ -5,6 +5,7 @@ import { AppHeader, MobileBottomNav, PageHero, Pill } from './features/wonju/com
 import { GlossaryModal, TierGuideModal } from './features/wonju/components/Shared';
 import ErrorBoundary from './features/wonju/components/ErrorBoundary';
 import FeedbackFab from './features/wonju/components/FeedbackModal';
+import { ViewSkeleton } from './features/wonju/components/Skeleton';
 
 const LeaderboardView = lazy(() => import('./features/wonju/components/LeaderboardView'));
 const RecordsView = lazy(() => import('./features/wonju/components/RecordsView'));
@@ -13,12 +14,8 @@ const TeamView = lazy(() => import('./features/wonju/components/TeamView'));
 const ProfileView = lazy(() => import('./features/wonju/components/ProfileView'));
 const CompareView = lazy(() => import('./features/wonju/components/CompareView'));
 
-function ViewFallback() {
-  return (
-    <div className="max-w-[1240px] w-full mx-auto px-4 py-8">
-      <div className="bg-card rounded-xl p-8 text-center text-sm text-ink-2">화면을 불러오는 중...</div>
-    </div>
-  );
+function ViewFallback({ view }: { view: string }) {
+  return <ViewSkeleton variant={view} />;
 }
 
 export default function App() {
@@ -204,7 +201,7 @@ export default function App() {
 
       {/* 뷰 단위 ErrorBoundary: 청크/렌더 오류가 나도 상단·하단 nav 는 살아 있게 격리 */}
       <ErrorBoundary key={activeView} resetKey={activeView} inline>
-        <Suspense fallback={<ViewFallback />}>
+        <Suspense fallback={<ViewFallback view={activeView} />}>
         {activeView === 'records' ? (
           <RecordsView
             batters={batters}
@@ -236,6 +233,7 @@ export default function App() {
             pinnedTeam={pinnedTeam}
             recentTeams={recentTeams}
             onTogglePinTeam={togglePinTeam}
+            archiveLoading={archiveLoading}
           />
         ) : (
           <main className="flex-1 max-w-[1240px] w-full mx-auto px-3 py-4 sm:px-4 sm:py-6 space-y-5">
@@ -361,7 +359,7 @@ export default function App() {
             <a
               href="https://github.com/wonju-gg/wonju-gg.github.io/issues"
               target="_blank"
-              rel="noreferrer"
+              rel="noopener noreferrer"
               className="underline hover:text-ink-2"
             >
               프로젝트 이슈

@@ -4,6 +4,7 @@ import { Pill } from '../Chrome';
 import { buildPitcherColumns, RecordTable, ShowMore } from './recordColumns';
 import { FAMILY_META, type Mode } from './recordsMeta';
 
+import { TableSkeleton } from '../Skeleton';
 export type RecordsPitcherBoardsProps = {
   mode: Mode;
   year: string;
@@ -55,9 +56,16 @@ export function RecordsPitcherBoards({
                         </div>
                       </div>
                       {boards.length === 0 ? (
-                        <p className="py-10 text-center text-sm text-ink-3">
-                          {!yearLoaded ? `${year}년 기록을 불러오는 중...` : `${year}년에는 ${meta.league} 투수 기록이 없습니다.`}
-                        </p>
+                        !yearLoaded ? (
+                          <div role="status" className="space-y-2 py-1">
+                            <span className="sr-only">{`${year}년 기록을 불러오는 중...`}</span>
+                            <TableSkeleton rows={8} cols={5} showHeader={false} />
+                          </div>
+                        ) : (
+                          <p className="py-10 text-center text-sm text-ink-3">
+                            {`${year}년에는 ${meta.league} 투수 기록이 없습니다.`}
+                          </p>
+                        )
                       ) : (
                         boards.map((board) => (
                           <div key={board.competition} className="mb-2 last:mb-0">

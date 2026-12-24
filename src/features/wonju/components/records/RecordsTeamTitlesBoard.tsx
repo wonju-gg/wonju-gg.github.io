@@ -222,7 +222,7 @@ export function RecordsTeamTitlesBoard({ gameMl }: RecordsTeamTitlesBoardProps) 
                           <text x={xAt(i)} y={cH - 20} textAnchor="middle" fill="#a7a7bd" fontSize="12.5">
                             {c.label.replace(' (0E)', '').replace(' 이상', '+')}
                           </text>
-                          <text x={xAt(i)} y={cH - 5} textAnchor="middle" fill="#8b93a1" fontSize="10.5">
+                          <text x={xAt(i)} y={cH - 5} textAnchor="middle" fill="#8b93a1" fontSize="11.5">
                             {c.g.toLocaleString()}경기
                           </text>
                         </g>
@@ -374,7 +374,7 @@ export function RecordsTeamTitlesBoard({ gameMl }: RecordsTeamTitlesBoardProps) 
                     <>
                       {/* 데스크톱: 연도(행) × 5대 타이틀(열) 12줄 매트릭스 */}
                       <div className="hidden md:block overflow-x-auto rounded-xl border border-line/60 bg-canvas/35">
-                        <table className="w-full border-collapse text-xs">
+                        <table className="w-full border-collapse text-xs tabular-nums">
                           <thead>
                             <tr className="bg-black/30 text-ink-3 border-b border-line/60">
                               <th className="py-2 px-3 text-left font-bold whitespace-nowrap">시즌</th>

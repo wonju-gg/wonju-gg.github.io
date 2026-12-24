@@ -27,5 +27,12 @@ export default defineConfig({
   define: {
     __BUILD_CACHE_TAG__: JSON.stringify(resolveBuildCacheTag())
   },
-  plugins: [react(), tailwindcss()]
+  plugins: [react(), tailwindcss()],
+  // 보안 강화: 프로덕션 번들에 소스맵(.map)을 내보내지 않고 console.* / debugger 를 제거한다.
+  build: {
+    sourcemap: false
+  },
+  esbuild: {
+    drop: ['console', 'debugger']
+  }
 });

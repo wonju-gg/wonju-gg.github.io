@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Check, ChevronDown, Search, Sparkles, Star, TrendingUp, X } from 'lucide-react';
+import { Check, ChevronDown, Search, Sparkles, Star, X } from 'lucide-react';
 import type { YearLeagueAvailability } from '../team';
+import { CustomSelectSheet } from './CustomSelectSheet';
 
 type LeagueFilter = '전체 리그' | '북원리그' | '영서리그';
 
@@ -203,8 +204,8 @@ export function TeamFilterBar({
   onSelectTeam: (team: string) => void;
   pinnedTeam?: string | null;
   onTogglePinTeam?: (team: string) => void;
-  teamSubTab: 'roster' | 'lineup' | 'sim';
-  onSelectSubTab: (tab: 'roster' | 'lineup' | 'sim') => void;
+  teamSubTab: 'roster' | 'lineup';
+  onSelectSubTab: (tab: 'roster' | 'lineup') => void;
 }) {
   const missingLeagues = [
     !yearLeagues.north ? '북원리그' : null,
@@ -220,21 +221,18 @@ export function TeamFilterBar({
   return (
     <section className="bg-card rounded-xl p-2.5 sm:p-3 space-y-1.5">
       <div className="flex flex-wrap items-center gap-2">
-        {/* 연도 선택 (커스텀 쉐브론) */}
-        <div className="relative shrink-0">
-          <select
-            value={activeYear}
-            onChange={(e) => onSelectYear(e.target.value)}
-            aria-label="팀 시즌 선택"
-            className="h-10 appearance-none rounded-lg bg-card-2 border border-line/70 pl-3 pr-8 text-sm font-bold text-white outline-none focus:ring-1 focus:ring-brand cursor-pointer"
-          >
-            <option value="ALL" className="bg-card-2">역대 통산</option>
-            {years.map((y) => (
-              <option key={y} value={y} className="bg-card-2">{y}년</option>
-            ))}
-          </select>
-          <ChevronDown className="w-4 h-4 text-ink-3 absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-        </div>
+        {/* 연도 선택 */}
+        <CustomSelectSheet
+          value={activeYear}
+          onChange={onSelectYear}
+          ariaLabel="팀 시즌 선택"
+          sheetTitle="팀 시즌 선택"
+          options={[
+            { value: 'ALL', label: '역대 통산' },
+            ...years.map((y) => ({ value: y, label: `${y}년` }))
+          ]}
+          className="h-10 shrink-0 rounded-lg bg-card-2 border border-line/70 pl-3 pr-2.5 text-sm font-bold text-white hover:border-line"
+        />
 
         {/* 북원 / 영서 (연도에 없는 리그는 비활성) */}
         <div className="inline-flex h-10 shrink-0 items-center bg-canvas p-1 rounded-lg" role="group" aria-label="리그 필터">
@@ -304,16 +302,6 @@ export function TeamFilterBar({
             >
               <Sparkles className="w-3 h-3" />
               7이닝 타순
-            </button>
-            <button
-              type="button"
-              onClick={() => onSelectSubTab('sim')}
-              className={`h-8 inline-flex items-center gap-1 px-2.5 rounded-md text-xs font-bold whitespace-nowrap transition-colors ${
-                teamSubTab === 'sim' ? 'bg-coral text-white' : 'text-ink-2 hover:text-white'
-              }`}
-            >
-              <TrendingUp className="w-3 h-3" />
-              2027 우승 확률
             </button>
           </div>
         </div>

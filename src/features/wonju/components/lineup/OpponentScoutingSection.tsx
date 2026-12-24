@@ -2,6 +2,7 @@ import { Calendar, MapPin, Shield, ShieldAlert } from 'lucide-react';
 import { formatInnings } from '../../domain';
 import type { GameMlInsightsData, SprayBucket, StadiumSummary } from '../../math/mathData';
 import { ACTIVE_STADIUMS, type LineupPlayerRef } from './lineupTypes';
+import { CustomSelectSheet } from '../CustomSelectSheet';
 
 export type OpponentScoutingSectionProps = {
   oppBoardRow: any | null;
@@ -177,17 +178,18 @@ export function OpponentScoutingSection({
             return (
               <div className="space-y-3">
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                  <select
-                    value={activeName}
-                    onChange={(e) => setSelectedStadium(e.target.value)}
-                    className="bg-canvas border border-line rounded-lg px-2.5 py-2 text-xs text-white"
-                  >
-                    {stadiumList.map((s) => (
-                      <option key={s.stadium_norm || s.stadium} value={s.stadium_norm || s.stadium}>
-                        {s.stadium_norm || s.stadium} ({s.games}경기)
-                      </option>
-                    ))}
-                  </select>
+                  <CustomSelectSheet
+                    value={activeName || ''}
+                    onChange={setSelectedStadium}
+                    ariaLabel="구장 선택"
+                    sheetTitle="구장 선택"
+                    placeholder="구장 선택"
+                    options={stadiumList.map((s) => ({
+                      value: s.stadium_norm || s.stadium,
+                      label: `${s.stadium_norm || s.stadium} (${s.games}경기)`
+                    }))}
+                    className="bg-canvas border border-line rounded-lg px-2.5 py-2 text-xs font-bold text-white hover:border-slate-500"
+                  />
 
                   <div className="inline-flex bg-canvas border border-line rounded-lg p-1 gap-1">
                     {(['아침', '낮', '오후'] as const).map((tb) => (

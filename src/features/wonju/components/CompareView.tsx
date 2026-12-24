@@ -2,6 +2,8 @@ import { useEffect, useMemo, useState } from 'react';
 import { ArrowLeftRight, Award, BarChart3, Check, Link2, Swords } from 'lucide-react';
 import { formatInnings, formatRate } from '../domain';
 import { ArchetypeChip, PlayerSearchSelect, TeamBadge, TierBadge } from './Shared';
+import { CustomSelectSheet } from './CustomSelectSheet';
+import { CompareSkeleton } from './Skeleton';
 import { BayesianSameRolePanel, CrossMatchupPanel } from './BayesianComparePanel';
 import { vsSummary, type BatSplits, type PitSplits, type PlayerSplits } from '../playerSplits';
 import { getPlayerSplit, getPlayerTraitsMap } from '../dataClient';
@@ -350,17 +352,17 @@ export default function CompareView({
                     )}
                   </div>
 
-                  <select
+                  <CustomSelectSheet
                     value={comparePeriod}
-                    onChange={(e) => setComparePeriod(e.target.value)}
-                    className="bg-canvas rounded-lg px-3 py-2 text-xs font-bold text-slate-200 outline-none focus:border-brand"
-                  >
-                    {seasonOptions.map((s) => (
-                      <option key={s} value={s} className="bg-card">
-                        {s === 'ALL' ? '역대 통산' : `${s} 시즌`}
-                      </option>
-                    ))}
-                  </select>
+                    onChange={setComparePeriod}
+                    ariaLabel="비교 기간 선택"
+                    sheetTitle="비교 기간"
+                    options={seasonOptions.map((s) => ({
+                      value: s,
+                      label: s === 'ALL' ? '역대 통산' : `${s} 시즌`
+                    }))}
+                    className="bg-canvas border border-line/70 rounded-lg px-3 py-2 text-xs font-bold text-slate-200 hover:bg-white/[0.06]"
+                  />
 
                   <button
                     onClick={handleCopy}
@@ -429,9 +431,7 @@ export default function CompareView({
                       <CrossMatchupPanel batter={matchBatter} pitcher={matchPitcher} period={comparePeriod} mlInsights={mlInsights} onOpenPlayer={openPlayerProfile} />
                     </>
                   ) : (
-                    <section className="bg-card rounded-xl py-10 px-4 text-center text-sm text-ink-2">
-                      선수 시즌 기록을 불러오는 중...
-                    </section>
+                    <CompareSkeleton label="선수 시즌 기록을 불러오는 중..." />
                   )}
                 </>
               ) : (
@@ -527,10 +527,7 @@ export default function CompareView({
 
               {!compareData.a || !compareData.b ? (
                 (compareData.aId && !compareData.a) || (compareData.bId && !compareData.b) ? (
-                  <section className="bg-card rounded-xl py-12 px-4 text-center">
-                    <p className="text-sm font-bold text-white">선수 시즌 기록을 불러오는 중...</p>
-                    <p className="mt-1.5 text-xs text-ink-2">선택한 선수의 전체 시즌 기록을 준비하고 있습니다.</p>
-                  </section>
+                  <CompareSkeleton label="선수 시즌 기록을 불러오는 중..." />
                 ) : (
                   <section className="bg-card rounded-xl py-12 px-4 text-center">
                     <p className="text-sm font-bold text-white">선수 A와 선수 B를 모두 선택해 주세요</p>

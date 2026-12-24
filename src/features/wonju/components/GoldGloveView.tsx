@@ -30,6 +30,7 @@ import GoldGloveField from './GoldGloveField';
 import { getGoldGlove } from '../dataClient';
 import { MethodologyDetails, TeamBadge } from './Shared';
 
+import { GoldGloveSkeleton } from './Skeleton';
 type Props = {
   onOpenPlayer: (id: string, type?: 'BATTER' | 'PITCHER') => void;
 };
@@ -97,7 +98,7 @@ function ScoreGauge({
     <div className="min-w-0">
       <div className="flex items-center justify-between gap-2 text-[11px]">
         <span className="font-extrabold text-slate-200 truncate">
-          {label} <span className="text-slate-500 font-bold">({pct}%)</span>
+          {label} <span className="text-slate-400 font-bold">({pct}%)</span>
         </span>
         <span className="font-mono font-black text-white tabular-nums text-sm">{muted ? '—' : value.toFixed(1)}</span>
       </div>
@@ -111,7 +112,7 @@ function ScoreGauge({
 function StatBox({ label, value, accent = false }: { label: string; value: string; accent?: boolean }) {
   return (
     <div className="rounded-lg bg-slate-950/55 border border-slate-700/50 px-2 py-1.5 min-w-0">
-      <div className="text-[9.5px] font-bold tracking-wider text-slate-400 leading-none">{label}</div>
+      <div className="text-[11px] font-bold tracking-wider text-slate-400 leading-none">{label}</div>
       <div
         className={`mt-1 font-mono font-black text-sm sm:text-base tabular-nums leading-none truncate ${
           accent ? 'text-amber-100' : 'text-white'
@@ -273,11 +274,7 @@ export default function GoldGloveView({ onOpenPlayer }: Props) {
       </section>
 
       <main className="flex-1 max-w-[1240px] w-full mx-auto px-3 py-4 sm:px-4 sm:py-6 space-y-4">
-        {!data && !error && (
-          <div className="bg-slate-900/70 border border-amber-300/20 rounded-xl p-8 text-center text-sm text-slate-300">
-            골든글러브 데이터를 불러오는 중...
-          </div>
-        )}
+        {!data && !error && <GoldGloveSkeleton label="골든글러브 데이터를 불러오는 중..." />}
         {error && (
           <div
             role="alert"
@@ -317,7 +314,7 @@ export default function GoldGloveView({ onOpenPlayer }: Props) {
                     >
                       <span className="text-sm leading-none">{tab.emoji}</span>
                       <span>{tab.name}</span>
-                      <span className={`text-[10px] font-mono font-bold ${active ? 'text-slate-800/80' : 'text-slate-500'}`}>
+                      <span className={`text-[10px] font-mono font-bold ${active ? 'text-slate-800/80' : 'text-slate-400'}`}>
                         {tab.division}
                       </span>
                     </button>
@@ -599,7 +596,7 @@ export default function GoldGloveView({ onOpenPlayer }: Props) {
                               <li
                                 key={pos}
                                 data-testid={`gg-winner-row-${pos}`}
-                                className="px-3 py-2.5 flex items-center gap-2.5 text-[11px] text-slate-500"
+                                className="px-3 py-2.5 flex items-center gap-2.5 text-[11px] text-slate-400"
                               >
                                 <PosBadge pos={pos} />
                                 <span>자격 충족자 없음 — 협회 규정타석·규정이닝을 채운 선수가 없습니다.</span>
@@ -645,19 +642,19 @@ export default function GoldGloveView({ onOpenPlayer }: Props) {
                                       title={`${w.n} 선수 도감 보기`}
                                     >
                                       <span className="truncate">{w.n}</span>
-                                      <ArrowUpRight className="w-3 h-3 shrink-0 text-slate-500" />
+                                      <ArrowUpRight className="w-3 h-3 shrink-0 text-slate-400" />
                                     </button>
                                     {isMvp && (
                                       <span
                                         title="시즌 최고 GG-Score"
-                                        className="inline-flex items-center px-1.5 py-0.5 rounded bg-gradient-to-r from-amber-200 to-amber-400 text-slate-950 text-[9.5px] font-black leading-none whitespace-nowrap"
+                                        className="inline-flex items-center px-1.5 py-0.5 rounded bg-gradient-to-r from-amber-200 to-amber-400 text-slate-950 text-[11px] font-black leading-none whitespace-nowrap"
                                       >
                                         👑 시즌 최고점
                                       </span>
                                     )}
                                     <WinBadge win={win} leagueName={league.name} isCurrentWinner />
                                     {multiChamp && (
-                                      <span className="inline-flex items-center px-1.5 py-0.5 rounded bg-amber-300/10 border border-amber-300/30 text-amber-200/90 text-[9.5px] font-bold leading-none whitespace-nowrap">
+                                      <span className="inline-flex items-center px-1.5 py-0.5 rounded bg-amber-300/10 border border-amber-300/30 text-amber-200/90 text-[11px] font-bold leading-none whitespace-nowrap">
                                         명예 다관왕
                                       </span>
                                     )}
@@ -673,7 +670,7 @@ export default function GoldGloveView({ onOpenPlayer }: Props) {
                                   <div className="font-mono text-lg sm:text-xl font-black text-amber-100 tabular-nums leading-none">
                                     {w.gg.toFixed(1)}
                                   </div>
-                                  <div className="text-[9px] font-bold text-slate-500 leading-none mt-0.5">GG-SCORE</div>
+                                  <div className="text-[11px] font-bold text-slate-400 leading-none mt-0.5">GG-SCORE</div>
                                 </div>
                               </div>
                             </li>
@@ -753,7 +750,7 @@ export default function GoldGloveView({ onOpenPlayer }: Props) {
                                   title={`${w.n} 선수 도감 보기`}
                                 >
                                   <span className="truncate">{w.n}</span>
-                                  <ArrowUpRight className="w-4 h-4 sm:w-5 sm:h-5 shrink-0 text-slate-500" />
+                                  <ArrowUpRight className="w-4 h-4 sm:w-5 sm:h-5 shrink-0 text-slate-400" />
                                 </button>
                                 <div className="mt-1.5">
                                   <TeamBadge team={w.t} />
@@ -880,7 +877,7 @@ export default function GoldGloveView({ onOpenPlayer }: Props) {
                                             title={`${c.n} 선수 도감 보기`}
                                           >
                                             <span className="truncate">{c.n}</span>
-                                            <ArrowUpRight className="w-3 h-3 shrink-0 text-slate-500" />
+                                            <ArrowUpRight className="w-3 h-3 shrink-0 text-slate-400" />
                                           </button>
                                           <TeamBadge team={c.t} />
                                         </div>
@@ -952,7 +949,7 @@ export default function GoldGloveView({ onOpenPlayer }: Props) {
                   </div>
 
                   {leaders.length === 0 ? (
-                    <p className="py-6 text-center text-xs text-slate-500">수상 기록이 없습니다.</p>
+                    <p className="py-6 text-center text-xs text-slate-400">수상 기록이 없습니다.</p>
                   ) : (
                     <ol className="relative space-y-1.5" data-testid="gg-leaders-list">
                       {visibleLeaders.map((l, i) => {
@@ -990,7 +987,7 @@ export default function GoldGloveView({ onOpenPlayer }: Props) {
                                   title={`${l.name} 선수 도감 보기`}
                                 >
                                   <span className="truncate">{l.name}</span>
-                                  <ArrowUpRight className="w-3 h-3 shrink-0 text-slate-500" />
+                                  <ArrowUpRight className="w-3 h-3 shrink-0 text-slate-400" />
                                 </button>
                                 <TeamBadge team={l.team} />
                               </div>
@@ -1095,7 +1092,7 @@ export default function GoldGloveView({ onOpenPlayer }: Props) {
                                     return (
                                       <div
                                         key={pos}
-                                        className="rounded-lg border border-dashed border-slate-700/60 p-2 text-[10.5px] text-slate-500 flex items-center"
+                                        className="rounded-lg border border-dashed border-slate-700/60 p-2 text-[10.5px] text-slate-400 flex items-center"
                                       >
                                         {POSITION_META[pos]?.label} · 자격 충족자 없음
                                       </div>

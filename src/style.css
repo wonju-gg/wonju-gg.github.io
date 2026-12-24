@@ -205,10 +205,42 @@ body {
 }
 
 /* ==========================================================================
-   타이포그래피 마감 (2026-12-24): 지나치게 작던 10px·11px 본문을 최소 11.5~12px 로 올린다.
-   · 모바일 390px에서도 표·칩 글씨가 읽히도록 전역 유틸리티보다 우선 적용.
+   타이포그래피 마감 (2026-12-24): 야외 스마트폰(40~50대) 가독성을 위해 최소 12px 하한선.
+   · text-[8.5px] · text-[9px] · text-[9.5px] → 11px : 그라운드 포지션 칩·다이아몬드 마커 등
+     좁은 다이어그램 전용 예외(레이아웃이 깨지는 곳만). 360px 오버플로우 0 검증.
+   · text-[10px] · text-[10.5px] · text-[11px] · text-[11.5px] → 12px (WCAG AA 명암비 유지)
    · 숫자 정렬은 mono 폰트에도 tabular-nums 를 기본 적용.
    ========================================================================== */
-.text-\[10px\] { font-size: 11.5px !important; line-height: 1.35; }
-.text-\[11px\] { font-size: 12px !important; line-height: 1.38; }
+.text-\[8\.5px\],
+.text-\[9px\],
+.text-\[9\.5px\] { font-size: 11px !important; line-height: 1.35; }
+.text-\[10px\] { font-size: 12px !important; line-height: 1.38; }
+.text-\[10\.5px\] { font-size: 12px !important; line-height: 1.38; }
+.text-\[11px\] { font-size: 12px !important; line-height: 1.4; }
+.text-\[11\.5px\] { font-size: 12px !important; line-height: 1.4; }
 .font-mono { font-variant-numeric: tabular-nums; }
+
+/* 스켈레톤 쉬머 — 다크 네이비 기반, prefers-reduced-motion 이면 정지 */
+@keyframes wgg-shimmer {
+  0% { background-position: -160% 0; }
+  100% { background-position: 260% 0; }
+}
+.skeleton-shimmer {
+  background-color: rgba(30, 41, 59, 0.9);
+  background-image: linear-gradient(
+    100deg,
+    rgba(30, 41, 59, 0) 18%,
+    rgba(71, 95, 138, 0.42) 44%,
+    rgba(30, 41, 59, 0) 70%
+  );
+  background-size: 220% 100%;
+  background-repeat: no-repeat;
+  animation: wgg-shimmer 1.5s ease-in-out infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  .skeleton-shimmer {
+    animation: none;
+    background-image: none;
+    background-color: rgba(51, 65, 85, 0.75);
+  }
+}

@@ -3,6 +3,7 @@ import { computeBatterStats, computePitcherStats, formatInnings, formatRate, typ
 import type { GameMlInsightsData, StadiumSummary } from '../../math/mathData';
 import type { GeneratedShareCard } from '../../shareCard';
 import type { PlayerWithSeasons, SeasonLike } from './lineupTypes';
+import { CustomSelectSheet } from '../CustomSelectSheet';
 
 export type TeamPowerCompareSectionProps = {
   oppLeague: string;
@@ -85,21 +86,17 @@ export function TeamPowerCompareSection({
                   </button>
                 ))}
               </div>
-              <select
+              <CustomSelectSheet
                 value={opponentTeam}
-                onChange={(e) => {
-                  setOpponentTeam(e.target.value);
+                onChange={(v) => {
+                  setOpponentTeam(v);
                   onRequestExtras();
                 }}
-                aria-label="상대 팀 선택"
-                className="h-8 rounded-lg bg-canvas px-2.5 text-xs font-bold text-white border border-line outline-none max-w-[170px]"
-              >
-                {oppCandidates.map((t) => (
-                  <option key={t.team} value={t.team} className="bg-card">
-                    vs {t.team}
-                  </option>
-                ))}
-              </select>
+                ariaLabel="상대 팀 선택"
+                sheetTitle="상대 팀 선택"
+                options={oppCandidates.map((t) => ({ value: t.team, label: `vs ${t.team}` }))}
+                className="h-8 rounded-lg bg-canvas px-2.5 text-xs font-bold text-white border border-line max-w-[170px]"
+              />
               {myBoardRow && oppBoardRow && (
                 <button
                   type="button"

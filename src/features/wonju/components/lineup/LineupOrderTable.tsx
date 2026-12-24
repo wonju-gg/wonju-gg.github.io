@@ -2,6 +2,7 @@ import { ArrowDown, ArrowUp, ChevronsUpDown, GripVertical } from 'lucide-react';
 import { formatInnings, formatRate } from '../../domain';
 import { FIELD_POS_META, type FieldPosCode } from '../FieldLineupBoard';
 import { TierBadge } from '../Shared';
+import { CustomSelectSheet } from '../CustomSelectSheet';
 import type { LineupBatterRow, LineupPitcherRow } from './lineupTypes';
 
 export type LineupOrderTableProps = {
@@ -48,42 +49,48 @@ export function LineupOrderTable({
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
               <div className="bg-sky-500/10 border border-sky-400/35 rounded-lg px-3 py-2 flex items-center justify-between gap-2 min-w-0">
                 <span className="text-[11px] font-black text-sky-300 shrink-0">선발 투수</span>
-                <select
+                <CustomSelectSheet
                   value={starterPitcherId}
-                  onChange={(e) => assignPitcher('P', e.target.value)}
-                  aria-label="선발 투수 선택"
-                  className="min-w-0 flex-1 bg-transparent text-xs font-bold text-white outline-none cursor-pointer text-right"
-                >
-                  {pitcherRoster.length === 0 ? (
-                    <option value="" className="bg-card">팀 로스터 없음</option>
-                  ) : (
-                    pitcherRoster.map((p) => (
-                      <option key={p.player.id} value={p.player.id} className="bg-card text-white">
-                        {p.stats.outs > 0
-                          ? `${p.player.name} (${formatInnings(p.stats.outs)}이닝 · ERA ${p.stats.eraSafe?.toFixed(2) ?? '—'})`
-                          : `${p.player.name} (야수 로스터 · 등판기록 없음)`}
-                      </option>
-                    ))
-                  )}
-                </select>
+                  onChange={(v) => assignPitcher('P', v)}
+                  ariaLabel="선발 투수 선택"
+                  sheetTitle="선발 투수 선택"
+                  placeholder={pitcherRoster.length === 0 ? '팀 로스터 없음' : '선발 선택'}
+                  align="right"
+                  options={
+                    pitcherRoster.length === 0
+                      ? [{ value: '', label: '팀 로스터 없음' }]
+                      : pitcherRoster.map((p) => ({
+                          value: p.player.id,
+                          label:
+                            p.stats.outs > 0
+                              ? `${p.player.name} (${formatInnings(p.stats.outs)}이닝 · ERA ${p.stats.eraSafe?.toFixed(2) ?? '—'})`
+                              : `${p.player.name} (야수 로스터 · 등판기록 없음)`
+                        }))
+                  }
+                  className="min-w-0 flex-1 bg-transparent text-xs font-bold text-white hover:text-sky-100"
+                />
               </div>
               <div className="bg-emerald-500/10 border border-emerald-400/35 rounded-lg px-3 py-2 flex items-center justify-between gap-2 min-w-0">
                 <span className="text-[11px] font-black text-emerald-300 shrink-0">중간 계투</span>
-                <select
+                <CustomSelectSheet
                   value={reliefPitcherId}
-                  onChange={(e) => assignPitcher('RP', e.target.value)}
-                  aria-label="중간 계투 선택"
-                  className="min-w-0 flex-1 bg-transparent text-xs font-bold text-white outline-none cursor-pointer text-right"
-                >
-                  <option value="" className="bg-card text-ink-3">미배정</option>
-                  {pitcherRoster.map((p) => (
-                    <option key={p.player.id} value={p.player.id} className="bg-card text-white">
-                      {p.stats.outs > 0
-                        ? `${p.player.name} (${formatInnings(p.stats.outs)}이닝 · ERA ${p.stats.eraSafe?.toFixed(2) ?? '—'})`
-                        : `${p.player.name} (야수 로스터 · 등판기록 없음)`}
-                    </option>
-                  ))}
-                </select>
+                  onChange={(v) => assignPitcher('RP', v)}
+                  ariaLabel="중간 계투 선택"
+                  sheetTitle="중간 계투 선택"
+                  placeholder="미배정"
+                  align="right"
+                  options={[
+                    { value: '', label: '미배정' },
+                    ...pitcherRoster.map((p) => ({
+                      value: p.player.id,
+                      label:
+                        p.stats.outs > 0
+                          ? `${p.player.name} (${formatInnings(p.stats.outs)}이닝 · ERA ${p.stats.eraSafe?.toFixed(2) ?? '—'})`
+                          : `${p.player.name} (야수 로스터 · 등판기록 없음)`
+                    }))
+                  ]}
+                  className="min-w-0 flex-1 bg-transparent text-xs font-bold text-white hover:text-emerald-100"
+                />
               </div>
             </div>
 
@@ -147,24 +154,20 @@ export function LineupOrderTable({
                         >
                           {row.player.name}
                         </button>
-                        <span
-                          className="relative inline-flex items-center justify-center w-7 h-7 rounded-md bg-card-2 text-ink-3 hover:text-white shrink-0"
+                        <CustomSelectSheet
+                          value={row.player.id}
+                          onChange={(v) => replaceSlot(idx, v)}
+                          ariaLabel={`${idx + 1}번 타자 선택`}
+                          sheetTitle={`${idx + 1}번 타자 교체`}
+                          iconOnly
+                          triggerContent={<ChevronsUpDown className="w-3.5 h-3.5 pointer-events-none" />}
+                          className="w-7 h-7 rounded-md bg-card-2 text-ink-3 hover:text-white shrink-0"
                           title="다른 선수로 교체"
-                        >
-                          <ChevronsUpDown className="w-3.5 h-3.5 pointer-events-none" />
-                          <select
-                            value={row.player.id}
-                            onChange={(e) => replaceSlot(idx, e.target.value)}
-                            aria-label={`${idx + 1}번 타자 선택`}
-                            className="absolute inset-0 w-full h-full opacity-0 cursor-pointer"
-                          >
-                            {roster.map((cand) => (
-                              <option key={cand.player.id} value={cand.player.id} className="bg-card text-white">
-                                {cand.player.name} ({cand.stats.ops.toFixed(3)})
-                              </option>
-                            ))}
-                          </select>
-                        </span>
+                          options={roster.map((cand) => ({
+                            value: cand.player.id,
+                            label: `${cand.player.name} (${cand.stats.ops.toFixed(3)})`
+                          }))}
+                        />
                         <TierBadge tier={row.tier} size="sm" />
                       </div>
                       <p className="text-[11px] font-mono text-ink-3 tabular-nums">

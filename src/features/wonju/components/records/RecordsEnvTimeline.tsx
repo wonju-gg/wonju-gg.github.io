@@ -49,7 +49,7 @@ export function RecordsEnvTimeline({
                 <p className="text-[11px] font-bold text-amber-200">과거 시즌 데이터를 불러오는 중입니다...</p>
               )}
               <div className="overflow-x-auto rounded-lg border border-line/60 bg-canvas max-h-80">
-                <table className="w-full min-w-[620px] text-xs text-left border-collapse">
+                <table className="w-full min-w-[620px] text-xs text-left border-collapse tabular-nums">
                   <thead className="sticky top-0 bg-card-2 text-[11px] text-ink-2 border-b border-line/70">
                     <tr>
                       <th className="py-2 px-3">시즌</th>

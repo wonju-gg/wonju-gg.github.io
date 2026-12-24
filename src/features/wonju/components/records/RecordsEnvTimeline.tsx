@@ -26,7 +26,7 @@ export function RecordsEnvTimeline({
           <button
             type="button"
             onClick={onToggle}
-            className="w-full px-4 py-3 flex items-center justify-between gap-2 text-left hover:bg-white/[0.03] transition-colors"
+            className="w-full px-3.5 py-2.5 flex items-center justify-between gap-2 text-left hover:bg-white/[0.03] transition-colors"
           >
             <div>
               <span className="text-xs sm:text-sm font-black text-white">

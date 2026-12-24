@@ -1,7 +1,7 @@
 import { lazy, Suspense } from 'react';
 import { Trophy } from 'lucide-react';
 import { useWonjuPage } from './features/wonju/useWonjuPage';
-import { AppHeader, DailyHitsBadge, MobileBottomNav, PageHero, Pill } from './features/wonju/components/Chrome';
+import { AppHeader, DailyHitsBadge, MobileBottomNav } from './features/wonju/components/Chrome';
 import { GlossaryModal, TierGuideModal } from './features/wonju/components/Shared';
 import ErrorBoundary from './features/wonju/components/ErrorBoundary';
 import FeedbackFab from './features/wonju/components/FeedbackModal';
@@ -55,7 +55,6 @@ export default function App() {
     setTableQuery,
     qualifiedOnly,
     setQualifiedOnly,
-    earlySeasonNotice,
     eraBasis,
     setEraBasis,
     sortConfig,
@@ -178,25 +177,9 @@ export default function App() {
         onOpenTeam={openTeamView}
       />
 
+      {/* 홈(랭킹)은 OP.GG처럼 히어로 배너 없이 바로 TOP 4부터 — 화면 낭독기용 페이지 제목만 시각적으로 숨겨 둔다 */}
       {activeView === 'leaderboard' && (
-        <PageHero
-          title="원주시 사회인야구 티어 랭킹"
-          subtitle="어려운 영어 기록 대신 쉬운 한글 지표로 한눈에 확인하세요. 항목 이름을 누르면 정렬되고, ?를 탭하면 설명이 뜹니다."
-        >
-          <Pill tone="brand">{period === 'ALL' ? `통산 (${seasonSpanLabel})` : `${period} 시즌`}</Pill>
-          {pinnedTeam && (
-            <button
-              type="button"
-              onClick={() => openTeamView(pinnedTeam)}
-              className="inline-flex items-center gap-1 h-5 px-2 rounded-md text-xs font-bold leading-none bg-amber-400/20 border border-amber-400/45 text-amber-200 hover:bg-amber-400/30 transition-colors"
-            >
-              ★ 내 팀: {pinnedTeam}
-            </button>
-          )}
-          {dataStatus === 'live' && archiveLoading && (
-            <Pill tone="emerald">과거 시즌 데이터 불러오는 중...</Pill>
-          )}
-        </PageHero>
+        <h1 className="sr-only">원주시 사회인야구 티어 랭킹{period === 'ALL' ? ' — 역대 통산' : ` — ${period} 시즌`}</h1>
       )}
 
       {/* 뷰 단위 ErrorBoundary: 청크/렌더 오류가 나도 상단·하단 nav 는 살아 있게 격리 */}
@@ -254,7 +237,6 @@ export default function App() {
                 setTableQuery={setTableQuery}
                 qualifiedOnly={qualifiedOnly}
                 setQualifiedOnly={setQualifiedOnly}
-                earlySeasonNotice={earlySeasonNotice}
                 eraBasis={eraBasis}
                 setEraBasis={setEraBasis}
                 viewMode={viewMode}

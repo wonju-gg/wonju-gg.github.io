@@ -255,17 +255,17 @@ export default function GoldGloveView({ onOpenPlayer }: Props) {
         <div className="pointer-events-none absolute -top-24 left-1/2 -translate-x-1/2 w-[720px] max-w-[130%] h-64 rounded-full bg-amber-300/10 blur-3xl" />
         <div className="pointer-events-none absolute -bottom-24 left-1/2 -translate-x-1/2 w-[520px] max-w-[120%] h-48 rounded-full bg-emerald-500/10 blur-3xl" />
 
-        <div className="relative max-w-[1240px] mx-auto px-4 pt-7 pb-8 sm:pt-10 sm:pb-11">
+        <div className="relative max-w-[1240px] mx-auto px-4 pt-3 pb-3 sm:pt-8 sm:pb-9">
           <p className="text-[10px] sm:text-[11px] font-black tracking-[0.26em] text-amber-300/90">
             WONJU.GG · GOLDEN GLOVE AWARDS
           </p>
-          <h1 className="mt-1.5 text-[23px] leading-tight sm:text-4xl font-black tracking-tight text-white">
+          <h1 className="mt-1 text-[20px] leading-tight sm:mt-1.5 sm:text-4xl font-black tracking-tight text-white">
             {heroTitle}
           </h1>
-          <p className="mt-2 text-xs sm:text-sm text-slate-300/90 max-w-2xl leading-relaxed">
-            원주시야구소프트볼협회 공식 규정 기반 · 시즌 포지션별 최우수 선수
+          <p className="mt-1 text-[11px] sm:mt-2 sm:text-sm text-slate-300/90 max-w-2xl leading-snug sm:leading-relaxed">
+            협회 공식 규정 기반 · 포지션별 시즌 최우수 선수
           </p>
-          <div className="mt-3 flex flex-wrap items-center gap-1.5">
+          <div className="mt-3 hidden sm:flex flex-wrap items-center gap-1.5">
             <span className="inline-flex items-center h-6 px-2 rounded-md bg-amber-300/15 border border-amber-300/35 text-[11px] font-bold text-amber-100">
               🏆 {leagueName} {division}
             </span>
@@ -273,7 +273,7 @@ export default function GoldGloveView({ onOpenPlayer }: Props) {
         </div>
       </section>
 
-      <main className="flex-1 max-w-[1240px] w-full mx-auto px-3 py-4 sm:px-4 sm:py-6 space-y-4">
+      <main className="flex-1 max-w-[1240px] w-full mx-auto px-3 py-3 sm:px-4 sm:py-6 space-y-3 sm:space-y-4">
         {!data && !error && <GoldGloveSkeleton label="골든글러브 데이터를 불러오는 중..." />}
         {error && (
           <div
@@ -294,8 +294,8 @@ export default function GoldGloveView({ onOpenPlayer }: Props) {
 
         {data && league && meta && (
           <>
-            {/* 1) 리그 탭 + 보기 전환 */}
-            <section className="flex flex-col sm:flex-row sm:items-center gap-2">
+            {/* 1) 리그 탭 + 보기 전환 (컴팩트) */}
+            <section className="flex flex-col sm:flex-row sm:items-center gap-1.5 sm:gap-2">
               <div className="grid grid-cols-2 gap-1.5 bg-slate-950/80 p-1 rounded-xl w-full sm:w-[350px] shrink-0 border border-amber-300/25">
                 {GG_LEAGUE_TABS.map((tab) => {
                   const active = leagueId === tab.id;
@@ -306,7 +306,7 @@ export default function GoldGloveView({ onOpenPlayer }: Props) {
                       data-testid={`gg-league-${tab.id}`}
                       aria-pressed={active}
                       onClick={() => setLeagueId(tab.id)}
-                      className={`h-10 rounded-lg inline-flex items-center justify-center gap-1.5 text-xs sm:text-sm font-extrabold transition-all whitespace-nowrap ${
+                      className={`h-9 rounded-lg inline-flex items-center justify-center gap-1.5 text-xs sm:text-sm font-extrabold transition-all whitespace-nowrap ${
                         active
                           ? 'bg-gradient-to-b from-amber-200 via-amber-300 to-amber-400 text-slate-950 shadow-[0_0_18px_rgba(251,191,36,0.3)]'
                           : 'text-slate-300 hover:text-white'
@@ -327,7 +327,7 @@ export default function GoldGloveView({ onOpenPlayer }: Props) {
                   data-testid="gg-mode-season"
                   aria-pressed={mode === 'season'}
                   onClick={() => setMode('season')}
-                  className={`h-9 rounded-lg text-xs sm:text-[13px] font-extrabold transition-colors whitespace-nowrap ${
+                  className={`h-8 rounded-lg text-xs sm:text-[13px] font-extrabold transition-colors whitespace-nowrap ${
                     mode === 'season'
                       ? 'bg-slate-700 text-amber-100 ring-1 ring-amber-300/35'
                       : 'text-slate-400 hover:text-white'
@@ -340,7 +340,7 @@ export default function GoldGloveView({ onOpenPlayer }: Props) {
                   data-testid="gg-mode-history"
                   aria-pressed={mode === 'history'}
                   onClick={() => setMode('history')}
-                  className={`h-9 rounded-lg text-xs sm:text-[13px] font-extrabold transition-colors whitespace-nowrap ${
+                  className={`h-8 rounded-lg text-xs sm:text-[13px] font-extrabold transition-colors whitespace-nowrap ${
                     mode === 'history'
                       ? 'bg-slate-700 text-amber-100 ring-1 ring-amber-300/35'
                       : 'text-slate-400 hover:text-white'
@@ -351,245 +351,71 @@ export default function GoldGloveView({ onOpenPlayer }: Props) {
               </div>
             </section>
 
-            {/* 초보자용 한줄 용어 안내 */}
-            <p className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[11px] text-slate-400 px-1 leading-snug">
-              <span className="inline-flex items-center gap-1 font-bold text-amber-200/90">
-                GG-Score
-                <HelpTip
-                  text="GG-Score(골든글러브 점수)는 공격(투수는 투구) 점수와 수비 점수를 포지션별 가중치로 합친 0~100점 종합 점수입니다. 높을수록 좋습니다."
-                  label="GG-Score 설명"
-                  align="left"
-                />
-                <span className="font-normal text-slate-400">= 골든글러브 종합 점수(공격·수비 100점 만점)</span>
-              </span>
-              <span className="inline-flex items-center gap-1">
-                <span className="font-bold text-slate-300">EDRS</span>
-                <HelpTip
-                  text="EDRS(기대실점 방지)는 그 선수의 수비 덕분에 팀이 아낀 기대 실점입니다. 실책률과 타구 기회를 포지션 평균과 비교하며 높을수록 수비가 좋습니다."
-                  label="EDRS 수비 지표 설명"
-                  align="left"
-                />
-                <span>= 수비 기대실점 방지</span>
-              </span>
-            </p>
-
-            {/* 2) 시즌별 수상자 */}
+            {/* 2) 시즌별 수상자 — 시즌 연도 + 그라운드/표 토글 (컴팩트 1줄) */}
             {mode === 'season' && (
               <>
-                <div className="flex items-center gap-1.5 overflow-x-auto pb-1 -mx-1 px-1">
-                  {years.map((y) => {
-                    const hasData = Boolean(league.seasons[y]);
-                    const active = season === y;
-                    return (
-                      <button
-                        key={y}
-                        type="button"
-                        data-testid={`gg-season-${y}`}
-                        onClick={() => setSeason(y)}
-                        title={hasData ? `${y}시즌 ${league.name}` : `${y}시즌 ${league.name} 기록 없음`}
-                        className={`shrink-0 h-8 px-2.5 rounded-lg text-xs font-mono font-bold tabular-nums transition-colors ${
-                          active
-                            ? 'bg-gradient-to-b from-amber-200 to-amber-400 text-slate-950 shadow'
-                            : hasData
-                            ? 'bg-slate-900/80 text-slate-300 border border-slate-700/60 hover:text-white hover:border-amber-300/40'
-                            : 'bg-slate-900/40 text-slate-600 border border-slate-800/60'
-                        }`}
-                      >
-                        {y}
-                      </button>
-                    );
-                  })}
+                <div className="flex items-center gap-2">
+                  <div className="flex-1 min-w-0 flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5 -mx-1 px-1">
+                    {years.map((y) => {
+                      const hasData = Boolean(league.seasons[y]);
+                      const active = season === y;
+                      return (
+                        <button
+                          key={y}
+                          type="button"
+                          data-testid={`gg-season-${y}`}
+                          onClick={() => setSeason(y)}
+                          title={hasData ? `${y}시즌 ${league.name}` : `${y}시즌 ${league.name} 기록 없음`}
+                          className={`shrink-0 h-8 px-2.5 rounded-lg text-xs font-mono font-bold tabular-nums transition-colors ${
+                            active
+                              ? 'bg-gradient-to-b from-amber-200 to-amber-400 text-slate-950 shadow'
+                              : hasData
+                              ? 'bg-slate-900/80 text-slate-300 border border-slate-700/60 hover:text-white hover:border-amber-300/40'
+                              : 'bg-slate-900/40 text-slate-600 border border-slate-800/60'
+                          }`}
+                        >
+                          {y}
+                        </button>
+                      );
+                    })}
+                  </div>
+                  <div className="inline-flex bg-slate-950/80 border border-slate-700/60 rounded-lg p-0.5 shrink-0">
+                    <button
+                      type="button"
+                      data-testid="gg-view-ground"
+                      aria-pressed={view === 'ground'}
+                      onClick={() => setView('ground')}
+                      className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-md text-[11px] font-bold whitespace-nowrap shrink-0 transition-colors ${
+                        view === 'ground'
+                          ? 'bg-amber-300 text-slate-950 shadow-[0_0_12px_rgba(251,191,36,0.28)]'
+                          : 'text-slate-400 hover:text-white'
+                      }`}
+                    >
+                      <MapIcon className="w-3 h-3" />
+                      그라운드
+                    </button>
+                    <button
+                      type="button"
+                      data-testid="gg-view-table"
+                      aria-pressed={view === 'table'}
+                      onClick={() => setView('table')}
+                      className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-md text-[11px] font-bold whitespace-nowrap shrink-0 transition-colors ${
+                        view === 'table'
+                          ? 'bg-amber-300 text-slate-950 shadow-[0_0_12px_rgba(251,191,36,0.28)]'
+                          : 'text-slate-400 hover:text-white'
+                      }`}
+                    >
+                      <LayoutGrid className="w-3 h-3" />
+                      포지션 표
+                    </button>
+                  </div>
                 </div>
 
                 {seasonData && seasonSummary ? (
                   <>
-                    {/* 시즌 요약 */}
-                    <section className="bg-slate-900/70 rounded-xl border border-amber-300/20 px-3 py-2.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-slate-300">
-                      <span className="text-sm font-black text-white">
-                        {season} {league.name}{' '}
-                        <span className="text-[11px] font-extrabold text-amber-300">{league.division}</span>
-                      </span>
-                      <span>
-                        정식경기 <b className="text-amber-100 tabular-nums">{seasonData.games}</b>
-                      </span>
-                      <span>
-                        참가팀 <b className="text-amber-100 tabular-nums">{seasonData.teams}</b>
-                      </span>
-                      <span>
-                        규정타석 <b className="text-amber-100 tabular-nums">{seasonData.qualifiedBatters}</b>명
-                      </span>
-                      <span>
-                        규정이닝 <b className="text-amber-100 tabular-nums">{seasonData.qualifiedPitchers}</b>명
-                      </span>
-                      <span>
-                        수상 팀 <b className="text-amber-100 tabular-nums">{seasonSummary.teamCounts.length}</b>개 · 수상{' '}
-                        <b className="text-amber-100 tabular-nums">{seasonSummary.awardPositions}</b>개 포지션
-                      </span>
-                      {seasonSummary.topTeam && (
-                        <span>
-                          최다 배출{' '}
-                          <b className="text-amber-200">
-                            {seasonSummary.topTeam.team} ({seasonSummary.topTeam.count}명)
-                          </b>
-                        </span>
-                      )}
-                      {seasonData.divisions.length > 1 && <span>세부 리그: {seasonData.divisions.join(' · ')}</span>}
-                    </section>
-
-                    {/* 채점 기준 안내 (상단 접기/펼치기) */}
-                    <section className="bg-slate-900/70 rounded-xl border border-amber-300/20 overflow-hidden">
-                      <button
-                        type="button"
-                        data-testid="gg-guide-toggle"
-                        aria-expanded={guideOpen}
-                        onClick={() => setGuideOpen((v) => !v)}
-                        className="w-full flex items-center justify-between gap-2 px-3 py-2.5 text-left hover:bg-white/[0.02] transition-colors"
-                      >
-                        <span className="inline-flex items-center gap-1.5 text-xs sm:text-sm font-extrabold text-white min-w-0">
-                          <Calculator className="w-4 h-4 text-amber-300 shrink-0" />
-                          <span className="truncate">채점 기준 안내 한눈에 보기</span>
-                          <span className="hidden md:inline text-[11px] font-normal text-slate-400 truncate">
-                            협회 규정 · 포지션별 공·수 가중치 · Empirical Bayes + EDRS
-                          </span>
-                        </span>
-                        {guideOpen ? (
-                          <ChevronUp className="w-4 h-4 text-slate-400 shrink-0" />
-                        ) : (
-                          <ChevronDown className="w-4 h-4 text-slate-400 shrink-0" />
-                        )}
-                      </button>
-
-                      {guideOpen && (
-                        <div
-                          data-testid="gg-guide-panel"
-                          className="px-3 pb-3 pt-3 border-t border-slate-700/50 grid grid-cols-1 lg:grid-cols-3 gap-2.5"
-                        >
-                          <div className="rounded-lg bg-slate-950/60 border border-slate-700/50 p-3 space-y-1.5 min-w-0">
-                            <h3 className="text-xs font-extrabold text-amber-200">
-                              ① 원주시야구소프트볼협회 {(rules?.revision || '').replace(/-/g, '.')} 개정 규정
-                            </h3>
-                            <ul className="text-[11px] leading-relaxed text-slate-300 space-y-1 list-disc pl-4">
-                              <li>
-                                <b className="text-slate-100">규정타석</b> = 해당 시즌 팀 정식경기 수 ×{' '}
-                                {rules?.qualifiedMultiplier ?? 2} (2026시즌 예: 14경기 팀 → 28타석)
-                              </li>
-                              <li>
-                                <b className="text-slate-100">규정이닝</b> = 팀 정식경기 수 ×{' '}
-                                {rules?.qualifiedMultiplier ?? 2}이닝 AND 등판 ≥ 팀 경기 수의{' '}
-                                {rules?.eraMinAppearanceRatio ?? 0.5}(버림) · 제10조 4항 ③
-                              </li>
-                              <li>
-                                <b className="text-slate-100">리그 경기만 산정</b>: 2010시즌·몰수/0행 경기 제외, 북원리그·영서리그 각
-                                리그 내 경기만
-                              </li>
-                              <li>
-                                <b className="text-slate-100">주 포지션 1개만 인정</b>: 해당 포지션 선발 출전 최다(동률이면 GG-Score
-                                높은 곳) · 최소 3회(DH 2회) 선발
-                              </li>
-                              <li>
-                                <b className="text-slate-100">GG-Score 동률</b>: 타자 타석→타수→경기, 투수 아웃→승→탈삼진 순
-                              </li>
-                            </ul>
-                          </div>
-
-                          <div className="rounded-lg bg-slate-950/60 border border-slate-700/50 p-3 space-y-1.5 min-w-0">
-                            <h3 className="text-xs font-extrabold text-amber-200">② 포지션별 공·수 비중</h3>
-                            <div className="rounded-md overflow-hidden border border-slate-700/50">
-                              <div className="grid grid-cols-[1fr_58px_58px] bg-black/30 text-[10px] font-bold text-slate-400 px-2 py-1">
-                                <span>포지션</span>
-                                <span className="text-right">공격(투구)</span>
-                                <span className="text-right">수비</span>
-                              </div>
-                              {POSITION_WEIGHT_ROWS.map((row) => {
-                                const wFromData =
-                                  row.key === 'OF1B'
-                                    ? weights['1B'] || { off: row.off / 100, def: row.def / 100 }
-                                    : row.key === 'INFC'
-                                    ? weights['SS'] || { off: row.off / 100, def: row.def / 100 }
-                                    : weights[row.key] || { off: row.off / 100, def: row.def / 100 };
-                                const offPct = Math.round(wFromData.off * 100);
-                                const defPct = Math.round(wFromData.def * 100);
-                                return (
-                                  <div
-                                    key={row.key}
-                                    className="grid grid-cols-[1fr_58px_58px] px-2 py-1 text-[11px] border-t border-slate-700/40"
-                                  >
-                                    <span className="font-bold text-slate-100 truncate">{row.label}</span>
-                                    <span className="text-right font-mono font-bold text-amber-200 tabular-nums">{offPct}%</span>
-                                    <span className="text-right font-mono font-bold text-emerald-300 tabular-nums">{defPct}%</span>
-                                  </div>
-                                );
-                              })}
-                            </div>
-                            <p className="text-[11px] leading-relaxed text-slate-300">
-                              지명타자는 방망이 100%, 1루·외야는 공격 70 : 수비 30, 포수·내야는 수비 비중을 높여 60 : 40, 투수는 투구
-                              85 : 수비 안정성 15 비중으로 합산해요.
-                            </p>
-                          </div>
-
-                          <div className="rounded-lg bg-slate-950/60 border border-slate-700/50 p-3 space-y-1.5 min-w-0">
-                            <h3 className="text-xs font-extrabold text-amber-200">③ 점수 계산 — Empirical Bayes + EDRS</h3>
-                            <ul className="text-[11px] leading-relaxed text-slate-300 space-y-1 list-disc pl-4">
-                              <li>
-                                <b className="text-slate-100">공격</b>: 시즌·리그 평균 대비 OPS(출루율·장타율 비율)를{' '}
-                                <b className="text-slate-100">EB 수축</b>으로 보정 — 타석이 적은 소표본은 리그 평균 쪽으로 당겨
-                                과대평가를 막고, 실제 뛴 타석만큼의 누적 가치도 함께 반영해요.
-                              </li>
-                              <li>
-                                <b className="text-slate-100">수비</b>: 박스스코어 실책출루(ROE)를 그 경기 선발 수비수에게 귀속해 포지션별
-                                추정 실책률을 Gamma-Poisson EB 로 수축하고, 실책 1개당 실점(R_per_E)을 곱한{' '}
-                                <b className="text-slate-100">EDRS(기대실점 방지)</b>로 환산해요.
-                              </li>
-                              <li>
-                                <b className="text-slate-100">투수</b>: ERA(7이닝)·FIP·K−BB% 를 각각 EB 수축해 표준화한 값 + 이닝 소화
-                                기여(아웃 수)를 합산해요.
-                              </li>
-                              <li>
-                                모든 점수는 <b className="text-slate-100">0~100</b> (50 = 해당 포지션 규정 충족 후보 평균),{' '}
-                                <b className="text-slate-100">GG-Score = 공격(투구) 점수 × 가중치 + 수비 점수 × 가중치</b>예요.
-                              </li>
-                            </ul>
-                          </div>
-                        </div>
-                      )}
-                    </section>
-
-                    {/* 그라운드 / 포지션 표 토글 */}
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <h2 className="text-sm sm:text-base font-extrabold text-white">
-                        {season} {league.name} 포지션별 골든글러브 수상자
-                      </h2>
-                      <div className="inline-flex bg-slate-950/80 border border-slate-700/60 rounded-lg p-0.5 shrink-0">
-                        <button
-                          type="button"
-                          data-testid="gg-view-ground"
-                          aria-pressed={view === 'ground'}
-                          onClick={() => setView('ground')}
-                          className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-md text-[11px] font-bold whitespace-nowrap shrink-0 transition-colors ${
-                            view === 'ground'
-                              ? 'bg-amber-300 text-slate-950 shadow-[0_0_12px_rgba(251,191,36,0.28)]'
-                              : 'text-slate-400 hover:text-white'
-                          }`}
-                        >
-                          <MapIcon className="w-3 h-3" />
-                          그라운드
-                        </button>
-                        <button
-                          type="button"
-                          data-testid="gg-view-table"
-                          aria-pressed={view === 'table'}
-                          onClick={() => setView('table')}
-                          className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-md text-[11px] font-bold whitespace-nowrap shrink-0 transition-colors ${
-                            view === 'table'
-                              ? 'bg-amber-300 text-slate-950 shadow-[0_0_12px_rgba(251,191,36,0.28)]'
-                              : 'text-slate-400 hover:text-white'
-                          }`}
-                        >
-                          <LayoutGrid className="w-3 h-3" />
-                          포지션 표
-                        </button>
-                      </div>
-                    </div>
+                    <h2 className="sr-only">
+                      {season} {league.name} 포지션별 골든글러브 수상자
+                    </h2>
 
                     {/* 그라운드 뷰: 9개 수비 포지션 + DH 수상자 1명씩 */}
                     {view === 'ground' && (
@@ -933,6 +759,178 @@ export default function GoldGloveView({ onOpenPlayer }: Props) {
                         그라운드나 표에서 포지션을 탭하면 수상자 상세 성적을 볼 수 있어요.
                       </p>
                     )}
+
+                    {/* 그라운드 아래 — 시즌 요약 · GG-Score/EDRS 안내 · 채점 기준 (접이식 1개) */}
+                    <section className="bg-slate-900/70 rounded-xl border border-amber-300/20 overflow-hidden">
+                      <button
+                        type="button"
+                        data-testid="gg-guide-toggle"
+                        aria-expanded={guideOpen}
+                        onClick={() => setGuideOpen((v) => !v)}
+                        className="w-full flex items-center justify-between gap-2 px-3 py-2.5 text-left hover:bg-white/[0.02] transition-colors"
+                      >
+                        <span className="inline-flex items-center gap-1.5 text-xs sm:text-sm font-extrabold text-white min-w-0">
+                          <Calculator className="w-4 h-4 text-amber-300 shrink-0" />
+                          <span className="truncate">{season} 시즌 요약 · 채점 기준 한눈에 보기</span>
+                          <span className="hidden md:inline text-[11px] font-normal text-slate-400 truncate">
+                            협회 규정 · 포지션별 공·수 가중치 · Empirical Bayes + EDRS
+                          </span>
+                        </span>
+                        {guideOpen ? (
+                          <ChevronUp className="w-4 h-4 text-slate-400 shrink-0" />
+                        ) : (
+                          <ChevronDown className="w-4 h-4 text-slate-400 shrink-0" />
+                        )}
+                      </button>
+
+                      {guideOpen && (
+                        <div data-testid="gg-guide-panel" className="px-3 pb-3 pt-3 border-t border-slate-700/50 space-y-2.5">
+                          {/* 시즌 요약 */}
+                          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-slate-300">
+                        <span className="text-sm font-black text-white">
+                          {season} {league.name}{' '}
+                          <span className="text-[11px] font-extrabold text-amber-300">{league.division}</span>
+                        </span>
+                        <span>
+                          정식경기 <b className="text-amber-100 tabular-nums">{seasonData.games}</b>
+                        </span>
+                        <span>
+                          참가팀 <b className="text-amber-100 tabular-nums">{seasonData.teams}</b>
+                        </span>
+                        <span>
+                          규정타석 <b className="text-amber-100 tabular-nums">{seasonData.qualifiedBatters}</b>명
+                        </span>
+                        <span>
+                          규정이닝 <b className="text-amber-100 tabular-nums">{seasonData.qualifiedPitchers}</b>명
+                        </span>
+                        <span>
+                          수상 팀 <b className="text-amber-100 tabular-nums">{seasonSummary.teamCounts.length}</b>개 · 수상{' '}
+                          <b className="text-amber-100 tabular-nums">{seasonSummary.awardPositions}</b>개 포지션
+                        </span>
+                        {seasonSummary.topTeam && (
+                          <span>
+                            최다 배출{' '}
+                            <b className="text-amber-200">
+                              {seasonSummary.topTeam.team} ({seasonSummary.topTeam.count}명)
+                            </b>
+                          </span>
+                        )}
+                        {seasonData.divisions.length > 1 && <span>세부 리그: {seasonData.divisions.join(' · ')}</span>}
+                          </div>
+
+                          {/* GG-Score · EDRS 한줄 용어 안내 */}
+                          <p className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[11px] text-slate-400 leading-snug">
+                <span className="inline-flex items-center gap-1 font-bold text-amber-200/90">
+                  GG-Score
+                  <HelpTip
+                    text="GG-Score(골든글러브 점수)는 공격(투수는 투구) 점수와 수비 점수를 포지션별 가중치로 합친 0~100점 종합 점수입니다. 높을수록 좋습니다."
+                    label="GG-Score 설명"
+                    align="left"
+                  />
+                  <span className="font-normal text-slate-400">= 골든글러브 종합 점수(공격·수비 100점 만점)</span>
+                </span>
+                <span className="inline-flex items-center gap-1">
+                  <span className="font-bold text-slate-300">EDRS</span>
+                  <HelpTip
+                    text="EDRS(기대실점 방지)는 그 선수의 수비 덕분에 팀이 아낀 기대 실점입니다. 실책률과 타구 기회를 포지션 평균과 비교하며 높을수록 수비가 좋습니다."
+                    label="EDRS 수비 지표 설명"
+                    align="left"
+                  />
+                  <span>= 수비 기대실점 방지</span>
+                </span>
+                          </p>
+
+                          <div className="grid grid-cols-1 lg:grid-cols-3 gap-2.5">
+                            <div className="rounded-lg bg-slate-950/60 border border-slate-700/50 p-3 space-y-1.5 min-w-0">
+                              <h3 className="text-xs font-extrabold text-amber-200">
+                                ① 원주시야구소프트볼협회 {(rules?.revision || '').replace(/-/g, '.')} 개정 규정
+                              </h3>
+                              <ul className="text-[11px] leading-relaxed text-slate-300 space-y-1 list-disc pl-4">
+                                <li>
+                                  <b className="text-slate-100">규정타석</b> = 해당 시즌 팀 정식경기 수 ×{' '}
+                                  {rules?.qualifiedMultiplier ?? 2} (2026시즌 예: 14경기 팀 → 28타석)
+                                </li>
+                                <li>
+                                  <b className="text-slate-100">규정이닝</b> = 팀 정식경기 수 ×{' '}
+                                  {rules?.qualifiedMultiplier ?? 2}이닝 AND 등판 ≥ 팀 경기 수의{' '}
+                                  {rules?.eraMinAppearanceRatio ?? 0.5}(버림) · 제10조 4항 ③
+                                </li>
+                                <li>
+                                  <b className="text-slate-100">리그 경기만 산정</b>: 2010시즌·몰수/0행 경기 제외, 북원리그·영서리그 각
+                                  리그 내 경기만
+                                </li>
+                                <li>
+                                  <b className="text-slate-100">주 포지션 1개만 인정</b>: 해당 포지션 선발 출전 최다(동률이면 GG-Score
+                                  높은 곳) · 최소 3회(DH 2회) 선발
+                                </li>
+                                <li>
+                                  <b className="text-slate-100">GG-Score 동률</b>: 타자 타석→타수→경기, 투수 아웃→승→탈삼진 순
+                                </li>
+                              </ul>
+                            </div>
+
+                            <div className="rounded-lg bg-slate-950/60 border border-slate-700/50 p-3 space-y-1.5 min-w-0">
+                              <h3 className="text-xs font-extrabold text-amber-200">② 포지션별 공·수 비중</h3>
+                              <div className="rounded-md overflow-hidden border border-slate-700/50">
+                                <div className="grid grid-cols-[1fr_58px_58px] bg-black/30 text-[10px] font-bold text-slate-400 px-2 py-1">
+                                  <span>포지션</span>
+                                  <span className="text-right">공격(투구)</span>
+                                  <span className="text-right">수비</span>
+                                </div>
+                                {POSITION_WEIGHT_ROWS.map((row) => {
+                                  const wFromData =
+                                    row.key === 'OF1B'
+                                      ? weights['1B'] || { off: row.off / 100, def: row.def / 100 }
+                                      : row.key === 'INFC'
+                                      ? weights['SS'] || { off: row.off / 100, def: row.def / 100 }
+                                      : weights[row.key] || { off: row.off / 100, def: row.def / 100 };
+                                  const offPct = Math.round(wFromData.off * 100);
+                                  const defPct = Math.round(wFromData.def * 100);
+                                  return (
+                                    <div
+                                      key={row.key}
+                                      className="grid grid-cols-[1fr_58px_58px] px-2 py-1 text-[11px] border-t border-slate-700/40"
+                                    >
+                                      <span className="font-bold text-slate-100 truncate">{row.label}</span>
+                                      <span className="text-right font-mono font-bold text-amber-200 tabular-nums">{offPct}%</span>
+                                      <span className="text-right font-mono font-bold text-emerald-300 tabular-nums">{defPct}%</span>
+                                    </div>
+                                  );
+                                })}
+                              </div>
+                              <p className="text-[11px] leading-relaxed text-slate-300">
+                                지명타자는 방망이 100%, 1루·외야는 공격 70 : 수비 30, 포수·내야는 수비 비중을 높여 60 : 40, 투수는 투구
+                                85 : 수비 안정성 15 비중으로 합산해요.
+                              </p>
+                            </div>
+
+                            <div className="rounded-lg bg-slate-950/60 border border-slate-700/50 p-3 space-y-1.5 min-w-0">
+                              <h3 className="text-xs font-extrabold text-amber-200">③ 점수 계산 — Empirical Bayes + EDRS</h3>
+                              <ul className="text-[11px] leading-relaxed text-slate-300 space-y-1 list-disc pl-4">
+                                <li>
+                                  <b className="text-slate-100">공격</b>: 시즌·리그 평균 대비 OPS(출루율·장타율 비율)를{' '}
+                                  <b className="text-slate-100">EB 수축</b>으로 보정 — 타석이 적은 소표본은 리그 평균 쪽으로 당겨
+                                  과대평가를 막고, 실제 뛴 타석만큼의 누적 가치도 함께 반영해요.
+                                </li>
+                                <li>
+                                  <b className="text-slate-100">수비</b>: 박스스코어 실책출루(ROE)를 그 경기 선발 수비수에게 귀속해 포지션별
+                                  추정 실책률을 Gamma-Poisson EB 로 수축하고, 실책 1개당 실점(R_per_E)을 곱한{' '}
+                                  <b className="text-slate-100">EDRS(기대실점 방지)</b>로 환산해요.
+                                </li>
+                                <li>
+                                  <b className="text-slate-100">투수</b>: ERA(7이닝)·FIP·K−BB% 를 각각 EB 수축해 표준화한 값 + 이닝 소화
+                                  기여(아웃 수)를 합산해요.
+                                </li>
+                                <li>
+                                  모든 점수는 <b className="text-slate-100">0~100</b> (50 = 해당 포지션 규정 충족 후보 평균),{' '}
+                                  <b className="text-slate-100">GG-Score = 공격(투구) 점수 × 가중치 + 수비 점수 × 가중치</b>예요.
+                                </li>
+                              </ul>
+                            </div>
+                          </div>
+                        </div>
+                      )}
+                    </section>
                   </>
                 ) : (
                   /* 해당 리그에 이 시즌 기록이 없는 경우 */

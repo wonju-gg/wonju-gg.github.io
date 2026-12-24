@@ -315,7 +315,7 @@ export default function CompareView({
             </section>
           ) : (
             <div className="space-y-5">
-              <section className="bg-card rounded-2xl p-4 sm:p-5 flex flex-wrap items-center justify-between gap-3">
+              <section className="bg-card rounded-2xl p-4 sm:p-5 space-y-3">
                 <div className="flex items-center gap-2.5">
                   <div className="w-9 h-9 rounded-xl bg-white/[0.05] border border-line flex items-center justify-center shrink-0">
                     <Swords className="w-4 h-4 text-gold-soft" />
@@ -326,34 +326,38 @@ export default function CompareView({
                   </div>
                 </div>
 
-                <div className="flex flex-wrap items-center gap-2">
-                  <div className="inline-flex bg-card-2/70 border border-line/70 p-1 rounded-xl">
-                    {(['BATTER', 'PITCHER'] as const).map((t) => (
-                      <button
-                        key={t}
-                        onClick={() => {
-                          setCrossMode(false);
-                          handleCompareTypeChange(t);
-                        }}
-                        className={`h-11 px-4 rounded-lg text-sm font-semibold whitespace-nowrap transition-colors ${
-                          !crossMode && compareType === t ? 'bg-slate-100 text-slate-900 shadow-sm' : 'text-ink-2 hover:text-white'
-                        }`}
-                      >
-                        {t === 'BATTER' ? '타자 비교' : '투수 비교'}
-                      </button>
-                    ))}
-                    {batters.length > 0 && pitchers.length > 0 && (
-                      <button
-                        onClick={() => setCrossMode(true)}
-                        className={`h-11 px-4 rounded-lg text-sm font-semibold whitespace-nowrap transition-colors ${
-                          crossMode ? 'bg-slate-100 text-slate-900 shadow-sm' : 'text-ink-2 hover:text-white'
-                        }`}
-                      >
-                        투타 맞대결
-                      </button>
-                    )}
-                  </div>
+                <div
+                  className={`grid ${
+                    batters.length > 0 && pitchers.length > 0 ? 'grid-cols-3' : 'grid-cols-2'
+                  } gap-1 w-full bg-card-2/70 border border-line/70 p-1 rounded-xl`}
+                >
+                  {(['BATTER', 'PITCHER'] as const).map((t) => (
+                    <button
+                      key={t}
+                      onClick={() => {
+                        setCrossMode(false);
+                        handleCompareTypeChange(t);
+                      }}
+                      className={`h-11 rounded-lg px-2 text-sm font-semibold whitespace-nowrap transition-colors ${
+                        !crossMode && compareType === t ? 'bg-slate-100 text-slate-900 shadow-sm' : 'text-ink-2 hover:text-white'
+                      }`}
+                    >
+                      {t === 'BATTER' ? '타자 비교' : '투수 비교'}
+                    </button>
+                  ))}
+                  {batters.length > 0 && pitchers.length > 0 && (
+                    <button
+                      onClick={() => setCrossMode(true)}
+                      className={`h-11 rounded-lg px-2 text-sm font-semibold whitespace-nowrap transition-colors ${
+                        crossMode ? 'bg-slate-100 text-slate-900 shadow-sm' : 'text-ink-2 hover:text-white'
+                      }`}
+                    >
+                      투타 맞대결
+                    </button>
+                  )}
+                </div>
 
+                <div className="grid grid-cols-2 gap-2 w-full">
                   <CustomSelectSheet
                     value={comparePeriod}
                     onChange={setComparePeriod}
@@ -363,12 +367,12 @@ export default function CompareView({
                       value: s,
                       label: s === 'ALL' ? '역대 통산' : `${s} 시즌`
                     }))}
-                    className="h-11 bg-card-2/70 border border-line rounded-xl px-3 text-sm font-semibold text-slate-100 hover:border-white/25"
+                    className="h-11 w-full min-w-0 justify-between bg-card-2/70 border border-line rounded-xl px-3 text-sm font-semibold text-slate-100 hover:border-white/25"
                   />
 
                   <button
                     onClick={handleCopy}
-                    className="inline-flex items-center gap-1.5 h-11 px-4 rounded-xl bg-white/[0.04] border border-line hover:bg-white/[0.1] text-sm font-semibold text-slate-100 transition-colors"
+                    className="inline-flex items-center justify-center gap-1.5 h-11 w-full min-w-0 rounded-xl bg-white/[0.04] border border-line hover:bg-white/[0.1] text-sm font-semibold text-slate-100 whitespace-nowrap transition-colors"
                   >
                     {copied ? <Check className="w-3.5 h-3.5 text-emerald-400" /> : <Link2 className="w-3.5 h-3.5 text-brand-soft" />}
                     {copied ? '복사됨!' : '링크 복사'}
@@ -534,7 +538,7 @@ export default function CompareView({
                   <section className="bg-card rounded-xl py-12 px-4 text-center">
                     <p className="text-sm font-bold text-white">선수 A와 선수 B를 모두 선택해 주세요</p>
                     <p className="mt-1.5 text-xs text-ink-2">
-                      이름을 입력하면 가장 최신 시즌 기록과 소속팀이 함께 표시되며, 기본적으로 <strong className="text-slate-200">역대 통산</strong> 기록으로 비교합니다.
+                      이름을 입력하면 가장 최신 시즌 기록과 소속팀이 함께 표시되며, 기본적으로 <strong className="text-slate-200">최신 시즌</strong> 기록으로 비교합니다. 위에서 역대 통산으로 바꿀 수도 있어요.
                     </p>
                   </section>
                 )

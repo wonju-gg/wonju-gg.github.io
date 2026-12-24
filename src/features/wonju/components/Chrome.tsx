@@ -592,8 +592,7 @@ export function TopListCard({
   onOpen,
   tabs,
   activeTab,
-  onTabChange,
-  onOpenGuide
+  onTabChange
 }: {
   title: string;
   badge?: string;
@@ -604,7 +603,6 @@ export function TopListCard({
   tabs?: { id: string; label: string }[];
   activeTab?: string;
   onTabChange?: (id: any) => void;
-  onOpenGuide?: () => void;
 }) {
   // TOP 카드에서 선수를 탭하면 바로 페이지를 이탈하지 않고 제자리 요약 팝업을 먼저 띄운다.
   const [previewIndex, setPreviewIndex] = useState<number | null>(null);
@@ -627,16 +625,6 @@ export function TopListCard({
               </span>
             )}
             {badgeTip && <HelpTip text={badgeTip} label={`${badge || '기준'} 설명`} align="right" />}
-            {onOpenGuide && (
-              <button
-                type="button"
-                onClick={onOpenGuide}
-                className="inline-flex items-center gap-1 h-7 px-2 rounded-lg bg-white/[0.05] hover:bg-white/[0.1] border border-line text-xs font-semibold text-ink-2 hover:text-white transition-colors whitespace-nowrap"
-              >
-                <Award className="w-3.5 h-3.5 text-gold-soft" />
-                기준표
-              </button>
-            )}
           </div>
         </div>
 

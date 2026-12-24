@@ -260,6 +260,10 @@ export function useWonjuPage() {
     return `${Math.min(...years)}~${Math.max(...years)}`;
   }, [seasonOptions]);
 
+  // 최신 시즌 — 데이터 매니페스트의 가장 최근 연도(현재 2026, 2027 개막 즉시 2027).
+  // 랭킹 기본 시즌 · 1:1 비교 기본 시즌 · TOP 4 배지가 모두 이 값을 따른다.
+  const latestSeason = useMemo(() => seasonOptions.find((s) => s !== 'ALL') || '2026', [seasonOptions]);
+
   // 네비게이션, 뷰 모드, 모달
   const initialUrl = useRef(readUrlState());
   const urlHydratedRef = useRef({ player: false, compare: false });
@@ -270,11 +274,14 @@ export function useWonjuPage() {
   const [showTierGuide, setShowTierGuide] = useState(false);
 
   // 랭킹 필터 상태 (초기 랜딩은 최신 시즌으로 시작해 9.2MB 아카이브 즉시 다운로드를 피한다)
-  // URL ?year= 가 있으면 그 시즌, 없으면 데이터 매니페스트의 최신 시즌으로 자동 연결한다.
-  const [period, setPeriod] = useState(() => {
+  // URL ?year= 가 있으면 그 시즌, 없으면 항상 데이터 매니페스트의 최신 시즌(latestSeason)을 따른다.
+  // 2027 개막 후 1~2경기만 들어와도 초반 폴백 없이 즉시 2027 시즌이 기본 화면·순위·배지로 노출된다.
+  const [periodChoice, setPeriodChoice] = useState(() => {
     const y = initialUrl.current.year;
-    return y && /^\d{4}$/.test(y) ? y : '2026';
+    return y && /^\d{4}$/.test(y) ? y : '';
   });
+  const period = periodChoice || latestSeason;
+  const setPeriod = useCallback((p: string) => setPeriodChoice(p), []);
   const [positionTab, setPositionTab] = useState<'BATTER' | 'PITCHER'>('BATTER');
   const [leagueFilter, setLeagueFilter] = useState('북원리그');
   const [tierFilter, setTierFilter] = useState<'ALL' | TierGrade>('ALL');
@@ -331,9 +338,12 @@ export function useWonjuPage() {
   const [selectedTeam, setSelectedTeamState] = useState(initialUrl.current.team || loadPinnedTeam() || '');
   const [teamYear, setTeamYearState] = useState(initialUrl.current.year || '');
 
-  // 1:1 비교 상태
+  // 1:1 비교 상태 — 기본 비교 기간은 최신 시즌(latestSeason). 사용자가 드롭다운에서 고르기 전까지는
+  // 데이터의 최신 시즌을 따라가므로 2027 개막 직후에도 바로 2027 시즌 기록으로 비교한다.
   const [compareType, setCompareType] = useState<'BATTER' | 'PITCHER'>('BATTER');
-  const [comparePeriod, setComparePeriod] = useState('ALL');
+  const [comparePeriodChoice, setComparePeriodChoice] = useState<string | null>(null);
+  const comparePeriod = comparePeriodChoice ?? latestSeason;
+  const setComparePeriod = useCallback((p: string) => setComparePeriodChoice(p), []);
   const [comparePlayerA, setComparePlayerAState] = useState(initialUrl.current.a || '');
   const [comparePlayerB, setComparePlayerBState] = useState(initialUrl.current.b || '');
 
@@ -403,14 +413,11 @@ export function useWonjuPage() {
     };
   }, [activeView, dataStatus, ensurePlayerYearsLoaded, selectedPlayerId]);
 
-  // 초기 기본 연도(2026)가 데이터셋에 없으면 최신 연도로 자동 보정
+  // URL ?year= 등으로 들어온 연도가 데이터셋에 없으면 빈 값으로 되돌려 항상 최신 시즌을 따르게 한다
   useEffect(() => {
-    if (dataStatus !== 'live' || period === 'ALL') return;
-    if (!seasonOptions.includes(period)) {
-      const latest = seasonOptions.find((s) => s !== 'ALL');
-      if (latest) setPeriod(latest);
-    }
-  }, [dataStatus, period, seasonOptions]);
+    if (dataStatus !== 'live' || !periodChoice) return;
+    if (periodChoice !== 'ALL' && !seasonOptions.includes(periodChoice)) setPeriodChoice('');
+  }, [dataStatus, periodChoice, seasonOptions]);
 
   useEffect(() => {
     if (dataStatus !== 'live' || allPlayers.length === 0) return;
@@ -489,7 +496,7 @@ export function useWonjuPage() {
       return;
     }
     if (nextView === 'compare') {
-      setComparePeriod('ALL');
+      setComparePeriodChoice(null);
       setComparePlayerAState('');
       setComparePlayerBState('');
       writeUrlState({ view: 'compare', a: null, b: null }, 'push');
@@ -662,7 +669,7 @@ export function useWonjuPage() {
     setComparePlayerAState(player.id);
     const opponent = pool.find((p) => p.id !== player.id) || player;
     setComparePlayerBState(opponent.id);
-    setComparePeriod('ALL');
+    setComparePeriodChoice(null);
     setActiveViewState('compare');
     writeUrlState({ view: 'compare', a: player.id, b: opponent.id }, 'push');
     window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -686,35 +693,8 @@ export function useWonjuPage() {
       .slice(0, 10);
   }, [allPlayers, deferredSearchQuery]);
 
-  // 3단계: 새 시즌 개막 초반(규정 충족 타자 < 15명 또는 투수 < 8명) 자동 전체 폴백
-  // 개수는 임계치(타자 15 · 투수 8) 판정에만 쓰이므로 임계치에 닿으면 바로 멈춘다.
-  const qualifiedSeasonCounts = useMemo(() => {
-    if (period === 'ALL') return { batters: 99, pitchers: 99 };
-    const countQualified = (source: any[], type: 'BATTER' | 'PITCHER', limit: number) => {
-      let n = 0;
-      for (const p of source) {
-        const recs = (p.seasons || []).filter(
-          (s: any) => String(s.year) === period && (leagueFilter === '전체 리그' || matchesLeagueFilter(s, leagueFilter))
-        );
-        if (recs.length === 0) continue;
-        if (getPlayerBundle(p, type, recs, period).tier !== 'UNRANKED') {
-          n += 1;
-          if (n >= limit) return n;
-        }
-      }
-      return n;
-    };
-    return {
-      batters: countQualified(batters, 'BATTER', 15),
-      pitchers: countQualified(pitchers, 'PITCHER', 8)
-    };
-  }, [period, leagueFilter, batters, pitchers, getPlayerBundle]);
-
-  const earlySeasonFallback =
-    period !== 'ALL' && (qualifiedSeasonCounts.batters < 15 || qualifiedSeasonCounts.pitchers < 8);
-  const earlySeasonNotice = earlySeasonFallback
-    ? `🌱 ${period} 시즌 초반 · 누적 경기가 적어 전체 기준으로 보여드려요`
-    : null;
+  // 3단계: 새 시즌 개막 초반 폴백은 제거(2027 즉시 노출 정책) —
+  // 새 시즌 데이터가 1경기라도 들어오면 규정 충족자가 적어도 폴백/배너 없이 해당 시즌을 그대로 보여준다.
 
   // 티어 필터 적용 전 기본 목록 (티어 분포 계산용)
   const baseRows = useMemo(() => {
@@ -761,13 +741,13 @@ export function useWonjuPage() {
       })
       .filter(Boolean)
       .filter((row: any) => {
-        if (earlySeasonFallback || !qualifiedOnly) {
-          // 초반 폴백에서는 최소 1타석 / 1아웃 이상만 노출 (EB 신뢰도 보정은 점수 산정에서 이미 적용)
+        if (!qualifiedOnly) {
+          // 규정 미충족 선수까지 볼 때는 최소 1타석 / 1아웃 이상만 노출 (EB 신뢰도 보정은 점수 산정에서 이미 적용)
           return positionTab === 'BATTER' ? (row.stats.pa || 0) >= 1 : (row.stats.outs || 0) >= 1;
         }
         return row.tier !== 'UNRANKED';
       });
-  }, [activeView, batters, pitchers, getPlayerBundle, positionTab, period, leagueFilter, deferredTableQuery, qualifiedOnly, earlySeasonFallback]);
+  }, [activeView, batters, pitchers, getPlayerBundle, positionTab, period, leagueFilter, deferredTableQuery, qualifiedOnly]);
 
   // 티어 분포 통계
   const tierDistribution = useMemo(() => {
@@ -1158,7 +1138,6 @@ export function useWonjuPage() {
     setTableQuery,
     qualifiedOnly,
     setQualifiedOnly,
-    earlySeasonNotice,
     eraBasis,
     setEraBasis,
     sortConfig,

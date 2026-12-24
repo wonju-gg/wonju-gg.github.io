@@ -30,6 +30,7 @@ import {
   ArchetypeChip,
   DivisionChip,
   EraAwardBadge,
+  HelpTip,
   StatTh,
   TeamBadge,
   TierBadge,
@@ -53,7 +54,6 @@ export type LeaderboardViewProps = {
   setTableQuery: (q: string) => void;
   qualifiedOnly: boolean;
   setQualifiedOnly: (v: boolean) => void;
-  earlySeasonNotice?: string | null;
   eraBasis: number;
   setEraBasis: (b: number) => void;
   viewMode: 'table' | 'cards';
@@ -101,7 +101,6 @@ function LeaderboardView({
   setTableQuery,
   qualifiedOnly,
   setQualifiedOnly,
-  earlySeasonNotice,
   eraBasis,
   setEraBasis,
   viewMode,
@@ -186,17 +185,58 @@ function LeaderboardView({
 
   return (
           <>
-            {earlySeasonNotice && (
-              <div className="mb-3 flex items-center gap-2 rounded-lg border border-emerald-400/35 bg-emerald-500/10 px-3 py-2 text-xs font-semibold text-emerald-200">
-                <span>{earlySeasonNotice}</span>
-                <span className="text-emerald-300/70 font-normal">· 규정 충족 선수가 적어 전체 선수 기준으로 자동 전환했어요</span>
-              </div>
-            )}
-            {/* 티어 분포 + 타자/투수 TOP 5 */}
+            {/* 타자/투수 TOP 4 → 티어 분포 (열자마자 TOP 4가 첫 화면에 바로 보이도록) */}
             <section className={`grid grid-cols-1 gap-4 ${pitchers.length > 0 ? 'lg:grid-cols-3' : 'lg:grid-cols-2'}`}>
+              <TopListCard
+                title={`${topSeasonLabel} 타자 TOP 4`}
+                badge="W-Score · 공식규정"
+                badgeTip="W-Score(티어 점수)는 타자의 경우 EB-wOBA(출루·장타·선구안 종합), 투수의 경우 FIP7·ERA7·WHIP·이닝을 연도·리그 평균에 맞춰 0~100점으로 바꾼 값입니다. 50점이 평균입니다."
+                valueLabel="티어 · W-Score"
+                tabs={topTabs}
+                activeTab={batterTopTab}
+                onTabChange={(id) => setBatterTopTab(id as '북원' | '영서')}
+                onOpen={openPlayerProfile}
+                rows={topBatterRows.map((r: any) => ({
+                  player: r.player,
+                  team: r.team,
+                  tier: r.tier,
+                  value: `${(r.score100 ?? r.tierScore).toFixed(1)}점`,
+                  subValue: `OPS ${r.stats.ops.toFixed(3)}`,
+                  note: r.league
+                }))}
+              />
+
+              {pitchers.length > 0 && (
+                <TopListCard
+                  title={`${topSeasonLabel} 투수 TOP 4`}
+                  badge="W-Score · 공식규정"
+                  badgeTip="W-Score(티어 점수)는 투수의 경우 FIP7(수비 무관 자책)·ERA7·WHIP·이닝 소화를 연도·리그 평균에 맞춰 0~100점으로 바꾼 값입니다. 50점이 평균이고 승패 운은 뺐습니다."
+                  valueLabel="티어 · W-Score"
+                  tabs={topTabs}
+                  activeTab={pitcherTopTab}
+                  onTabChange={(id) => setPitcherTopTab(id as '북원' | '영서')}
+                  onOpen={openPlayerProfile}
+                  rows={topPitcherRows.map((r: any) => ({
+                    player: r.player,
+                    team: r.team,
+                    tier: r.tier,
+                    value: `${(r.score100 ?? r.tierScore).toFixed(1)}점`,
+                    subValue: `ERA ${r.stats.era.toFixed(2)}`,
+                    note: r.league
+                  }))}
+                />
+              )}
+
               <div className="bg-card rounded-2xl p-4 sm:p-5 flex flex-col">
                 <div className="flex items-center justify-between gap-2">
-                  <h2 className="text-[17px] sm:text-lg font-bold text-white tracking-tight">티어 분포</h2>
+                  <div className="flex items-center gap-1.5 min-w-0">
+                    <h2 className="text-[17px] sm:text-lg font-bold text-white tracking-tight">티어 분포</h2>
+                    <HelpTip
+                      text="티어를 누르면 아래 표가 해당 티어만 필터링됩니다. '전체 등록 타자·투수'는 리그·시즌 필터와 무관한 전체 인원이고, 티어 분포와 '현재 조회'는 선택한 리그·시즌 기준입니다."
+                      label="티어 분포 설명"
+                      align="left"
+                    />
+                  </div>
                   <Pill tone={leagueFilter === '영서리그' ? 'emerald' : leagueFilter === '북원리그' ? 'brand' : 'neutral'}>
                     {period === 'ALL' ? '통산' : `${period} 시즌`} ·{' '}
                     {leagueFilter === '영서리그' ? '영서 3부' : leagueFilter === '북원리그' ? '북원 2부' : '전체 리그'}
@@ -226,7 +266,7 @@ function LeaderboardView({
                     <div className="bg-teal-400 transition-all" style={{ width: `${((tierDistribution.counts.B || 0) / Math.max(1, tierDistribution.total)) * 100}%` }} />
                     <div className="bg-slate-600 transition-all" style={{ width: `${((tierDistribution.counts.C || 0) / Math.max(1, tierDistribution.total)) * 100}%` }} />
                   </div>
-                  <div className="grid grid-cols-4 gap-1.5">
+                  <div className="flex flex-wrap justify-center gap-1.5">
                     {TIER_LIST.map((t) => {
                       const active = tierFilter === t;
                       const color =
@@ -240,7 +280,7 @@ function LeaderboardView({
                         <button
                           key={t}
                           onClick={() => setTierFilter((prev: any) => (prev === t ? 'ALL' : t))}
-                          className={`h-11 sm:h-10 rounded-xl text-xs font-semibold transition-colors tabular-nums ${
+                          className={`h-11 sm:h-10 w-[calc(25%-0.28125rem)] shrink-0 rounded-xl text-xs font-semibold transition-colors tabular-nums ${
                             active ? 'bg-slate-100 text-slate-900 shadow-sm' : `bg-card-2/70 hover:bg-white/[0.07] ${color}`
                           }`}
                         >
@@ -249,52 +289,10 @@ function LeaderboardView({
                       );
                     })}
                   </div>
-                  <p className="text-xs text-ink-3 leading-relaxed">티어를 누르면 아래 표가 해당 티어만 필터링됩니다. '전체 등록 타자·투수'는 리그·시즌 필터와 무관한 전체 인원이고, 티어 분포와 '현재 조회'는 선택한 리그·시즌 기준입니다.</p>
                 </div>
               </div>
-
-              <TopListCard
-                title={`${topSeasonLabel} 타자 TOP 4`}
-                badge="W-Score · 공식규정"
-                badgeTip="W-Score(티어 점수)는 타자의 경우 EB-wOBA(출루·장타·선구안 종합), 투수의 경우 FIP7·ERA7·WHIP·이닝을 연도·리그 평균에 맞춰 0~100점으로 바꾼 값입니다. 50점이 평균입니다."
-                valueLabel="티어 · W-Score"
-                tabs={topTabs}
-                activeTab={batterTopTab}
-                onTabChange={(id) => setBatterTopTab(id as '북원' | '영서')}
-                onOpenGuide={() => setShowTierGuide(true)}
-                onOpen={openPlayerProfile}
-                rows={topBatterRows.map((r: any) => ({
-                  player: r.player,
-                  team: r.team,
-                  tier: r.tier,
-                  value: `${(r.score100 ?? r.tierScore).toFixed(1)}점`,
-                  subValue: `OPS ${r.stats.ops.toFixed(3)}`,
-                  note: r.league
-                }))}
-              />
-
-              {pitchers.length > 0 && (
-                <TopListCard
-                  title={`${topSeasonLabel} 투수 TOP 4`}
-                  badge="W-Score · 공식규정"
-                  badgeTip="W-Score(티어 점수)는 투수의 경우 FIP7(수비 무관 자책)·ERA7·WHIP·이닝 소화를 연도·리그 평균에 맞춰 0~100점으로 바꾼 값입니다. 50점이 평균이고 승패 운은 뺐습니다."
-                  valueLabel="티어 · W-Score"
-                  tabs={topTabs}
-                  activeTab={pitcherTopTab}
-                  onTabChange={(id) => setPitcherTopTab(id as '북원' | '영서')}
-                  onOpenGuide={() => setShowTierGuide(true)}
-                  onOpen={openPlayerProfile}
-                  rows={topPitcherRows.map((r: any) => ({
-                    player: r.player,
-                    team: r.team,
-                    tier: r.tier,
-                    value: `${(r.score100 ?? r.tierScore).toFixed(1)}점`,
-                    subValue: `ERA ${r.stats.era.toFixed(2)}`,
-                    note: r.league
-                  }))}
-                />
-              )}
             </section>
+
 
             {/* 현역 통산 마일스톤 달성 임박 보드 (북원 2부 / 영서 3부 분리) */}
             {(upcomingMilestones['북원'].length > 0 || upcomingMilestones['영서'].length > 0) && (
@@ -892,10 +890,12 @@ function LeaderboardView({
                                     <td className="py-3 px-2.5 text-right font-mono text-slate-200 tabular-nums">{stats.h}</td>
                                     <td className="py-3 px-2.5 text-right font-mono font-bold text-slate-200 tabular-nums">
                                       <span>{stats.hr}</span>
-                                      {(stats.hrOtf != null || stats.hrG != null) && stats.hr > 0 && (
-                                        <span className="block text-[11px] font-normal text-ink-3 whitespace-nowrap">
-                                          장외{stats.hrOtf ?? 0}·G{stats.hrG ?? 0}
-                                          {stats.hrUnclassified > 0 ? `·미분류${stats.hrUnclassified}` : ''}
+                                      {/* 장외홈런이 1개 이상일 때만 절제된 골드 칩 — 0이면 숫자만 깔끔하게 */}
+                                      {(stats.hrOtf ?? 0) >= 1 && (
+                                        <span className="block">
+                                          <span className="mt-0.5 inline-block px-1 rounded bg-gold/10 border border-gold/25 text-[10px] font-sans font-bold text-gold-soft leading-[1.4] whitespace-nowrap">
+                                            장외 {stats.hrOtf}
+                                          </span>
                                         </span>
                                       )}
                                     </td>

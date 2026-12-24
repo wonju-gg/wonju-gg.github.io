@@ -41,10 +41,10 @@ export function RecordsControls({
   setPitcherCatKey
 }: RecordsControlsProps) {
   return (
-    <section className="bg-card rounded-2xl p-4 sm:p-5 space-y-4">
+    <section className="bg-card rounded-2xl p-3 sm:p-5 space-y-3 sm:space-y-4">
       {/* 리그 선택: 북원 (2부) | 영서 (3부) — 한 번에 한 리그만 노출 */}
       <div
-        className="grid grid-cols-2 gap-1.5 rounded-xl bg-card-2/70 p-1.5 border border-line/70"
+        className="grid grid-cols-2 gap-1.5 rounded-xl bg-card-2/70 p-1 border border-line/70"
         role="tablist"
         aria-label="리그 선택"
       >
@@ -63,7 +63,7 @@ export function RecordsControls({
               onClick={() => {
                 if (available) setFamily(f);
               }}
-              className={`min-h-[46px] rounded-xl px-3 text-sm font-bold inline-flex items-center justify-center gap-1.5 transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-gold ${
+              className={`min-h-[42px] rounded-xl px-3 text-sm font-bold inline-flex items-center justify-center gap-1.5 transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-gold ${
                 active
                   ? 'bg-slate-100 text-slate-900 shadow-sm'
                   : available
@@ -77,9 +77,9 @@ export function RecordsControls({
         })}
       </div>
 
-      <div className="flex flex-col md:flex-row md:items-center gap-3 flex-wrap">
+      <div className="flex flex-col md:flex-row md:items-center gap-2 sm:gap-3 flex-wrap">
         {hasPitchers && (
-          <div className="grid grid-cols-2 min-h-[52px] rounded-xl bg-card-2/70 border border-line/70 p-1 md:w-[160px] shrink-0" role="tablist" aria-label="타자·투수 선택">
+          <div className="grid grid-cols-2 min-h-[44px] rounded-xl bg-card-2/70 border border-line/70 p-1 md:w-[160px] shrink-0" role="tablist" aria-label="타자·투수 선택">
             {(['BATTER', 'PITCHER'] as const).map((pos) => (
               <button
                 key={pos}
@@ -98,7 +98,7 @@ export function RecordsControls({
             ))}
           </div>
         )}
-        <div className="grid grid-cols-3 min-h-[52px] rounded-xl bg-card-2/70 border border-line/70 p-1 md:w-[340px]" role="tablist" aria-label="기록 구분 선택">
+        <div className="grid grid-cols-3 min-h-[44px] rounded-xl bg-card-2/70 border border-line/70 p-1 md:w-[340px]" role="tablist" aria-label="기록 구분 선택">
           {MODES.map((m) => (
             <button
               key={m.id}
@@ -127,14 +127,14 @@ export function RecordsControls({
         )}
       </div>
 
-      <div className="grid grid-cols-4 sm:grid-cols-5 md:grid-cols-none md:flex md:flex-wrap gap-2">
+      <div className="grid grid-cols-4 sm:grid-cols-5 md:grid-cols-none md:flex md:flex-wrap gap-1.5">
         {position === 'BATTER'
           ? RECORD_CATEGORIES.map((c) => (
               <button
                 key={c.key}
                 type="button"
                 onClick={() => setCategoryKey(c.key)}
-                className={`min-h-[44px] px-2 rounded-xl text-sm leading-tight transition-colors ${
+                className={`min-h-[40px] px-1.5 py-1 rounded-xl text-sm leading-tight transition-colors ${
                   c.key === category.key
                     ? 'bg-slate-100 text-slate-900 font-semibold shadow-sm'
                     : 'bg-card-2/70 border border-line text-ink-2 hover:text-white'
@@ -148,7 +148,7 @@ export function RecordsControls({
                 key={c.key}
                 type="button"
                 onClick={() => setPitcherCatKey(c.key)}
-                className={`min-h-[44px] px-2 rounded-xl text-sm leading-tight transition-colors ${
+                className={`min-h-[40px] px-1.5 py-1 rounded-xl text-sm leading-tight transition-colors ${
                   c.key === pitcherCategory.key
                     ? 'bg-slate-100 text-slate-900 font-semibold shadow-sm'
                     : 'bg-card-2/70 border border-line text-ink-2 hover:text-white'

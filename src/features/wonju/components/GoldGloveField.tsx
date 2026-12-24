@@ -7,7 +7,7 @@ import {
   type CareerWin,
   type GoldGloveSeason
 } from '../goldGlove';
-import { HelpTip, rowActivateProps } from './Shared';
+import { rowActivateProps } from './Shared';
 
 // ============================================================================
 // 골든글러브 그라운드 — 나이트 스타디움 다이아몬드 위에
@@ -56,7 +56,6 @@ export default function GoldGloveField({ seasonData, careerById, selectedPos, mv
           <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-amber-300/10 border border-amber-300/30 text-[10px] font-black tracking-[0.18em] text-amber-200 whitespace-nowrap">
             FIELD VIEW
           </span>
-          <span className="text-[11px] text-slate-400 leading-snug">수상자 칩을 누르면 아래에 상세 카드가 열려요</span>
         </div>
         {mvp && (
           <button
@@ -287,19 +286,11 @@ export default function GoldGloveField({ seasonData, careerById, selectedPos, mv
         })}
       </div>
 
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[10px] text-slate-400 px-0.5 max-w-[1040px] mx-auto">
-        <span className="inline-flex items-center gap-1">
-          GG = 골든글러브 종합 점수(공격·수비 100점 만점)
-          <HelpTip
-            text="GG-Score(골든글러브 점수)는 공격(투수는 투구) 점수와 수비 점수(EDRS)를 포지션별 가중치로 합친 0~100점 종합 점수입니다. 높을수록 좋습니다."
-            label="GG-Score 설명"
-            align="left"
-          />
-        </span>
-        <span>👑 시즌 10포지션 최고 GG-Score</span>
-        <span>🥇 N회 = 해당 리그 통산 N회 수상</span>
-        <span>NEW = 첫 수상</span>
-        <span>앰버 광택 테두리 = 명예 다관왕(3회 이상)</span>
+      <div
+        data-testid="gg-field-legend"
+        className="text-center text-[10px] text-slate-400 px-0.5 max-w-[1040px] mx-auto whitespace-nowrap leading-snug"
+      >
+        👑 최고점 · 🥇 N회 · NEW 첫 수상
       </div>
     </section>
   );

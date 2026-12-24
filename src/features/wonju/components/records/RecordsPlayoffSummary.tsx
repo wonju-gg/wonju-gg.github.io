@@ -263,11 +263,7 @@ export function RecordsPlayoffSummary({ playoffSummary, onOpenPlayer }: RecordsP
             </div>
 
             <p className="text-[11px] text-ink-3 leading-relaxed">
-              ※ 리그 구분은 포스트시즌 박스스코어의 실제 경기 리그(<span className="font-mono">league_norm</span>) 기준입니다. 2014~2015
-              영서리그 클래식·챌린저부는 영서 계열로 묶었습니다. 2011 토요리그는 북원·영서 어느 부에도 속하지 않아 이 집계에서 제외했습니다.
-              리더보드의 배지는 해당 기록이 실제로 나온 리그이며, '북원·영서'는 두 리그 기록을 합산한 통산 수치(옆에 리그별 내역 표기)입니다.
-              2021 영서리그 결승(원주다저스 5:5 명성S)은 협회 미표기로 우승이 확정되지 않아 '미확정(보류)'로 두었습니다. 정규리그 티어·골든글러브·규정타석
-              기록에는 포스트시즌 경기를 합산하지 않습니다.
+              정규리그 별도 집계 · 2021 영서 결승(5:5) 미확정
             </p>
           </div>
         </div>

@@ -266,11 +266,6 @@ export default function RecordsView({
           envTimeline={envTimeline}
         />
 
-        <p className="text-[11px] text-ink-3 leading-relaxed px-1">
-          ※ 역대 기록실의 리그 보드는 협회 공식 리그 구분(북원 2부·영서 3부)을 따르며, 위의 리그 탭으로 선택한 리그 하나만 보여줍니다. 통산 순위도 선택한 리그의 시즌 기록만 합산합니다.
-          2011시즌에만 별도 운영된 '토요리그'는 북원·영서 어느 부에도 속하지 않아 연도별·통산 순위 어디에도 포함되지 않습니다.
-        </p>
-
         {/* 컨트롤 */}
         <RecordsControls
           hasPitchers={pitchers.length > 0}

@@ -338,18 +338,8 @@ export default function App() {
               {lastUpdated ? `최근 업데이트 ${lastUpdated.slice(0, 10)}` : '정적 기록 엔진'}
             </span>
           </div>
-          <p className="text-[10px] text-ink-3/85 leading-relaxed text-center max-w-md mx-auto">
-            본 서비스는 원주시야구소프트볼협회 공식 홈페이지가 아닌 동호인 데이터 분석 플랫폼이며, 티어 점수·AI 예측·수비 지표는 협회 공식 시상·징계 기준이 아닙니다.
-            원천 기록은 게임원(Gameone) 공개 경기기록을 기반으로 가공되었으며, 기록 정정·비공개 요청은 소속 팀 또는{' '}
-            <a
-              href="https://github.com/wonju-gg/wonju-gg.github.io/issues"
-              target="_blank"
-              rel="noopener noreferrer"
-              className="underline hover:text-ink-2"
-            >
-              프로젝트 이슈
-            </a>
-            로 접수하실 수 있습니다.
+          <p className="text-[10px] text-ink-3/85 leading-relaxed text-center max-w-2xl mx-auto">
+            WONJU.GG · 원주시야구소프트볼협회 비공식 기록실 · 원천: 게임원 공개 기록 · 정정 요청은 제보함
           </p>
         </div>
       </footer>

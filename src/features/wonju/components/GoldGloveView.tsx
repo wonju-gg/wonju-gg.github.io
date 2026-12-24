@@ -751,15 +751,6 @@ export default function GoldGloveView({ onOpenPlayer }: Props) {
                       );
                     })()}
 
-                    {!selectedPos && (
-                      <p
-                        data-testid="gg-select-hint"
-                        className="text-center text-[11px] sm:text-xs text-slate-400 px-2 py-1"
-                      >
-                        그라운드나 표에서 포지션을 탭하면 수상자 상세 성적을 볼 수 있어요.
-                      </p>
-                    )}
-
                     {/* 그라운드 아래 — 시즌 요약 · GG-Score/EDRS 안내 · 채점 기준 (접이식 1개) */}
                     <section className="bg-slate-900/70 rounded-xl border border-amber-300/20 overflow-hidden">
                       <button
@@ -839,6 +830,32 @@ export default function GoldGloveView({ onOpenPlayer }: Props) {
                   <span>= 수비 기대실점 방지</span>
                 </span>
                           </p>
+
+                          {/* 범례 상세 — 화면엔 1줄 요약만, 설명은 여기 접이식 패널에 수납 */}
+                          <div
+                            data-testid="gg-legend-detail"
+                            className="rounded-lg bg-slate-950/50 border border-slate-700/50 px-3 py-2 space-y-1 text-[11px] text-slate-400 leading-snug"
+                          >
+                            <div className="text-[11px] font-extrabold text-slate-200">화면 표시 읽는 법</div>
+                            <ul className="grid grid-cols-1 sm:grid-cols-2 gap-x-4 gap-y-0.5 list-disc pl-4">
+                              <li>
+                                <b className="text-amber-200">GG</b> = 골든글러브 종합 점수(공격·수비 100점 만점)
+                                <HelpTip
+                                  text="GG-Score(골든글러브 점수)는 공격(투수는 투구) 점수와 수비 점수(EDRS)를 포지션별 가중치로 합친 0~100점 종합 점수입니다. 높을수록 좋습니다."
+                                  label="GG-Score 설명"
+                                  align="left"
+                                />
+                              </li>
+                              <li><b className="text-amber-200">👑 최고점</b> = 시즌 10포지션 최고 GG-Score</li>
+                              <li><b className="text-amber-200">🥇 N회</b> = 해당 리그 통산 N회 수상</li>
+                              <li><b className="text-emerald-300">NEW</b> = 첫 수상</li>
+                              <li>앰버 광택 테두리 = 명예 다관왕(3회 이상)</li>
+                              <li>
+                                수상자 칩을 누르면 아래에 상세 카드가 열려요 · 그라운드·표에서 포지션을 탭하면 수상자 상세 성적을
+                                볼 수 있어요
+                              </li>
+                            </ul>
+                          </div>
 
                           <div className="grid grid-cols-1 lg:grid-cols-3 gap-2.5">
                             <div className="rounded-lg bg-slate-950/60 border border-slate-700/50 p-3 space-y-1.5 min-w-0">
@@ -1334,8 +1351,7 @@ export default function GoldGloveView({ onOpenPlayer }: Props) {
 
             <p className="text-[10.5px] text-slate-400 flex items-start gap-1.5 leading-snug">
               <Info className="w-3.5 h-3.5 shrink-0 mt-[1px]" />
-              GG-Score·EDRS 는 원주시야구소프트볼협회 2026.02.28 개정 규정을 반영한 WONJU.GG 자체 수리통계
-              산정치이며, 협회 공식 시상 기준이 아닙니다.
+              WONJU.GG 자체 산정치 · 협회 공식 시상 기준 아님
             </p>
           </>
         )}

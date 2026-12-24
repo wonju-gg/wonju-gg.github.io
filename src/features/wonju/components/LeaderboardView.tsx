@@ -85,6 +85,21 @@ export type LeaderboardViewProps = {
   openPlayerProfile: (id: string, type?: 'BATTER' | 'PITCHER') => void;
 };
 
+/** 검색창이 '세부 필터' 버튼과 한 줄을 나눠 쓰는 좁은 모바일(≤389px)에서만 짧은 안내문을 쓴다.
+ *  모바일 input 은 iOS 자동확대 방지를 위해 16px 로 고정되어 있어, 360px 에서는 전체 문구가 잘린다. */
+function useNarrowSearchPlaceholder() {
+  const [narrow, setNarrow] = useState(() =>
+    typeof window === 'undefined' ? false : window.matchMedia('(max-width: 389px)').matches
+  );
+  useEffect(() => {
+    const mq = window.matchMedia('(max-width: 389px)');
+    const onChange = () => setNarrow(mq.matches);
+    mq.addEventListener('change', onChange);
+    return () => mq.removeEventListener('change', onChange);
+  }, []);
+  return narrow;
+}
+
 function LeaderboardView({
   batters,
   pitchers,
@@ -129,6 +144,7 @@ function LeaderboardView({
   const [pitcherTopTab, setPitcherTopTab] = useState<'북원' | '영서'>('북원');
   const [milestoneTab, setMilestoneTab] = useState<'북원' | '영서'>('북원');
   const [mobileFiltersOpen, setMobileFiltersOpen] = useState(false);
+  const narrowSearch = useNarrowSearchPlaceholder();
   const tableScrollRef = useRef<HTMLDivElement | null>(null);
   const tableScrollResetArmedRef = useRef(false);
 
@@ -356,13 +372,13 @@ function LeaderboardView({
             {/* 필터 툴바 */}
             <section className="bg-card rounded-2xl p-4 sm:p-5 space-y-4">
               {/* 1행: 포지션 + 리그 + 통합 시즌 스텝퍼 + 뷰 모드 */}
-              <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
-                <div className="flex flex-wrap items-center gap-2">
+              <div className="flex flex-wrap gap-2 sm:flex-col sm:flex-nowrap sm:gap-3 lg:flex-row lg:items-center lg:justify-between">
+                <div className="contents sm:flex sm:flex-wrap sm:items-center sm:gap-2">
                   {/* 타자/투수 탭 */}
-                  <div className="inline-flex bg-card-2/70 border border-line/70 p-1 rounded-xl">
+                  <div className="order-1 grid w-full grid-cols-2 bg-card-2/70 border border-line/70 p-1 rounded-xl sm:order-none sm:inline-flex sm:w-auto">
                     <button
                       onClick={() => handlePositionTabChange('BATTER')}
-                      className={`h-11 px-4 rounded-lg text-sm font-semibold transition-all ${
+                      className={`h-11 flex-1 sm:flex-initial px-4 rounded-lg text-sm font-semibold transition-all ${
                         positionTab === 'BATTER' ? 'bg-slate-100 text-slate-900 shadow-sm' : 'text-ink-2 hover:text-white'
                       }`}
                     >
@@ -370,7 +386,7 @@ function LeaderboardView({
                     </button>
                     <button
                       onClick={() => handlePositionTabChange('PITCHER')}
-                      className={`h-11 px-4 rounded-lg text-sm font-semibold transition-all ${
+                      className={`h-11 flex-1 sm:flex-initial px-4 rounded-lg text-sm font-semibold transition-all ${
                         positionTab === 'PITCHER' ? 'bg-slate-100 text-slate-900 shadow-sm' : 'text-ink-2 hover:text-white'
                       }`}
                     >
@@ -379,7 +395,7 @@ function LeaderboardView({
                   </div>
 
                   {/* 북원(2부) / 영서(3부) 리그 전환 (항상 표시) */}
-                  <div className="inline-flex items-center gap-1 bg-card-2/70 border border-line/70 p-1 rounded-xl">
+                  <div className="order-2 grid w-full grid-cols-2 items-center gap-1 bg-card-2/70 border border-line/70 p-1 rounded-xl sm:order-none sm:inline-flex sm:w-auto">
                     {leagueOptions.map((lg) => {
                       const div = getLeagueDivisionBadge(lg);
                       const active = leagueFilter === lg;
@@ -388,7 +404,7 @@ function LeaderboardView({
                           key={lg}
                           type="button"
                           onClick={() => setLeagueFilter(lg)}
-                          className={`h-11 px-3.5 rounded-lg text-sm font-semibold transition-all whitespace-nowrap ${
+                          className={`h-11 flex-1 sm:flex-initial px-3.5 rounded-lg text-sm font-semibold transition-all whitespace-nowrap ${
                             active
                               ? 'bg-slate-100 text-slate-900 shadow-sm'
                               : 'text-ink-2 hover:text-white'
@@ -413,7 +429,7 @@ function LeaderboardView({
                     const newerTarget = period !== 'ALL' && curIdx > 0 ? yearOptions[curIdx - 1] : null;
                     return (
                       <div
-                        className="inline-flex items-center gap-1 bg-card-2/70 border border-line/70 p-1 rounded-xl"
+                        className="order-3 flex w-full items-center gap-1 bg-card-2/70 border border-line/70 p-1 rounded-xl sm:order-none sm:inline-flex sm:w-auto"
                         role="group"
                         aria-label="시즌 기간 선택"
                       >
@@ -453,7 +469,7 @@ function LeaderboardView({
                             value: s,
                             label: s === 'ALL' ? '시즌별' : `${s} 시즌`
                           }))}
-                          className={`h-11 px-3 rounded-lg text-sm font-semibold cursor-pointer transition-colors ${
+                          className={`h-11 flex-1 min-w-0 px-3 rounded-lg text-sm font-semibold cursor-pointer transition-colors sm:flex-initial ${
                             period !== 'ALL'
                               ? 'bg-slate-100 text-slate-900 shadow-sm'
                               : 'bg-card-2 text-ink-2 hover:text-white'
@@ -480,7 +496,7 @@ function LeaderboardView({
                   <button
                     type="button"
                     onClick={() => setMobileFiltersOpen((v) => !v)}
-                    className={`sm:hidden inline-flex items-center gap-1.5 min-h-[44px] px-3 rounded-xl text-sm font-semibold border transition-colors ${
+                    className={`sm:hidden order-5 inline-flex shrink-0 items-center justify-center gap-1.5 h-11 min-h-[44px] px-3 rounded-xl text-sm font-semibold border transition-colors ${
                       activeSecondaryFilterCount > 0 || mobileFiltersOpen
                         ? 'bg-white/10 text-white border-white/25'
                         : 'bg-card-2/70 text-slate-200 border-line'
@@ -498,16 +514,16 @@ function LeaderboardView({
                 </div>
 
                 {/* 우측: 검색(1벌) + 간단/상세 + 테이블/도감카드 */}
-                <div className="flex flex-wrap items-center justify-between sm:justify-end gap-2 w-full sm:w-auto">
-                  <div className="relative w-full sm:w-48 lg:w-52">
-                    <Search className="w-3.5 h-3.5 text-ink-3 absolute left-3 top-1/2 -translate-y-1/2" />
+                <div className="contents sm:flex sm:w-full sm:flex-wrap sm:items-center sm:justify-end sm:gap-2 lg:w-auto">
+                  <div className="relative order-4 min-w-0 flex-1 sm:order-none sm:flex-initial sm:w-48 lg:w-52">
+                    <Search className="w-3.5 h-3.5 text-ink-3 absolute left-2.5 sm:left-3 top-1/2 -translate-y-1/2" />
                     <input
                       type="text"
                       value={tableQuery ?? ''}
                       onChange={(e) => setTableQuery(e.target.value)}
-                      placeholder="목록 내 이름·팀 찾기..."
+                      placeholder={narrowSearch ? '이름·팀 찾기...' : '목록 내 이름·팀 찾기...'}
                       aria-label="목록 내 이름·팀 검색"
-                      className="w-full h-11 bg-card-2/70 border border-line focus:border-gold/60 focus:ring-2 focus:ring-gold/10 rounded-xl pl-9 pr-8 text-sm text-white placeholder:text-ink-3 outline-none transition-colors"
+                      className="w-full h-11 bg-card-2/70 border border-line focus:border-gold/60 focus:ring-2 focus:ring-gold/10 rounded-xl pl-7 pr-8 sm:pl-9 text-sm text-white placeholder:text-ink-3 outline-none transition-colors"
                     />
                     {tableQuery && (
                       <button
@@ -522,7 +538,7 @@ function LeaderboardView({
                   </div>
 
                   {viewMode === 'table' && (
-                    <div className="inline-flex bg-card-2/70 border border-line/70 p-1 rounded-xl" role="group" aria-label="표 보기 범위">
+                    <div className="order-6 grid w-full grid-cols-3 bg-card-2/70 border border-line/70 p-1 rounded-xl sm:order-none sm:inline-flex sm:w-auto" role="group" aria-label="표 보기 범위">
                       {([
                         ['basic', '기본'],
                         ['full', '상세'],
@@ -533,7 +549,7 @@ function LeaderboardView({
                           <button
                             key={mode}
                             onClick={() => setTableDetailMode(mode as 'basic' | 'full' | 'saber')}
-                            className={`h-11 px-3 rounded-lg text-sm font-semibold transition-colors ${
+                            className={`h-10 sm:h-11 flex-1 sm:flex-initial px-3 rounded-lg text-sm font-semibold transition-colors ${
                               active ? 'bg-slate-100 text-slate-900 shadow-sm' : 'text-ink-2 hover:text-white'
                             }`}
                           >
@@ -544,10 +560,10 @@ function LeaderboardView({
                     </div>
                   )}
 
-                  <div className="inline-flex bg-card-2/70 border border-line/70 p-1 rounded-xl">
+                  <div className="order-7 grid w-full grid-cols-2 bg-card-2/70 border border-line/70 p-1 rounded-xl sm:order-none sm:inline-flex sm:w-auto">
                     <button
                       onClick={() => setViewMode('table')}
-                      className={`inline-flex items-center gap-1.5 h-11 px-3 rounded-lg text-sm font-semibold transition-colors ${
+                      className={`inline-flex items-center justify-center gap-1.5 h-10 sm:h-11 flex-1 sm:flex-initial px-3 rounded-lg text-sm font-semibold transition-colors ${
                         viewMode === 'table' ? 'bg-slate-100 text-slate-900 shadow-sm' : 'text-ink-3 hover:text-slate-100'
                       }`}
                     >
@@ -556,7 +572,7 @@ function LeaderboardView({
                     </button>
                     <button
                       onClick={() => setViewMode('cards')}
-                      className={`inline-flex items-center gap-1.5 h-11 px-3 rounded-lg text-sm font-semibold transition-colors ${
+                      className={`inline-flex items-center justify-center gap-1.5 h-10 sm:h-11 flex-1 sm:flex-initial px-3 rounded-lg text-sm font-semibold transition-colors ${
                         viewMode === 'cards' ? 'bg-slate-100 text-slate-900 shadow-sm' : 'text-ink-3 hover:text-slate-100'
                       }`}
                     >
@@ -890,12 +906,10 @@ function LeaderboardView({
                                     <td className="py-3 px-2.5 text-right font-mono text-slate-200 tabular-nums">{stats.h}</td>
                                     <td className="py-3 px-2.5 text-right font-mono font-bold text-slate-200 tabular-nums">
                                       <span>{stats.hr}</span>
-                                      {/* 장외홈런이 1개 이상일 때만 절제된 골드 칩 — 0이면 숫자만 깔끔하게 */}
+                                      {/* 장외홈런이 1개 이상일 때만 무테 슬림 골드 텍스트 — 0이면 숫자만 깔끔하게 */}
                                       {(stats.hrOtf ?? 0) >= 1 && (
-                                        <span className="block">
-                                          <span className="mt-0.5 inline-block px-1 rounded bg-gold/10 border border-gold/25 text-[10px] font-sans font-bold text-gold-soft leading-[1.4] whitespace-nowrap">
-                                            장외 {stats.hrOtf}
-                                          </span>
+                                        <span className="block text-[11px] leading-none font-medium text-[#E5B84B]/85 mt-0.5 tabular-nums whitespace-nowrap">
+                                          장외 {stats.hrOtf}
                                         </span>
                                       )}
                                     </td>

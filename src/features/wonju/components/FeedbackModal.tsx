@@ -11,19 +11,22 @@ import {
 // ============================================================================
 // 「개선 제보 · 자유 댓글」
 //   1) Giscus(무료·키 불필요) — GitHub Discussions에 댓글 저장, GitHub 계정으로 로그인
-//      · repoId는 공개 정보이며, 카테고리는 giscus 공개 API에서 자동 감지한다.
-//      · Discussions가 꺼져 있거나 giscus GitHub App이 미설치면 안내 + GitHub 폴백 버튼 표시.
+//      · repoId·categoryId는 공개 정보이며, Discussions `General` 카테고리에 연결한다
+//        (Announcements는 관리자만 글을 쓸 수 있어 누구나 쓰는 General을 기본값으로 씀).
+//      · VITE_GISCUS_CATEGORY / VITE_GISCUS_CATEGORY_ID 환경변수로 override 가능.
 //   2) (선택) 기존 Supabase REST 폴백 — VITE_SUPABASE_URL / VITE_SUPABASE_ANON_KEY가 있을 때만.
 //      설정: docs/feedback-supabase-setup.md (참고용 보존)
 // ============================================================================
 
 const GISCUS_REPO = "wonju-gg/wonju-gg.github.io";
 const GISCUS_REPO_ID = "R_kgDOWYJCZQ";
-const GISCUS_CATEGORY_PREF = ["Announcements", "General"];
+const GISCUS_CATEGORY_DEFAULT = "General";
+const GISCUS_CATEGORY_ID_DEFAULT = "DIC_kwDOWYJCZc4DOOki";
 const GISCUS_CATEGORY_ID_ENV: string =
-  (import.meta as any).env?.VITE_GISCUS_CATEGORY_ID || "";
+  (import.meta as any).env?.VITE_GISCUS_CATEGORY_ID ||
+  GISCUS_CATEGORY_ID_DEFAULT;
 const GISCUS_CATEGORY_ENV: string =
-  (import.meta as any).env?.VITE_GISCUS_CATEGORY || GISCUS_CATEGORY_PREF[0];
+  (import.meta as any).env?.VITE_GISCUS_CATEGORY || GISCUS_CATEGORY_DEFAULT;
 const GISCUS_SETTINGS_URL = `https://github.com/${GISCUS_REPO}/settings`;
 const GISCUS_APP_URL = "https://github.com/apps/giscus/installations/new";
 const GISCUS_DISCUSSIONS_URL = `https://github.com/${GISCUS_REPO}/discussions`;
@@ -35,10 +38,9 @@ type GiscusState =
   | ({ status: "ready" } & GiscusConfig)
   | { status: "inactive"; reason: string };
 
-function resolveGiscusConfig(): GiscusConfig | null {
-  // 카테고리 ID는 Discussions 활성화 + giscus 앱 설치 후 repo→category 목록에서 확인해 넣는다.
+function resolveGiscusConfig(): GiscusConfig {
+  // 카테고리 ID는 Discussions 활성화 + giscus 앱 설치 후 repo→category 목록에서 확인한 값.
   // (giscus 공개 API는 브라우저 교차 출처(CORS)를 막아 두어 런타임 자동 조회는 쓰지 않는다.)
-  if (!GISCUS_CATEGORY_ID_ENV) return null;
   return {
     repoId: GISCUS_REPO_ID,
     category: GISCUS_CATEGORY_ENV,
@@ -186,11 +188,7 @@ export default function FeedbackFab() {
   useEffect(() => {
     if (!open) return;
     const cfg = resolveGiscusConfig();
-    setGiscus(
-      cfg
-        ? { status: "ready", ...cfg }
-        : { status: "inactive", reason: "unavailable" },
-    );
+    setGiscus({ status: "ready", ...cfg });
   }, [open]);
 
   const submit = async () => {

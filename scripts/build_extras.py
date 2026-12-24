@@ -121,13 +121,44 @@ def build_team_lineage() -> None:
 # ---------------------------------------------------------------------------
 # 2) playoff_summary
 # ---------------------------------------------------------------------------
-def build_playoff_summary() -> None:
-    champs = json.loads((PUB / "playoff_champions.json").read_text(encoding="utf-8"))
-    box = json.loads((PUB / "playoff_boxscores.json").read_text(encoding="utf-8"))
-    summary = champs.get("summary") or []
-    games = box.get("games") or []
-    bat = box.get("batting") or []
-    pit = box.get("pitching") or []
+PLAYOFF_LEAGUE_ORDER = ("북원", "영서", "토요")
+
+
+def _playoff_league_family(g: dict[str, Any]) -> str:
+    """포스트시즌 경기 → 리그 계열. 2014~2015 영서리그 클래식·챌린저부는 영서 계열로 묶는다."""
+    norm = str(g.get("league_norm") or "")
+    label = str(g.get("league_label") or "")
+    cap = str(g.get("caption_league_label") or "")
+    if "북원" in norm or "북원" in label:
+        return "북원"
+    if "영서" in norm or "영서" in label or "영서" in cap:
+        return "영서"
+    if "토요" in norm or "토요" in label:
+        return "토요"
+    return norm or "기타"
+
+
+def _lg_list(lgs: set[str]) -> list[str]:
+    known = [f for f in PLAYOFF_LEAGUE_ORDER if f in lgs]
+    return known + sorted(f for f in lgs if f not in PLAYOFF_LEAGUE_ORDER)
+
+
+def _lg_sort_key(lg: str) -> tuple[int, str]:
+    return (PLAYOFF_LEAGUE_ORDER.index(lg) if lg in PLAYOFF_LEAGUE_ORDER else 99, lg)
+
+
+def _playoff_rows(
+    bat: list[dict[str, Any]],
+    pit: list[dict[str, Any]],
+    fam_by_game: dict[Any, str],
+    keep: set[str] | None,
+) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
+    """포스트시즌 통산 타격·투구 합계 (player_id 기준). keep=None 이면 전체 리그 합산.
+
+    각 행에는 실제 출전 경기(game_idx) 기준 리그 목록 lg 와 리그별 내역 lgSplit 을 붙인다.
+    """
+    BAT_KEYS = ("pa", "ab", "h", "d2", "d3", "hr", "rbi", "r", "bb", "hbp", "so", "sb", "sf")
+    PIT_KEYS = ("outs", "er", "r", "h", "hr", "bb", "hbp", "so")
 
     # 통산 포스트시즌 타격 합계 (player_id 기준)
     b_acc: dict[str, dict[str, Any]] = {}
@@ -135,15 +166,29 @@ def build_playoff_summary() -> None:
         pid = r.get("player_id")
         if not pid:
             continue
-        d = b_acc.setdefault(pid, {"id": pid, "n": r.get("name") or "", "g": set(), "pa": 0, "ab": 0, "h": 0, "d2": 0, "d3": 0, "hr": 0, "rbi": 0, "r": 0, "bb": 0, "hbp": 0, "so": 0, "sb": 0, "sf": 0})
+        fam = fam_by_game.get(r.get("game_idx")) or "기타"
+        if keep is not None and fam not in keep:
+            continue
+        d = b_acc.setdefault(pid, {"id": pid, "n": r.get("name") or "", "g": set(), "fams": {}})
+        f = d["fams"].setdefault(fam, {"g": set(), **{k: 0 for k in BAT_KEYS}})
         d["g"].add(r.get("game_idx"))
-        for k in ("pa", "ab", "h", "d2", "d3", "hr", "rbi", "r", "bb", "hbp", "so", "sb", "sf"):
-            d[k] += int(r.get(k) or 0)
+        f["g"].add(r.get("game_idx"))
+        for k in BAT_KEYS:
+            f[k] += int(r.get(k) or 0)
         if r.get("name"):
             d["n"] = r["name"]
     b_rows = []
     for d in b_acc.values():
         g = len(d.pop("g"))
+        fams = d.pop("fams")
+        for k in BAT_KEYS:
+            d[k] = sum(f[k] for f in fams.values())
+        played = {fam: f for fam, f in fams.items() if f["pa"] > 0}
+        d["lg"] = _lg_list(set(played))
+        d["lgSplit"] = [
+            {"lg": fam, "g": len(f["g"]), "pa": f["pa"], "hr": f["hr"], "h": f["h"], "rbi": f["rbi"]}
+            for fam, f in sorted(played.items(), key=lambda kv: _lg_sort_key(kv[0]))
+        ]
         pa = d["pa"]
         if pa < 10:
             continue
@@ -153,8 +198,6 @@ def build_playoff_summary() -> None:
         slg = (d["h"] + d["d2"] + 2 * d["d3"] + 3 * d["hr"]) / ab if ab > 0 else 0.0
         d.update({"g": g, "avg": round(d["h"] / ab, 3) if ab > 0 else 0.0, "obp": round(obp, 3), "slg": round(slg, 3), "ops": round(obp + slg, 3)})
         b_rows.append(d)
-    b_top_hr = sorted(b_rows, key=lambda x: (-x["hr"], -x["rbi"], -x["pa"]))[:10]
-    b_top_ops = sorted([x for x in b_rows if x["pa"] >= 30], key=lambda x: -x["ops"])[:10]
 
     p_acc: dict[str, dict[str, Any]] = {}
     for r in pit:
@@ -162,22 +205,43 @@ def build_playoff_summary() -> None:
         pid = r.get("player_id") or f"N:{nm}"
         if not pid:
             continue
-        d = p_acc.setdefault(pid, {"id": pid, "n": nm, "g": set(), "outs": 0, "er": 0, "r": 0, "h": 0, "hr": 0, "bb": 0, "hbp": 0, "so": 0, "w": 0, "l": 0, "sv": 0})
+        fam = fam_by_game.get(r.get("game_idx")) or "기타"
+        if keep is not None and fam not in keep:
+            continue
+        d = p_acc.setdefault(pid, {"id": pid, "n": nm, "g": set(), "fams": {}})
+        f = d["fams"].setdefault(fam, {"g": set(), "w": 0, "l": 0, "sv": 0, **{k: 0 for k in PIT_KEYS}})
         d["g"].add(r.get("game_idx"))
-        for k in ("outs", "er", "r", "h", "hr", "bb", "hbp", "so"):
-            d[k] += int(r.get(k) or 0)
+        f["g"].add(r.get("game_idx"))
+        for k in PIT_KEYS:
+            f[k] += int(r.get(k) or 0)
         res = r.get("result")
         if res == "승":
-            d["w"] += 1
+            f["w"] += 1
         elif res == "패":
-            d["l"] += 1
+            f["l"] += 1
         elif res == "세":
-            d["sv"] += 1
+            f["sv"] += 1
         if nm:
             d["n"] = nm
     p_rows = []
     for d in p_acc.values():
         g = len(d.pop("g"))
+        fams = d.pop("fams")
+        for k in (*PIT_KEYS, "w", "l", "sv"):
+            d[k] = sum(f[k] for f in fams.values())
+        pitched = {fam: f for fam, f in fams.items() if f["outs"] > 0}
+        d["lg"] = _lg_list(set(pitched))
+        d["lgSplit"] = [
+            {
+                "lg": fam,
+                "g": len(f["g"]),
+                "so": f["so"],
+                "outs": f["outs"],
+                "ip": round(f["outs"] / 3, 1),
+                "era7": round(f["er"] * 21 / f["outs"], 2) if f["outs"] > 0 else None,
+            }
+            for fam, f in sorted(pitched.items(), key=lambda kv: _lg_sort_key(kv[0]))
+        ]
         outs = d["outs"]
         if outs < 12:
             continue
@@ -189,27 +253,73 @@ def build_playoff_summary() -> None:
             "k7": round(d["so"] * 21 / outs, 2) if outs > 0 else None,
         })
         p_rows.append(d)
-    p_top_so = sorted(p_rows, key=lambda x: (-x["so"], -x["outs"]))[:10]
-    p_top_era = sorted([x for x in p_rows if x["outs"] >= 30], key=lambda x: (x["era7"] if x["era7"] is not None else 99))[:10]
+    return b_rows, p_rows
+
+
+def _playoff_tops(b_rows: list[dict[str, Any]], p_rows: list[dict[str, Any]]) -> dict[str, list[dict[str, Any]]]:
+    return {
+        "battingTopHr": sorted(b_rows, key=lambda x: (-x["hr"], -x["rbi"], -x["pa"]))[:10],
+        "battingTopOps": sorted([x for x in b_rows if x["pa"] >= 30], key=lambda x: -x["ops"])[:10],
+        "pitchingTopSo": sorted(p_rows, key=lambda x: (-x["so"], -x["outs"]))[:10],
+        "pitchingTopEra": sorted([x for x in p_rows if x["outs"] >= 30], key=lambda x: (x["era7"] if x["era7"] is not None else 99))[:10],
+    }
+
+
+def build_playoff_summary() -> None:
+    champs = json.loads((PUB / "playoff_champions.json").read_text(encoding="utf-8"))
+    box = json.loads((PUB / "playoff_boxscores.json").read_text(encoding="utf-8"))
+    summary = champs.get("summary") or []
+    games = box.get("games") or []
+    bat = box.get("batting") or []
+    pit = box.get("pitching") or []
+
+    fam_by_game: dict[Any, str] = {g.get("game_idx"): _playoff_league_family(g) for g in games}
+    league_games: dict[str, int] = defaultdict(int)
+    for g in games:
+        league_games[fam_by_game.get(g.get("game_idx")) or "기타"] += 1
+
+    # 결승(우승·준우승) 행에도 실제 결승 경기의 리그 계열을 붙인다 (2015 클래식부/챌린저부 → 영서)
+    champs_out: list[dict[str, Any]] = []
+    for s in summary:
+        row = dict(s)
+        fam = fam_by_game.get(s.get("final_game_idx"))
+        if not fam:
+            lab = str(s.get("league_label") or s.get("league_norm") or "")
+            fam = "북원" if "북원" in lab else "영서" if "영서" in lab else "토요" if "토요" in lab else (s.get("league_norm") or "기타")
+        row["league_family"] = fam
+        champs_out.append(row)
+
+    b_rows, p_rows = _playoff_rows(bat, pit, fam_by_game, None)
+    tops = _playoff_tops(b_rows, p_rows)
+
+    by_league: dict[str, Any] = {}
+    for fam in ("북원", "영서"):
+        lb, lp = _playoff_rows(bat, pit, fam_by_game, {fam})
+        by_league[fam] = {
+            "games": league_games.get(fam, 0),
+            "batters": len(lb),
+            "pitchers": len(lp),
+            **_playoff_tops(lb, lp),
+        }
 
     payload = {
         "meta": {
             "description": "포스트시즌(가을야구) 통산 요약 — 정규리그 공식 기록과 분리. 2011~2026 192경기(2011 토요리그 포함).",
             "games": len(games),
             "champSeasons": len(summary),
+            "leagueGames": {k: league_games.get(k, 0) for k in (*PLAYOFF_LEAGUE_ORDER, "기타") if league_games.get(k) or k != "기타"},
+            "leagueNote": "리그 계열은 playoff_boxscores 게임의 league_norm 기준 — 북원 / 영서(2014~2015 영서리그 클래식·챌린저부 포함) / 토요(2011 토요리그). 각 선수의 lg는 실제 가을야구 출전 경기(game_idx)로 산출했습니다.",
             "needsCheck": [
                 {"season": s.get("season"), "league_label": s.get("league_label"), "final_score": s.get("final_score")}
                 for s in summary if s.get("final_confidence") == "needs_check"
             ],
         },
-        "champions": summary,
-        "battingTopHr": b_top_hr,
-        "battingTopOps": b_top_ops,
-        "pitchingTopSo": p_top_so,
-        "pitchingTopEra": p_top_era,
+        "champions": champs_out,
+        **tops,
+        "byLeague": by_league,
     }
     dump(PUB / "playoff_summary.json", payload)
-    print(f"playoff_summary: champions={len(summary)}, bat={len(b_rows)}, pit={len(p_rows)}")
+    print(f"playoff_summary: champions={len(summary)}, bat={len(b_rows)}, pit={len(p_rows)}, byLeague={ {k: v['games'] for k, v in by_league.items()} }")
 
 
 # ---------------------------------------------------------------------------

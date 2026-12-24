@@ -33,6 +33,7 @@ export function RecordsTeamTitlesBoard({ gameMl }: RecordsTeamTitlesBoardProps) 
               match: (award: string) => award === '짠물 수비왕',
               short: '짠물 수비왕',
               sub: '경기당 최소 실책',
+              desc: '경기당 실책이 가장 적은 구단 (시즌 5경기 이상·리그 절반 이상 출전)',
               emoji: '🛡️',
               cardCls: 'border-emerald-500/40 bg-emerald-500/[0.06]',
               metricCls: 'text-emerald-300',
@@ -43,6 +44,7 @@ export function RecordsTeamTitlesBoard({ gameMl }: RecordsTeamTitlesBoardProps) 
               match: (award: string) => award === '무실책 전승' || award === '무실책 필승',
               short: '무실책 승률',
               sub: '0실책 경기 승률',
+              desc: '실책 0개 경기의 승률 1위 (0실책 4경기 이상·승률 75% 이상, 모두 이기면 "무실책 전승")',
               emoji: '🏆',
               cardCls: 'border-amber-500/40 bg-amber-500/[0.06]',
               metricCls: 'text-amber-300',
@@ -53,6 +55,7 @@ export function RecordsTeamTitlesBoard({ gameMl }: RecordsTeamTitlesBoardProps) 
               match: (award: string) => award === '내야 압박 1위',
               short: '내야 압박 1위',
               sub: '상대 실책 유발/G',
+              desc: '타자들이 상대 수비 실책을 유도해 출루(ROE)한 횟수가 경기당 가장 많은 구단',
               emoji: '⚡',
               cardCls: 'border-violet-500/40 bg-violet-500/[0.06]',
               metricCls: 'text-violet-300',
@@ -63,6 +66,7 @@ export function RecordsTeamTitlesBoard({ gameMl }: RecordsTeamTitlesBoardProps) 
               match: (award: string) => award === '병살타 명가',
               short: '병살타 명가',
               sub: '경기당 병살 수비',
+              desc: '수비에서 경기당 병살(더블플레이)을 가장 많이 잡아낸 구단',
               emoji: '🔄',
               cardCls: 'border-sky-500/40 bg-sky-500/[0.06]',
               metricCls: 'text-sky-300',
@@ -72,7 +76,8 @@ export function RecordsTeamTitlesBoard({ gameMl }: RecordsTeamTitlesBoardProps) 
               id: 'helper',
               match: (award: string) => award === '투수 도우미',
               short: '투수 도우미',
-              sub: '최소 비자책 실점률',
+              sub: '실점 중 비자책 비중 최소',
+              desc: '실점 중 비자책(실책으로 인한 실점) 비중이 가장 낮은 구단 — 수비 실책으로 내준 실점이 가장 적어 투수를 도와준 구단',
               emoji: '🧤',
               cardCls: 'border-cyan-500/40 bg-cyan-500/[0.06]',
               metricCls: 'text-cyan-300',
@@ -169,6 +174,9 @@ export function RecordsTeamTitlesBoard({ gameMl }: RecordsTeamTitlesBoardProps) 
                 const vals = curve.map((c) => c.winPct);
                 const yMin = Math.max(0, Math.floor(Math.min(...vals) / 10) * 10 - 4);
                 const yMax = Math.min(100, Math.ceil(Math.max(...vals) / 10) * 10 + 4);
+                // X축은 '한 경기 팀 실책 개수' 구간임을 오해 없게 표기
+                const bucketLabel = (key: string, fallback: string) =>
+                  key === '0' ? '0개(무실책)' : key === '1' ? '1개' : key === '2' ? '2개' : key === '3+' ? '3개 이상' : fallback;
                 const cW = 440;
                 const cH = 190;
                 // Y축 라벨(74% 등)과 첫 데이터 라벨(65.9%)이 겹치지 않도록 왼쪽 여백을 넓히고,
@@ -187,13 +195,14 @@ export function RecordsTeamTitlesBoard({ gameMl }: RecordsTeamTitlesBoardProps) 
                 return (
                   <div className="bg-canvas/75 border border-line/70 rounded-xl p-3 sm:p-4 space-y-2">
                     <div className="flex flex-col gap-1 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between sm:gap-2">
-                      <span className="flex flex-col gap-0.5 sm:flex-row sm:flex-wrap sm:items-baseline sm:gap-x-1.5">
+                      <span className="flex flex-col gap-0.5">
                         <span className="inline-flex items-center gap-1.5 text-xs font-extrabold text-white">
                           <Shield className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
                           <span className="whitespace-nowrap">원주 리그 실책별 승률 곡선</span>
                         </span>
-                        <span className="pl-[22px] text-[11px] font-normal text-ink-3 sm:pl-0">
-                          (전체 리그 · 2008~2026 박스스코어 실측)
+                        <span className="pl-[22px] text-[11px] font-normal text-ink-3">
+                          한 경기 팀 실책 개수별 승률 (몰수경기 제외)
+                          <span className="block sm:inline sm:ml-1.5 text-ink-3/80">· 전체 리그 · 2008~2026 박스스코어 실측</span>
                         </span>
                       </span>
                       <span className="text-[11px] text-ink-3">
@@ -204,7 +213,7 @@ export function RecordsTeamTitlesBoard({ gameMl }: RecordsTeamTitlesBoardProps) 
                       viewBox={`0 0 ${cW} ${cH}`}
                       className="w-full h-40 sm:h-44 overflow-visible"
                       role="img"
-                      aria-label={`원주 리그 실책별 승률 곡선: ${curve.map((c) => `${c.label} ${c.winPct}%`).join(', ')}`}
+                      aria-label={`원주 리그 실책별 승률 곡선: ${curve.map((c) => `${bucketLabel(c.key, c.label)} ${c.winPct}%`).join(', ')}`}
                     >
                       {[yMin, yMid, yMax].map((v) => (
                         <g key={v}>
@@ -237,7 +246,7 @@ export function RecordsTeamTitlesBoard({ gameMl }: RecordsTeamTitlesBoardProps) 
                             {c.winPct}%
                           </text>
                           <text x={xAt(i)} y={cH - 20} textAnchor="middle" fill="#a7a7bd" fontSize="12.5">
-                            {c.label.replace(' (0E)', '').replace(' 이상', '+')}
+                            {bucketLabel(c.key, c.label)}
                           </text>
                           <text x={xAt(i)} y={cH - 5} textAnchor="middle" fill="#8b93a1" fontSize="11.5">
                             {c.g.toLocaleString()}경기
@@ -271,7 +280,7 @@ export function RecordsTeamTitlesBoard({ gameMl }: RecordsTeamTitlesBoardProps) 
                         title="클릭하여 이 구단의 수상 이력만 강조하기"
                       >
                         <span>{rankBadge}</span>
-                        <span className="truncate max-w-[110px]">{t.team}</span>
+                        <span className="text-left leading-snug break-words">{t.team}</span>
                         <span className={`font-mono tabular-nums ${active ? 'text-amber-300' : 'text-brand-soft'}`}>
                           {t.count}회
                         </span>
@@ -289,6 +298,25 @@ export function RecordsTeamTitlesBoard({ gameMl }: RecordsTeamTitlesBoardProps) 
                   )}
                 </div>
               )}
+
+              {/* 5대 수비 타이틀 뜻 — 접이식 안내 */}
+              <details className="group rounded-lg border border-line/60 bg-card-2/50 px-3 py-2">
+                <summary className="cursor-pointer list-none [&::-webkit-details-marker]:hidden flex items-center justify-between gap-2 text-[11px] font-bold text-ink-2">
+                  <span>🛡️ 5대 수비 타이틀은 무슨 뜻일까요? — 기준 보기</span>
+                  <ChevronDown className="w-3.5 h-3.5 text-ink-3 shrink-0 transition-transform group-open:rotate-180" />
+                </summary>
+                <ul className="mt-2 space-y-1 text-[11px] text-ink-3 leading-relaxed">
+                  {TITLE_SLOTS.map((slot) => (
+                    <li key={slot.id} className="flex gap-1.5">
+                      <span className="shrink-0">{slot.emoji}</span>
+                      <span>
+                        <strong className={`font-bold ${slot.labelCls}`}>{slot.short}</strong>
+                        <span className="text-ink-2"> — {slot.desc}</span>
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              </details>
 
               {/* 연도 선택 필 + 선택 시즌 5대 타이틀 스포트라이트 */}
               <div className="space-y-2.5">
@@ -357,7 +385,7 @@ export function RecordsTeamTitlesBoard({ gameMl }: RecordsTeamTitlesBoardProps) 
                         </div>
 
                         <div className="pt-1 border-t border-white/[0.06]">
-                          <p className="text-sm font-black text-white truncate">
+                          <p className="text-sm font-black text-white break-words leading-snug">
                             {hit ? hit.team : '—'}
                           </p>
                           <p className={`text-xs font-mono font-bold tabular-nums mt-0.5 ${slot.metricCls}`}>
@@ -443,7 +471,7 @@ export function RecordsTeamTitlesBoard({ gameMl }: RecordsTeamTitlesBoardProps) 
                                                 : 'hover:bg-white/[0.06]'
                                             }`}
                                           >
-                                            <div className="font-bold text-white truncate max-w-[135px]">
+                                            <div className="font-bold text-white break-words leading-snug max-w-[190px]">
                                               {hit.team}
                                             </div>
                                             <div className={`text-[10px] font-mono tabular-nums ${slot.metricCls}`}>
@@ -494,17 +522,19 @@ export function RecordsTeamTitlesBoard({ gameMl }: RecordsTeamTitlesBoardProps) 
                                       key={slot.id}
                                       type="button"
                                       onClick={() => toggleTeamFilter(hit.team)}
-                                      className={`w-full py-1.5 flex items-center justify-between gap-2 text-left transition-opacity ${
+                                      className={`w-full py-2 flex flex-col gap-1 text-left transition-opacity ${
                                         isDimmed ? 'opacity-35' : ''
                                       } ${isHighlighted ? 'text-amber-200' : ''}`}
                                     >
-                                      <span className="text-[11px] text-ink-2 shrink-0">
-                                        {hit.emoji} {hit.award}
+                                      <span className="flex items-start justify-between gap-2">
+                                        <span className="text-[11px] text-ink-2 shrink-0 whitespace-nowrap">
+                                          {hit.emoji} {hit.award}
+                                        </span>
+                                        <span className="text-xs font-bold text-white text-right leading-snug break-words min-w-0">
+                                          {hit.team}
+                                        </span>
                                       </span>
-                                      <span className="text-xs font-bold text-white truncate flex-1 text-right">
-                                        {hit.team}
-                                      </span>
-                                      <span className={`text-[10px] font-mono tabular-nums shrink-0 ${slot.metricCls}`}>
+                                      <span className={`text-[10px] font-mono tabular-nums text-right leading-snug ${slot.metricCls}`}>
                                         {hit.metric}
                                       </span>
                                     </button>

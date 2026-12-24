@@ -328,6 +328,7 @@ export default function TeamView({
       <PageHero
         title="팀 전력 · 로스터"
         subtitle="팀 공격력·마운드·타순 최적화·팀 대결 한눈에."
+        hideChildrenOnMobile
       >
         <Pill tone="brand">{activeYear === 'ALL' ? '역대 통산' : `${activeYear} 시즌`}</Pill>
         {leagueFilter !== '전체 리그' && (

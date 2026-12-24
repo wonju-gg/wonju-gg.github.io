@@ -518,11 +518,14 @@ export function MobileBottomNav({
 export function PageHero({
   title,
   subtitle,
-  children
+  children,
+  hideChildrenOnMobile = false
 }: {
   title: string;
   subtitle: string;
   children?: ReactNode;
+  /** 모바일(<640px)에서 하단 배지를 숨겨 히어로를 더 슬림하게 (예: 팀 전력) */
+  hideChildrenOnMobile?: boolean;
 }) {
   return (
     <section className="hero-banner border-b border-line/70">
@@ -530,7 +533,11 @@ export function PageHero({
       <div className="max-w-[1240px] mx-auto px-4 pt-4 pb-4 sm:pt-14 sm:pb-16">
         <h1 className="text-[21px] sm:text-[32px] font-bold text-white tracking-tight leading-tight">{title}</h1>
         <p className="mt-1.5 text-xs sm:text-[15px] sm:mt-2.5 text-ink-2 max-w-xl leading-snug sm:leading-relaxed">{subtitle}</p>
-        {children && <div className="mt-2.5 sm:mt-4 flex flex-wrap items-center gap-2">{children}</div>}
+        {children && (
+          <div className={`${hideChildrenOnMobile ? 'hidden sm:flex' : 'flex'} mt-2.5 sm:mt-4 flex-wrap items-center gap-2`}>
+            {children}
+          </div>
+        )}
       </div>
     </section>
   );

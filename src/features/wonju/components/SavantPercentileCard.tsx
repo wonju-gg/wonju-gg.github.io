@@ -130,6 +130,10 @@ export function SavantPercentileCard({ entry }: { entry: WrappedPlayerEntry }) {
           <p className="mt-1 text-[11px] text-ink-3">
             {sampleText} · {isBatter ? '2026 공식 시즌 + 박스스코어' : '2026 공식 시즌 + 경기별 투구 기록'}
           </p>
+          <p data-testid="savant-population-basis" className="mt-0.5 text-[11px] text-ink-3 leading-relaxed">
+            모집단: 2026 {leagueFamily} 공식+{isBatter ? '박스스코어' : '경기별 투구 기록'} {isBatter ? '15타석+' : '10아웃+'} 전체 {isBatter ? '타자' : '투수'} ·
+            위 공식 시즌 지표(규정 충족자 기준)와 백분위가 ±1~2 다를 수 있음
+          </p>
         </div>
         <div className="flex items-center gap-1.5 shrink-0">
           {entry.qualified ? (

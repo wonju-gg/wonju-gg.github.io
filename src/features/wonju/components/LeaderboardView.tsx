@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { memo, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Calendar,
   ChevronDown,
@@ -84,7 +84,7 @@ export type LeaderboardViewProps = {
   openPlayerProfile: (id: string, type?: 'BATTER' | 'PITCHER') => void;
 };
 
-export default function LeaderboardView({
+function LeaderboardView({
   batters,
   pitchers,
   period,
@@ -130,11 +130,18 @@ export default function LeaderboardView({
   const [milestoneTab, setMilestoneTab] = useState<'북원' | '영서'>('북원');
   const [mobileFiltersOpen, setMobileFiltersOpen] = useState(false);
   const tableScrollRef = useRef<HTMLDivElement | null>(null);
+  const tableScrollResetArmedRef = useRef(false);
 
   useEffect(() => {
-    if (tableScrollRef.current) {
-      tableScrollRef.current.scrollTop = 0;
+    // 마운트 직후에는 표가 항상 맨 위(scrollTop 0)이고, 이 시점에 scrollTop 을 "읽기만 해도"
+    // 방금 그린 50행 큰 표의 동기 레이아웃이 강제된다(실측 4x CPU 에서 60~120ms).
+    // 첫 실행은 건너뛰고, 페이지·필터·정렬이 바뀌 때만 스크롤을 맨 위로 되돌린다.
+    if (!tableScrollResetArmedRef.current) {
+      tableScrollResetArmedRef.current = true;
+      return;
     }
+    const el = tableScrollRef.current;
+    if (el && el.scrollTop !== 0) el.scrollTop = 0;
   }, [safePage, positionTab, period, leagueFilter, tierFilter, qualifiedOnly, sortConfig.key, sortConfig.dir, tableQuery, tableDetailMode]);
 
   const activeSecondaryFilterCount =
@@ -1198,3 +1205,7 @@ export default function LeaderboardView({
           </>
   );
 }
+
+// App 재렌더(헤더 검색어 입력·모달 토글 등)에서 표·TOP4 등 무거운 홈 UI 재렌더를 막는다.
+// LeaderboardView 에 넘기는 콜백은 useWonjuPage 에서 useCallback/안정 setter 로 고정되어 있다.
+export default memo(LeaderboardView);

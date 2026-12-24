@@ -28,6 +28,16 @@ export interface PlayersIndex {
 
 const DATA_BASE = `${import.meta.env.BASE_URL}data/`;
 
+/** 연도 번들 index.json 은 meta.json(lastUpdated) 을 기다리지 않고 빌드 태그로 버전을 붙여
+ *  동시에 받는다 → 홈 초기 로드 네트워크 왕복 1회 절약. 데이터가 바뀌면 빌드마다 태그가 바뀐다. */
+const SEASONS_CACHE_TAG = (() => {
+  try {
+    return typeof __BUILD_CACHE_TAG__ !== 'undefined' ? String(__BUILD_CACHE_TAG__) : '1';
+  } catch {
+    return '1';
+  }
+})();
+
 async function fetchJsonUrl<T>(url: string, signal?: AbortSignal, cache?: RequestCache): Promise<T> {
   const res = await fetch(url, { signal, cache });
   if (!res.ok) throw new Error(`${url} request failed: ${res.status}`);
@@ -157,7 +167,7 @@ export function useWonjuData() {
     const cached = yearPromisesRef.current.get(year);
     if (cached) return cached;
     const signal = controllerRef.current?.signal;
-    const url = `${DATA_BASE}web/seasons/${year}.json?v=${verRef.current}`;
+    const url = `${DATA_BASE}web/seasons/${year}.json?v=${SEASONS_CACHE_TAG}`;
     const promise = (async () => {
       let lastErr: any = null;
       for (let attempt = 0; attempt < 2; attempt += 1) {
@@ -304,7 +314,7 @@ export function useWonjuData() {
     }
     const signal = controllerRef.current?.signal;
     const promise = fetchJsonUrl<PlayersIndex>(
-      `${DATA_BASE}web/seasons/players.json?v=${verRef.current}`,
+      `${DATA_BASE}web/seasons/players.json?v=${SEASONS_CACHE_TAG}`,
       signal
     )
       .then((data) => {
@@ -381,7 +391,14 @@ export function useWonjuData() {
 
     (async () => {
       try {
-        const meta = await fetchJsonUrl<any>(`${DATA_BASE}meta.json`, controller.signal, 'no-store');
+        // meta.json 과 index.json 을 병렬로 요청한다 (기존: meta → index 순차 = 왕복 1회 더 많음).
+        const metaPromise = fetchJsonUrl<any>(`${DATA_BASE}meta.json`, controller.signal, 'no-store');
+        const indexPromise = fetchJsonUrl<SeasonsIndex>(
+          `${DATA_BASE}web/seasons/index.json?v=${SEASONS_CACHE_TAG}`,
+          controller.signal
+        );
+        indexPromise.catch(() => {}); // meta 가 먼저 실패/중단돼도 unhandled rejection 이 되지 않게
+        const meta = await metaPromise;
         if (meta?.leagueId !== 146) {
           throw new Error('공개 데이터 meta.json 형식이 올바르지 않습니다.');
         }
@@ -393,10 +410,7 @@ export function useWonjuData() {
         // 1) 연도별 분할 번들: 인덱스(경량) + 최근 시즌(cutoffYear 이상, 예: 2025·2026)만 먼저 받는다
         //    (홈의 '전체 등록 선수'·다가오는 마일스톤·인기 검색어가 기존과 동일하게 계산되도록 recent 범위 전체)
         try {
-          const idx = await fetchJsonUrl<SeasonsIndex>(
-            `${DATA_BASE}web/seasons/index.json?v=${ver}`,
-            controller.signal
-          );
+          const idx = await indexPromise;
           if (
             !idx ||
             !Array.isArray(idx.years) ||

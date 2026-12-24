@@ -62,11 +62,17 @@ function DailyHitsBadge() {
   );
 }
 
+/** ISO 시각 → KST 'YYYY. MM. DD.' — Intl.toLocaleDateString 은 첫 호출 시 ICU/타임존 초기화로
+ *  홈 첫 렌더를 수십 ms 막아서 UTC+9 산술로 같은 형식을 만든다 (한국은 DST 가 없다). */
 function formatUpdated(iso: string | null) {
   if (!iso) return null;
-  const date = new Date(iso);
-  if (Number.isNaN(date.getTime())) return null;
-  return date.toLocaleDateString('ko-KR', { timeZone: 'Asia/Seoul', year: 'numeric', month: '2-digit', day: '2-digit' });
+  const t = Date.parse(iso);
+  if (!Number.isFinite(t)) return null;
+  const kst = new Date(t + 9 * 60 * 60 * 1000);
+  const y = kst.getUTCFullYear();
+  const m = String(kst.getUTCMonth() + 1).padStart(2, '0');
+  const d = String(kst.getUTCDate()).padStart(2, '0');
+  return `${y}. ${m}. ${d}.`;
 }
 
 type AppHeaderProps = {
@@ -470,10 +476,12 @@ export function MobileBottomNav({
   activeView: AppView;
   onChangeView: (view: AppView) => void;
 }) {
+  // 고정 하단 내비게이션 모바일 스크롤 GPU 비용 제거: 배경이 95% 불투명이라 blur 효과가 거의 안 보이고,
+  // Chrome/Safari 에서 스크롤 프레임마다 backdrop 재계산을 유발했다.
   return (
     <nav
       aria-label="모바일 하단 내비게이션"
-      className="sm:hidden fixed bottom-0 inset-x-0 z-40 bg-card/95 backdrop-blur-md border-t border-line/80 safe-bottom shadow-[0_-4px_20px_rgba(0,0,0,0.45)]"
+      className="sm:hidden fixed bottom-0 inset-x-0 z-40 bg-card/95 border-t border-line/80 safe-bottom shadow-[0_-4px_20px_rgba(0,0,0,0.45)]"
     >
       <div className="grid grid-cols-5">
         {NAV_TABS.map((tab) => {

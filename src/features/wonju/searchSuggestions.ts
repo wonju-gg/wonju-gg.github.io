@@ -124,10 +124,23 @@ function dailyHash(str: string, daySeed: number): number {
   return h;
 }
 
+const KST_OFFSET_MS = 9 * 60 * 60 * 1000;
+let cachedDailySeed: { dayKey: string; seed: number } = { dayKey: '', seed: 0 };
+
+/** KST 기준 오늘 날짜 시드(YYYYMMDD). 하루 동안은 같은 값이라 캐시한다.
+ *  (Intl toLocaleDateString with timeZone 은 첫 호출 시 ICU/타임존 초기화로 수십 ms 가 들어
+ *   홈 초기 로드 메인스레드를 막았기 때문에 UTC+9 산술로 계산한다. 한국은 DST 가 없다.) */
 export function getDailySeedKst(): number {
   try {
-    const kst = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Seoul' }); // YYYY-MM-DD
-    return Number(kst.replace(/-/g, '')) || 20261220;
+    const kst = new Date(Date.now() + KST_OFFSET_MS);
+    const y = kst.getUTCFullYear();
+    const m = kst.getUTCMonth() + 1;
+    const d = kst.getUTCDate();
+    const dayKey = `${y}-${m}-${d}`;
+    if (cachedDailySeed.dayKey === dayKey) return cachedDailySeed.seed;
+    const seed = y * 10000 + m * 100 + d;
+    cachedDailySeed = { dayKey, seed };
+    return seed;
   } catch {
     return 20261220;
   }
@@ -207,11 +220,6 @@ export function buildRelatedSearchChips(
   if (!anchor) return [];
   const related: SearchChipItem[] = [];
   const seen = new Set<string>([`${anchor.id}-${anchor.type}`]);
-
-  const playerMap = new Map<string, any>();
-  for (const p of allPlayers) {
-    playerMap.set(`${p.id}-${p.type}`, p);
-  }
 
   // 1. Style similarity twins from ml_insights.json
   const simList =

@@ -412,8 +412,8 @@ export default function ProfileView({
                 {/* 칭호·업적 배지 바 (요약 탭 상단, lazy 로드 · 대표 칩 한 줄 + 전체 모달) */}
                 <PlayerBadgesBar playerId={selectedPlayer.id} playerName={selectedPlayer.name} />
 
-                {/* 2026 Savant 백분위 + 공식 시즌 검증 지표 (요약 탭) */}
-                {wrappedEntry && <SavantPercentileCard entry={wrappedEntry} />}
+                {/* 2026 Savant 백분위 + 공식 시즌 검증 지표 (요약 탭) — 2026 시즌을 선택했을 때만 표시 */}
+                {wrappedEntry && profilePeriod === '2026' && <SavantPercentileCard entry={wrappedEntry} />}
 
                 <ProfileCareerTrend selectedPlayer={selectedPlayer} profileData={profileData} eraBasis={eraBasis} />
 

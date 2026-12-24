@@ -62,14 +62,14 @@ export function TeamPowerCompareSection({
     <>
       {/* 2. 팀 vs 팀 전력 비교 & 구단 로스터 연속성(왕조 그래프) */}
       <section className="grid grid-cols-1 lg:grid-cols-12 gap-4">
-        <div className="lg:col-span-6 bg-card border border-line/80 rounded-xl p-4 space-y-3">
+        <div className="lg:col-span-6 bg-card rounded-2xl p-4 sm:p-5 space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h3 className="text-sm font-bold text-white flex items-center gap-1.5">
               <Swords className="w-4 h-4 text-brand-soft" />
               팀 vs 팀 맞대결 비교
             </h3>
             <div className="flex flex-wrap items-center gap-1.5">
-              <div className="inline-flex bg-canvas p-0.5 rounded-lg">
+              <div className="inline-flex bg-card-2/70 border border-line/70 p-1 rounded-xl">
                 {([
                   ['북원리그', '북원'],
                   ['영서리그', '영서'],
@@ -79,8 +79,8 @@ export function TeamPowerCompareSection({
                     key={val}
                     type="button"
                     onClick={() => setOppLeague(val)}
-                    className={`px-2 py-1 rounded-md text-[11px] font-bold transition-colors ${
-                      oppLeague === val ? 'bg-brand text-white' : 'text-ink-3 hover:text-white'
+                    className={`h-9 px-3 rounded-lg text-xs font-semibold transition-colors ${
+                      oppLeague === val ? 'bg-slate-100 text-slate-900 shadow-sm' : 'text-ink-3 hover:text-white'
                     }`}
                   >
                     {lbl}
@@ -270,7 +270,7 @@ export function TeamPowerCompareSection({
         </div>
 
         {/* 구단 연속성(Jaccard) & 원클럽 레전드 */}
-        <div className="lg:col-span-6 bg-card border border-line/80 rounded-xl p-4 space-y-3">
+        <div className="lg:col-span-6 bg-card rounded-2xl p-4 sm:p-5 space-y-3">
           <div className="flex items-center justify-between gap-2">
             <h3 className="text-sm font-bold text-white flex items-center gap-1.5">
               <Users className="w-4 h-4 text-emerald-400" />

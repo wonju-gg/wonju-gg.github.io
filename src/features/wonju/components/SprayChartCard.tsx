@@ -616,7 +616,7 @@ export const SprayChartCard = memo(function SprayChartCard({ playerId, playerNam
       : ['1B', '2B', '3B', 'HR_OTF', 'HR_G', 'OUT'];
 
   return (
-    <section className="bg-card border border-line/80 rounded-xl p-4 sm:p-5 space-y-4">
+    <section className="bg-card border border-line/70 rounded-2xl p-4 sm:p-5 space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line/70 pb-3">
         <div className="flex items-center gap-2">
           <div className="w-8 h-8 rounded-lg bg-teal-500/15 border border-teal-400/35 flex items-center justify-center shrink-0">
@@ -633,7 +633,7 @@ export const SprayChartCard = memo(function SprayChartCard({ playerId, playerNam
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          <div className="inline-flex items-center bg-canvas p-1 rounded-lg border border-line/60">
+          <div className="inline-flex items-center bg-card-2/70 p-1 rounded-xl border border-line/70">
             <button
               type="button"
               onClick={() => {
@@ -641,7 +641,7 @@ export const SprayChartCard = memo(function SprayChartCard({ playerId, playerNam
                 if (outcomeFilter === 'OUT') setOutcomeFilter(null);
               }}
               className={`px-2.5 py-1 rounded-md text-xs font-bold whitespace-nowrap transition-colors ${
-                dotMode === 'hits' ? 'bg-amber-500 text-canvas' : 'text-ink-2 hover:text-white'
+                dotMode === 'hits' ? 'bg-slate-100 text-slate-900 shadow-sm' : 'text-ink-2 hover:text-white'
               }`}
             >
               안타만 보기
@@ -650,7 +650,7 @@ export const SprayChartCard = memo(function SprayChartCard({ playerId, playerNam
               type="button"
               onClick={() => setDotMode('all')}
               className={`px-2.5 py-1 rounded-md text-xs font-bold whitespace-nowrap transition-colors ${
-                dotMode === 'all' ? 'bg-sky-500 text-white' : 'text-ink-2 hover:text-white'
+                dotMode === 'all' ? 'bg-slate-100 text-slate-900 shadow-sm' : 'text-ink-2 hover:text-white'
               }`}
             >
               전체 타구
@@ -659,7 +659,7 @@ export const SprayChartCard = memo(function SprayChartCard({ playerId, playerNam
 
           {scopes.length > 1 && (
             yearScopes.length <= 3 ? (
-              <div className="flex flex-wrap items-center gap-1 bg-canvas p-1 rounded-lg border border-line/60 max-w-full">
+              <div className="flex flex-wrap items-center gap-1 bg-card-2/70 p-1 rounded-xl border border-line/70 max-w-full">
                 {scopes.map((scKey) => (
                   <button
                     key={scKey}
@@ -669,7 +669,7 @@ export const SprayChartCard = memo(function SprayChartCard({ playerId, playerNam
                       setHoverDot(null);
                     }}
                     className={`px-2.5 py-1 rounded-md text-xs font-bold whitespace-nowrap transition-colors ${
-                      selectedScope === scKey ? 'bg-brand text-white' : 'text-ink-2 hover:text-white'
+                      selectedScope === scKey ? 'bg-slate-100 text-slate-900 shadow-sm' : 'text-ink-2 hover:text-white'
                     }`}
                   >
                     {scKey === 'career' ? '전체' : `${scKey}년`}
@@ -677,7 +677,7 @@ export const SprayChartCard = memo(function SprayChartCard({ playerId, playerNam
                 ))}
               </div>
             ) : (
-              <div className="inline-flex items-center gap-1 bg-canvas p-1 rounded-lg border border-line/60">
+              <div className="inline-flex items-center gap-1 bg-card-2/70 p-1 rounded-xl border border-line/70">
                 {scopes.includes('career') && (
                   <button
                     type="button"
@@ -686,7 +686,7 @@ export const SprayChartCard = memo(function SprayChartCard({ playerId, playerNam
                       setHoverDot(null);
                     }}
                     className={`px-2.5 py-1 rounded-md text-xs font-bold whitespace-nowrap transition-colors ${
-                      selectedScope === 'career' ? 'bg-brand text-white' : 'text-ink-2 hover:text-white'
+                      selectedScope === 'career' ? 'bg-slate-100 text-slate-900 shadow-sm' : 'text-ink-2 hover:text-white'
                     }`}
                   >
                     통산 전체
@@ -745,7 +745,7 @@ export const SprayChartCard = memo(function SprayChartCard({ playerId, playerNam
                         ]}
                         className={`rounded-md px-2.5 py-1 text-xs font-bold cursor-pointer transition-colors ${
                           isYearActive
-                            ? 'bg-brand text-white'
+                            ? 'bg-slate-100 text-slate-900 shadow-sm'
                             : 'bg-card-2 text-slate-200 hover:text-white'
                         }`}
                       />

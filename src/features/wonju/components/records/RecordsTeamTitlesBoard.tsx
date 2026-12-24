@@ -131,7 +131,7 @@ export function RecordsTeamTitlesBoard({ gameMl }: RecordsTeamTitlesBoardProps) 
           };
 
           return (
-            <section className="bg-card border border-line/80 rounded-xl p-4 sm:p-5 space-y-4">
+            <section className="bg-card border border-line/70 rounded-2xl p-4 sm:p-5 space-y-4">
               {/* 헤더 + 리그 전환 */}
               <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
                 <div className="flex flex-wrap items-center gap-2">
@@ -151,7 +151,7 @@ export function RecordsTeamTitlesBoard({ gameMl }: RecordsTeamTitlesBoardProps) 
                         }}
                         className={`px-2.5 py-0.5 rounded-md text-[11px] font-bold transition-colors ${
                           divKey === lg
-                            ? 'bg-brand text-white'
+                            ? 'bg-slate-100 text-slate-900 shadow-sm'
                             : 'text-ink-3 hover:text-white'
                         }`}
                       >
@@ -334,7 +334,7 @@ export function RecordsTeamTitlesBoard({ gameMl }: RecordsTeamTitlesBoardProps) 
                           onClick={() => setTitleSeason(yr)}
                           className={`relative px-2.5 py-1 rounded-lg text-xs font-mono font-bold shrink-0 transition-colors ${
                             isSel
-                              ? 'bg-coral text-white'
+                              ? 'bg-slate-100 text-slate-900 shadow-sm'
                               : hasTeamWin
                                 ? 'bg-amber-400/15 text-amber-200 border border-amber-400/40 hover:bg-amber-400/25'
                                 : 'bg-card-2/70 text-ink-3 hover:text-white'

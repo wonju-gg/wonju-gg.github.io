@@ -41,7 +41,7 @@ export function ProfileMlInsightsSection({
               return (
                 <section className="grid grid-cols-1 lg:grid-cols-12 gap-4">
                   {showFallbackExpected && (
-                    <div className="lg:col-span-5 bg-card rounded-xl p-4 sm:p-5 space-y-3">
+                    <div className="lg:col-span-5 bg-card rounded-2xl p-4 sm:p-5 space-y-3">
                       <div className="flex flex-wrap items-center justify-between gap-2">
                         <h2 className="text-sm font-extrabold text-white">표본 보정 기대 성적 · 리그 환산</h2>
                         <span className="text-[11px] px-2 py-0.5 rounded bg-brand/20 text-brand-soft font-bold whitespace-nowrap shrink-0">Empirical Bayes</span>
@@ -80,7 +80,7 @@ export function ProfileMlInsightsSection({
                   )}
 
                   {sims && sims.length > 0 && (
-                    <div className={`${showFallbackExpected ? 'lg:col-span-7' : 'lg:col-span-12'} bg-card rounded-xl p-4 sm:p-5 space-y-3`}>
+                    <div className={`${showFallbackExpected ? 'lg:col-span-7' : 'lg:col-span-12'} bg-card rounded-2xl p-4 sm:p-5 space-y-3`}>
                       <div className="flex flex-wrap items-center justify-between gap-2">
                         <h2 className="text-sm font-extrabold text-white">플레이 스타일 닮은꼴 TOP 3</h2>
                         <span className="text-[11px] text-ink-3 whitespace-nowrap shrink-0">코사인 유사도 기반</span>

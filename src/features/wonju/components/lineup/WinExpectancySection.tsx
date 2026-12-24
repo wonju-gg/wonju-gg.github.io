@@ -25,7 +25,7 @@ export function WinExpectancySection({
     <>
       {/* 원주 7이닝 이닝별 승리 확률(Win Expectancy) & 역전 명경기 */}
       {gameMl?.winExpectancy && (
-        <section className="bg-card border border-line/80 rounded-xl p-4 space-y-3">
+        <section className="bg-card border border-line/70 rounded-2xl p-4 sm:p-5 space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-2">
               <Trophy className="w-4 h-4 text-amber-400" />
@@ -63,7 +63,7 @@ export function WinExpectancySection({
               <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-center">
                 <div className="lg:col-span-6 space-y-2.5">
                   <div className="flex flex-wrap items-center gap-2">
-                    <div className="inline-flex bg-canvas border border-line rounded-lg p-1 gap-0.5">
+                    <div className="inline-flex bg-card-2/70 border border-line/70 rounded-xl p-1 gap-0.5">
                       {[1, 2, 3, 4, 5, 6, 7].map((inn) => (
                         <button
                           key={inn}
@@ -73,19 +73,19 @@ export function WinExpectancySection({
                             if (inn === 7 && weIsBottom) setWeIsBottom(false);
                           }}
                           className={`px-2 py-1 rounded text-xs font-bold font-mono transition-colors ${
-                            weInning === inn ? 'bg-brand text-white' : 'text-ink-2 hover:text-white'
+                            weInning === inn ? 'bg-slate-100 text-slate-900 shadow-sm' : 'text-ink-2 hover:text-white'
                           }`}
                         >
                           {inn}회
                         </button>
                       ))}
                     </div>
-                    <div className="inline-flex bg-canvas border border-line rounded-lg p-1 gap-0.5">
+                    <div className="inline-flex bg-card-2/70 border border-line/70 rounded-xl p-1 gap-0.5">
                       <button
                         type="button"
                         onClick={() => setWeIsBottom(false)}
                         className={`px-2.5 py-1 rounded text-xs font-bold transition-colors ${
-                          !effectiveBottom ? 'bg-sky-500 text-white' : 'text-ink-2 hover:text-white'
+                          !effectiveBottom ? 'bg-slate-100 text-slate-900 shadow-sm' : 'text-ink-2 hover:text-white'
                         }`}
                       >
                         초 종료
@@ -98,7 +98,7 @@ export function WinExpectancySection({
                           weInning === 7
                             ? 'text-ink-3/40 cursor-not-allowed'
                             : effectiveBottom
-                              ? 'bg-sky-500 text-white'
+                              ? 'bg-slate-100 text-slate-900 shadow-sm'
                               : 'text-ink-2 hover:text-white'
                         }`}
                       >

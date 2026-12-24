@@ -85,7 +85,7 @@ function TeamCombobox({
         aria-haspopup="listbox"
         aria-label="팀 선택"
         onClick={() => setOpen((o) => !o)}
-        className="w-full h-11 sm:h-10 inline-flex items-center justify-between gap-2 rounded-lg bg-card-2 border border-line/70 pl-3 pr-2.5 text-sm font-bold text-white outline-none focus:ring-1 focus:ring-brand hover:border-line"
+        className="w-full h-11 sm:h-10 inline-flex items-center justify-between gap-2 rounded-xl bg-card-2/70 border border-line pl-3 pr-2.5 text-sm font-semibold text-white outline-none focus:ring-2 focus:ring-gold/25 focus:border-gold/60 hover:border-white/20"
       >
         <span className="truncate">{active ? active.team : directory[0]?.team || '팀 선택'}</span>
         <span className="flex items-center gap-1.5 shrink-0">
@@ -219,7 +219,7 @@ export function TeamFilterBar({
   ];
 
   return (
-    <section className="bg-card rounded-xl p-2.5 sm:p-3 space-y-2">
+    <section className="bg-card rounded-2xl p-3 sm:p-4 space-y-2.5">
       <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center sm:gap-2">
         {/* 모바일 1줄: 연도 선택 | 리그 토글 */}
         <div className="grid grid-cols-2 gap-2 w-full sm:contents">
@@ -237,7 +237,7 @@ export function TeamFilterBar({
 
           {/* 북원 / 영서 (연도에 없는 리그는 비활성) */}
           <div
-            className="grid grid-cols-2 h-11 sm:h-10 sm:inline-flex shrink-0 items-stretch bg-canvas p-1 rounded-lg"
+            className="grid grid-cols-2 h-11 sm:inline-flex shrink-0 items-stretch bg-card-2/70 border border-line/70 p-1 rounded-xl"
             role="group"
             aria-label="리그 필터"
           >
@@ -252,9 +252,9 @@ export function TeamFilterBar({
                   aria-pressed={active}
                   title={disabled ? `${activeYear}년에는 ${label}리그 기록이 없습니다` : `${label}리그`}
                   onClick={() => !disabled && onSelectLeague(val)}
-                  className={`min-h-[36px] sm:min-h-0 sm:h-8 px-2 sm:px-2.5 rounded-md text-[13px] sm:text-xs font-bold whitespace-nowrap transition-colors ${
+                  className={`h-full px-2 sm:px-3 rounded-lg text-sm font-semibold whitespace-nowrap transition-colors ${
                     active
-                      ? 'bg-brand text-white'
+                      ? 'bg-slate-100 text-slate-900 shadow-sm'
                       : disabled
                         ? 'text-ink-3/45 cursor-not-allowed'
                         : 'text-ink-2 hover:text-white'
@@ -290,14 +290,14 @@ export function TeamFilterBar({
         </div>
 
         {/* 모바일 3줄: 보기 탭 (전력 · 로스터 | 7이닝 타순) — 풀폭 2열 */}
-        <div className="grid grid-cols-2 gap-1 w-full sm:w-auto sm:inline-flex h-12 sm:h-10 items-stretch bg-canvas p-1 rounded-xl sm:ml-auto">
+        <div className="grid grid-cols-2 gap-1 w-full sm:w-auto sm:inline-flex min-h-[52px] items-stretch bg-card-2/70 border border-line/70 p-1 rounded-xl sm:ml-auto">
           <button
             type="button"
             role="tab"
             aria-selected={teamSubTab === 'roster'}
             onClick={() => onSelectSubTab('roster')}
-            className={`min-h-[44px] sm:min-h-0 px-2.5 rounded-lg text-[13px] sm:text-xs font-bold whitespace-nowrap transition-colors ${
-              teamSubTab === 'roster' ? 'bg-coral text-white' : 'text-ink-2 hover:text-white'
+            className={`min-h-[44px] px-2.5 rounded-lg text-sm font-semibold whitespace-nowrap transition-colors ${
+              teamSubTab === 'roster' ? 'bg-slate-100 text-slate-900 shadow-sm' : 'text-ink-2 hover:text-white'
             }`}
           >
             전력 · 로스터
@@ -307,8 +307,8 @@ export function TeamFilterBar({
             role="tab"
             aria-selected={teamSubTab === 'lineup'}
             onClick={() => onSelectSubTab('lineup')}
-            className={`min-h-[44px] sm:min-h-0 inline-flex items-center justify-center gap-1 px-2.5 rounded-lg text-[13px] sm:text-xs font-bold whitespace-nowrap transition-colors ${
-              teamSubTab === 'lineup' ? 'bg-coral text-white' : 'text-ink-2 hover:text-white'
+            className={`min-h-[44px] inline-flex items-center justify-center gap-1 px-2.5 rounded-lg text-sm font-semibold whitespace-nowrap transition-colors ${
+              teamSubTab === 'lineup' ? 'bg-slate-100 text-slate-900 shadow-sm' : 'text-ink-2 hover:text-white'
             }`}
           >
             <Sparkles className="w-3.5 h-3.5 shrink-0" />

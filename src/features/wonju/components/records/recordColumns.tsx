@@ -65,7 +65,7 @@ export function buildColumns(
   category: RecordCategory,
   showCompetition: boolean
 ): Column[] {
-  const hl = (key: string) => (key === category.key ? 'text-amber-300 font-bold' : 'text-slate-200');
+  const hl = (key: string) => (key === category.key ? 'text-white font-extrabold' : 'text-slate-200');
 
   const lead: Column[] =
     mode === 'leaders'
@@ -363,12 +363,12 @@ function MobileRecordList({
 
   return (
     <div className="sm:hidden" data-mobile-records>
-      <div className="grid grid-cols-[34px_minmax(0,1fr)_auto] items-center gap-2 rounded-t-md bg-black/25 px-1.5 py-1.5 text-[11px] font-semibold text-ink-2">
+      <div className="grid grid-cols-[34px_minmax(0,1fr)_auto] items-center gap-2 rounded-t-xl bg-card-2/70 px-2 py-2 text-xs font-semibold text-ink-3">
         <span className="text-center">{leadCol.key === 'year' ? '연도' : '순위'}</span>
         <span>선수 · 소속</span>
         <span className="text-right">{shortLabel(primaryCol)}</span>
       </div>
-      <ul className="divide-y divide-canvas">
+      <ul className="divide-y divide-line/60">
         {rows.map((row) => {
           const baseTeam = row.year === '통산' && row.period ? `${row.team} · ${row.period}` : row.team;
           const comp = String(row.competition || '').replace(/^\d{4}\s*/, '');
@@ -380,25 +380,25 @@ function MobileRecordList({
                 {...rowActivateProps(() => onOpen(row.player.id), `${row.player.name} 선수 도감 열기`)}
                 data-mobile-row
                 data-rank={row.rank}
-                className="grid w-full grid-cols-[34px_minmax(0,1fr)_auto] items-center gap-2 px-1.5 py-2.5 cursor-pointer hover:bg-white/[0.04] focus-visible:bg-white/[0.06] focus-visible:outline focus-visible:outline-1 focus-visible:outline-brand transition-colors"
+                className="grid w-full grid-cols-[34px_minmax(0,1fr)_auto] items-center gap-2 px-1.5 py-3 cursor-pointer hover:bg-white/[0.04] focus-visible:bg-white/[0.06] focus-visible:outline focus-visible:outline-1 focus-visible:outline-gold transition-colors"
               >
                 <span className="text-center">
                   {leadCol.key === 'year' ? (
-                    <span className="font-mono text-[15px] font-black text-white tabular-nums">{row.year}</span>
+                    <span className="font-mono text-[15px] font-bold text-white tabular-nums">{row.year}</span>
                   ) : (
                     leadCol.render(row)
                   )}
                 </span>
                 <div className="min-w-0">
                   <div className="flex items-center gap-1.5">
-                    <span className="truncate text-[15px] font-bold leading-tight text-white">{row.player.name}</span>
-                    {row.ties > 0 && <span className="shrink-0 text-[10px] text-ink-3">외 {row.ties}명</span>}
+                    <span className="truncate text-[15px] font-semibold leading-tight text-white">{row.player.name}</span>
+                    {row.ties > 0 && <span className="shrink-0 text-[11px] text-ink-3">외 {row.ties}명</span>}
                   </div>
-                  <div className="truncate text-[11px] leading-snug text-ink-2" title={teamLine}>
+                  <div className="truncate text-xs leading-snug text-ink-2" title={teamLine}>
                     {teamLine}
                   </div>
                   {secondaryCols.length > 0 && (
-                    <div className="mt-0.5 flex flex-wrap items-center gap-x-1.5 text-[10.5px] leading-tight text-ink-3 tabular-nums">
+                    <div className="mt-1 flex flex-wrap items-center gap-x-2 text-[11px] leading-tight text-ink-3 tabular-nums">
                       {secondaryCols.map((c) => (
                         <span key={c.key} className="whitespace-nowrap">
                           <span className="text-ink-3/80">{shortLabel(c)}</span> {c.render(row)}
@@ -407,8 +407,8 @@ function MobileRecordList({
                     </div>
                   )}
                 </div>
-                <div className="shrink-0 text-right leading-none text-amber-300 [&_span]:font-black">
-                  <div className="text-[20px] font-black leading-none tabular-nums">{primaryCol.render(row)}</div>
+                <div className="shrink-0 text-right leading-none text-white [&_span]:font-bold">
+                  <div className="text-[22px] font-bold leading-none tabular-nums tracking-tight">{primaryCol.render(row)}</div>
                 </div>
               </div>
             </li>
@@ -441,7 +441,7 @@ export function RecordTable({
       <div className="hidden sm:block overflow-x-auto overscroll-x-contain -mx-1 px-1">
         <table className="w-full border-collapse min-w-[520px] tabular-nums">
           <thead>
-            <tr className="h-[30px] bg-black/25 text-[11px] sm:text-xs text-ink-2">
+            <tr className="h-9 bg-card-2/70 text-xs text-ink-3">
               {columns.map((col) => (
                 <th
                   key={col.key}
@@ -452,12 +452,12 @@ export function RecordTable({
               ))}
             </tr>
           </thead>
-          <tbody className="divide-y divide-canvas">
+          <tbody className="divide-y divide-line/60">
             {rows.map((row) => (
               <tr
                 key={`${row.player.id}-${row.year}-${row.competition}`}
                 {...rowActivateProps(() => onOpen(row.player.id), `${row.player.name} 선수 도감 열기`)}
-                className="h-12 cursor-pointer hover:bg-white/[0.04] focus-visible:bg-white/[0.06] focus-visible:outline focus-visible:outline-1 focus-visible:outline-brand transition-colors"
+                className="h-12 cursor-pointer hover:bg-white/[0.04] focus-visible:bg-white/[0.06] focus-visible:outline focus-visible:outline-1 focus-visible:outline-gold transition-colors"
               >
                 {columns.map((col) => (
                   <td key={col.key} className={`px-1.5 sm:px-2 ${col.align === 'right' ? 'text-right' : 'text-left'} text-xs sm:text-sm ${col.className || ''}`}>
@@ -497,11 +497,11 @@ export function RecordPagination({
   const prevDisabled = page <= 1;
   const nextDisabled = page >= totalPages;
   const btnCls =
-    'inline-flex min-h-[46px] flex-1 sm:flex-none sm:min-w-[104px] items-center justify-center gap-1 rounded-lg border border-cyan-400/45 bg-cyan-500/15 px-3 text-[14px] font-black text-cyan-50 transition-colors hover:bg-cyan-500/25 active:bg-cyan-500/35 focus-visible:outline focus-visible:outline-2 focus-visible:outline-cyan-300 disabled:cursor-not-allowed disabled:border-white/10 disabled:bg-white/[0.03] disabled:text-ink-3';
+    'inline-flex min-h-[46px] flex-1 sm:flex-none sm:min-w-[104px] items-center justify-center gap-1 rounded-xl border border-line bg-card-2 px-3 text-sm font-semibold text-slate-100 transition-colors hover:bg-white/[0.08] hover:border-white/20 active:bg-white/[0.12] focus-visible:outline focus-visible:outline-2 focus-visible:outline-gold disabled:cursor-not-allowed disabled:border-white/5 disabled:bg-white/[0.02] disabled:text-ink-3/50';
 
   return (
     <div
-      className="mt-3 flex items-center justify-between gap-1.5 rounded-xl border border-cyan-400/30 bg-[#0a1730] p-1.5 sm:p-2"
+      className="mt-4 flex items-center justify-between gap-1.5 rounded-2xl border border-line/70 bg-card-2/50 p-1.5 sm:p-2"
       data-records-pagination
       data-page={page}
       data-total-pages={totalPages}
@@ -516,10 +516,10 @@ export function RecordPagination({
         <ChevronLeft className="w-4 h-4 shrink-0" aria-hidden="true" /> 이전
       </button>
       <div className="min-w-0 px-1 text-center leading-tight" aria-live="polite">
-        <div className="font-mono text-[16px] font-black tracking-tight text-white tabular-nums">
+        <div className="font-mono text-base font-bold tracking-tight text-white tabular-nums">
           {page} / {totalPages}
         </div>
-        <div className="whitespace-nowrap text-[10px] font-semibold text-cyan-200/80 tabular-nums">
+        <div className="whitespace-nowrap text-[11px] font-medium text-ink-3 tabular-nums">
           {subLabel ?? `${from}–${to}위 · 총 ${total.toLocaleString()}명`}
         </div>
       </div>

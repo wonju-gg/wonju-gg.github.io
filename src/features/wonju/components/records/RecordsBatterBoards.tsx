@@ -44,9 +44,9 @@ export function RecordsBatterBoards({
               {autoSwitchedNote}
             </p>
           )}
-          <section className="bg-card rounded-xl p-4 min-w-0 scroll-mt-3 sm:scroll-mt-[64px]" data-records-card>
+          <section className="bg-card rounded-2xl p-4 sm:p-5 min-w-0 scroll-mt-3 sm:scroll-mt-[64px]" data-records-card>
             <div className="flex items-center justify-between gap-2 mb-3">
-              <h2 className="text-lg font-semibold text-white tracking-tight">
+              <h2 className="text-[17px] sm:text-lg font-bold text-white tracking-tight">
                 {year}년 {meta.league}
               </h2>
               <div className="flex items-center gap-1.5 shrink-0">
@@ -90,9 +90,9 @@ export function RecordsBatterBoards({
       )}
 
       {mode === 'leaders' && (
-        <section className="bg-card rounded-xl p-4 scroll-mt-3 sm:scroll-mt-[64px]" data-records-card>
+        <section className="bg-card rounded-2xl p-4 sm:p-5 scroll-mt-3 sm:scroll-mt-[64px]" data-records-card>
           <div className="flex items-center justify-between gap-2 mb-3">
-            <h2 className="text-lg font-semibold text-white tracking-tight">
+            <h2 className="text-[17px] sm:text-lg font-bold text-white tracking-tight">
               {meta.league} 역대 연도별 {category.label} 1위
             </h2>
             <Pill tone={meta.tone}>{meta.division}</Pill>
@@ -111,9 +111,9 @@ export function RecordsBatterBoards({
       )}
 
       {mode === 'career' && (
-        <section className="bg-card rounded-xl p-4 scroll-mt-3 sm:scroll-mt-[64px]" data-records-card>
+        <section className="bg-card rounded-2xl p-4 sm:p-5 scroll-mt-3 sm:scroll-mt-[64px]" data-records-card>
           <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
-            <h2 className="text-lg font-semibold text-white tracking-tight">
+            <h2 className="text-[17px] sm:text-lg font-bold text-white tracking-tight">
               {meta.league} 통산 {category.label} 순위
             </h2>
             <div className="flex items-center gap-1.5">

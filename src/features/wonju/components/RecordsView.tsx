@@ -231,8 +231,8 @@ export default function RecordsView({
             role="tab"
             aria-selected={recordsTab === 'boards'}
             onClick={() => setRecordsTab('boards')}
-            className={`h-10 rounded-lg text-[13px] font-black inline-flex items-center justify-center gap-1.5 transition-colors ${
-              recordsTab === 'boards' ? 'bg-coral text-white shadow-sm' : 'text-ink-2 hover:text-white'
+            className={`h-11 rounded-xl text-sm font-semibold inline-flex items-center justify-center gap-1.5 transition-colors ${
+              recordsTab === 'boards' ? 'bg-slate-100 text-slate-900 shadow-sm' : 'text-ink-2 hover:text-white'
             }`}
           >
             📊 기록실 보드
@@ -242,10 +242,10 @@ export default function RecordsView({
             role="tab"
             aria-selected={recordsTab === 'hof'}
             onClick={() => setRecordsTab('hof')}
-            className={`h-10 rounded-lg text-[13px] font-black inline-flex items-center justify-center gap-1.5 transition-colors ${
+            className={`h-11 rounded-xl text-sm font-semibold inline-flex items-center justify-center gap-1.5 transition-colors ${
               recordsTab === 'hof'
-                ? 'bg-gradient-to-r from-amber-300 to-amber-200 text-[#1a1408] shadow-sm'
-                : 'text-amber-200/80 hover:text-amber-100'
+                ? 'bg-gradient-to-r from-[#F3DA96] via-[#E5B84B] to-[#C49637] text-slate-950 shadow-[0_0_14px_rgba(229,184,75,0.25)]'
+                : 'text-gold-soft/80 hover:text-gold-soft'
             }`}
           >
             🏛️ 명예의 전당

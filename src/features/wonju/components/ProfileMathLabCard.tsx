@@ -311,7 +311,7 @@ export function ProfileMathLabCard({
         : { text: '소표본 · 변동폭 주의', cls: 'bg-amber-500/15 border-amber-500/35 text-amber-300' };
 
   return (
-    <section className="bg-card border border-line/80 rounded-xl p-4 sm:p-5 space-y-5">
+    <section className="bg-card border border-line/70 rounded-2xl p-4 sm:p-5 space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line/70 pb-3">
         <div className="flex items-center gap-2">
           <div className="w-8 h-8 rounded-lg bg-brand/15 border border-brand/35 flex items-center justify-center shrink-0">

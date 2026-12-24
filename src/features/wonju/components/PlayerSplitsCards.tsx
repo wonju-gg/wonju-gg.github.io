@@ -611,7 +611,7 @@ export function BatterSplitsSection({
     splits.vsThrows || splits.stadiums || splits.timeSplits || splits.inningSplits || splits.regularVsPo || splits.h2h;
   if (!hasAnything) return null;
   return (
-    <section className="bg-card rounded-xl p-4 sm:p-5 space-y-4">
+    <section className="bg-card rounded-2xl p-4 sm:p-5 space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h2 className="text-sm font-extrabold text-white flex items-center gap-2">
           <Footprints className="w-4 h-4 text-brand" />
@@ -647,7 +647,7 @@ export function PitcherSplitsSection({
     splits.vsBats || splits.stadiums || splits.timeSplits || splits.regularVsPo || splits.h2h || splits.pitcherBest || splits.pitcherStyle;
   if (!hasAnything) return null;
   return (
-    <section className="bg-card rounded-xl p-4 sm:p-5 space-y-4">
+    <section className="bg-card rounded-2xl p-4 sm:p-5 space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h2 className="text-sm font-extrabold text-white flex items-center gap-2">
           <Award className="w-4 h-4 text-amber-400" />

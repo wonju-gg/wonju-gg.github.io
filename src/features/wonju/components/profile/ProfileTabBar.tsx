@@ -24,9 +24,9 @@ export function ProfileTabBar({
 }: ProfileTabBarProps) {
   return (
     <>
-            <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-2.5 bg-card border border-line/80 rounded-xl px-3 py-2.5">
+            <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 bg-card rounded-2xl px-4 py-3">
               <div
-                className="inline-flex bg-canvas p-1 rounded-lg self-start"
+                className="inline-flex bg-card-2/70 border border-line/70 p-1 rounded-xl self-start"
                 role="tablist"
                 aria-label="선수 도감 세부 탭"
               >
@@ -41,8 +41,8 @@ export function ProfileTabBar({
                     role="tab"
                     aria-selected={profileTab === id}
                     onClick={() => setProfileTab(id)}
-                    className={`px-3.5 py-1.5 rounded-md text-xs font-extrabold whitespace-nowrap transition-colors ${
-                      profileTab === id ? 'bg-coral text-white' : 'text-ink-2 hover:text-white'
+                    className={`h-11 px-4 rounded-lg text-sm font-semibold whitespace-nowrap transition-colors ${
+                      profileTab === id ? 'bg-slate-100 text-slate-900 shadow-sm' : 'text-ink-2 hover:text-white'
                     }`}
                   >
                     {label}
@@ -52,7 +52,7 @@ export function ProfileTabBar({
 
               <div className="flex flex-wrap items-center gap-2">
                 <div className="inline-flex items-center gap-1.5">
-                  <span className="text-[11px] font-semibold text-ink-2 whitespace-nowrap">조회 기간</span>
+                  <span className="text-xs font-semibold text-ink-2 whitespace-nowrap">조회 기간</span>
                   <CustomSelectSheet
                     value={profilePeriod}
                     onChange={setProfilePeriod}
@@ -68,19 +68,19 @@ export function ProfileTabBar({
                         label: `${y} 시즌만 보기`
                       }))
                     ]}
-                    className="bg-canvas border border-line rounded-lg px-3 py-1.5 text-xs font-bold text-slate-200 hover:border-slate-500"
+                    className="h-11 bg-card-2/70 border border-line rounded-xl px-3 text-sm font-semibold text-slate-100 hover:border-white/25"
                   />
                 </div>
                 {selectedPlayer.type === 'PITCHER' && (
-                  <div className="inline-flex items-center gap-1 bg-canvas p-1 rounded-lg">
-                    <span className="text-[11px] text-ink-2 px-2 whitespace-nowrap">자책 기준</span>
+                  <div className="inline-flex items-center gap-1 bg-card-2/70 border border-line/70 p-1 rounded-xl">
+                    <span className="text-xs text-ink-2 px-2 whitespace-nowrap">자책 기준</span>
                     {[7, 9].map((b) => (
                       <button
                         key={b}
                         type="button"
                         onClick={() => setEraBasis(b)}
-                        className={`px-2.5 py-0.5 rounded-lg text-[11px] font-bold whitespace-nowrap ${
-                          eraBasis === b ? 'bg-brand text-white' : 'text-ink-2'
+                        className={`h-9 px-3 rounded-lg text-xs font-semibold whitespace-nowrap transition-colors ${
+                          eraBasis === b ? 'bg-slate-100 text-slate-900 shadow-sm' : 'text-ink-2 hover:text-white'
                         }`}
                       >
                         {b}이닝

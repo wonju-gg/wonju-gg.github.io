@@ -100,7 +100,7 @@ export function RecordsPlayoffSummary({ playoffSummary, onOpenPlayer }: RecordsP
     <>
       <section
         ref={sectionRef}
-        className="bg-card border border-line/80 rounded-xl p-4 sm:p-5 space-y-3 scroll-mt-3 sm:scroll-mt-[64px]"
+        className="bg-card border border-line/70 rounded-2xl p-4 sm:p-5 space-y-3 scroll-mt-3 sm:scroll-mt-[64px]"
       >
         <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
           <div className="flex flex-wrap items-center gap-2">
@@ -118,7 +118,7 @@ export function RecordsPlayoffSummary({ playoffSummary, onOpenPlayer }: RecordsP
                   aria-selected={poLeague === t.key}
                   onClick={() => changePoLeague(t.key)}
                   className={`px-2.5 py-1 rounded-md text-[11px] font-bold transition-colors ${
-                    poLeague === t.key ? 'bg-brand text-white' : 'text-ink-3 hover:text-white'
+                    poLeague === t.key ? 'bg-slate-100 text-slate-900 shadow-sm' : 'text-ink-3 hover:text-white'
                   }`}
                 >
                   {t.label}

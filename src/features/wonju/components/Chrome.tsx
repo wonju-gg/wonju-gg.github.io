@@ -20,7 +20,7 @@ const NAV_TABS: { id: AppView; label: string; shortLabel: string; icon: typeof B
 ];
 
 const HITS_BADGE_URL =
-  'https://hits.sh/wonju-gg.github.io.svg?view=today-total&style=flat&label=TODAY%2FALL&color=5383e8&labelColor=282830';
+  'https://hits.sh/wonju-gg.github.io.svg?view=today-total&style=flat&label=TODAY%2FALL&color=2E4668&labelColor=121A2B';
 const HITS_DASHBOARD_URL = 'https://hits.sh/wonju-gg.github.io/';
 
 function DailyHitsBadge() {
@@ -147,15 +147,15 @@ export function AppHeader({
   return (
     <>
       {/* 1단: 상단 스트립 */}
-      <div className="bg-black/35 border-b border-line/60">
-        <div className="max-w-[1240px] mx-auto px-3 sm:px-4 h-10 flex items-center justify-between gap-2 sm:gap-3 text-xs">
-          <div className="flex items-center gap-2 sm:gap-2.5 min-w-0">
-            <span className="text-sm font-black tracking-tight text-white shrink-0">
-              WONJU<span className="text-coral">.GG</span>
+      <div className="bg-canvas/90 border-b border-line/70">
+        <div className="max-w-[1240px] mx-auto px-3 sm:px-4 h-11 flex items-center justify-between gap-2 sm:gap-3 text-xs">
+          <div className="flex items-center gap-2 sm:gap-3 min-w-0">
+            <span className="text-[15px] font-extrabold tracking-tight text-white shrink-0">
+              WONJU<span className="text-gold">.GG</span>
             </span>
-            <span className="hidden sm:inline text-line">|</span>
+            <span className="hidden sm:inline text-ink-3/50">|</span>
             <span className="hidden sm:inline text-ink-2 truncate">원주시 사회인야구 기록실</span>
-            <span className="hidden md:inline-flex items-center px-1.5 py-0.5 rounded bg-brand/90 text-[11px] font-bold text-white shrink-0">
+            <span className="hidden md:inline-flex items-center px-2 py-0.5 rounded-md bg-white/[0.06] border border-line text-[11px] font-semibold text-slate-200 shrink-0">
               북원 2부 · 영서 3부
             </span>
           </div>
@@ -164,14 +164,14 @@ export function AppHeader({
             <DailyHitsBadge />
             <button
               onClick={onOpenTierGuide}
-              className="sm:hidden inline-flex items-center gap-1 min-h-[36px] px-1.5 text-rose-300 hover:text-white transition-colors whitespace-nowrap"
+              className="sm:hidden inline-flex items-center gap-1 min-h-[40px] px-1.5 text-slate-200 hover:text-white transition-colors whitespace-nowrap"
             >
-              <Award className="w-3.5 h-3.5" />
+              <Award className="w-3.5 h-3.5 text-gold-soft" />
               티어 기준
             </button>
             <button
               onClick={onOpenGlossary}
-              className="sm:hidden inline-flex items-center gap-1 min-h-[36px] px-1.5 text-ink-2 hover:text-white transition-colors whitespace-nowrap"
+              className="sm:hidden inline-flex items-center gap-1 min-h-[40px] px-1.5 text-ink-2 hover:text-white transition-colors whitespace-nowrap"
             >
               <BookOpen className="w-3.5 h-3.5" />
               용어
@@ -181,15 +181,15 @@ export function AppHeader({
       </div>
 
       {/* 2단: 로고 + 검색 (+ 인기 검색어 A안: 검색창 아래 상시 1줄 칩) */}
-      <div className="bg-card/70 border-b border-line/50">
+      <div className="bg-card/80 border-b border-line/70">
         <div className="max-w-[1240px] mx-auto px-3 sm:px-4 py-2.5 sm:py-3">
           <div className="flex items-center gap-2.5 sm:gap-3">
           <button
             onClick={() => onChangeView('leaderboard')}
             aria-label="WONJU.GG 홈"
-            className="shrink-0 w-10 h-10 sm:w-11 sm:h-11 rounded-xl bg-gradient-to-br from-coral via-rose-500 to-brand flex items-center justify-center shadow-lg shadow-coral/20 hover:scale-105 transition-transform"
+            className="shrink-0 w-10 h-10 sm:w-11 sm:h-11 rounded-xl bg-gradient-to-br from-[#EAC35E] via-[#DCB046] to-[#B8892B] flex items-center justify-center shadow-[0_2px_12px_rgba(229,184,75,0.28)] ring-1 ring-white/25 hover:brightness-110 transition"
           >
-            <Trophy className="w-5 h-5 text-white" />
+            <Trophy className="w-5 h-5 text-slate-950" />
           </button>
 
           <div className="relative flex-1" ref={searchRef}>
@@ -203,7 +203,7 @@ export function AppHeader({
                 onSearchOpenChange(true);
               }}
               placeholder="선수 이름, 팀 검색..."
-              className="w-full h-11 sm:h-12 bg-card-2 border border-transparent focus:border-brand rounded-lg pl-10 sm:pl-11 pr-16 sm:pr-20 text-sm text-white placeholder:text-ink-3 outline-none transition-colors"
+              className="w-full h-11 sm:h-12 bg-card-2 border border-line/80 focus:border-gold/70 focus:ring-2 focus:ring-gold/15 rounded-xl pl-10 sm:pl-11 pr-16 sm:pr-20 text-sm text-white placeholder:text-ink-3 outline-none transition-colors"
             />
             {searchQuery ? (
               <button
@@ -214,7 +214,7 @@ export function AppHeader({
                 <X className="w-4 h-4" />
               </button>
             ) : (
-              <span className="absolute right-3.5 sm:right-4 top-1/2 -translate-y-1/2 text-xs sm:text-sm font-black text-coral/90 pointer-events-none">
+              <span className="absolute right-3.5 sm:right-4 top-1/2 -translate-y-1/2 text-xs sm:text-sm font-bold text-gold/90 pointer-events-none tracking-tight">
                 .GG
               </span>
             )}
@@ -396,14 +396,14 @@ export function AppHeader({
           <div className="hidden sm:flex items-center gap-2 shrink-0">
             <button
               onClick={onOpenTierGuide}
-              className="inline-flex h-12 items-center gap-1.5 px-4 rounded-lg bg-card-2 border border-line hover:border-coral/60 text-sm font-bold text-white transition"
+              className="inline-flex h-11 items-center gap-1.5 px-4 rounded-xl bg-white/[0.05] border border-line hover:bg-white/[0.1] hover:border-white/20 text-sm font-semibold text-slate-100 transition-colors"
             >
-              <Award className="w-4 h-4 text-coral" />
+              <Award className="w-4 h-4 text-gold-soft" />
               티어·점수 기준
             </button>
             <button
               onClick={onOpenGlossary}
-              className="inline-flex h-12 items-center gap-1.5 px-4 rounded-lg bg-brand hover:brightness-110 text-sm font-bold text-white transition"
+              className="inline-flex h-11 items-center gap-1.5 px-4 rounded-xl bg-gold hover:brightness-105 text-sm font-bold text-slate-950 shadow-[0_2px_14px_rgba(229,184,75,0.25)] transition"
             >
               <BookOpen className="w-4 h-4" />
               용어 가이드
@@ -418,8 +418,8 @@ export function AppHeader({
               aria-label="인기 검색어"
               className="mt-1.5 sm:mt-2 pl-[50px] sm:pl-[56px] flex items-center gap-1.5 h-8 overflow-x-auto no-scrollbar whitespace-nowrap"
             >
-              <span className="inline-flex items-center gap-1 shrink-0 text-[11px] font-black text-coral whitespace-nowrap">
-                <span aria-hidden="true" className="leading-none">🔥</span>
+              <span className="inline-flex items-center gap-1 shrink-0 text-[11px] font-bold text-gold whitespace-nowrap">
+                <Flame className="w-3 h-3" aria-hidden="true" />
                 인기
               </span>
               {featuredSearchChips.slice(0, 6).map((item) => (
@@ -427,10 +427,10 @@ export function AppHeader({
                   key={`chip-${item.id}-${item.type}`}
                   type="button"
                   onClick={() => onOpenPlayer(item.id, item.type)}
-                  className="inline-flex items-center gap-1 h-7 px-2.5 rounded-full bg-canvas border border-line/70 hover:border-coral/50 hover:bg-white/[0.05] text-[11px] transition-colors whitespace-nowrap shrink-0"
+                  className="inline-flex items-center gap-1 h-8 px-3 rounded-full bg-card-2/70 border border-line hover:border-white/25 hover:bg-white/[0.06] text-[11px] transition-colors whitespace-nowrap shrink-0"
                 >
-                  <span className="font-bold text-white">{item.name}</span>
-                  {item.tag && <span className="text-[10px] font-mono text-brand-soft">{item.tag}</span>}
+                  <span className="font-semibold text-slate-100">{item.name}</span>
+                  {item.tag && <span className="text-[10px] font-mono text-ink-3">{item.tag}</span>}
                 </button>
               ))}
             </div>
@@ -438,9 +438,9 @@ export function AppHeader({
         </div>
       </div>
 
-      {/* 3단: 메뉴 탭 (코랄 밑줄) — 데스크톱 상단 고정, 모바일은 하단 고정 독만 표시 */}
-      <nav className="hidden sm:block sm:sticky sm:top-0 z-40 bg-card border-b border-line/70">
-        <div className="max-w-[1240px] mx-auto px-4 flex items-stretch gap-5">
+      {/* 3단: 메뉴 탭 (선택 탭 골드 2px 인디케이터) — 데스크톱 상단 고정, 모바일은 하단 고정 독만 표시 */}
+      <nav className="hidden sm:block sm:sticky sm:top-0 z-40 bg-canvas/95 border-b border-line/80">
+        <div className="max-w-[1240px] mx-auto px-4 flex items-stretch gap-6">
           {NAV_TABS.map((tab) => {
             const Icon = tab.icon;
             const active = activeView === tab.id;
@@ -448,18 +448,17 @@ export function AppHeader({
               <button
                 key={tab.id}
                 onClick={() => onChangeView(tab.id)}
-                className={`relative h-[50px] sm:h-[52px] shrink-0 inline-flex flex-col sm:flex-row items-center justify-center gap-0.5 sm:gap-1.5 px-0.5 sm:px-1 text-[11px] sm:text-[15px] font-medium whitespace-nowrap transition-colors ${
-                  active ? 'text-white' : 'text-ink-2 hover:text-white'
+                className={`relative h-[50px] shrink-0 inline-flex items-center justify-center gap-1.5 px-1 text-sm font-semibold whitespace-nowrap transition-colors ${
+                  active ? 'text-white' : 'text-ink-3 hover:text-slate-100'
                 }`}
               >
                 {tab.emoji ? (
                   <span className="text-base leading-none shrink-0">{tab.emoji}</span>
                 ) : (
-                  <Icon className="w-4 h-4 shrink-0" />
+                  <Icon className={`w-4 h-4 shrink-0 ${active ? 'text-gold' : ''}`} />
                 )}
-                <span className="sm:hidden">{tab.shortLabel}</span>
                 <span className="hidden sm:inline">{tab.label}</span>
-                {active && <span className="absolute left-1.5 right-1.5 sm:left-0 sm:right-0 bottom-0 h-[3px] bg-coral rounded-t" />}
+                {active && <span className="absolute left-0 right-0 bottom-0 h-[2px] bg-gold rounded-t-full" />}
               </button>
             );
           })}
@@ -481,7 +480,7 @@ export function MobileBottomNav({
   return (
     <nav
       aria-label="모바일 하단 내비게이션"
-      className="sm:hidden fixed bottom-0 inset-x-0 z-40 bg-card/95 border-t border-line/80 safe-bottom shadow-[0_-4px_20px_rgba(0,0,0,0.45)]"
+      className="sm:hidden fixed bottom-0 inset-x-0 z-40 bg-[#0d1424]/95 border-t border-line/80 safe-bottom shadow-[0_-6px_24px_rgba(0,0,0,0.5)]"
     >
       <div className="grid grid-cols-5">
         {NAV_TABS.map((tab) => {
@@ -495,15 +494,15 @@ export function MobileBottomNav({
                 onChangeView(tab.id);
                 window.scrollTo({ top: 0, behavior: 'smooth' });
               }}
-              className={`relative h-14 inline-flex flex-col items-center justify-center gap-0.5 text-[10px] min-[380px]:text-[11px] font-semibold whitespace-nowrap transition-colors ${
-                active ? 'text-white' : 'text-ink-2 hover:text-white'
+              className={`relative h-[58px] inline-flex flex-col items-center justify-center gap-1 text-[11px] font-semibold whitespace-nowrap transition-colors ${
+                active ? 'text-white' : 'text-ink-3 hover:text-slate-100'
               }`}
             >
-              {active && <span className="absolute top-0 left-2 right-2 h-[2.5px] bg-coral rounded-b" />}
+              {active && <span className="absolute top-0 left-3 right-3 h-[2px] bg-gold rounded-b-full shadow-[0_0_8px_rgba(229,184,75,0.55)]" />}
               {tab.emoji ? (
-                <span className={`text-[15px] leading-none ${active ? '' : 'opacity-80 grayscale'}`}>{tab.emoji}</span>
+                <span className={`text-[16px] leading-none ${active ? '' : 'opacity-70 grayscale'}`}>{tab.emoji}</span>
               ) : (
-                <Icon className={`w-4 h-4 ${active ? 'text-coral' : 'text-ink-2'}`} />
+                <Icon className={`w-[18px] h-[18px] ${active ? 'text-gold' : 'text-ink-3'}`} />
               )}
               <span>{tab.shortLabel}</span>
             </button>
@@ -524,10 +523,10 @@ export function PageHero({
   children?: ReactNode;
 }) {
   return (
-    <section className="hero-banner border-b border-line/40">
-      <div className="max-w-[1240px] mx-auto px-4 pt-9 pb-11 sm:pt-12 sm:pb-14">
-        <h1 className="text-2xl sm:text-[28px] font-black text-white tracking-tight">{title}</h1>
-        <p className="mt-2 text-sm text-ink-2 max-w-xl leading-relaxed">{subtitle}</p>
+    <section className="hero-banner border-b border-line/70">
+      <div className="max-w-[1240px] mx-auto px-4 pt-9 pb-10 sm:pt-14 sm:pb-16">
+        <h1 className="text-[26px] sm:text-[32px] font-bold text-white tracking-tight leading-tight">{title}</h1>
+        <p className="mt-2.5 text-sm sm:text-[15px] text-ink-2 max-w-xl leading-relaxed">{subtitle}</p>
         {children && <div className="mt-4 flex flex-wrap items-center gap-2">{children}</div>}
       </div>
     </section>
@@ -542,30 +541,30 @@ export function Pill({
   children: ReactNode;
 }) {
   const toneCls = {
-    brand: 'bg-brand/25 text-blue-300',
-    neutral: 'bg-card-2 text-ink-2',
-    coral: 'bg-coral/20 text-rose-300',
-    emerald: 'bg-emerald-500/20 text-emerald-300',
-    amber: 'bg-amber-500/20 text-amber-300'
+    brand: 'bg-white/[0.07] text-slate-200 ring-1 ring-white/10',
+    neutral: 'bg-card-2 text-ink-2 ring-1 ring-white/[0.06]',
+    coral: 'bg-gold/15 text-gold-soft ring-1 ring-gold/30',
+    emerald: 'bg-emerald-500/15 text-emerald-300 ring-1 ring-emerald-400/25',
+    amber: 'bg-gold/15 text-gold-soft ring-1 ring-gold/30'
   }[tone];
   return (
-    <span className={`inline-flex items-center h-5 px-2 rounded-md text-xs font-medium leading-none ${toneCls}`}>
+    <span className={`inline-flex items-center h-[22px] px-2.5 rounded-md text-xs font-medium leading-none ${toneCls}`}>
       {children}
     </span>
   );
 }
 
-// OP.GG 순위 숫자: 1~3위는 앰버, 이후는 블루
+// 랭킹 숫자: 1위만 로얄 골드, 2~3위는 화이트, 이후는 차분한 슬레이트
 export function RankNumber({ rank }: { rank: number }) {
-  const cls = rank <= 3 ? 'text-amber-400' : 'text-brand-soft';
-  return <span className={`inline-block w-8 text-center text-sm font-bold tabular-nums ${cls}`}>{rank}</span>;
+  const cls = rank === 1 ? 'text-gold' : rank <= 3 ? 'text-slate-100' : 'text-ink-3';
+  return <span className={`inline-block w-7 sm:w-8 text-center text-sm font-bold tabular-nums ${cls}`}>{rank}</span>;
 }
 
 export function PlayerAvatar({ player, size = 'md' }: { player: any; size?: 'md' | 'lg' }) {
-  const box = size === 'lg' ? 'w-16 h-16 text-xl' : 'w-10 h-10 text-sm';
+  const box = size === 'lg' ? 'w-16 h-16 text-2xl' : 'w-10 h-10 text-sm';
   return (
     <div
-      className={`${box} shrink-0 rounded-md bg-card-2 border border-line/60 flex items-center justify-center font-black text-white`}
+      className={`${box} shrink-0 rounded-xl bg-card-2 border border-line flex items-center justify-center font-bold text-slate-100 tabular-nums`}
     >
       {player.backNumber != null ? player.backNumber : '—'}
     </div>
@@ -615,19 +614,23 @@ export function TopListCard({
 
   return (
     <>
-      <section className="bg-card rounded-xl p-4 flex flex-col">
-        <div className="flex items-center justify-between gap-2">
-          <h2 className="text-lg font-semibold text-white tracking-tight">{title}</h2>
-          <div className="flex items-center gap-1.5 shrink-0">
-            {badge && <Pill tone="brand">{badge}</Pill>}
+      <section className="bg-card rounded-2xl p-4 sm:p-5 flex flex-col">
+        <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1.5">
+          <h2 className="text-base sm:text-[17px] font-bold text-white tracking-tight whitespace-nowrap">{title}</h2>
+          <div className="flex items-center gap-1 shrink-0">
+            {badge && (
+              <span className="[&>span]:h-5 [&>span]:px-2 [&>span]:text-[11px]">
+                <Pill tone="brand">{badge}</Pill>
+              </span>
+            )}
             {badgeTip && <HelpTip text={badgeTip} label={`${badge || '기준'} 설명`} align="right" />}
             {onOpenGuide && (
               <button
                 type="button"
                 onClick={onOpenGuide}
-                className="inline-flex items-center gap-1 h-6 px-2 rounded-md bg-card-2 hover:bg-white/[0.08] border border-line/80 text-[11px] font-bold text-ink-2 hover:text-white transition-colors whitespace-nowrap"
+                className="inline-flex items-center gap-1 h-7 px-2 rounded-lg bg-white/[0.05] hover:bg-white/[0.1] border border-line text-xs font-semibold text-ink-2 hover:text-white transition-colors whitespace-nowrap"
               >
-                <Award className="w-3 h-3 text-coral" />
+                <Award className="w-3.5 h-3.5 text-gold-soft" />
                 기준표
               </button>
             )}
@@ -635,14 +638,14 @@ export function TopListCard({
         </div>
 
         {tabs && tabs.length > 0 && onTabChange && (
-          <div className={`mt-2.5 grid ${tabs.length === 2 ? 'grid-cols-2' : 'grid-cols-3'} bg-canvas p-1 rounded-lg gap-1`}>
+          <div className={`mt-3 grid ${tabs.length === 2 ? 'grid-cols-2' : 'grid-cols-3'} bg-card-2/70 border border-line/70 p-1 rounded-xl gap-1`}>
             {tabs.map((t) => (
               <button
                 key={t.id}
                 type="button"
                 onClick={() => onTabChange(t.id)}
-                className={`py-1.5 px-2 rounded-md text-xs font-bold whitespace-nowrap transition-colors ${
-                  activeTab === t.id ? 'bg-brand text-white shadow-sm' : 'text-ink-2 hover:text-white'
+                className={`h-11 sm:h-10 px-2 rounded-lg text-sm font-semibold whitespace-nowrap transition-colors ${
+                  activeTab === t.id ? 'bg-slate-100 text-slate-900 shadow-sm' : 'text-ink-2 hover:text-white'
                 }`}
               >
                 {t.label}
@@ -651,7 +654,7 @@ export function TopListCard({
           </div>
         )}
 
-        <div className="mt-3 flex items-center h-[30px] px-2 sm:px-3 rounded bg-black/25 text-xs text-ink-2">
+        <div className="mt-3 flex items-center h-9 px-3 rounded-lg bg-card-2/70 text-xs text-ink-3">
           <span className="w-7 sm:w-9">순위</span>
           <span className="flex-1">선수</span>
           <span className={`${valueColClass} text-right`}>{valueLabel}</span>
@@ -681,7 +684,7 @@ export function TopListCard({
                   <div className={`${valueColClass} shrink-0 flex flex-col items-end justify-center`}>
                     <div className="inline-flex items-center gap-1.5">
                       {row.tier && <TierBadge tier={row.tier} size="sm" />}
-                      <span className="text-sm font-extrabold text-white tabular-nums">{row.value}</span>
+                      <span className="text-[15px] font-bold text-white tabular-nums">{row.value}</span>
                     </div>
                     {row.subValue && (
                       <span className="mt-0.5 inline-flex items-center gap-1 text-[11px] font-mono text-ink-3 tabular-nums">
@@ -712,7 +715,7 @@ export function TopListCard({
             <div
               role="presentation"
               onClick={closePreview}
-              className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4"
+              className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4"
             >
               <div
                 ref={panelRef}
@@ -722,16 +725,16 @@ export function TopListCard({
                 aria-label={`${p.name} 선수 요약`}
                 data-testid="top4-preview-modal"
                 onClick={(e) => e.stopPropagation()}
-                className="bg-card border border-line rounded-2xl w-full max-w-sm p-5 shadow-2xl outline-none space-y-4"
+                className="bg-card border border-line/80 rounded-2xl w-full max-w-sm p-5 shadow-2xl outline-none space-y-4"
               >
                 <div className="flex items-start justify-between gap-3">
                   <div className="flex items-center gap-3 min-w-0">
                     <PlayerAvatar player={p} size="lg" />
                     <div className="min-w-0">
-                      <h3 className="text-lg font-black text-white flex items-baseline gap-1.5 min-w-0">
+                      <h3 className="text-xl font-bold text-white flex items-baseline gap-1.5 min-w-0">
                         <span className="truncate">{p.name}</span>
                         {p.backNumber != null && (
-                          <span className="text-xs font-mono font-bold text-ink-2 shrink-0">#{p.backNumber}</span>
+                          <span className="text-xs font-mono font-semibold text-ink-3 shrink-0">#{p.backNumber}</span>
                         )}
                       </h3>
                       <div className="mt-1 flex items-center gap-1.5 flex-wrap">
@@ -755,31 +758,31 @@ export function TopListCard({
                   </button>
                 </div>
 
-                <div className="grid grid-cols-2 gap-2">
+                <div className="grid grid-cols-2 gap-2.5">
                   {previewRow.tier && (
-                    <div className="rounded-xl bg-canvas border border-line/70 px-3 py-2.5">
-                      <p className="text-[11px] text-ink-3">티어</p>
-                      <div className="mt-1">
-                        <TierBadge tier={previewRow.tier} />
+                    <div className="rounded-xl bg-card-2/80 border border-line/70 px-3 py-3">
+                      <p className="text-xs text-ink-3">티어</p>
+                      <div className="mt-1.5">
+                        <TierBadge tier={previewRow.tier} size="md" />
                       </div>
                     </div>
                   )}
                   <div
-                    className={`rounded-xl bg-canvas border border-line/70 px-3 py-2.5 ${
+                    className={`rounded-xl bg-card-2/80 border border-line/70 px-3 py-3 ${
                       previewRow.tier ? '' : 'col-span-2'
                     }`}
                   >
-                    <p className="text-[11px] text-ink-3">{previewRow.subValue ? 'W-Score' : valueLabel}</p>
-                    <p className="mt-1 text-xl font-black text-white tabular-nums leading-none">{previewRow.value}</p>
+                    <p className="text-xs text-ink-3">{previewRow.subValue ? 'W-Score' : valueLabel}</p>
+                    <p className="mt-1 text-2xl font-bold text-white tabular-nums leading-none tracking-tight">{previewRow.value}</p>
                   </div>
                   {previewRow.subValue && (
                     <div
-                      className={`rounded-xl bg-canvas border border-line/70 px-3 py-2.5 ${
+                      className={`rounded-xl bg-card-2/80 border border-line/70 px-3 py-3 ${
                         previewRow.tier ? 'col-span-2' : ''
                       }`}
                     >
-                      <p className="text-[11px] text-ink-3">{secondaryLabel}</p>
-                      <p className="mt-1 text-xl font-black text-brand-soft tabular-nums leading-none">
+                      <p className="text-xs text-ink-3">{secondaryLabel}</p>
+                      <p className="mt-1 text-2xl font-bold text-slate-100 tabular-nums leading-none tracking-tight">
                         {secondaryValue}
                       </p>
                     </div>
@@ -795,14 +798,14 @@ export function TopListCard({
                       closePreview();
                       onOpen(r.player.id, r.player.type);
                     }}
-                    className="flex-1 inline-flex items-center justify-center gap-1 h-10 rounded-lg bg-brand hover:brightness-110 text-sm font-extrabold text-white transition cursor-pointer"
+                    className="flex-1 inline-flex items-center justify-center gap-1 h-11 rounded-xl bg-gold hover:brightness-105 text-sm font-bold text-slate-950 transition cursor-pointer"
                   >
                     선수 도감 보기 →
                   </button>
                   <button
                     type="button"
                     onClick={closePreview}
-                    className="h-10 px-4 rounded-lg bg-card-2 border border-line hover:bg-white/[0.08] text-xs font-bold text-slate-300 hover:text-white transition-colors"
+                    className="h-11 px-4 rounded-xl bg-white/[0.06] border border-line hover:bg-white/[0.1] text-sm font-semibold text-slate-200 hover:text-white transition-colors"
                   >
                     닫기
                   </button>

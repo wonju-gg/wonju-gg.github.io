@@ -100,7 +100,7 @@ function CompareVsHeader({
               className="relative w-8 h-8 sm:w-16 sm:h-16 rounded-full flex items-center justify-center border-2 border-white/25 bg-canvas"
               style={{ boxShadow: `inset 0 0 18px ${accentA}33` }}
             >
-              <span className="text-xs sm:text-2xl font-black italic tracking-tight bg-gradient-to-r from-brand-soft via-white to-rose-300 bg-clip-text text-transparent">
+              <span className="text-xs sm:text-2xl font-bold italic tracking-tight bg-gradient-to-r from-gold-soft via-white to-gold bg-clip-text text-transparent">
                 VS
               </span>
             </div>
@@ -149,7 +149,7 @@ function CrossH2hBonus({
   const pitcherVsLine = vsSummary(pitcherSplit?.vsBats, 'bats');
   if (!h2h && !batterVsLine && !pitcherVsLine) return null;
   return (
-    <div className="bg-card border border-amber-400/30 rounded-xl px-3.5 py-2.5 space-y-1 text-[11px] sm:text-xs">
+    <div className="bg-card border border-gold/25 rounded-xl px-3.5 py-3 space-y-1 text-xs sm:text-sm">
       <div className="flex flex-wrap items-center justify-between gap-1">
         <span className="font-extrabold text-amber-200">⚔️ 상대 투수 확정 경기 기준 맞대결 · 상성 한 줄</span>
         <span className="text-ink-3 leading-relaxed">완투 + 투수교체 BF·기록 100% 일치 · 불일치 경기 제외</span>
@@ -315,19 +315,19 @@ export default function CompareView({
             </section>
           ) : (
             <div className="space-y-5">
-              <section className="bg-card rounded-xl p-4 flex flex-wrap items-center justify-between gap-3">
+              <section className="bg-card rounded-2xl p-4 sm:p-5 flex flex-wrap items-center justify-between gap-3">
                 <div className="flex items-center gap-2.5">
-                  <div className="w-8 h-8 rounded-xl bg-brand/15 border border-brand/35 flex items-center justify-center shrink-0">
-                    <Swords className="w-4 h-4 text-brand-soft" />
+                  <div className="w-9 h-9 rounded-xl bg-white/[0.05] border border-line flex items-center justify-center shrink-0">
+                    <Swords className="w-4 h-4 text-gold-soft" />
                   </div>
                   <div>
-                    <h1 className="text-sm sm:text-base font-black text-white">1:1 능력치 & 확률 비교</h1>
+                    <h1 className="text-base sm:text-lg font-bold text-white">1:1 능력치 & 확률 비교</h1>
                     <p className="text-[11px] text-ink-2">누가 실제로 더 잘 치고 잘 던지는지 확률과 기록으로 한눈에 비교합니다</p>
                   </div>
                 </div>
 
                 <div className="flex flex-wrap items-center gap-2">
-                  <div className="inline-flex bg-canvas p-1 rounded-lg">
+                  <div className="inline-flex bg-card-2/70 border border-line/70 p-1 rounded-xl">
                     {(['BATTER', 'PITCHER'] as const).map((t) => (
                       <button
                         key={t}
@@ -335,8 +335,8 @@ export default function CompareView({
                           setCrossMode(false);
                           handleCompareTypeChange(t);
                         }}
-                        className={`px-3 py-1.5 rounded-lg text-xs font-bold whitespace-nowrap transition-colors ${
-                          !crossMode && compareType === t ? 'bg-brand text-white' : 'text-ink-2 hover:text-white'
+                        className={`h-11 px-4 rounded-lg text-sm font-semibold whitespace-nowrap transition-colors ${
+                          !crossMode && compareType === t ? 'bg-slate-100 text-slate-900 shadow-sm' : 'text-ink-2 hover:text-white'
                         }`}
                       >
                         {t === 'BATTER' ? '타자 비교' : '투수 비교'}
@@ -345,8 +345,8 @@ export default function CompareView({
                     {batters.length > 0 && pitchers.length > 0 && (
                       <button
                         onClick={() => setCrossMode(true)}
-                        className={`px-3 py-1.5 rounded-lg text-xs font-bold whitespace-nowrap transition-colors ${
-                          crossMode ? 'bg-amber-400 text-canvas' : 'text-ink-2 hover:text-white'
+                        className={`h-11 px-4 rounded-lg text-sm font-semibold whitespace-nowrap transition-colors ${
+                          crossMode ? 'bg-slate-100 text-slate-900 shadow-sm' : 'text-ink-2 hover:text-white'
                         }`}
                       >
                         투타 맞대결
@@ -363,12 +363,12 @@ export default function CompareView({
                       value: s,
                       label: s === 'ALL' ? '역대 통산' : `${s} 시즌`
                     }))}
-                    className="bg-canvas border border-line/70 rounded-lg px-3 py-2 text-xs font-bold text-slate-200 hover:bg-white/[0.06]"
+                    className="h-11 bg-card-2/70 border border-line rounded-xl px-3 text-sm font-semibold text-slate-100 hover:border-white/25"
                   />
 
                   <button
                     onClick={handleCopy}
-                    className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-canvas hover:bg-white/[0.06] text-xs font-bold text-slate-200 transition-colors"
+                    className="inline-flex items-center gap-1.5 h-11 px-4 rounded-xl bg-white/[0.04] border border-line hover:bg-white/[0.1] text-sm font-semibold text-slate-100 transition-colors"
                   >
                     {copied ? <Check className="w-3.5 h-3.5 text-emerald-400" /> : <Link2 className="w-3.5 h-3.5 text-brand-soft" />}
                     {copied ? '복사됨!' : '링크 복사'}
@@ -379,7 +379,7 @@ export default function CompareView({
               {crossMode ? (
                 <>
                   <section className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                    <div className="bg-card border-2 border-brand/50 rounded-xl p-5 space-y-3">
+                    <div className="bg-card border border-line rounded-2xl p-5 space-y-3">
                       <div className="flex items-center justify-between">
                         <span className="text-xs font-black text-brand-soft">타자 선택</span>
                         {matchBatterRow && (
@@ -439,7 +439,7 @@ export default function CompareView({
               ) : (
               <>
               <section className="grid grid-cols-1 md:grid-cols-2 gap-3 sm:gap-4">
-                <div className="bg-card border-2 border-brand/50 rounded-xl p-4 sm:p-5 space-y-3">
+                <div className="bg-card border border-line rounded-2xl p-4 sm:p-5 space-y-3">
                   <div className="flex items-center justify-between">
                     <span className="text-xs font-black text-brand-soft">선수 A</span>
                     {compareData.a && (
@@ -476,7 +476,7 @@ export default function CompareView({
                   )}
                 </div>
 
-                <div className="md:order-2 bg-card border-2 border-rose-500/50 rounded-xl p-4 sm:p-5 space-y-3">
+                <div className="md:order-2 bg-card border border-line rounded-2xl p-4 sm:p-5 space-y-3">
                   <div className="flex items-center justify-between">
                     <span className="text-xs font-black text-rose-400">선수 B</span>
                     {compareData.b && (

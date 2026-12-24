@@ -194,54 +194,54 @@ function LeaderboardView({
             )}
             {/* 티어 분포 + 타자/투수 TOP 5 */}
             <section className={`grid grid-cols-1 gap-4 ${pitchers.length > 0 ? 'lg:grid-cols-3' : 'lg:grid-cols-2'}`}>
-              <div className="bg-card rounded-xl p-4 flex flex-col">
+              <div className="bg-card rounded-2xl p-4 sm:p-5 flex flex-col">
                 <div className="flex items-center justify-between gap-2">
-                  <h2 className="text-lg font-semibold text-white tracking-tight">티어 분포</h2>
+                  <h2 className="text-[17px] sm:text-lg font-bold text-white tracking-tight">티어 분포</h2>
                   <Pill tone={leagueFilter === '영서리그' ? 'emerald' : leagueFilter === '북원리그' ? 'brand' : 'neutral'}>
                     {period === 'ALL' ? '통산' : `${period} 시즌`} ·{' '}
                     {leagueFilter === '영서리그' ? '영서 3부' : leagueFilter === '북원리그' ? '북원 2부' : '전체 리그'}
                   </Pill>
                 </div>
                 <div className="mt-3 grid grid-cols-3 gap-2 text-center">
-                  <div className="bg-card-2 rounded-lg py-2.5" title="리그·시즌 필터와 무관한 전체 등록 타자 수(최근 2시즌 기준, 과거 시즌을 불러오면 전체 기간)">
-                    <p className="text-[11px] text-ink-3">전체 등록 타자</p>
-                    <p className="text-base font-bold text-white tabular-nums">{batters.length.toLocaleString()}</p>
+                  <div className="bg-card-2/80 border border-line/70 rounded-xl py-3 px-2" title="리그·시즌 필터와 무관한 전체 등록 타자 수(최근 2시즌 기준, 과거 시즌을 불러오면 전체 기간)">
+                    <p className="text-xs text-ink-3">전체 등록 타자</p>
+                    <p className="mt-1 text-2xl font-bold text-white tabular-nums tracking-tight leading-none">{batters.length.toLocaleString()}</p>
                   </div>
-                  <div className="bg-card-2 rounded-lg py-2.5" title="리그·시즌 필터와 무관한 전체 등록 투수 수(최근 2시즌 기준, 과거 시즌을 불러오면 전체 기간)">
-                    <p className="text-[11px] text-ink-3">전체 등록 투수</p>
-                    <p className="text-base font-bold text-white tabular-nums">{pitchers.length.toLocaleString()}</p>
+                  <div className="bg-card-2/80 border border-line/70 rounded-xl py-3 px-2" title="리그·시즌 필터와 무관한 전체 등록 투수 수(최근 2시즌 기준, 과거 시즌을 불러오면 전체 기간)">
+                    <p className="text-xs text-ink-3">전체 등록 투수</p>
+                    <p className="mt-1 text-2xl font-bold text-white tabular-nums tracking-tight leading-none">{pitchers.length.toLocaleString()}</p>
                   </div>
-                  <div className="bg-card-2 rounded-lg py-2.5">
-                    <p className="text-[11px] text-ink-3">현재 조회</p>
-                    <p className="text-base font-bold text-brand-soft tabular-nums">{leaderboardRows.length.toLocaleString()}</p>
+                  <div className="bg-card-2/80 border border-line/70 rounded-xl py-3 px-2">
+                    <p className="text-xs text-ink-3">현재 조회</p>
+                    <p className="mt-1 text-2xl font-bold text-gold-soft tabular-nums tracking-tight leading-none">{leaderboardRows.length.toLocaleString()}</p>
                   </div>
                 </div>
                 <div className="mt-4 space-y-2">
-                  <div className="flex h-2.5 w-full rounded-full overflow-hidden bg-canvas">
-                    <div className="bg-rose-500 transition-all" style={{ width: `${((tierDistribution.counts['S+'] || 0) / Math.max(1, tierDistribution.total)) * 100}%` }} />
-                    <div className="bg-amber-400 transition-all" style={{ width: `${((tierDistribution.counts.S || 0) / Math.max(1, tierDistribution.total)) * 100}%` }} />
+                  <div className="flex h-2.5 w-full rounded-full overflow-hidden bg-card-2">
+                    <div className="bg-gold transition-all" style={{ width: `${((tierDistribution.counts['S+'] || 0) / Math.max(1, tierDistribution.total)) * 100}%` }} />
+                    <div className="bg-amber-200 transition-all" style={{ width: `${((tierDistribution.counts.S || 0) / Math.max(1, tierDistribution.total)) * 100}%` }} />
                     <div className="bg-cyan-400 transition-all" style={{ width: `${((tierDistribution.counts['A+'] || 0) / Math.max(1, tierDistribution.total)) * 100}%` }} />
-                    <div className="bg-brand transition-all" style={{ width: `${((tierDistribution.counts.A || 0) / Math.max(1, tierDistribution.total)) * 100}%` }} />
+                    <div className="bg-sky-400 transition-all" style={{ width: `${((tierDistribution.counts.A || 0) / Math.max(1, tierDistribution.total)) * 100}%` }} />
                     <div className="bg-emerald-400 transition-all" style={{ width: `${((tierDistribution.counts['B+'] || 0) / Math.max(1, tierDistribution.total)) * 100}%` }} />
                     <div className="bg-teal-400 transition-all" style={{ width: `${((tierDistribution.counts.B || 0) / Math.max(1, tierDistribution.total)) * 100}%` }} />
-                    <div className="bg-slate-500 transition-all" style={{ width: `${((tierDistribution.counts.C || 0) / Math.max(1, tierDistribution.total)) * 100}%` }} />
+                    <div className="bg-slate-600 transition-all" style={{ width: `${((tierDistribution.counts.C || 0) / Math.max(1, tierDistribution.total)) * 100}%` }} />
                   </div>
                   <div className="grid grid-cols-4 gap-1.5">
                     {TIER_LIST.map((t) => {
                       const active = tierFilter === t;
                       const color =
-                        t === 'S+' ? 'text-rose-300' :
-                        t === 'S' ? 'text-amber-300' :
+                        t === 'S+' ? 'text-gold' :
+                        t === 'S' ? 'text-gold-soft' :
                         t === 'A+' ? 'text-cyan-300' :
-                        t === 'A' ? 'text-brand-soft' :
+                        t === 'A' ? 'text-sky-300' :
                         t === 'B+' ? 'text-emerald-300' :
                         t === 'B' ? 'text-teal-300' : 'text-ink-2';
                       return (
                         <button
                           key={t}
                           onClick={() => setTierFilter((prev: any) => (prev === t ? 'ALL' : t))}
-                          className={`h-8 rounded-lg text-[11px] font-bold transition-colors tabular-nums ${color} ${
-                            active ? 'bg-white/10 ring-1 ring-white/25' : 'bg-card-2 hover:bg-white/[0.06]'
+                          className={`h-11 sm:h-10 rounded-xl text-xs font-semibold transition-colors tabular-nums ${
+                            active ? 'bg-slate-100 text-slate-900 shadow-sm' : `bg-card-2/70 hover:bg-white/[0.07] ${color}`
                           }`}
                         >
                           {t} {tierDistribution.counts[t] || 0}
@@ -249,7 +249,7 @@ function LeaderboardView({
                       );
                     })}
                   </div>
-                  <p className="text-[11px] text-ink-3 leading-relaxed">티어를 누르면 아래 표가 해당 티어만 필터링됩니다. '전체 등록 타자·투수'는 리그·시즌 필터와 무관한 전체 인원이고, 티어 분포와 '현재 조회'는 선택한 리그·시즌 기준입니다.</p>
+                  <p className="text-xs text-ink-3 leading-relaxed">티어를 누르면 아래 표가 해당 티어만 필터링됩니다. '전체 등록 타자·투수'는 리그·시즌 필터와 무관한 전체 인원이고, 티어 분포와 '현재 조회'는 선택한 리그·시즌 기준입니다.</p>
                 </div>
               </div>
 
@@ -298,7 +298,7 @@ function LeaderboardView({
 
             {/* 현역 통산 마일스톤 달성 임박 보드 (북원 2부 / 영서 3부 분리) */}
             {(upcomingMilestones['북원'].length > 0 || upcomingMilestones['영서'].length > 0) && (
-              <section className="bg-card border border-line/80 rounded-xl p-3.5 sm:p-4 space-y-2.5">
+              <section className="bg-card border border-line/70 rounded-2xl p-3.5 sm:p-4 space-y-2.5">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div className="flex items-center gap-2 min-w-0">
                     <Flag className="w-4 h-4 text-emerald-400 shrink-0" />
@@ -306,14 +306,14 @@ function LeaderboardView({
                       통산 기록 달성 임박 <span className="text-[11px] font-normal text-ink-3">(최근 2시즌 활동 기준)</span>
                     </h2>
                   </div>
-                  <div className="inline-flex bg-canvas p-0.5 rounded-lg shrink-0">
+                  <div className="inline-flex bg-card-2/70 border border-line/70 p-1 rounded-xl shrink-0">
                     {topTabs.map((t) => (
                       <button
                         key={t.id}
                         type="button"
                         onClick={() => setMilestoneTab(t.id as '북원' | '영서')}
-                        className={`px-2.5 py-1 rounded-md text-[11px] font-bold whitespace-nowrap transition-colors ${
-                          milestoneTab === t.id ? 'bg-brand text-white' : 'text-ink-3 hover:text-white'
+                        className={`h-10 px-3 rounded-lg text-xs font-semibold whitespace-nowrap transition-colors ${
+                          milestoneTab === t.id ? 'bg-slate-100 text-slate-900 shadow-sm' : 'text-ink-3 hover:text-white'
                         }`}
                       >
                         {t.label}
@@ -356,24 +356,24 @@ function LeaderboardView({
             )}
 
             {/* 필터 툴바 */}
-            <section className="bg-card rounded-xl p-4 space-y-3">
+            <section className="bg-card rounded-2xl p-4 sm:p-5 space-y-4">
               {/* 1행: 포지션 + 리그 + 통합 시즌 스텝퍼 + 뷰 모드 */}
               <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
                 <div className="flex flex-wrap items-center gap-2">
                   {/* 타자/투수 탭 */}
-                  <div className="inline-flex bg-canvas p-1 rounded-lg">
+                  <div className="inline-flex bg-card-2/70 border border-line/70 p-1 rounded-xl">
                     <button
                       onClick={() => handlePositionTabChange('BATTER')}
-                      className={`px-3.5 py-1.5 rounded-lg text-xs font-extrabold transition-all ${
-                        positionTab === 'BATTER' ? 'bg-amber-400 text-canvas shadow-sm' : 'text-ink-2 hover:text-white'
+                      className={`h-11 px-4 rounded-lg text-sm font-semibold transition-all ${
+                        positionTab === 'BATTER' ? 'bg-slate-100 text-slate-900 shadow-sm' : 'text-ink-2 hover:text-white'
                       }`}
                     >
                       타자
                     </button>
                     <button
                       onClick={() => handlePositionTabChange('PITCHER')}
-                      className={`px-3.5 py-1.5 rounded-lg text-xs font-extrabold transition-all ${
-                        positionTab === 'PITCHER' ? 'bg-emerald-400 text-canvas shadow-sm' : 'text-ink-2 hover:text-white'
+                      className={`h-11 px-4 rounded-lg text-sm font-semibold transition-all ${
+                        positionTab === 'PITCHER' ? 'bg-slate-100 text-slate-900 shadow-sm' : 'text-ink-2 hover:text-white'
                       }`}
                     >
                       투수
@@ -381,7 +381,7 @@ function LeaderboardView({
                   </div>
 
                   {/* 북원(2부) / 영서(3부) 리그 전환 (항상 표시) */}
-                  <div className="inline-flex items-center gap-1 bg-canvas p-1 rounded-lg">
+                  <div className="inline-flex items-center gap-1 bg-card-2/70 border border-line/70 p-1 rounded-xl">
                     {leagueOptions.map((lg) => {
                       const div = getLeagueDivisionBadge(lg);
                       const active = leagueFilter === lg;
@@ -390,11 +390,9 @@ function LeaderboardView({
                           key={lg}
                           type="button"
                           onClick={() => setLeagueFilter(lg)}
-                          className={`px-3 py-1.5 rounded-lg text-xs font-extrabold transition-all whitespace-nowrap ${
+                          className={`h-11 px-3.5 rounded-lg text-sm font-semibold transition-all whitespace-nowrap ${
                             active
-                              ? lg === '북원리그'
-                                ? 'bg-brand text-white shadow-sm'
-                                : 'bg-emerald-500 text-canvas shadow-sm'
+                              ? 'bg-slate-100 text-slate-900 shadow-sm'
                               : 'text-ink-2 hover:text-white'
                           }`}
                         >
@@ -417,7 +415,7 @@ function LeaderboardView({
                     const newerTarget = period !== 'ALL' && curIdx > 0 ? yearOptions[curIdx - 1] : null;
                     return (
                       <div
-                        className="inline-flex items-center gap-1 bg-canvas p-1 rounded-lg"
+                        className="inline-flex items-center gap-1 bg-card-2/70 border border-line/70 p-1 rounded-xl"
                         role="group"
                         aria-label="시즌 기간 선택"
                       >
@@ -425,28 +423,28 @@ function LeaderboardView({
                           type="button"
                           onClick={() => setPeriod('ALL')}
                           title={seasonSpanLabel ? `역대 통산 (${seasonSpanLabel})` : '역대 통산'}
-                          className={`px-3 py-1.5 rounded-lg text-xs font-extrabold transition-all whitespace-nowrap ${
+                          className={`h-11 px-3.5 rounded-lg text-sm font-semibold transition-all whitespace-nowrap ${
                             period === 'ALL'
-                              ? 'bg-brand text-white shadow-sm'
+                              ? 'bg-slate-100 text-slate-900 shadow-sm'
                               : 'text-ink-2 hover:text-white hover:bg-white/[0.06]'
                           }`}
                         >
                           통산
                         </button>
-                        <span className="h-4 w-px bg-line/70 mx-0.5" aria-hidden="true" />
+                        <span className="h-5 w-px bg-white/10 mx-0.5" aria-hidden="true" />
                         <button
                           type="button"
                           onClick={() => olderTarget && setPeriod(olderTarget)}
                           disabled={!olderTarget}
                           aria-label="이전 시즌"
                           title={olderTarget ? `${olderTarget} 시즌으로` : '가장 오래된 시즌'}
-                          className={`p-1.5 rounded-md transition-colors ${
+                          className={`inline-flex items-center justify-center w-9 h-11 rounded-lg transition-colors ${
                             olderTarget
                               ? 'text-ink-2 hover:text-white hover:bg-white/[0.06]'
                               : 'text-ink-3/40 cursor-not-allowed'
                           }`}
                         >
-                          <ChevronLeft className="w-3.5 h-3.5" />
+                          <ChevronLeft className="w-4 h-4" />
                         </button>
                         <CustomSelectSheet
                           value={period}
@@ -457,10 +455,10 @@ function LeaderboardView({
                             value: s,
                             label: s === 'ALL' ? '시즌별' : `${s} 시즌`
                           }))}
-                          className={`px-2 py-1 rounded-md text-xs font-bold cursor-pointer transition-colors ${
+                          className={`h-11 px-3 rounded-lg text-sm font-semibold cursor-pointer transition-colors ${
                             period !== 'ALL'
-                              ? 'bg-brand text-white shadow-sm'
-                              : 'bg-card-2/80 text-ink-2 hover:text-white'
+                              ? 'bg-slate-100 text-slate-900 shadow-sm'
+                              : 'bg-card-2 text-ink-2 hover:text-white'
                           }`}
                         />
                         <button
@@ -469,13 +467,13 @@ function LeaderboardView({
                           disabled={!newerTarget}
                           aria-label="다음 시즌"
                           title={newerTarget ? `${newerTarget} 시즌으로` : '최신 시즌'}
-                          className={`p-1.5 rounded-md transition-colors ${
+                          className={`inline-flex items-center justify-center w-9 h-11 rounded-lg transition-colors ${
                             newerTarget
                               ? 'text-ink-2 hover:text-white hover:bg-white/[0.06]'
                               : 'text-ink-3/40 cursor-not-allowed'
                           }`}
                         >
-                          <ChevronRight className="w-3.5 h-3.5" />
+                          <ChevronRight className="w-4 h-4" />
                         </button>
                       </div>
                     );
@@ -484,20 +482,20 @@ function LeaderboardView({
                   <button
                     type="button"
                     onClick={() => setMobileFiltersOpen((v) => !v)}
-                    className={`sm:hidden inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-semibold border transition-colors ${
+                    className={`sm:hidden inline-flex items-center gap-1.5 min-h-[44px] px-3 rounded-xl text-sm font-semibold border transition-colors ${
                       activeSecondaryFilterCount > 0 || mobileFiltersOpen
-                        ? 'bg-brand/15 text-brand-soft border-brand/40'
-                        : 'bg-canvas text-slate-200 border-line/80'
+                        ? 'bg-white/10 text-white border-white/25'
+                        : 'bg-card-2/70 text-slate-200 border-line'
                     }`}
                   >
-                    <SlidersHorizontal className="w-3.5 h-3.5 text-brand-soft" />
+                    <SlidersHorizontal className="w-4 h-4 text-ink-2" />
                     세부 필터
                     {activeSecondaryFilterCount > 0 && (
-                      <span className="px-1.5 rounded-full bg-brand text-white text-[11px] font-bold leading-4">
+                      <span className="px-1.5 rounded-full bg-gold text-slate-950 text-[11px] font-bold leading-4">
                         {activeSecondaryFilterCount}
                       </span>
                     )}
-                    {mobileFiltersOpen ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
+                    {mobileFiltersOpen ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
                   </button>
                 </div>
 
@@ -511,22 +509,22 @@ function LeaderboardView({
                       onChange={(e) => setTableQuery(e.target.value)}
                       placeholder="목록 내 이름·팀 찾기..."
                       aria-label="목록 내 이름·팀 검색"
-                      className="w-full bg-canvas border border-line focus:border-brand rounded-xl pl-8 pr-7 py-1.5 text-xs text-white placeholder:text-ink-3 outline-none"
+                      className="w-full h-11 bg-card-2/70 border border-line focus:border-gold/60 focus:ring-2 focus:ring-gold/10 rounded-xl pl-9 pr-8 text-sm text-white placeholder:text-ink-3 outline-none transition-colors"
                     />
                     {tableQuery && (
                       <button
                         type="button"
                         onClick={() => setTableQuery('')}
                         aria-label="목록 검색어 지우기"
-                        className="absolute right-2 top-1/2 -translate-y-1/2 text-ink-3 hover:text-slate-300"
+                        className="absolute right-2 top-1/2 -translate-y-1/2 p-1 text-ink-3 hover:text-slate-300"
                       >
-                        <X className="w-3 h-3" />
+                        <X className="w-3.5 h-3.5" />
                       </button>
                     )}
                   </div>
 
                   {viewMode === 'table' && (
-                    <div className="inline-flex bg-canvas p-1 rounded-lg" role="group" aria-label="표 보기 범위">
+                    <div className="inline-flex bg-card-2/70 border border-line/70 p-1 rounded-xl" role="group" aria-label="표 보기 범위">
                       {([
                         ['basic', '기본'],
                         ['full', '상세'],
@@ -537,8 +535,8 @@ function LeaderboardView({
                           <button
                             key={mode}
                             onClick={() => setTableDetailMode(mode as 'basic' | 'full' | 'saber')}
-                            className={`px-2.5 sm:px-3 py-1 rounded-md text-xs font-bold transition-colors ${
-                              active ? 'bg-coral text-white' : 'text-ink-2 hover:text-white'
+                            className={`h-11 px-3 rounded-lg text-sm font-semibold transition-colors ${
+                              active ? 'bg-slate-100 text-slate-900 shadow-sm' : 'text-ink-2 hover:text-white'
                             }`}
                           >
                             {label}
@@ -548,23 +546,23 @@ function LeaderboardView({
                     </div>
                   )}
 
-                  <div className="inline-flex bg-canvas p-1 rounded-lg">
+                  <div className="inline-flex bg-card-2/70 border border-line/70 p-1 rounded-xl">
                     <button
                       onClick={() => setViewMode('table')}
-                      className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-bold transition-colors ${
-                        viewMode === 'table' ? 'bg-card-2 text-white' : 'text-ink-3 hover:text-slate-300'
+                      className={`inline-flex items-center gap-1.5 h-11 px-3 rounded-lg text-sm font-semibold transition-colors ${
+                        viewMode === 'table' ? 'bg-slate-100 text-slate-900 shadow-sm' : 'text-ink-3 hover:text-slate-100'
                       }`}
                     >
-                      <Table2 className="w-3.5 h-3.5" />
+                      <Table2 className="w-4 h-4" />
                       표 보기
                     </button>
                     <button
                       onClick={() => setViewMode('cards')}
-                      className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-bold transition-colors ${
-                        viewMode === 'cards' ? 'bg-card-2 text-white' : 'text-ink-3 hover:text-slate-300'
+                      className={`inline-flex items-center gap-1.5 h-11 px-3 rounded-lg text-sm font-semibold transition-colors ${
+                        viewMode === 'cards' ? 'bg-slate-100 text-slate-900 shadow-sm' : 'text-ink-3 hover:text-slate-100'
                       }`}
                     >
-                      <LayoutGrid className="w-3.5 h-3.5" />
+                      <LayoutGrid className="w-4 h-4" />
                       카드 도감
                     </button>
                   </div>
@@ -574,27 +572,15 @@ function LeaderboardView({
               {/* 2행: 티어 + 규정 충족 + 이닝 기준 + 안내 */}
               <div className={`${mobileFiltersOpen ? 'flex' : 'hidden sm:flex'} flex-wrap items-center justify-between gap-3 pt-3 border-t border-line/80`}>
                 <div className="flex flex-wrap items-center gap-2">
-                  <div className="inline-flex flex-wrap items-center gap-1 bg-canvas p-1 rounded-lg">
+                  <div className="inline-flex flex-wrap items-center gap-1 bg-card-2/70 border border-line/70 p-1 rounded-xl">
                     {(['ALL', ...TIER_LIST] as const).map((t) => (
                       <button
                         key={t}
                         onClick={() => setTierFilter(t)}
-                        className={`px-2 py-1 rounded-md text-[11px] font-extrabold transition-colors ${
+                        className={`h-10 px-2.5 rounded-lg text-xs font-semibold transition-colors ${
                           tierFilter === t
-                            ? t === 'S+'
-                              ? 'bg-rose-500 text-white'
-                              : t === 'S'
-                              ? 'bg-amber-400 text-canvas'
-                              : t === 'A+'
-                              ? 'bg-cyan-400 text-canvas'
-                              : t === 'A'
-                              ? 'bg-brand text-white'
-                              : t === 'B+'
-                              ? 'bg-emerald-500 text-canvas'
-                              : t === 'B'
-                              ? 'bg-teal-500 text-canvas'
-                              : 'bg-slate-700 text-white'
-                            : 'text-ink-3 hover:text-slate-200'
+                            ? 'bg-slate-100 text-slate-900 shadow-sm'
+                            : 'text-ink-2 hover:text-white'
                         }`}
                       >
                         {t === 'ALL' ? '전체' : t}
@@ -603,7 +589,7 @@ function LeaderboardView({
                   </div>
 
                   <label
-                    className="inline-flex items-center gap-2 cursor-pointer select-none bg-canvas px-3 py-1.5 rounded-lg"
+                    className="inline-flex items-center gap-2 cursor-pointer select-none min-h-[44px] bg-card-2/70 border border-line/70 px-3 rounded-xl"
                     title={
                       period === 'ALL'
                         ? positionTab === 'BATTER'
@@ -618,9 +604,9 @@ function LeaderboardView({
                       type="checkbox"
                       checked={qualifiedOnly}
                       onChange={(e) => setQualifiedOnly(e.target.checked)}
-                      className="accent-brand w-3.5 h-3.5 rounded"
+                      className="accent-gold w-4 h-4 rounded"
                     />
-                    <span className="text-xs text-slate-300 font-semibold">
+                    <span className="text-xs text-slate-200 font-semibold">
                       {period === 'ALL'
                         ? positionTab === 'BATTER'
                           ? '통산 300타석+만'
@@ -632,14 +618,14 @@ function LeaderboardView({
                   </label>
 
                   {positionTab === 'PITCHER' && (
-                    <div className="inline-flex items-center gap-1 bg-canvas p-1 rounded-lg">
-                      <span className="text-[11px] text-ink-2 px-1.5 font-semibold">자책 기준</span>
+                    <div className="inline-flex items-center gap-1 bg-card-2/70 border border-line/70 p-1 rounded-xl">
+                      <span className="text-xs text-ink-2 px-2 font-semibold">자책 기준</span>
                       {[7, 9].map((basis) => (
                         <button
                           key={basis}
                           onClick={() => setEraBasis(basis)}
-                          className={`px-2 py-0.5 rounded-lg text-xs font-bold transition-colors ${
-                            eraBasis === basis ? 'bg-brand text-white' : 'text-ink-2 hover:text-white'
+                          className={`h-9 px-3 rounded-lg text-xs font-semibold transition-colors ${
+                            eraBasis === basis ? 'bg-slate-100 text-slate-900 shadow-sm' : 'text-ink-2 hover:text-white'
                           }`}
                         >
                           {basis}이닝
@@ -649,10 +635,10 @@ function LeaderboardView({
                   )}
                 </div>
 
-                <div className="flex items-center gap-3">
+                <div className="flex items-center gap-4">
                   <button
                     onClick={() => setShowGlossary(true)}
-                    className="inline-flex items-center gap-1 text-xs font-semibold text-brand-soft hover:underline"
+                    className="inline-flex items-center gap-1 text-xs font-semibold text-slate-200 hover:text-gold-soft transition-colors"
                   >
                     <HelpCircle className="w-3.5 h-3.5" />
                     용어가 헷갈리나요?
@@ -670,8 +656,8 @@ function LeaderboardView({
 
             {/* 표 보기 vs 카드 도감 */}
             {viewMode === 'table' ? (
-              <section className="bg-card rounded-xl overflow-hidden">
-                <div className="px-3 sm:px-4 py-2 bg-card-2 border-b border-line/80 flex flex-wrap items-center justify-between gap-2 text-[11px] text-ink-2">
+              <section className="bg-card rounded-2xl overflow-hidden">
+                <div className="px-3 sm:px-4 py-2.5 bg-card-2/80 border-b border-line/80 flex flex-wrap items-center justify-between gap-2 text-xs text-ink-2">
                   <span className="sm:hidden">좌우 스와이프 · 헤더 고정 · 터치 시 도감 상세</span>
                   <div className="hidden sm:flex flex-wrap items-center gap-x-2 gap-y-0.5">
                     <span>
@@ -917,8 +903,8 @@ function LeaderboardView({
                                     <td className="py-3 px-2.5 text-right font-mono text-ink-2 tabular-nums">{formatRate(stats.slg)}</td>
                                     <td className="py-3 px-4 text-right">
                                       <div className="flex flex-col items-end gap-1">
-                                        <span className="font-mono font-black text-amber-300 tabular-nums">{stats.ops.toFixed(3)}</span>
-                                        <div className="w-20 h-1.5 bg-canvas rounded-full overflow-hidden">
+                                        <span className="font-mono font-bold text-slate-50 tabular-nums">{stats.ops.toFixed(3)}</span>
+                                        <div className="w-20 h-1.5 bg-card-2 rounded-full overflow-hidden">
                                           <div className="h-full bg-brand rounded-full" style={{ width: `${Math.min(100, (stats.ops / 1.35) * 100)}%` }} />
                                         </div>
                                       </div>
@@ -930,7 +916,7 @@ function LeaderboardView({
                                     <td className="py-3 px-2.5 text-right font-mono font-semibold text-white tabular-nums">{formatRate(stats.avg)}</td>
                                     <td className="py-3 px-2.5 text-right font-mono text-ink-2 tabular-nums">{formatRate(stats.obp)}</td>
                                     <td className="py-3 px-2.5 text-right font-mono text-ink-2 tabular-nums">{formatRate(stats.slg)}</td>
-                                    <td className="py-3 px-2.5 text-right font-mono font-bold text-amber-300 tabular-nums">{stats.ops.toFixed(3)}</td>
+                                    <td className="py-3 px-2.5 text-right font-mono font-bold text-slate-50 tabular-nums">{stats.ops.toFixed(3)}</td>
                                     <td className="py-3 px-2.5 text-right font-mono text-slate-200 tabular-nums">{stats.isop == null ? '—' : formatRate(stats.isop)}</td>
                                     <td className="py-3 px-2.5 text-right font-mono text-slate-200 tabular-nums">{stats.babip == null ? '—' : formatRate(stats.babip)}</td>
                                     <td className="py-3 px-2.5 text-right font-mono text-slate-200 tabular-nums">{stats.woba == null ? '—' : formatRate(stats.woba)}</td>
@@ -955,7 +941,7 @@ function LeaderboardView({
                                     <td className="py-3 px-2.5 text-right font-mono font-semibold text-white tabular-nums">{formatRate(stats.avg)}</td>
                                     <td className="py-3 px-2.5 text-right font-mono text-ink-2 tabular-nums">{formatRate(stats.obp)}</td>
                                     <td className="py-3 px-2.5 text-right font-mono text-ink-2 tabular-nums">{formatRate(stats.slg)}</td>
-                                    <td className="py-3 px-3 text-right font-mono font-black text-amber-300 tabular-nums">{stats.ops.toFixed(3)}</td>
+                                    <td className="py-3 px-3 text-right font-mono font-bold text-slate-50 tabular-nums">{stats.ops.toFixed(3)}</td>
                                     <td className="py-3 px-2.5 text-right font-mono text-ink-2 tabular-nums">{stats.pa}</td>
                                     <td className="py-3 px-2.5 text-right font-mono text-sky-300 tabular-nums">{stats.tb}</td>
                                     <td className="py-3 px-2.5 text-right font-mono text-ink-2 tabular-nums">{stats.bbk.toFixed(2)}</td>
@@ -972,9 +958,9 @@ function LeaderboardView({
                                   <td className="py-3 px-2.5 text-right font-mono font-bold text-slate-200 tabular-nums">{stats.so}</td>
                                   <td className="py-3 px-4 text-right">
                                     <div className="flex flex-col items-end gap-1">
-                                      <span className="font-mono font-black text-brand-soft tabular-nums">{stats.eraSafe == null ? '—' : stats.eraSafe.toFixed(2)}</span>
+                                      <span className="font-mono font-bold text-gold-soft tabular-nums">{stats.eraSafe == null ? '—' : stats.eraSafe.toFixed(2)}</span>
                                       {stats.eraSafe != null && (
-                                        <div className="w-20 h-1.5 bg-canvas rounded-full overflow-hidden">
+                                        <div className="w-20 h-1.5 bg-card-2 rounded-full overflow-hidden">
                                           <div
                                             className="h-full bg-gradient-to-r from-emerald-400 to-brand rounded-full"
                                             style={{ width: `${Math.max(12, Math.min(100, (1 - stats.eraSafe / (7 * (eraBasis / 7))) * 100))}%` }}
@@ -1037,11 +1023,11 @@ function LeaderboardView({
                 </div>
               </section>
             ) : (
-              /* 포켓몬 챔피언스 수집형 도감 카드 그리드 */
+              /* 수집형 도감 카드 그리드 */
               <div className="space-y-3">
-                <div className="bg-card border border-line/70 rounded-xl px-3 py-2 flex flex-wrap items-center justify-between gap-2">
-                  <span className="text-[11px] font-bold text-ink-2">카드 정렬 기준</span>
-                  <div className="flex flex-wrap items-center gap-1">
+                <div className="bg-card border border-line/70 rounded-2xl px-3 py-2 flex flex-wrap items-center justify-between gap-2">
+                  <span className="text-xs font-semibold text-ink-2">카드 정렬 기준</span>
+                  <div className="flex flex-wrap items-center gap-1.5">
                     {(positionTab === 'BATTER'
                       ? [
                           ['ops', 'OPS'],
@@ -1064,10 +1050,10 @@ function LeaderboardView({
                           key={key}
                           type="button"
                           onClick={() => handleSort(key)}
-                          className={`px-2.5 py-1 rounded-lg text-xs font-bold whitespace-nowrap transition-colors ${
+                          className={`h-10 px-3 rounded-xl text-xs font-semibold whitespace-nowrap transition-colors ${
                             active
-                              ? 'bg-coral text-white'
-                              : 'bg-canvas text-ink-2 hover:text-white border border-line/60'
+                              ? 'bg-slate-100 text-slate-900 shadow-sm'
+                              : 'bg-card-2/70 text-ink-2 hover:text-white border border-line'
                           }`}
                         >
                           {label} {active ? (sortConfig.dir === 'asc' ? '↑' : '↓') : ''}
@@ -1078,7 +1064,7 @@ function LeaderboardView({
                 </div>
                 <section className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3 sm:gap-4">
                 {pagedRows.length === 0 ? (
-                  <div className="col-span-full bg-card rounded-xl py-16 text-center text-ink-2 text-sm">
+                  <div className="col-span-full bg-card rounded-2xl py-16 text-center text-ink-2 text-sm">
                     선택한 조건에 해당하는 기록이 없습니다.
                   </div>
                 ) : (
@@ -1096,7 +1082,7 @@ function LeaderboardView({
                           () => openPlayerProfile(player.id, positionTab),
                           `${player.name} 선수 도감 열기`
                         )}
-                        className={`group dex-card-${tier} border rounded-xl p-4 cursor-pointer transition-all hover:-translate-y-1 focus-visible:outline focus-visible:outline-1 focus-visible:outline-brand flex flex-col justify-between`}
+                        className={`group dex-card-${tier} border rounded-2xl p-4 sm:p-5 cursor-pointer transition-all hover:-translate-y-1 focus-visible:outline focus-visible:outline-1 focus-visible:outline-gold flex flex-col justify-between`}
                       >
                         <div>
                           <div className="flex items-center justify-between gap-2 mb-3">
@@ -1160,8 +1146,8 @@ function LeaderboardView({
                             {positionTab === 'BATTER' ? '출루+장타 (OPS)' : `평균자책 (${eraBasis}회)`}
                           </span>
                           <span
-                            className={`font-mono font-black text-sm tabular-nums ${
-                              positionTab === 'BATTER' ? 'text-amber-300' : 'text-brand-soft'
+                            className={`font-mono font-bold text-lg tabular-nums ${
+                              positionTab === 'BATTER' ? 'text-gold-soft' : 'text-gold-soft'
                             }`}
                           >
                             {positionTab === 'BATTER' ? stats.ops.toFixed(3) : stats.era.toFixed(2)}
@@ -1177,7 +1163,7 @@ function LeaderboardView({
 
             {/* 페이지네이션 */}
             {leaderboardRows.length > pageSize && (
-              <div className="flex flex-wrap items-center justify-between gap-3 bg-card rounded-xl px-4 py-3 text-xs">
+              <div className="flex flex-wrap items-center justify-between gap-3 bg-card rounded-2xl px-4 py-3 text-xs">
                 <span className="text-ink-2 tabular-nums">
                   총 <strong className="text-white">{leaderboardRows.length.toLocaleString()}명</strong> 중{' '}
                   {((safePage - 1) * pageSize + 1).toLocaleString()}–
@@ -1187,19 +1173,19 @@ function LeaderboardView({
                   <button
                     onClick={() => setPage((p: number) => Math.max(1, p - 1))}
                     disabled={safePage <= 1}
-                    className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-card-2 text-slate-200 disabled:opacity-40 hover:bg-white/10 transition-colors"
+                    className="inline-flex items-center gap-1 h-11 px-4 rounded-xl bg-card-2 border border-line text-sm font-semibold text-slate-200 disabled:opacity-40 hover:bg-white/10 transition-colors"
                   >
-                    <ChevronLeft className="w-3.5 h-3.5" /> 이전
+                    <ChevronLeft className="w-4 h-4" /> 이전
                   </button>
-                  <span className="px-3 py-1.5 font-mono font-bold text-white tabular-nums">
+                  <span className="px-3 h-11 inline-flex items-center font-mono font-bold text-white tabular-nums">
                     {safePage} / {totalPages}
                   </span>
                   <button
                     onClick={() => setPage((p: number) => Math.min(totalPages, p + 1))}
                     disabled={safePage >= totalPages}
-                    className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-card-2 text-slate-200 disabled:opacity-40 hover:bg-white/10 transition-colors"
+                    className="inline-flex items-center gap-1 h-11 px-4 rounded-xl bg-card-2 border border-line text-sm font-semibold text-slate-200 disabled:opacity-40 hover:bg-white/10 transition-colors"
                   >
-                    다음 <ChevronRight className="w-3.5 h-3.5" />
+                    다음 <ChevronRight className="w-4 h-4" />
                   </button>
                 </div>
               </div>

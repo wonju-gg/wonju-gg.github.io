@@ -199,8 +199,8 @@ export function CustomSelectSheet({
 
   const triggerAlign = align === 'right' ? 'justify-end' : 'justify-between text-left';
   const triggerBase = iconOnly
-    ? 'inline-flex items-center justify-center outline-none transition-colors focus-visible:ring-2 focus-visible:ring-cyan-400/70 disabled:opacity-50 disabled:cursor-not-allowed'
-    : `inline-flex items-center gap-1.5 outline-none transition-colors focus-visible:ring-2 focus-visible:ring-cyan-400/70 disabled:opacity-50 disabled:cursor-not-allowed ${triggerAlign}`;
+    ? 'inline-flex items-center justify-center outline-none transition-colors focus-visible:ring-2 focus-visible:ring-gold/60 disabled:opacity-50 disabled:cursor-not-allowed'
+    : `inline-flex items-center gap-1.5 outline-none transition-colors focus-visible:ring-2 focus-visible:ring-gold/60 disabled:opacity-50 disabled:cursor-not-allowed ${triggerAlign}`;
 
   return (
     <>
@@ -245,15 +245,15 @@ export function CustomSelectSheet({
             aria-label={sheetHeading}
             tabIndex={-1}
             onKeyDown={onPanelKeyDown}
-            className="absolute inset-x-0 bottom-0 mx-auto max-w-lg max-h-[82vh] flex flex-col rounded-t-2xl border-t border-x border-slate-600/80 bg-[#0f172a] shadow-[0_-20px_60px_rgba(0,0,0,0.65)] outline-none safe-bottom-padded"
+            className="absolute inset-x-0 bottom-0 mx-auto max-w-lg max-h-[82vh] flex flex-col rounded-t-2xl border-t border-x border-line/80 bg-card shadow-[0_-20px_60px_rgba(0,0,0,0.65)] outline-none safe-bottom-padded"
             data-testid="custom-select-sheet"
           >
-            <div className="flex items-center justify-between gap-3 px-5 pt-3.5 pb-3 border-b border-slate-700/80">
+            <div className="flex items-center justify-between gap-3 px-5 pt-3.5 pb-3 border-b border-line/70">
               <div className="min-w-0">
-                <p className="text-[11px] font-black tracking-[0.16em] text-cyan-300/80">
+                <p className="text-[11px] font-bold tracking-[0.16em] text-gold-soft/80">
                   선택
                 </p>
-                <h2 className="text-[18px] font-black text-white truncate leading-tight mt-0.5">
+                <h2 className="text-lg font-bold text-white truncate leading-tight mt-0.5">
                   {sheetHeading}
                 </h2>
               </div>
@@ -261,7 +261,7 @@ export function CustomSelectSheet({
                 type="button"
                 onClick={close}
                 aria-label="닫기"
-                className="shrink-0 inline-flex items-center justify-center w-10 h-10 rounded-xl bg-slate-800/90 border border-slate-600/70 text-slate-200 hover:text-white active:bg-slate-700"
+                className="shrink-0 inline-flex items-center justify-center w-10 h-10 rounded-xl bg-card-2 border border-line text-slate-200 hover:text-white active:bg-white/10"
               >
                 <X className="w-5 h-5" />
               </button>
@@ -295,14 +295,14 @@ export function CustomSelectSheet({
                       onMouseEnter={() => setActiveIndex(i)}
                       className={`min-h-[52px] w-full px-4 py-3 rounded-xl flex items-center justify-between gap-3 text-[17px] font-bold leading-snug cursor-pointer transition-colors ${
                         isSelected
-                          ? 'bg-cyan-400/15 text-cyan-200 ring-1 ring-inset ring-cyan-400/45'
+                          ? 'bg-gold/15 text-gold-soft ring-1 ring-inset ring-gold/35'
                           : isActive
-                            ? 'bg-slate-700/70 text-white'
+                            ? 'bg-white/[0.08] text-white'
                             : 'text-slate-100'
                       }`}
                     >
                       <span className="min-w-0 break-words">{opt.label}</span>
-                      {isSelected && <Check className="w-5 h-5 shrink-0 text-cyan-300" />}
+                      {isSelected && <Check className="w-5 h-5 shrink-0 text-gold" />}
                     </div>
                   );
                 })
@@ -326,7 +326,7 @@ export function CustomSelectSheet({
             width: menuPos.width,
             maxHeight: menuPos.maxHeight
           }}
-          className="z-[95] flex flex-col overflow-hidden rounded-xl border border-slate-600/80 bg-[#0f172a] shadow-2xl shadow-black/60 outline-none p-1.5"
+          className="z-[95] flex flex-col overflow-hidden rounded-xl border border-line/80 bg-card shadow-2xl shadow-black/60 outline-none p-1.5"
           data-testid="custom-select-popover"
         >
           <div
@@ -358,14 +358,14 @@ export function CustomSelectSheet({
                     onMouseEnter={() => setActiveIndex(i)}
                     className={`min-h-[40px] px-3 py-2 rounded-lg flex items-center justify-between gap-2 text-[13px] font-bold cursor-pointer transition-colors ${
                       isSelected
-                        ? 'bg-cyan-400/15 text-cyan-200'
+                        ? 'bg-gold/15 text-gold-soft'
                         : isActive
-                          ? 'bg-slate-700/70 text-white'
-                          : 'text-slate-100 hover:bg-slate-700/60'
+                          ? 'bg-white/[0.08] text-white'
+                          : 'text-slate-100 hover:bg-white/[0.06]'
                     }`}
                   >
                     <span className="min-w-0 truncate">{opt.label}</span>
-                    {isSelected && <Check className="w-4 h-4 shrink-0 text-cyan-300" />}
+                    {isSelected && <Check className="w-4 h-4 shrink-0 text-gold" />}
                   </div>
                 );
               })

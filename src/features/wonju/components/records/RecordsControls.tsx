@@ -41,10 +41,10 @@ export function RecordsControls({
   setPitcherCatKey
 }: RecordsControlsProps) {
   return (
-    <section className="bg-card rounded-xl p-3 sm:p-4 space-y-3">
+    <section className="bg-card rounded-2xl p-4 sm:p-5 space-y-4">
       {/* 리그 선택: 북원 (2부) | 영서 (3부) — 한 번에 한 리그만 노출 */}
       <div
-        className="grid grid-cols-2 gap-1.5 rounded-xl bg-canvas/70 p-1.5 border border-line/60"
+        className="grid grid-cols-2 gap-1.5 rounded-xl bg-card-2/70 p-1.5 border border-line/70"
         role="tablist"
         aria-label="리그 선택"
       >
@@ -63,11 +63,9 @@ export function RecordsControls({
               onClick={() => {
                 if (available) setFamily(f);
               }}
-              className={`min-h-[46px] rounded-lg px-3 text-[15px] font-black inline-flex items-center justify-center gap-1.5 transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand ${
+              className={`min-h-[46px] rounded-xl px-3 text-sm font-bold inline-flex items-center justify-center gap-1.5 transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-gold ${
                 active
-                  ? f === '북원'
-                    ? 'bg-brand text-white shadow-sm'
-                    : 'bg-emerald-400 text-[#04231a] shadow-sm'
+                  ? 'bg-slate-100 text-slate-900 shadow-sm'
                   : available
                     ? 'text-ink-2 hover:text-white hover:bg-white/[0.05]'
                     : 'text-ink-3/45 cursor-not-allowed'
@@ -81,7 +79,7 @@ export function RecordsControls({
 
       <div className="flex flex-col md:flex-row md:items-center gap-3 flex-wrap">
         {hasPitchers && (
-          <div className="grid grid-cols-2 h-11 rounded-lg bg-canvas/60 p-1 md:w-[150px] shrink-0" role="tablist" aria-label="타자·투수 선택">
+          <div className="grid grid-cols-2 min-h-[52px] rounded-xl bg-card-2/70 border border-line/70 p-1 md:w-[160px] shrink-0" role="tablist" aria-label="타자·투수 선택">
             {(['BATTER', 'PITCHER'] as const).map((pos) => (
               <button
                 key={pos}
@@ -89,11 +87,9 @@ export function RecordsControls({
                 role="tab"
                 aria-selected={position === pos}
                 onClick={() => setPosition(pos)}
-                className={`rounded-md text-sm font-bold transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-amber-300 ${
+                className={`rounded-lg text-sm font-semibold transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-gold ${
                   position === pos
-                    ? pos === 'BATTER'
-                      ? 'bg-amber-400 text-canvas'
-                      : 'bg-emerald-400 text-canvas'
+                    ? 'bg-slate-100 text-slate-900 shadow-sm'
                     : 'text-ink-2 hover:text-white'
                 }`}
               >
@@ -102,7 +98,7 @@ export function RecordsControls({
             ))}
           </div>
         )}
-        <div className="grid grid-cols-3 h-11 rounded-lg bg-canvas/60 p-1 md:w-[340px]" role="tablist" aria-label="기록 구분 선택">
+        <div className="grid grid-cols-3 min-h-[52px] rounded-xl bg-card-2/70 border border-line/70 p-1 md:w-[340px]" role="tablist" aria-label="기록 구분 선택">
           {MODES.map((m) => (
             <button
               key={m.id}
@@ -110,8 +106,8 @@ export function RecordsControls({
               role="tab"
               aria-selected={mode === m.id}
               onClick={() => changeMode(m.id)}
-              className={`rounded-md text-sm font-semibold transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-coral ${
-                mode === m.id ? 'bg-coral text-white' : 'text-ink-2 hover:text-white'
+              className={`rounded-lg text-sm font-semibold transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-gold ${
+                mode === m.id ? 'bg-slate-100 text-slate-900 shadow-sm' : 'text-ink-2 hover:text-white'
               }`}
             >
               {m.label}
@@ -126,7 +122,7 @@ export function RecordsControls({
             ariaLabel="연도 선택"
             sheetTitle="연도 선택"
             options={years.map((y) => ({ value: y, label: `${y}년` }))}
-            className="h-11 rounded-lg bg-card-2 px-3 text-sm font-semibold text-white hover:bg-card-2/80 md:w-[150px]"
+            className="h-11 rounded-xl bg-card-2/70 border border-line px-3.5 text-sm font-semibold text-white hover:bg-card-2 md:w-[150px]"
           />
         )}
       </div>
@@ -138,10 +134,10 @@ export function RecordsControls({
                 key={c.key}
                 type="button"
                 onClick={() => setCategoryKey(c.key)}
-                className={`min-h-[40px] px-2 rounded-lg text-[13px] leading-tight transition-colors ${
+                className={`min-h-[44px] px-2 rounded-xl text-sm leading-tight transition-colors ${
                   c.key === category.key
-                    ? 'bg-brand/25 text-blue-300 font-bold ring-1 ring-brand/50'
-                    : 'bg-card-2 text-ink-2 hover:text-white'
+                    ? 'bg-slate-100 text-slate-900 font-semibold shadow-sm'
+                    : 'bg-card-2/70 border border-line text-ink-2 hover:text-white'
                 }`}
               >
                 {c.label}
@@ -152,10 +148,10 @@ export function RecordsControls({
                 key={c.key}
                 type="button"
                 onClick={() => setPitcherCatKey(c.key)}
-                className={`min-h-[40px] px-2 rounded-lg text-[13px] leading-tight transition-colors ${
+                className={`min-h-[44px] px-2 rounded-xl text-sm leading-tight transition-colors ${
                   c.key === pitcherCategory.key
-                    ? 'bg-brand/25 text-blue-300 font-bold ring-1 ring-brand/50'
-                    : 'bg-card-2 text-ink-2 hover:text-white'
+                    ? 'bg-slate-100 text-slate-900 font-semibold shadow-sm'
+                    : 'bg-card-2/70 border border-line text-ink-2 hover:text-white'
                 }`}
               >
                 {c.label}

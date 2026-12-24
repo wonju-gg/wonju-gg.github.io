@@ -42,7 +42,7 @@ export function ProfileEligibilityCard({ selectedPlayer, profileData, profilePer
               const fmtRemOuts = (o: number) => `${Math.floor(o / 3)}${o % 3 === 1 ? '.1' : o % 3 === 2 ? '.2' : '.0'}`;
 
               return (
-                <section className="bg-card border border-line/80 rounded-xl p-4 sm:p-5 space-y-3">
+                <section className="bg-card border border-line/70 rounded-2xl p-4 sm:p-5 space-y-3">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <h2 className="text-sm font-extrabold text-white">
                       {profilePeriod} 시즌 규정 · 7강(PO) 출전 자격 체크

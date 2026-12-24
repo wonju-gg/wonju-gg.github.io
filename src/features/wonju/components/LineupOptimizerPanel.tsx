@@ -561,7 +561,7 @@ export function LineupOptimizerPanel({
 
       {panelTab === 'lineup' && (
       /* 1. 7이닝 타순 최적화기 */
-      <section className="bg-card border border-line/80 rounded-xl p-4 sm:p-5 space-y-4">
+      <section className="bg-card border border-line/70 rounded-2xl p-4 sm:p-5 space-y-4">
         <LineupOrderHeader
           summary={summary}
           activeYear={activeYear}

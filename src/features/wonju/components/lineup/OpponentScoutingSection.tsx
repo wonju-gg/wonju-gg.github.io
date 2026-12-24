@@ -39,7 +39,7 @@ export function OpponentScoutingSection({
       {/* 상대 스카우팅 리포트 & 구장·시간대 경기 프리뷰 */}
       <section className="grid grid-cols-1 lg:grid-cols-12 gap-4">
         {/* 상대 핵심 요주의 선수 & 공략 포인트 */}
-        <div className="lg:col-span-6 bg-card border border-line/80 rounded-xl p-4 space-y-3">
+        <div className="lg:col-span-6 bg-card border border-line/70 rounded-2xl p-4 sm:p-5 space-y-3">
           <div className="flex items-center justify-between gap-2">
             <h3 className="text-sm font-bold text-white flex items-center gap-1.5">
               <ShieldAlert className="w-4 h-4 text-rose-400" />
@@ -144,7 +144,7 @@ export function OpponentScoutingSection({
         </div>
 
         {/* 구장 · 시간대 경기 프리뷰 */}
-        <div className="lg:col-span-6 bg-card border border-line/80 rounded-xl p-4 space-y-3">
+        <div className="lg:col-span-6 bg-card border border-line/70 rounded-2xl p-4 sm:p-5 space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h3 className="text-sm font-bold text-white flex items-center gap-1.5">
               <MapPin className="w-4 h-4 text-emerald-400" />
@@ -188,17 +188,17 @@ export function OpponentScoutingSection({
                       value: s.stadium_norm || s.stadium,
                       label: `${s.stadium_norm || s.stadium} (${s.games}경기)`
                     }))}
-                    className="bg-canvas border border-line rounded-lg px-2.5 py-2 text-xs font-bold text-white hover:border-slate-500"
+                    className="bg-card-2/70 border border-line rounded-xl px-2.5 py-2 text-xs font-semibold text-white hover:border-white/25"
                   />
 
-                  <div className="inline-flex bg-canvas border border-line rounded-lg p-1 gap-1">
+                  <div className="inline-flex bg-card-2/70 border border-line/70 rounded-xl p-1 gap-1">
                     {(['아침', '낮', '오후'] as const).map((tb) => (
                       <button
                         key={tb}
                         type="button"
                         onClick={() => setSelectedTimeBucket(tb)}
                         className={`flex-1 py-1 rounded-md text-xs font-bold transition-colors ${
-                          selectedTimeBucket === tb ? 'bg-emerald-500 text-white' : 'text-ink-2 hover:text-white'
+                          selectedTimeBucket === tb ? 'bg-slate-100 text-slate-900 shadow-sm' : 'text-ink-2 hover:text-white'
                         }`}
                       >
                         {tb}

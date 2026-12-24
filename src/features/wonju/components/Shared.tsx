@@ -367,10 +367,10 @@ export function rowActivateProps(onActivate: () => void, ariaLabel?: string) {
 export function TierBadge({ tier, size = 'md' }: { tier: string; size?: 'sm' | 'md' | 'lg' }) {
   const sizeClass =
     size === 'lg'
-      ? 'px-3 py-1 text-xs font-black tracking-wide'
+      ? 'px-3 py-1 text-sm font-extrabold tracking-wide'
       : size === 'sm'
-      ? 'px-2 py-0.5 text-[11px] font-black tracking-wide'
-      : 'px-2.5 py-0.5 text-[11px] font-black tracking-wide';
+      ? 'px-2 py-0.5 text-[11px] font-extrabold tracking-wide'
+      : 'px-2.5 py-0.5 text-xs font-extrabold tracking-wide';
 
   const meta = TIER_META[(tier as TierGrade) || 'UNRANKED'] || TIER_META.UNRANKED;
   const tip = `${tier} (${meta.title}) · ${meta.desc}`;
@@ -378,7 +378,7 @@ export function TierBadge({ tier, size = 'md' }: { tier: string; size?: 'sm' | '
   if (tier === 'S+') {
     return (
       <span
-        className={`inline-flex items-center gap-1 rounded-full bg-gradient-to-r from-rose-500 via-amber-400 to-yellow-300 text-canvas shadow-md shadow-rose-500/30 whitespace-nowrap ${sizeClass}`}
+        className={`inline-flex items-center gap-1 rounded-full bg-gradient-to-r from-[#F3DA96] via-[#E5B84B] to-[#C49637] text-slate-950 ring-1 ring-white/25 shadow-[0_0_14px_rgba(229,184,75,0.28)] whitespace-nowrap ${sizeClass}`}
         title={tip}
       >
         <Flame className={size === 'lg' ? 'w-3.5 h-3.5' : 'w-3 h-3'} />
@@ -389,7 +389,7 @@ export function TierBadge({ tier, size = 'md' }: { tier: string; size?: 'sm' | '
   if (tier === 'S') {
     return (
       <span
-        className={`inline-flex items-center gap-1 rounded-full bg-gradient-to-r from-amber-300 via-yellow-400 to-orange-400 text-canvas shadow-md shadow-amber-500/25 whitespace-nowrap ${sizeClass}`}
+        className={`inline-flex items-center gap-1 rounded-full bg-gold/15 text-gold-soft border border-gold/40 whitespace-nowrap ${sizeClass}`}
         title={tip}
       >
         <Crown className={size === 'lg' ? 'w-3.5 h-3.5' : 'w-3 h-3'} />
@@ -400,7 +400,7 @@ export function TierBadge({ tier, size = 'md' }: { tier: string; size?: 'sm' | '
   if (tier === 'A+') {
     return (
       <span
-        className={`inline-flex items-center justify-center rounded-full bg-cyan-400/20 text-cyan-300 border border-cyan-400/50 whitespace-nowrap ${sizeClass}`}
+        className={`inline-flex items-center justify-center rounded-full bg-cyan-400/10 text-cyan-300 border border-cyan-400/30 whitespace-nowrap ${sizeClass}`}
         title={tip}
       >
         A+
@@ -410,7 +410,7 @@ export function TierBadge({ tier, size = 'md' }: { tier: string; size?: 'sm' | '
   if (tier === 'A') {
     return (
       <span
-        className={`inline-flex items-center justify-center rounded-full bg-brand/20 text-brand-soft border border-brand/50 whitespace-nowrap ${sizeClass}`}
+        className={`inline-flex items-center justify-center rounded-full bg-white/[0.06] text-slate-200 border border-white/15 whitespace-nowrap ${sizeClass}`}
         title={tip}
       >
         A
@@ -420,7 +420,7 @@ export function TierBadge({ tier, size = 'md' }: { tier: string; size?: 'sm' | '
   if (tier === 'B+') {
     return (
       <span
-        className={`inline-flex items-center justify-center rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-400/45 whitespace-nowrap ${sizeClass}`}
+        className={`inline-flex items-center justify-center rounded-full bg-emerald-500/10 text-emerald-300 border border-emerald-400/30 whitespace-nowrap ${sizeClass}`}
         title={tip}
       >
         B+
@@ -430,7 +430,7 @@ export function TierBadge({ tier, size = 'md' }: { tier: string; size?: 'sm' | '
   if (tier === 'B') {
     return (
       <span
-        className={`inline-flex items-center justify-center rounded-full bg-teal-500/15 text-teal-300 border border-teal-400/35 whitespace-nowrap ${sizeClass}`}
+        className={`inline-flex items-center justify-center rounded-full bg-teal-500/10 text-teal-300 border border-teal-400/25 whitespace-nowrap ${sizeClass}`}
         title={tip}
       >
         B
@@ -440,7 +440,7 @@ export function TierBadge({ tier, size = 'md' }: { tier: string; size?: 'sm' | '
   if (tier === 'C') {
     return (
       <span
-        className={`inline-flex items-center justify-center rounded-full bg-slate-700/55 text-slate-300 border border-slate-600/55 whitespace-nowrap ${sizeClass}`}
+        className={`inline-flex items-center justify-center rounded-full bg-white/[0.04] text-ink-3 border border-white/10 whitespace-nowrap ${sizeClass}`}
         title={tip}
       >
         C
@@ -587,11 +587,11 @@ export function GlossaryModal({ open, onClose }: { open: boolean; onClose: () =>
       >
         <div className="px-5 py-4 border-b border-line flex items-center justify-between">
           <div className="flex items-center gap-2.5">
-            <div className="w-8 h-8 rounded-xl bg-brand/15 border border-brand/35 flex items-center justify-center">
-              <BookOpen className="w-4 h-4 text-brand-soft" />
+            <div className="w-9 h-9 rounded-xl bg-white/[0.05] border border-line flex items-center justify-center">
+              <BookOpen className="w-4 h-4 text-gold-soft" />
             </div>
             <div>
-              <h2 id="glossary-modal-title" className="text-base font-black text-white">초보자 야구 기록 용어 가이드</h2>
+              <h2 id="glossary-modal-title" className="text-base font-bold text-white">초보자 야구 기록 용어 가이드</h2>
               <p className="text-[11px] text-slate-400">어려운 영어 약어 없이 쉽게 읽는 스탯 설명입니다.</p>
             </div>
           </div>
@@ -604,27 +604,27 @@ export function GlossaryModal({ open, onClose }: { open: boolean; onClose: () =>
           </button>
         </div>
 
-        <div className="px-5 pt-3 pb-2 border-b border-line/70 flex flex-wrap items-center gap-2">
+        <div className="px-5 pt-3 pb-3 border-b border-line/70 flex flex-wrap items-center gap-2">
           <button
             onClick={() => setTab('BATTER')}
-            className={`px-2.5 sm:px-3.5 py-1.5 rounded-lg text-xs font-extrabold whitespace-nowrap transition-colors ${
-              tab === 'BATTER' ? 'bg-amber-400 text-canvas' : 'bg-canvas text-slate-400 hover:text-white'
+            className={`h-10 px-3.5 rounded-xl text-sm font-semibold whitespace-nowrap transition-colors ${
+              tab === 'BATTER' ? 'bg-slate-100 text-slate-900 shadow-sm' : 'bg-card-2 text-slate-400 hover:text-white'
             }`}
           >
             타자 기록 용어
           </button>
           <button
             onClick={() => setTab('PITCHER')}
-            className={`px-2.5 sm:px-3.5 py-1.5 rounded-lg text-xs font-extrabold whitespace-nowrap transition-colors ${
-              tab === 'PITCHER' ? 'bg-emerald-400 text-canvas' : 'bg-canvas text-slate-400 hover:text-white'
+            className={`h-10 px-3.5 rounded-xl text-sm font-semibold whitespace-nowrap transition-colors ${
+              tab === 'PITCHER' ? 'bg-slate-100 text-slate-900 shadow-sm' : 'bg-card-2 text-slate-400 hover:text-white'
             }`}
           >
             투수 기록 용어
           </button>
           <button
             onClick={() => setTab('TEAM')}
-            className={`px-2.5 sm:px-3.5 py-1.5 rounded-lg text-xs font-extrabold whitespace-nowrap transition-colors ${
-              tab === 'TEAM' ? 'bg-brand text-white' : 'bg-canvas text-slate-400 hover:text-white'
+            className={`h-10 px-3.5 rounded-xl text-sm font-semibold whitespace-nowrap transition-colors ${
+              tab === 'TEAM' ? 'bg-slate-100 text-slate-900 shadow-sm' : 'bg-card-2 text-slate-400 hover:text-white'
             }`}
           >
             팀·수상·예측 용어
@@ -633,14 +633,14 @@ export function GlossaryModal({ open, onClose }: { open: boolean; onClose: () =>
 
         <div className="p-5 overflow-y-auto grid grid-cols-1 sm:grid-cols-2 gap-2.5">
           {list.map((item) => (
-            <div key={item.term} className="bg-canvas/80 border border-line/90 rounded-xl p-3">
+            <div key={item.term} className="bg-card-2/70 border border-line/70 rounded-xl p-3">
               <div className="flex items-center justify-between gap-2">
-                <span className="text-sm font-extrabold text-white">{item.term}</span>
-                <span className="text-[11px] font-mono px-1.5 py-0.5 rounded bg-card-2 text-slate-400">
+                <span className="text-sm font-bold text-white">{item.term}</span>
+                <span className="text-[11px] font-mono px-1.5 py-0.5 rounded bg-white/[0.06] text-ink-3">
                   {item.abbr}
                 </span>
               </div>
-              <p className="mt-1.5 text-xs text-slate-400 leading-relaxed">{item.desc}</p>
+              <p className="mt-1.5 text-xs text-ink-2 leading-relaxed">{item.desc}</p>
             </div>
           ))}
         </div>
@@ -868,11 +868,11 @@ export function TierGuideModal({ open, onClose }: { open: boolean; onClose: () =
       >
         <div className="px-5 py-4 border-b border-line flex items-center justify-between">
           <div className="flex items-center gap-2.5">
-            <div className="w-8 h-8 rounded-xl bg-coral/15 border border-coral/35 flex items-center justify-center">
-              <Award className="w-4 h-4 text-coral" />
+            <div className="w-9 h-9 rounded-xl bg-gold/10 border border-gold/30 flex items-center justify-center">
+              <Award className="w-4 h-4 text-gold" />
             </div>
             <div>
-              <h2 id="tier-guide-modal-title" className="text-base font-black text-white">원주시 사회인야구 W-Score 100 · 20–80 점수표 & 규정</h2>
+              <h2 id="tier-guide-modal-title" className="text-base font-bold text-white">원주시 사회인야구 W-Score 100 · 20–80 점수표 & 규정</h2>
               <p className="text-[11px] text-slate-400">2008~2026 원주 실측 분포(시즌/통산)와 WBSA 공식 규정 기반 통일 평가 기준</p>
             </div>
           </div>
@@ -938,19 +938,19 @@ export function TierGuideModal({ open, onClose }: { open: boolean; onClose: () =
           <div className="space-y-2.5">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <h3 className="text-sm font-extrabold text-white">2. 항목별 가중치 &amp; 원주 실측 기준선</h3>
-              <div className="inline-flex bg-canvas p-1 rounded-lg shrink-0">
+              <div className="inline-flex bg-card-2 border border-line/70 p-1 rounded-xl shrink-0">
                 <button
                   onClick={() => setRole('BATTER')}
-                  className={`px-3 py-1 rounded-md text-xs font-bold whitespace-nowrap ${
-                    role === 'BATTER' ? 'bg-amber-400 text-canvas' : 'text-ink-2 hover:text-white'
+                  className={`h-10 px-3.5 rounded-lg text-sm font-semibold whitespace-nowrap transition-colors ${
+                    role === 'BATTER' ? 'bg-slate-100 text-slate-900 shadow-sm' : 'text-ink-2 hover:text-white'
                   }`}
                 >
                   타자 기준표
                 </button>
                 <button
                   onClick={() => setRole('PITCHER')}
-                  className={`px-3 py-1 rounded-md text-xs font-bold whitespace-nowrap ${
-                    role === 'PITCHER' ? 'bg-emerald-400 text-canvas' : 'text-ink-2 hover:text-white'
+                  className={`h-10 px-3.5 rounded-lg text-sm font-semibold whitespace-nowrap transition-colors ${
+                    role === 'PITCHER' ? 'bg-slate-100 text-slate-900 shadow-sm' : 'text-ink-2 hover:text-white'
                   }`}
                 >
                   투수 기준표

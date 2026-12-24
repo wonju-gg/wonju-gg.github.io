@@ -378,7 +378,7 @@ export default function TeamView({
             {/* 팀 헤더 & 3단 요약 */}
             <section className="grid grid-cols-1 lg:grid-cols-3 gap-4">
               {/* 공격력 */}
-              <div className="bg-card rounded-xl p-4 space-y-3 min-w-0">
+              <div className="bg-card rounded-2xl p-4 sm:p-5 space-y-3 min-w-0">
                 <div className="flex items-start sm:items-center justify-between gap-2">
                   <div className="flex items-center gap-2 min-w-0">
                     <Flame className="w-4 h-4 text-amber-400 shrink-0" />
@@ -429,7 +429,7 @@ export default function TeamView({
               </div>
 
               {/* 마운드 */}
-              <div className="bg-card rounded-xl p-4 space-y-3">
+              <div className="bg-card rounded-2xl p-4 sm:p-5 space-y-3">
                 <div className="flex items-center justify-between">
                   <div className="flex items-center gap-2">
                     <Shield className="w-4 h-4 text-emerald-400" />
@@ -472,7 +472,7 @@ export default function TeamView({
               </div>
 
               {/* 팀 티어 분포 & 간판 선수 */}
-              <div className="bg-card rounded-xl p-4 space-y-3">
+              <div className="bg-card rounded-2xl p-4 sm:p-5 space-y-3">
                 <div className="flex items-center justify-between">
                   <div className="flex items-center gap-2">
                     <Users className="w-4 h-4 text-brand-soft" />
@@ -1086,7 +1086,7 @@ export default function TeamView({
                   </p>
                 </div>
                 <div className="flex flex-wrap items-center gap-2">
-                  <div className="inline-flex bg-canvas p-1 rounded-lg gap-0.5" role="tablist" aria-label="리그 디비전 선택">
+                  <div className="inline-flex bg-card-2/70 border border-line/70 p-1 rounded-xl gap-0.5" role="tablist" aria-label="리그 디비전 선택">
                     {([
                       ['북원리그', '북원 (2부)', divisionBoards['북원리그'].length],
                       ['영서리그', '영서 (3부)', divisionBoards['영서리그'].length]
@@ -1097,8 +1097,8 @@ export default function TeamView({
                         role="tab"
                         aria-selected={boardLeague === lgKey}
                         onClick={() => setBoardLeague(lgKey)}
-                        className={`px-2.5 py-1 rounded-md text-xs font-bold whitespace-nowrap transition-colors ${
-                          boardLeague === lgKey ? 'bg-brand text-white' : 'text-ink-2 hover:text-white'
+                        className={`h-10 px-3 rounded-lg text-xs font-semibold whitespace-nowrap transition-colors ${
+                          boardLeague === lgKey ? 'bg-slate-100 text-slate-900 shadow-sm' : 'text-ink-2 hover:text-white'
                         }`}
                       >
                         {label} <span className="font-mono opacity-80">({count})</span>
@@ -1106,7 +1106,7 @@ export default function TeamView({
                     ))}
                   </div>
 
-                  <div className="inline-flex flex-wrap bg-canvas p-1 rounded-lg gap-0.5">
+                  <div className="inline-flex flex-wrap bg-card-2/70 border border-line/70 p-1 rounded-xl gap-0.5">
                     {([
                       ['elo', 'Elo 파워 순'],
                       ['ops', '팀 OPS 순'],
@@ -1116,8 +1116,8 @@ export default function TeamView({
                       <button
                         key={key}
                         onClick={() => setTeamSort(key)}
-                        className={`px-2.5 py-1 rounded-md text-xs font-bold whitespace-nowrap transition-colors ${
-                          teamSort === key ? 'bg-coral text-white' : 'text-ink-2 hover:text-white'
+                        className={`h-10 px-3 rounded-lg text-xs font-semibold whitespace-nowrap transition-colors ${
+                          teamSort === key ? 'bg-slate-100 text-slate-900 shadow-sm' : 'text-ink-2 hover:text-white'
                         }`}
                       >
                         {label}

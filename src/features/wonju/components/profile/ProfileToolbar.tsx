@@ -53,29 +53,27 @@ export function ProfileToolbar({
               <div className="flex items-center gap-2 flex-wrap">
                 <button
                   onClick={() => setActiveView('leaderboard')}
-                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-card hover:bg-white/[0.04] border border-line text-xs font-bold text-slate-300 transition-colors"
+                  className="inline-flex items-center gap-1.5 h-11 px-4 rounded-xl bg-white/[0.04] hover:bg-white/[0.09] border border-line text-sm font-semibold text-slate-200 transition-colors"
                 >
                   <ArrowLeft className="w-3.5 h-3.5" />
                   랭킹 목록
                 </button>
                 <button
                   onClick={() => setSelectedPlayerId('')}
-                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-card hover:bg-white/[0.04] border border-line text-xs font-bold text-ink-2 hover:text-white transition-colors"
+                  className="inline-flex items-center gap-1.5 h-11 px-4 rounded-xl bg-white/[0.04] hover:bg-white/[0.09] border border-line text-sm font-semibold text-ink-2 hover:text-white transition-colors"
                 >
                   <Search className="w-3.5 h-3.5" />
                   도감 검색
                 </button>
                 {hasBatterProfile && hasPitcherProfile && (
-                  <div className="inline-flex bg-canvas p-1 rounded-lg">
+                  <div className="inline-flex bg-card-2/70 border border-line/70 p-1 rounded-xl">
                     {(['BATTER', 'PITCHER'] as const).map((role) => (
                       <button
                         key={role}
                         onClick={() => setProfileType(role)}
-                        className={`px-3 py-1.5 rounded-md text-xs font-bold transition-colors ${
+                        className={`h-9 px-3 rounded-lg text-xs font-semibold transition-colors ${
                           (selectedPlayer.type || profileType) === role
-                            ? role === 'BATTER'
-                              ? 'bg-amber-400 text-canvas'
-                              : 'bg-emerald-400 text-canvas'
+                            ? 'bg-slate-100 text-slate-900 shadow-sm'
                             : 'text-ink-2 hover:text-white'
                         }`}
                       >
@@ -86,7 +84,7 @@ export function ProfileToolbar({
                 )}
                 <button
                   onClick={() => openCompareWithPlayer(selectedPlayer)}
-                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-brand/15 hover:bg-brand/25 border border-brand/40 text-xs font-bold text-brand-soft transition-colors"
+                  className="inline-flex items-center gap-1.5 h-11 px-4 rounded-xl bg-white/[0.05] hover:bg-white/[0.1] border border-line text-sm font-semibold text-slate-100 transition-colors"
                 >
                   <Swords className="w-3.5 h-3.5" />
                   1:1 비교
@@ -126,15 +124,15 @@ export function ProfileToolbar({
                     });
                     if (card) onPreviewCard(card);
                   }}
-                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-amber-400/15 hover:bg-amber-400/25 border border-amber-400/40 text-xs font-bold text-amber-200 transition-colors"
+                  className="inline-flex items-center gap-1.5 h-11 px-4 rounded-xl bg-gold/10 hover:bg-gold/20 border border-gold/30 text-sm font-semibold text-gold-soft transition-colors"
                 >
-                  <Camera className="w-3.5 h-3.5 text-amber-300" />
+                  <Camera className="w-4 h-4 text-gold" />
                   도감 카드 캡처
                 </button>
                 {hasWrapped && (
                   <button
                     onClick={onOpenWrapped}
-                    className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-gradient-to-r from-amber-400/20 to-rose-400/20 hover:from-amber-400/30 hover:to-rose-400/30 border border-amber-400/50 text-xs font-bold text-amber-100 transition-colors"
+                    className="inline-flex items-center gap-1.5 h-11 px-4 rounded-xl bg-gold/15 hover:bg-gold/25 border border-gold/40 text-sm font-bold text-gold-soft transition-colors"
                   >
                     <span className="text-sm leading-none" aria-hidden="true">🎁</span>
                     <span>2026 결산 보기</span>
@@ -142,7 +140,7 @@ export function ProfileToolbar({
                 )}
                 <button
                   onClick={onCopy}
-                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-card hover:bg-white/[0.04] border border-line text-xs font-bold text-slate-200 transition-colors"
+                  className="inline-flex items-center gap-1.5 h-11 px-4 rounded-xl bg-white/[0.04] hover:bg-white/[0.09] border border-line text-sm font-semibold text-slate-200 transition-colors"
                 >
                   {copied ? <Check className="w-3.5 h-3.5 text-emerald-400" /> : <Link2 className="w-3.5 h-3.5 text-brand-soft" />}
                   {copied ? '복사됨!' : '링크 복사'}

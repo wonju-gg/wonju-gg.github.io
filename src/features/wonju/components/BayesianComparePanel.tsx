@@ -497,12 +497,12 @@ export function BayesianSameRolePanel({
   const ticks = [0, 0.25, 0.5, 0.75, 1].map((t) => analysis.minX + t * (analysis.maxX - analysis.minX));
 
   return (
-    <section className="bg-card border border-line/80 rounded-xl p-4 sm:p-6 space-y-5">
+    <section className="bg-card border border-line/70 rounded-2xl p-4 sm:p-6 space-y-5">
       {/* Header + Controls */}
       <div className="flex flex-wrap items-center justify-between gap-2.5 border-b border-line/70 pb-3">
         <div className="flex items-center gap-2 min-w-0">
-          <div className="w-8 h-8 rounded-lg bg-brand/15 border border-brand/35 flex items-center justify-center shrink-0">
-            <Sparkles className="w-4 h-4 text-brand-soft" />
+          <div className="w-9 h-9 rounded-lg bg-white/[0.05] border border-line flex items-center justify-center shrink-0">
+            <Sparkles className="w-4 h-4 text-gold-soft" />
           </div>
           <div className="min-w-0">
             <h2 className="text-sm sm:text-base font-black text-white inline-flex items-center gap-1.5">
@@ -532,7 +532,7 @@ export function BayesianSameRolePanel({
                   key={k}
                   onClick={() => setBatterMetric(k)}
                   className={`px-2.5 py-1 rounded-md text-xs font-bold whitespace-nowrap transition-colors ${
-                    batterMetric === k ? 'bg-brand text-white' : 'text-ink-2 hover:text-white'
+                    batterMetric === k ? 'bg-slate-100 text-slate-900 shadow-sm' : 'text-ink-2 hover:text-white'
                   }`}
                 >
                   {lbl}
@@ -550,7 +550,7 @@ export function BayesianSameRolePanel({
                   key={k}
                   onClick={() => setPitcherMetric(k)}
                   className={`px-2.5 py-1 rounded-md text-xs font-bold whitespace-nowrap transition-colors ${
-                    pitcherMetric === k ? 'bg-brand text-white' : 'text-ink-2 hover:text-white'
+                    pitcherMetric === k ? 'bg-slate-100 text-slate-900 shadow-sm' : 'text-ink-2 hover:text-white'
                   }`}
                 >
                   {lbl}
@@ -1143,7 +1143,7 @@ export function CrossMatchupPanel({ batter, pitcher, period, mlInsights, onOpenP
   let accFrac = 0;
 
   return (
-    <section className="bg-card border border-line/80 rounded-xl p-4 sm:p-6 space-y-5">
+    <section className="bg-card border border-line/70 rounded-2xl p-4 sm:p-6 space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line/70 pb-3">
         <div className="flex items-center gap-2">
           <div className="w-8 h-8 rounded-lg bg-amber-500/15 border border-amber-400/35 flex items-center justify-center shrink-0">

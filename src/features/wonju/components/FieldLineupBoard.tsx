@@ -472,7 +472,7 @@ export function FieldLineupBoard({
 
           <div className="w-full sm:w-auto space-y-2 sm:space-y-0 sm:flex sm:items-center sm:gap-1.5">
             <div
-              className="grid grid-cols-2 gap-1 sm:inline-flex sm:gap-0 bg-card border border-line/70 rounded-lg p-1 sm:p-0.5 w-full sm:w-auto shrink-0"
+              className="grid grid-cols-2 gap-1 sm:inline-flex sm:gap-1 bg-card-2/70 border border-line/70 rounded-xl p-1 w-full sm:w-auto shrink-0"
               role="tablist"
               aria-label="오더지 보기 방식"
             >
@@ -481,8 +481,8 @@ export function FieldLineupBoard({
                 role="tab"
                 aria-selected={boardView === 'ground'}
                 onClick={() => setBoardView('ground')}
-                className={`min-h-[44px] sm:min-h-0 sm:py-1 inline-flex items-center justify-center gap-1 px-2 rounded-md text-xs font-bold whitespace-nowrap transition-colors ${
-                  boardView === 'ground' ? 'bg-brand text-white' : 'text-ink-2 hover:text-white'
+                className={`min-h-[44px] sm:min-h-0 sm:py-1.5 inline-flex items-center justify-center gap-1 px-2.5 rounded-lg text-xs font-semibold whitespace-nowrap transition-colors ${
+                  boardView === 'ground' ? 'bg-slate-100 text-slate-900 shadow-sm' : 'text-ink-2 hover:text-white'
                 }`}
               >
                 <MapIcon className="w-3.5 h-3.5 shrink-0" />
@@ -493,8 +493,8 @@ export function FieldLineupBoard({
                 role="tab"
                 aria-selected={boardView === 'cards'}
                 onClick={() => setBoardView('cards')}
-                className={`min-h-[44px] sm:min-h-0 sm:py-1 inline-flex items-center justify-center gap-1 px-2 rounded-md text-xs font-bold whitespace-nowrap transition-colors ${
-                  boardView === 'cards' ? 'bg-brand text-white' : 'text-ink-2 hover:text-white'
+                className={`min-h-[44px] sm:min-h-0 sm:py-1.5 inline-flex items-center justify-center gap-1 px-2.5 rounded-lg text-xs font-semibold whitespace-nowrap transition-colors ${
+                  boardView === 'cards' ? 'bg-slate-100 text-slate-900 shadow-sm' : 'text-ink-2 hover:text-white'
                 }`}
               >
                 <LayoutGrid className="w-3.5 h-3.5 shrink-0" />

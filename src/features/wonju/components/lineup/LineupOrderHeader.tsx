@@ -50,7 +50,7 @@ export function LineupOrderHeader({
     <>
         <div className="border-b border-line/70 pb-3 space-y-3">
           <div className="min-w-0">
-            <h2 className="text-sm sm:text-base font-black text-white flex items-center gap-2">
+            <h2 className="text-base sm:text-lg font-bold text-white flex items-center gap-2">
               <Sparkles className="w-4 h-4 text-amber-400 shrink-0" />
               7이닝 타순 최적화 ({summary?.team})
             </h2>
@@ -69,7 +69,7 @@ export function LineupOrderHeader({
           <div className="grid grid-cols-2 gap-2 w-full" data-lineup-controls>
             {activeYear !== 'ALL' && (
               <div
-                className="col-span-2 grid grid-cols-2 gap-1 bg-canvas p-1 rounded-xl"
+                className="col-span-2 grid grid-cols-2 gap-1 bg-card-2/70 border border-line/70 p-1 rounded-xl"
                 role="tablist"
                 aria-label="기간 가중 선택"
               >
@@ -83,8 +83,8 @@ export function LineupOrderHeader({
                     role="tab"
                     aria-selected={statWindow === mode}
                     onClick={() => setStatWindow(mode)}
-                    className={`min-h-[44px] w-full rounded-lg text-[13px] sm:text-sm font-bold whitespace-nowrap transition-colors ${
-                      statWindow === mode ? 'bg-emerald-500 text-canvas' : 'text-ink-2 hover:text-white'
+                    className={`min-h-[44px] w-full rounded-lg text-sm font-semibold whitespace-nowrap transition-colors ${
+                      statWindow === mode ? 'bg-slate-100 text-slate-900 shadow-sm' : 'text-ink-2 hover:text-white'
                     }`}
                   >
                     {lbl}
@@ -94,7 +94,7 @@ export function LineupOrderHeader({
             )}
 
             <div
-              className="col-span-2 grid grid-cols-2 gap-1 bg-canvas p-1 rounded-xl"
+              className="col-span-2 grid grid-cols-2 gap-1 bg-card-2/70 border border-line/70 p-1 rounded-xl"
               role="tablist"
               aria-label="타순 인원 선택"
             >
@@ -105,8 +105,8 @@ export function LineupOrderHeader({
                   role="tab"
                   aria-selected={slotCount === n}
                   onClick={() => setSlotCount(n)}
-                  className={`min-h-[44px] w-full rounded-lg text-[13px] sm:text-sm font-bold whitespace-nowrap transition-colors ${
-                    slotCount === n ? 'bg-brand text-white' : 'text-ink-2 hover:text-white'
+                  className={`min-h-[44px] w-full rounded-lg text-sm font-semibold whitespace-nowrap transition-colors ${
+                    slotCount === n ? 'bg-slate-100 text-slate-900 shadow-sm' : 'text-ink-2 hover:text-white'
                   }`}
                 >
                   {n}인 타순
@@ -118,7 +118,7 @@ export function LineupOrderHeader({
               type="button"
               onClick={runOptimizer}
               disabled={running || lineupRows.length < 3}
-              className="w-full min-h-[46px] inline-flex items-center justify-center gap-1.5 px-3 rounded-xl bg-coral hover:brightness-110 disabled:opacity-50 text-[13px] sm:text-sm font-extrabold text-white whitespace-nowrap transition"
+              className="w-full min-h-[46px] inline-flex items-center justify-center gap-1.5 px-3 rounded-xl bg-gold hover:brightness-105 disabled:opacity-40 text-sm font-bold text-slate-950 shadow-[0_2px_12px_rgba(229,184,75,0.22)] whitespace-nowrap transition"
             >
               <Play className="w-4 h-4 shrink-0" />
               {running ? '탐색 중...' : '최적 타순 탐색'}
@@ -186,7 +186,7 @@ export function LineupOrderHeader({
                 });
                 if (card) onPreviewCard(card);
               }}
-              className="w-full min-h-[46px] inline-flex items-center justify-center gap-1.5 px-3 rounded-xl bg-amber-400/15 hover:bg-amber-400/25 disabled:opacity-50 border border-amber-400/40 text-[13px] sm:text-sm font-extrabold text-amber-200 whitespace-nowrap transition"
+              className="w-full min-h-[46px] inline-flex items-center justify-center gap-1.5 px-3 rounded-xl bg-white/[0.05] hover:bg-white/[0.1] disabled:opacity-40 border border-line text-sm font-semibold text-slate-100 whitespace-nowrap transition"
             >
               <Camera className="w-4 h-4 text-amber-300 shrink-0" />
               오더 카드

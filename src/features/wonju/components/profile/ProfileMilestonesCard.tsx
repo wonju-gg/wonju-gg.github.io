@@ -17,7 +17,7 @@ export function ProfileMilestonesCard({ milestones, mathForecasts, selectedPlaye
               const msPred = mathForecasts?.milestoneForecasts?.[selectedPlayer.id];
               const kmSurv = mathForecasts?.careerDynamics?.kmSurvival;
               return (
-                <section className="bg-card border border-line/80 rounded-xl p-4 sm:p-5 space-y-3">
+                <section className="bg-card border border-line/70 rounded-2xl p-4 sm:p-5 space-y-3">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div className="flex items-center gap-2">
                       <Flag className="w-4 h-4 text-emerald-400 shrink-0" />

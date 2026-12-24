@@ -100,7 +100,7 @@ export function SavantPercentileCard({ entry }: { entry: WrappedPlayerEntry }) {
     : `${entry.stats.g}경기 · ${entry.stats.ipDisplay}이닝`;
 
   return (
-    <section className="bg-card rounded-xl border border-line/80 p-4 sm:p-5 space-y-4">
+    <section className="bg-card border border-line/70 rounded-2xl p-4 sm:p-5 space-y-4">
       {/* 헤더 */}
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div className="min-w-0">

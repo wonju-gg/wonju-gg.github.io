@@ -657,16 +657,16 @@ export default function TeamView({
                       <h3 className="text-sm font-extrabold text-white">내 팀 전력 진단 &amp; 스페셜리스트</h3>
                     </div>
                     {myPwr && (
-                      <div className="flex flex-wrap items-center gap-2 text-xs">
-                        <span className="px-2.5 py-1 rounded-lg bg-sky-500/15 border border-sky-500/30 text-sky-300 font-mono font-bold tabular-nums">
+                      <div className="grid grid-cols-2 gap-2 w-full text-xs sm:w-auto sm:flex sm:flex-wrap sm:items-center">
+                        <span className="flex min-h-[40px] items-center justify-center gap-1 rounded-lg bg-sky-500/15 border border-sky-500/30 px-2 text-sky-300 font-mono font-bold tabular-nums whitespace-nowrap">
                           Elo {Math.round(myPwr.elo)}
                         </span>
                         {myPwr.srs != null && (
-                          <span className="px-2.5 py-1 rounded-lg bg-card-2 border border-line text-ink-2 font-mono tabular-nums">
+                          <span className="flex min-h-[40px] items-center justify-center gap-1 rounded-lg bg-card-2 border border-line px-2 text-ink-2 font-mono tabular-nums whitespace-nowrap">
                             SRS {myPwr.srs >= 0 ? `+${myPwr.srs.toFixed(2)}` : myPwr.srs.toFixed(2)}
                           </span>
                         )}
-                        <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-card-2 border border-line text-ink-2">
+                        <span className="col-span-2 sm:col-auto flex min-h-[40px] items-center justify-center gap-1.5 rounded-lg bg-card-2 border border-line px-2 text-ink-2 whitespace-nowrap">
                           <span className="text-[11px]">최근5G</span>
                           {renderForm5(myPwr.form5)}
                         </span>
@@ -694,35 +694,45 @@ export default function TeamView({
                     const champs = cl?.championships || [];
                     const runners = cl?.runnerUps || [];
                     return (
-                      <div className="flex flex-wrap items-center gap-1.5 text-[11.5px]">
+                      <div className="grid grid-cols-2 gap-2 text-[11.5px]" data-team-title-grid>
                         {off && (
-                          <span className="px-2.5 py-1 rounded-lg bg-amber-500/10 border border-amber-400/30 text-amber-200 font-bold tabular-nums">
-                            협회 공식 공격 {off.rank}위 / {offRows.length}팀
-                          </span>
+                          <div className="flex min-h-[44px] items-center justify-between gap-1.5 rounded-lg bg-amber-500/10 border border-amber-400/30 px-2.5 py-1.5">
+                            <span className="text-[10.5px] font-bold text-amber-200/80 whitespace-nowrap">공식 공격</span>
+                            <span className="font-mono font-black text-amber-200 tabular-nums whitespace-nowrap">
+                              {off.rank}위<span className="text-[10px] font-bold opacity-75"> / {offRows.length}팀</span>
+                            </span>
+                          </div>
                         )}
                         {def && (
-                          <span className="px-2.5 py-1 rounded-lg bg-emerald-500/10 border border-emerald-400/30 text-emerald-200 font-bold tabular-nums">
-                            협회 공식 수비 {def.rank}위 / {defRows.length}팀
-                          </span>
+                          <div className="flex min-h-[44px] items-center justify-between gap-1.5 rounded-lg bg-emerald-500/10 border border-emerald-400/30 px-2.5 py-1.5">
+                            <span className="text-[10.5px] font-bold text-emerald-200/80 whitespace-nowrap">공식 수비</span>
+                            <span className="font-mono font-black text-emerald-200 tabular-nums whitespace-nowrap">
+                              {def.rank}위<span className="text-[10px] font-bold opacity-75"> / {defRows.length}팀</span>
+                            </span>
+                          </div>
                         )}
                         {pyth != null && (
-                          <span
-                            className="px-2.5 py-1 rounded-lg bg-sky-500/10 border border-sky-400/30 text-sky-200 font-bold tabular-nums"
+                          <div
+                            className="flex min-h-[44px] items-center justify-between gap-1.5 rounded-lg bg-sky-500/10 border border-sky-400/30 px-2.5 py-1.5"
                             title={`득점 ${rs} · 실점 ${ra} → 득점^1.83 / (득점^1.83 + 실점^1.83)`}
                           >
-                            피타고리안 기대승률 {(pyth * 100).toFixed(1)}%
-                          </span>
+                            <span className="text-[10.5px] font-bold text-sky-200/80 whitespace-nowrap">피타고리안</span>
+                            <span className="font-mono font-black text-sky-200 tabular-nums whitespace-nowrap">{(pyth * 100).toFixed(1)}%</span>
+                          </div>
                         )}
                         {(champs.length > 0 || runners.length > 0) && (
-                          <span
-                            className="px-2.5 py-1 rounded-lg bg-amber-400/15 border border-amber-400/40 text-amber-100 font-bold tabular-nums"
+                          <div
+                            className="flex min-h-[44px] items-center justify-between gap-1.5 rounded-lg bg-amber-400/15 border border-amber-400/40 px-2.5 py-1.5"
                             title={
                               (champs.length ? `우승: ${champs.map((c: any) => `${c.season} ${c.label}`).join(', ')}` : '') +
                               (runners.length ? ` / 준우승: ${runners.map((c: any) => `${c.season} ${c.label}`).join(', ')}` : '')
                             }
                           >
-                            🏆 우승 {champs.length}회 · 준우승 {runners.length}회
-                          </span>
+                            <span className="text-[10.5px] font-bold text-amber-100/85 whitespace-nowrap">🏆 우승·준우승</span>
+                            <span className="font-mono font-black text-amber-100 tabular-nums whitespace-nowrap">
+                              {champs.length}회 · {runners.length}회
+                            </span>
+                          </div>
                         )}
                       </div>
                     );
@@ -737,21 +747,28 @@ export default function TeamView({
                     return (
                       <div className="space-y-3">
                         {myDef.titles.length > 0 && (
-                          <div className="flex flex-wrap items-center gap-1.5">
-                            <span className="text-[11px] font-bold text-amber-300 mr-1">팀 타이틀:</span>
-                            {myDef.titles.map((tl) => (
-                              <span
-                                key={tl}
-                                className="inline-flex items-center px-2.5 py-0.5 rounded-full bg-amber-500/15 border border-amber-400/35 text-[11px] font-bold text-amber-200 whitespace-nowrap"
-                              >
-                                {tl}
-                              </span>
-                            ))}
-                            {myDef.totalTitleCount > myDef.titles.length && (
-                              <span className="text-[11px] text-ink-3">
-                                외 역대 {myDef.totalTitleCount - myDef.titles.length}회
-                              </span>
-                            )}
+                          <div className="space-y-1.5" data-team-award-titles>
+                            <p className="text-[11px] font-bold text-amber-300">
+                              🏅 팀 타이틀
+                              {myDef.totalTitleCount > myDef.titles.length && (
+                                <span className="ml-1.5 font-normal text-ink-3">역대 총 {myDef.totalTitleCount}회</span>
+                              )}
+                            </p>
+                            <div className="grid grid-cols-2 gap-1.5">
+                              {myDef.titles.map((tl) => (
+                                <span
+                                  key={tl}
+                                  className="inline-flex min-h-[38px] items-center justify-center px-2 py-1 rounded-lg bg-amber-500/15 border border-amber-400/35 text-[11px] font-bold text-amber-200 text-center leading-tight"
+                                >
+                                  {tl}
+                                </span>
+                              ))}
+                              {myDef.totalTitleCount > myDef.titles.length && (
+                                <span className="inline-flex min-h-[38px] items-center justify-center px-2 py-1 rounded-lg bg-card-2 border border-line/70 text-[11px] font-bold text-ink-3 tabular-nums">
+                                  외 역대 {myDef.totalTitleCount - myDef.titles.length}회
+                                </span>
+                              )}
+                            </div>
                           </div>
                         )}
 

@@ -77,7 +77,7 @@ function TeamCombobox({
   }, [directory, query]);
 
   return (
-    <div ref={wrapRef} className="relative flex-1 min-w-0 sm:flex-none sm:w-[230px]">
+    <div ref={wrapRef} className="relative flex-1 min-w-0 sm:flex-none sm:w-full">
       <button
         type="button"
         role="combobox"
@@ -85,7 +85,7 @@ function TeamCombobox({
         aria-haspopup="listbox"
         aria-label="팀 선택"
         onClick={() => setOpen((o) => !o)}
-        className="w-full h-10 inline-flex items-center justify-between gap-2 rounded-lg bg-card-2 border border-line/70 pl-3 pr-2.5 text-sm font-bold text-white outline-none focus:ring-1 focus:ring-brand hover:border-line"
+        className="w-full h-11 sm:h-10 inline-flex items-center justify-between gap-2 rounded-lg bg-card-2 border border-line/70 pl-3 pr-2.5 text-sm font-bold text-white outline-none focus:ring-1 focus:ring-brand hover:border-line"
       >
         <span className="truncate">{active ? active.team : directory[0]?.team || '팀 선택'}</span>
         <span className="flex items-center gap-1.5 shrink-0">
@@ -219,57 +219,65 @@ export function TeamFilterBar({
   ];
 
   return (
-    <section className="bg-card rounded-xl p-2.5 sm:p-3 space-y-1.5">
-      <div className="flex flex-wrap items-center gap-2">
-        {/* 연도 선택 */}
-        <CustomSelectSheet
-          value={activeYear}
-          onChange={onSelectYear}
-          ariaLabel="팀 시즌 선택"
-          sheetTitle="팀 시즌 선택"
-          options={[
-            { value: 'ALL', label: '역대 통산' },
-            ...years.map((y) => ({ value: y, label: `${y}년` }))
-          ]}
-          className="h-10 shrink-0 rounded-lg bg-card-2 border border-line/70 pl-3 pr-2.5 text-sm font-bold text-white hover:border-line"
-        />
+    <section className="bg-card rounded-xl p-2.5 sm:p-3 space-y-2">
+      <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center sm:gap-2">
+        {/* 모바일 1줄: 연도 선택 | 리그 토글 */}
+        <div className="grid grid-cols-2 gap-2 w-full sm:contents">
+          <CustomSelectSheet
+            value={activeYear}
+            onChange={onSelectYear}
+            ariaLabel="팀 시즌 선택"
+            sheetTitle="팀 시즌 선택"
+            options={[
+              { value: 'ALL', label: '역대 통산' },
+              ...years.map((y) => ({ value: y, label: `${y}년` }))
+            ]}
+            className="h-11 sm:h-10 w-full sm:w-auto shrink-0 rounded-lg bg-card-2 border border-line/70 pl-3 pr-2.5 text-sm font-bold text-white hover:border-line"
+          />
 
-        {/* 북원 / 영서 (연도에 없는 리그는 비활성) */}
-        <div className="inline-flex h-10 shrink-0 items-center bg-canvas p-1 rounded-lg" role="group" aria-label="리그 필터">
-          {leagueItems.map(({ val, label }) => {
-            const disabled = val === '북원리그' ? !yearLeagues.north : val === '영서리그' ? !yearLeagues.west : false;
-            const active = leagueFilter === val;
-            return (
-              <button
-                key={val}
-                type="button"
-                disabled={disabled}
-                aria-pressed={active}
-                title={disabled ? `${activeYear}년에는 ${label}리그 기록이 없습니다` : `${label}리그`}
-                onClick={() => !disabled && onSelectLeague(val)}
-                className={`h-8 px-2 sm:px-2.5 rounded-md text-xs font-bold whitespace-nowrap transition-colors ${
-                  active
-                    ? 'bg-brand text-white'
-                    : disabled
-                      ? 'text-ink-3/45 cursor-not-allowed'
-                      : 'text-ink-2 hover:text-white'
-                }`}
-              >
-                {label}
-              </button>
-            );
-          })}
+          {/* 북원 / 영서 (연도에 없는 리그는 비활성) */}
+          <div
+            className="grid grid-cols-2 h-11 sm:h-10 sm:inline-flex shrink-0 items-stretch bg-canvas p-1 rounded-lg"
+            role="group"
+            aria-label="리그 필터"
+          >
+            {leagueItems.map(({ val, label }) => {
+              const disabled = val === '북원리그' ? !yearLeagues.north : val === '영서리그' ? !yearLeagues.west : false;
+              const active = leagueFilter === val;
+              return (
+                <button
+                  key={val}
+                  type="button"
+                  disabled={disabled}
+                  aria-pressed={active}
+                  title={disabled ? `${activeYear}년에는 ${label}리그 기록이 없습니다` : `${label}리그`}
+                  onClick={() => !disabled && onSelectLeague(val)}
+                  className={`min-h-[36px] sm:min-h-0 sm:h-8 px-2 sm:px-2.5 rounded-md text-[13px] sm:text-xs font-bold whitespace-nowrap transition-colors ${
+                    active
+                      ? 'bg-brand text-white'
+                      : disabled
+                        ? 'text-ink-3/45 cursor-not-allowed'
+                        : 'text-ink-2 hover:text-white'
+                  }`}
+                >
+                  {label}
+                </button>
+              );
+            })}
+          </div>
         </div>
 
-        {/* 통합 검색형 팀 드롭다운 + 내 팀 고정 */}
-        <div className="flex items-center gap-1.5 flex-1 min-w-[160px] sm:flex-none">
-          <TeamCombobox directory={directory} value={activeTeam} onSelect={onSelectTeam} />
+        {/* 모바일 2줄: 팀 검색 드롭다운 + 내 팀 고정 */}
+        <div className="flex items-center gap-2 w-full sm:contents">
+          <div className="flex-1 min-w-0 sm:flex-none sm:w-[230px]">
+            <TeamCombobox directory={directory} value={activeTeam} onSelect={onSelectTeam} />
+          </div>
           {onTogglePinTeam && activeTeam && (
             <button
               type="button"
               onClick={() => onTogglePinTeam(activeTeam)}
               title={pinnedTeam === activeTeam ? '내 팀 고정 해제' : '이 팀을 내 팀으로 고정 (다음 방문 시 기본 선택)'}
-              className={`h-10 px-2.5 rounded-lg border inline-flex items-center gap-1 text-xs font-bold whitespace-nowrap shrink-0 transition-colors ${
+              className={`h-11 sm:h-10 min-w-[68px] px-2.5 rounded-lg border inline-flex items-center justify-center gap-1 text-xs font-bold whitespace-nowrap shrink-0 transition-colors ${
                 pinnedTeam === activeTeam
                   ? 'bg-amber-400/20 border-amber-400/50 text-amber-200'
                   : 'bg-canvas border-line text-ink-2 hover:text-white hover:border-amber-400/40'
@@ -281,29 +289,31 @@ export function TeamFilterBar({
           )}
         </div>
 
-        {/* 보기 탭 (팀 전력은 7이닝 고정) */}
-        <div className="flex items-center gap-1.5 ml-auto">
-          <div className="inline-flex h-10 items-center bg-canvas p-1 rounded-lg">
-            <button
-              type="button"
-              onClick={() => onSelectSubTab('roster')}
-              className={`h-8 px-2.5 rounded-md text-xs font-bold whitespace-nowrap transition-colors ${
-                teamSubTab === 'roster' ? 'bg-coral text-white' : 'text-ink-2 hover:text-white'
-              }`}
-            >
-              전력 · 로스터
-            </button>
-            <button
-              type="button"
-              onClick={() => onSelectSubTab('lineup')}
-              className={`h-8 inline-flex items-center gap-1 px-2.5 rounded-md text-xs font-bold whitespace-nowrap transition-colors ${
-                teamSubTab === 'lineup' ? 'bg-coral text-white' : 'text-ink-2 hover:text-white'
-              }`}
-            >
-              <Sparkles className="w-3 h-3" />
-              7이닝 타순
-            </button>
-          </div>
+        {/* 모바일 3줄: 보기 탭 (전력 · 로스터 | 7이닝 타순) — 풀폭 2열 */}
+        <div className="grid grid-cols-2 gap-1 w-full sm:w-auto sm:inline-flex h-12 sm:h-10 items-stretch bg-canvas p-1 rounded-xl sm:ml-auto">
+          <button
+            type="button"
+            role="tab"
+            aria-selected={teamSubTab === 'roster'}
+            onClick={() => onSelectSubTab('roster')}
+            className={`min-h-[44px] sm:min-h-0 px-2.5 rounded-lg text-[13px] sm:text-xs font-bold whitespace-nowrap transition-colors ${
+              teamSubTab === 'roster' ? 'bg-coral text-white' : 'text-ink-2 hover:text-white'
+            }`}
+          >
+            전력 · 로스터
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={teamSubTab === 'lineup'}
+            onClick={() => onSelectSubTab('lineup')}
+            className={`min-h-[44px] sm:min-h-0 inline-flex items-center justify-center gap-1 px-2.5 rounded-lg text-[13px] sm:text-xs font-bold whitespace-nowrap transition-colors ${
+              teamSubTab === 'lineup' ? 'bg-coral text-white' : 'text-ink-2 hover:text-white'
+            }`}
+          >
+            <Sparkles className="w-3.5 h-3.5 shrink-0" />
+            7이닝 타순
+          </button>
         </div>
       </div>
 

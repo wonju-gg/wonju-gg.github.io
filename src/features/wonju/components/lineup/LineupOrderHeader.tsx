@@ -48,8 +48,8 @@ export function LineupOrderHeader({
 }: LineupOrderHeaderProps) {
   return (
     <>
-        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-line/70 pb-3">
-          <div>
+        <div className="border-b border-line/70 pb-3 space-y-3">
+          <div className="min-w-0">
             <h2 className="text-sm sm:text-base font-black text-white flex items-center gap-2">
               <Sparkles className="w-4 h-4 text-amber-400 shrink-0" />
               7이닝 타순 최적화 ({summary?.team})
@@ -66,18 +66,24 @@ export function LineupOrderHeader({
             </p>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="grid grid-cols-2 gap-2 w-full" data-lineup-controls>
             {activeYear !== 'ALL' && (
-              <div className="inline-flex bg-canvas p-1 rounded-lg">
+              <div
+                className="col-span-2 grid grid-cols-2 gap-1 bg-canvas p-1 rounded-xl"
+                role="tablist"
+                aria-label="기간 가중 선택"
+              >
                 {([
                   ['2yr', '최근 2시즌 가중'],
-                  ['1yr', `${activeYear}만`],
+                  ['1yr', `${activeYear}만`]
                 ] as const).map(([mode, lbl]) => (
                   <button
                     key={mode}
                     type="button"
+                    role="tab"
+                    aria-selected={statWindow === mode}
                     onClick={() => setStatWindow(mode)}
-                    className={`px-2.5 py-1 rounded-md text-xs font-bold whitespace-nowrap transition-colors ${
+                    className={`min-h-[44px] w-full rounded-lg text-[13px] sm:text-sm font-bold whitespace-nowrap transition-colors ${
                       statWindow === mode ? 'bg-emerald-500 text-canvas' : 'text-ink-2 hover:text-white'
                     }`}
                   >
@@ -87,12 +93,19 @@ export function LineupOrderHeader({
               </div>
             )}
 
-            <div className="inline-flex bg-canvas p-1 rounded-lg">
+            <div
+              className="col-span-2 grid grid-cols-2 gap-1 bg-canvas p-1 rounded-xl"
+              role="tablist"
+              aria-label="타순 인원 선택"
+            >
               {([9, 10] as const).map((n) => (
                 <button
                   key={n}
+                  type="button"
+                  role="tab"
+                  aria-selected={slotCount === n}
                   onClick={() => setSlotCount(n)}
-                  className={`px-2.5 py-1 rounded-md text-xs font-bold whitespace-nowrap ${
+                  className={`min-h-[44px] w-full rounded-lg text-[13px] sm:text-sm font-bold whitespace-nowrap transition-colors ${
                     slotCount === n ? 'bg-brand text-white' : 'text-ink-2 hover:text-white'
                   }`}
                 >
@@ -102,12 +115,13 @@ export function LineupOrderHeader({
             </div>
 
             <button
+              type="button"
               onClick={runOptimizer}
               disabled={running || lineupRows.length < 3}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-coral hover:brightness-110 disabled:opacity-50 text-xs font-extrabold text-white whitespace-nowrap transition"
+              className="w-full min-h-[46px] inline-flex items-center justify-center gap-1.5 px-3 rounded-xl bg-coral hover:brightness-110 disabled:opacity-50 text-[13px] sm:text-sm font-extrabold text-white whitespace-nowrap transition"
             >
-              <Play className="w-3.5 h-3.5" />
-              {running ? '최적 타순 탐색 중...' : '최적 타순 탐색'}
+              <Play className="w-4 h-4 shrink-0" />
+              {running ? '탐색 중...' : '최적 타순 탐색'}
             </button>
 
             <button
@@ -172,9 +186,9 @@ export function LineupOrderHeader({
                 });
                 if (card) onPreviewCard(card);
               }}
-              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-amber-400/15 hover:bg-amber-400/25 disabled:opacity-50 border border-amber-400/40 text-xs font-extrabold text-amber-200 whitespace-nowrap transition"
+              className="w-full min-h-[46px] inline-flex items-center justify-center gap-1.5 px-3 rounded-xl bg-amber-400/15 hover:bg-amber-400/25 disabled:opacity-50 border border-amber-400/40 text-[13px] sm:text-sm font-extrabold text-amber-200 whitespace-nowrap transition"
             >
-              <Camera className="w-3.5 h-3.5 text-amber-300" />
+              <Camera className="w-4 h-4 text-amber-300 shrink-0" />
               오더 카드
             </button>
           </div>

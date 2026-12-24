@@ -45,6 +45,25 @@ export function LineupOrderTable({
     <>
           {/* 좌측: 타순표 (포지션 + 드래그·드롭 순서) & 마운드 투수 배정 */}
           <div className="lg:col-span-7 space-y-2">
+            {/* 선택된 선수 안내 바 — 타순 교체 */}
+            {swapSlotIdx !== null && lineupRows[swapSlotIdx] && (
+              <div
+                role="status"
+                data-lineup-swap-banner
+                className="flex items-center justify-between gap-2 rounded-lg border border-amber-400/70 bg-amber-400/15 px-3 py-2"
+              >
+                <span className="min-w-0 truncate text-xs font-black text-amber-100">
+                  <span className="text-amber-300">{lineupRows[swapSlotIdx].player.name}</span> 선택됨 · 바꿀 선수를 탭하세요
+                </span>
+                <button
+                  type="button"
+                  onClick={() => handleSlotTap(swapSlotIdx)}
+                  className="shrink-0 min-h-[36px] px-3 rounded-lg bg-card-2 border border-line/70 text-xs font-bold text-white"
+                >
+                  취소
+                </button>
+              </div>
+            )}
             {/* 선발 & 중간계투 요약 바 */}
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
               <div className="bg-sky-500/10 border border-sky-400/35 rounded-lg px-3 py-2 flex items-center justify-between gap-2 min-w-0">
@@ -125,9 +144,28 @@ export function LineupOrderTable({
                     }`}
                   >
                     <GripVertical className="w-4 h-4 text-ink-3 shrink-0 cursor-grab hidden sm:block" />
-                    <span className="w-6 h-6 rounded-md bg-card-2 text-xs font-black text-amber-300 flex items-center justify-center shrink-0 tabular-nums">
-                      {idx + 1}
-                    </span>
+                    {/* 타순 번호 = 탭 가능한 버튼 → 원하는 번호로 1탭 즉시 이동 */}
+                    <CustomSelectSheet
+                      value={String(idx + 1)}
+                      onChange={(v) => {
+                        const target = Number(v) - 1;
+                        if (Number.isFinite(target)) moveSlot(idx, target);
+                      }}
+                      ariaLabel={`${idx + 1}번 타순 변경`}
+                      sheetTitle={`${row.player.name} · 몇 번 타순으로 옮길까요?`}
+                      iconOnly
+                      triggerContent={
+                        <span className="inline-flex items-center justify-center w-9 h-9 rounded-lg bg-amber-400/15 border border-amber-400/45 text-sm font-black text-amber-300 tabular-nums">
+                          {idx + 1}
+                        </span>
+                      }
+                      className="w-11 h-11 sm:w-9 sm:h-9 rounded-lg shrink-0 hover:bg-white/[0.06]"
+                      title="타순 번호를 눌러 원하는 순서로 바로 이동"
+                      options={lineupRows.map((r, i) => ({
+                        value: String(i + 1),
+                        label: `${i + 1}번${i === idx ? ' (현재)' : ` · ${r.player.name}`}`
+                      }))}
+                    />
 
                     {/* 수비 포지션 변경은 위 그라운드 오더지·포지션 표에서만 가능 (중복 셀렉트 제거) */}
                     <span
@@ -184,18 +222,18 @@ export function LineupOrderTable({
                         onClick={() => moveSlot(idx, idx - 1)}
                         disabled={idx === 0}
                         aria-label="위로 이동"
-                        className="p-1.5 rounded-md bg-card-2 text-ink-2 hover:text-white disabled:opacity-30"
+                        className="inline-flex items-center justify-center w-10 h-10 sm:w-9 sm:h-9 rounded-lg bg-card-2 text-ink-2 hover:text-white disabled:opacity-30"
                       >
-                        <ArrowUp className="w-4 h-4" />
+                        <ArrowUp className="w-5 h-5 sm:w-4 sm:h-4" />
                       </button>
                       <button
                         type="button"
                         onClick={() => moveSlot(idx, idx + 1)}
                         disabled={idx === lineupRows.length - 1}
                         aria-label="아래로 이동"
-                        className="p-1.5 rounded-md bg-card-2 text-ink-2 hover:text-white disabled:opacity-30"
+                        className="inline-flex items-center justify-center w-10 h-10 sm:w-9 sm:h-9 rounded-lg bg-card-2 text-ink-2 hover:text-white disabled:opacity-30"
                       >
-                        <ArrowDown className="w-4 h-4" />
+                        <ArrowDown className="w-5 h-5 sm:w-4 sm:h-4" />
                       </button>
                     </div>
                   </div>

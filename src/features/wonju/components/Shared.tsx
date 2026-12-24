@@ -190,12 +190,14 @@ export function HelpTip({
   text,
   label = '설명 보기',
   align = 'center',
-  className = ''
+  className = '',
+  buttonClassName = ''
 }: {
   text: string;
   label?: string;
   align?: 'left' | 'center' | 'right';
   className?: string;
+  buttonClassName?: string;
 }) {
   const [open, setOpen] = useState(false);
   const [pos, setPos] = useState<{ top: number; left: number; width: number } | null>(null);
@@ -284,7 +286,7 @@ export function HelpTip({
           // 부모 th/tr/div 의 Enter·Space 핸들러로 전파되지 않게 막는다
           if (e.key === 'Enter' || e.key === ' ') e.stopPropagation();
         }}
-        className="inline-flex items-center justify-center w-4 h-4 rounded-full bg-card-2 hover:bg-white/10 border border-line/80 text-[10px] font-black text-ink-2 hover:text-white leading-none shrink-0 transition-colors"
+        className={`inline-flex items-center justify-center w-4 h-4 rounded-full bg-card-2 hover:bg-white/10 border border-line/80 text-[10px] font-black text-ink-2 hover:text-white leading-none shrink-0 transition-colors ${buttonClassName}`}
       >
         ?
       </button>

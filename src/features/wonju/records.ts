@@ -90,20 +90,28 @@ export function buildSeasonEntries(batters: any[], baselines: BatterBaselines): 
   return entries;
 }
 
-export function buildCareerEntries(batters: any[], baselines: BatterBaselines): RecordEntry[] {
+// 통산 순위는 선택한 리그(북원 2부·영서 3부)의 시즌 기록만 합산한다.
+// family 를 넘기지 않으면 기존처럼 전체 리그 합산(토요리그 포함).
+function seasonsForFamily(seasons: any[], family?: RecordFamily) {
+  if (!family) return seasons;
+  return seasons.filter((s: any) => leagueFamily(s.league || '') === family);
+}
+
+export function buildCareerEntries(batters: any[], baselines: BatterBaselines, family?: RecordFamily): RecordEntry[] {
   return batters
-    .filter((player) => player.seasons.length > 0)
-    .map((player) => {
-      const stats = computeBatterStats(player.seasons, baselines);
-      const years = player.seasons.map((s: any) => Number(s.year));
+    .map((player) => ({ player, seasons: seasonsForFamily(player.seasons, family) }))
+    .filter(({ seasons }) => seasons.length > 0)
+    .map(({ player, seasons }) => {
+      const stats = computeBatterStats(seasons, baselines);
+      const years = seasons.map((s: any) => Number(s.year));
       const first = Math.min(...years);
       const last = Math.max(...years);
-      const latest = player.seasons[0];
+      const latest = seasons[0];
       return {
         player,
         year: '통산',
         competition: '전체',
-        family: '통산',
+        family: family ?? '통산',
         team: latest.team,
         period: first === last ? `${first}` : `${first}–${last}`,
         stats,
@@ -307,21 +315,23 @@ export function buildPitcherSeasonEntries(
 export function buildPitcherCareerEntries(
   pitchers: any[],
   eraBasis: number,
-  baselines: PitcherBaselines
+  baselines: PitcherBaselines,
+  family?: RecordFamily
 ): PitcherRecordEntry[] {
   return pitchers
-    .filter((player) => player.seasons.length > 0)
-    .map((player) => {
-      const stats = computePitcherStats(player.seasons, eraBasis, baselines);
-      const years = player.seasons.map((s: any) => Number(s.year));
+    .map((player) => ({ player, seasons: seasonsForFamily(player.seasons, family) }))
+    .filter(({ seasons }) => seasons.length > 0)
+    .map(({ player, seasons }) => {
+      const stats = computePitcherStats(seasons, eraBasis, baselines);
+      const years = seasons.map((s: any) => Number(s.year));
       const first = Math.min(...years);
       const last = Math.max(...years);
-      const latest = player.seasons[0];
+      const latest = seasons[0];
       return {
         player,
         year: '통산',
         competition: '전체',
-        family: '통산',
+        family: family ?? '통산',
         team: latest.team,
         period: first === last ? `${first}` : `${first}–${last}`,
         stats,

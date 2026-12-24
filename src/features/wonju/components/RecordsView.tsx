@@ -19,7 +19,7 @@ import {
   type RecordFamily
 } from '../records';
 import { PageHero, Pill } from './Chrome';
-import { MODES, initialRows, type Mode } from './records/recordsMeta';
+import { FAMILY_META, type Mode } from './records/recordsMeta';
 import { buildEnvTimeline } from './records/envTimeline';
 import { RecordsEnvTimeline } from './records/RecordsEnvTimeline';
 import { RecordsControls } from './records/RecordsControls';
@@ -71,10 +71,8 @@ export default function RecordsView({
   const [categoryKey, setCategoryKey] = useState<RecordCategory['key']>('avg');
   const [pitcherCatKey, setPitcherCatKey] = useState<PitcherRecordCategory['key']>('eraSafe');
   const [yearChoice, setYearChoice] = useState('');
-  // 역대 1위 보드와 구단 수비·타이틀 보드는 서로 다른 리그를 볼 수 있게 상태를 분리한다
-  const [leaderFamily, setLeaderFamily] = useState<RecordFamily>('북원');
-  const [titleFamily, setTitleFamily] = useState<RecordFamily>('북원');
-  const [limit, setLimit] = useState(initialRows('BATTER', 'year'));
+  // 리그 선택은 연도별·역대 1위·통산 순위 모두에서 공통으로 쓴다 (기본 북원 2부)
+  const [family, setFamily] = useState<RecordFamily>('북원');
   const [envOpen, setEnvOpen] = useState(false);
   const [recordsTab, setRecordsTab] = useState<'boards' | 'hof'>('boards');
   const [mathPriors, setMathPriors] = useState<MathPriorsData | null>(null);
@@ -125,21 +123,10 @@ export default function RecordsView({
     () => (position === 'BATTER' && mode !== 'career' ? buildSeasonEntries(batters, baselines) : []),
     [position, mode, batters, baselines]
   );
-  const careerEntries = useMemo(
-    () => (position === 'BATTER' && mode === 'career' ? buildCareerEntries(batters, baselines) : []),
-    [position, mode, batters, baselines]
-  );
   const pitcherSeasonEntries = useMemo(
     () =>
       position === 'PITCHER' && mode !== 'career'
         ? buildPitcherSeasonEntries(pitchers, eraBasis, pitcherBaselines)
-        : [],
-    [position, mode, pitchers, eraBasis, pitcherBaselines]
-  );
-  const pitcherCareerEntries = useMemo(
-    () =>
-      position === 'PITCHER' && mode === 'career'
-        ? buildPitcherCareerEntries(pitchers, eraBasis, pitcherBaselines)
         : [],
     [position, mode, pitchers, eraBasis, pitcherBaselines]
   );
@@ -153,6 +140,40 @@ export default function RecordsView({
   const year = yearChoice && years.includes(yearChoice) ? yearChoice : years[0] || '';
   const yearLoaded = !availableYears || availableYears.length === 0 || loadedYearSet.has(Number(year));
   const envSeasonCount = availableYears && availableYears.length > 0 ? availableYears.length : envTimeline.length;
+
+  // 연도별 모드: 선택 연도에 각 리그 기록이 있는지 확인해 없는 리그(예: 2011 영서)는 비활성·자동 보정한다
+  const familyAvailability = useMemo(() => {
+    if (mode !== 'year' || !yearLoaded) return undefined;
+    const entries = position === 'BATTER' ? seasonEntries : pitcherSeasonEntries;
+    const has: Record<RecordFamily, boolean> = { 북원: false, 영서: false };
+    for (const e of entries) {
+      if (e.year !== year) continue;
+      if (e.family === '북원' || e.family === '영서') has[e.family] = true;
+    }
+    return has;
+  }, [mode, yearLoaded, position, seasonEntries, pitcherSeasonEntries, year]);
+  const otherFamily = (f: RecordFamily): RecordFamily => (f === '북원' ? '영서' : '북원');
+  const effectiveFamily: RecordFamily =
+    familyAvailability && !familyAvailability[family] && familyAvailability[otherFamily(family)]
+      ? otherFamily(family)
+      : family;
+  const autoSwitchedNote =
+    mode === 'year' && yearLoaded && effectiveFamily !== family
+      ? `${year}년에는 ${FAMILY_META[family].league} 기록이 없어 ${FAMILY_META[effectiveFamily].league} 순위를 보여드립니다.`
+      : null;
+
+  // 통산 순위도 선택한 리그(북원 2부·영서 3부)의 시즌 기록만 합산한다.
+  const careerEntries = useMemo(
+    () => (position === 'BATTER' && mode === 'career' ? buildCareerEntries(batters, baselines, family) : []),
+    [position, mode, batters, baselines, family]
+  );
+  const pitcherCareerEntries = useMemo(
+    () =>
+      position === 'PITCHER' && mode === 'career'
+        ? buildPitcherCareerEntries(pitchers, eraBasis, pitcherBaselines, family)
+        : [],
+    [position, mode, pitchers, eraBasis, pitcherBaselines, family]
+  );
 
   // 선택 연도(시즌 모드) 또는 전체 연도(역대 1위·통산·연대기)를 지연 로딩한다
   useEffect(() => {
@@ -170,7 +191,6 @@ export default function RecordsView({
 
   const changeMode = (next: Mode) => {
     setMode(next);
-    setLimit(initialRows(position, next));
   };
 
   const careerRows = useMemo(
@@ -178,8 +198,8 @@ export default function RecordsView({
     [position, careerEntries, category]
   );
   const leaderRows = useMemo(
-    () => (position === 'BATTER' && mode === 'leaders' ? getYearLeaders(seasonEntries, leaderFamily, category) : []),
-    [position, mode, seasonEntries, leaderFamily, category]
+    () => (position === 'BATTER' && mode === 'leaders' ? getYearLeaders(seasonEntries, family, category) : []),
+    [position, mode, seasonEntries, family, category]
   );
   const pitcherCareerRows = useMemo(
     () => (position === 'PITCHER' ? rankPitcherEntries(pitcherCareerEntries, pitcherCategory) : []),
@@ -188,9 +208,9 @@ export default function RecordsView({
   const pitcherLeaderRows = useMemo(
     () =>
       position === 'PITCHER' && mode === 'leaders'
-        ? getPitcherYearLeaders(pitcherSeasonEntries, leaderFamily, pitcherCategory)
+        ? getPitcherYearLeaders(pitcherSeasonEntries, family, pitcherCategory)
         : [],
-    [position, mode, pitcherSeasonEntries, leaderFamily, pitcherCategory]
+    [position, mode, pitcherSeasonEntries, family, pitcherCategory]
   );
 
   return (
@@ -247,7 +267,8 @@ export default function RecordsView({
         />
 
         <p className="text-[11px] text-ink-3 leading-relaxed px-1">
-          ※ 역대 기록실의 리그 보드는 협회 공식 리그 구분(북원 2부·영서 3부)을 따릅니다. 2011시즌에만 별도 운영된 '토요리그'는 북원·영서 어느 부에도 속하지 않아 순위 보드에서 제외되고, 통산 기록에는 포함됩니다.
+          ※ 역대 기록실의 리그 보드는 협회 공식 리그 구분(북원 2부·영서 3부)을 따르며, 위의 리그 탭으로 선택한 리그 하나만 보여줍니다. 통산 순위도 선택한 리그의 시즌 기록만 합산합니다.
+          2011시즌에만 별도 운영된 '토요리그'는 북원·영서 어느 부에도 속하지 않아 연도별·통산 순위 어디에도 포함되지 않습니다.
         </p>
 
         {/* 컨트롤 */}
@@ -260,13 +281,13 @@ export default function RecordsView({
           years={years}
           year={year}
           setYearChoice={setYearChoice}
-          leaderFamily={leaderFamily}
-          setLeaderFamily={setLeaderFamily}
+          family={effectiveFamily}
+          setFamily={setFamily}
+          familyAvailability={familyAvailability}
           category={category}
           setCategoryKey={setCategoryKey}
           pitcherCategory={pitcherCategory}
           setPitcherCatKey={setPitcherCatKey}
-          setLimit={setLimit}
         />
 
         {mode !== 'year' && !allYearsLoaded && archiveLoading ? (
@@ -276,11 +297,10 @@ export default function RecordsView({
             mode={mode}
             year={year}
             yearLoaded={yearLoaded}
+            family={effectiveFamily}
+            autoSwitchedNote={autoSwitchedNote}
             seasonEntries={seasonEntries}
             category={category}
-            limit={limit}
-            setLimit={setLimit}
-            leaderFamily={leaderFamily}
             leaderRows={leaderRows}
             careerRows={careerRows}
             onOpenPlayer={onOpenPlayer}
@@ -290,11 +310,10 @@ export default function RecordsView({
             mode={mode}
             year={year}
             yearLoaded={yearLoaded}
+            family={effectiveFamily}
+            autoSwitchedNote={autoSwitchedNote}
             pitcherSeasonEntries={pitcherSeasonEntries}
             pitcherCategory={pitcherCategory}
-            limit={limit}
-            setLimit={setLimit}
-            leaderFamily={leaderFamily}
             pitcherLeaderRows={pitcherLeaderRows}
             pitcherCareerRows={pitcherCareerRows}
             onOpenPlayer={onOpenPlayer}

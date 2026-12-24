@@ -1,5 +1,5 @@
-import type { ReactNode } from 'react';
-import { ChevronDown, ChevronUp } from 'lucide-react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { formatInnings, formatRate } from '../../domain';
 import type {
   PitcherRecordCategory,
@@ -19,7 +19,46 @@ export type Column = {
   render: (row: RankedEntry) => ReactNode;
 };
 
+type ColumnDef = {
+  key: string;
+  label: string;
+  align?: 'left' | 'right';
+  className?: string;
+  render: (row: any) => ReactNode;
+};
+
 const num = (value: number) => <span className="tabular-nums">{value}</span>;
+
+/** 모바일 컴팩트 목록에서 쓰는 짧은 열 이름 */
+const SHORT_LABEL: Record<string, string> = {
+  rank: '순위',
+  year: '연도',
+  player: '선수',
+  team: '소속',
+  period: '기간',
+  ab: '타수',
+  h: '안타',
+  avg: '타율',
+  hr: '홈런',
+  hrOtf: '장외홈런',
+  hrG: '그라운드홈런',
+  rbi: '타점',
+  r: '득점',
+  sb: '도루',
+  obp: '출루율',
+  ops: 'OPS',
+  outs: '이닝',
+  w: '승',
+  so: '탈삼진',
+  eraSafe: 'ERA',
+  sv: '세이브',
+  hld: '홀드',
+  npTotal: '투구수',
+  whipSafe: 'WHIP',
+  winPctSafe: '승률'
+};
+
+const shortLabel = (col: ColumnDef) => SHORT_LABEL[col.key] || col.label;
 
 export function buildColumns(
   mode: Mode,
@@ -297,92 +336,277 @@ export function buildPitcherColumns(mode: Mode, category: PitcherRecordCategory,
   return [...lead, ...middle, ...period, ...stats, ...extra];
 }
 
+// ============================================================================
+// 모바일(<640px) 컴팩트 목록 — 순위 | 선수·소속 | 핵심 수치 가 한 화면에
+// ============================================================================
+function MobileRecordList({
+  columns,
+  rows,
+  onOpen,
+  primaryKey
+}: {
+  columns: ColumnDef[];
+  rows: any[];
+  onOpen: (playerId: string) => void;
+  primaryKey?: string;
+}) {
+  const leadCol = columns.find((c) => c.key === 'rank' || c.key === 'year') || columns[0];
+  const primaryCol = columns.find((c) => c.key === primaryKey) || columns[columns.length - 1];
+  const secondaryCols = columns.filter(
+    (c) =>
+      c.key !== leadCol.key &&
+      c.key !== 'player' &&
+      c.key !== 'team' &&
+      c.key !== 'period' &&
+      c.key !== primaryCol.key
+  );
+
+  return (
+    <div className="sm:hidden" data-mobile-records>
+      <div className="grid grid-cols-[34px_minmax(0,1fr)_auto] items-center gap-2 rounded-t-md bg-black/25 px-1.5 py-1.5 text-[11px] font-semibold text-ink-2">
+        <span className="text-center">{leadCol.key === 'year' ? '연도' : '순위'}</span>
+        <span>선수 · 소속</span>
+        <span className="text-right">{shortLabel(primaryCol)}</span>
+      </div>
+      <ul className="divide-y divide-canvas">
+        {rows.map((row) => {
+          const baseTeam = row.year === '통산' && row.period ? `${row.team} · ${row.period}` : row.team;
+          const comp = String(row.competition || '').replace(/^\d{4}\s*/, '');
+          const showComp = !!comp && comp !== `${row.family}리그` && comp !== '전체';
+          const teamLine = [baseTeam, showComp ? comp : null].filter(Boolean).join(' · ');
+          return (
+            <li key={`${row.player.id}-${row.year}-${row.competition}`}>
+              <div
+                {...rowActivateProps(() => onOpen(row.player.id), `${row.player.name} 선수 도감 열기`)}
+                data-mobile-row
+                data-rank={row.rank}
+                className="grid w-full grid-cols-[34px_minmax(0,1fr)_auto] items-center gap-2 px-1.5 py-2.5 cursor-pointer hover:bg-white/[0.04] focus-visible:bg-white/[0.06] focus-visible:outline focus-visible:outline-1 focus-visible:outline-brand transition-colors"
+              >
+                <span className="text-center">
+                  {leadCol.key === 'year' ? (
+                    <span className="font-mono text-[15px] font-black text-white tabular-nums">{row.year}</span>
+                  ) : (
+                    leadCol.render(row)
+                  )}
+                </span>
+                <div className="min-w-0">
+                  <div className="flex items-center gap-1.5">
+                    <span className="truncate text-[15px] font-bold leading-tight text-white">{row.player.name}</span>
+                    {row.ties > 0 && <span className="shrink-0 text-[10px] text-ink-3">외 {row.ties}명</span>}
+                  </div>
+                  <div className="truncate text-[11px] leading-snug text-ink-2" title={teamLine}>
+                    {teamLine}
+                  </div>
+                  {secondaryCols.length > 0 && (
+                    <div className="mt-0.5 flex flex-wrap items-center gap-x-1.5 text-[10.5px] leading-tight text-ink-3 tabular-nums">
+                      {secondaryCols.map((c) => (
+                        <span key={c.key} className="whitespace-nowrap">
+                          <span className="text-ink-3/80">{shortLabel(c)}</span> {c.render(row)}
+                        </span>
+                      ))}
+                    </div>
+                  )}
+                </div>
+                <div className="shrink-0 text-right leading-none text-amber-300 [&_span]:font-black">
+                  <div className="text-[20px] font-black leading-none tabular-nums">{primaryCol.render(row)}</div>
+                </div>
+              </div>
+            </li>
+          );
+        })}
+      </ul>
+    </div>
+  );
+}
+
 export function RecordTable({
   columns,
   rows,
   onOpen,
-  emptyText
+  emptyText,
+  mobilePrimaryKey
 }: {
-  columns: { key: string; label: string; align?: 'left' | 'right'; className?: string; render: (row: any) => ReactNode }[];
+  columns: ColumnDef[];
   rows: any[];
   onOpen: (playerId: string) => void;
   emptyText: string;
+  mobilePrimaryKey?: string;
 }) {
   if (rows.length === 0) {
     return <p className="py-10 text-center text-sm text-ink-3">{emptyText}</p>;
   }
   return (
-    <div className="overflow-x-auto overscroll-x-contain -mx-1 px-1">
-      <table className="w-full border-collapse min-w-[520px] sm:min-w-0 tabular-nums">
-        <thead>
-          <tr className="h-[30px] bg-black/25 text-[11px] sm:text-xs text-ink-2">
-            {columns.map((col) => (
-              <th
-                key={col.key}
-                className={`px-1.5 sm:px-2 font-medium whitespace-nowrap ${col.align === 'right' ? 'text-right' : 'text-left'} ${col.className || ''}`}
-              >
-                {col.label}
-              </th>
-            ))}
-          </tr>
-        </thead>
-        <tbody className="divide-y divide-canvas">
-          {rows.map((row) => (
-            <tr
-              key={`${row.player.id}-${row.year}-${row.competition}`}
-              {...rowActivateProps(() => onOpen(row.player.id), `${row.player.name} 선수 도감 열기`)}
-              className="h-12 cursor-pointer hover:bg-white/[0.04] focus-visible:bg-white/[0.06] focus-visible:outline focus-visible:outline-1 focus-visible:outline-brand transition-colors"
-            >
+    <>
+      <MobileRecordList columns={columns} rows={rows} onOpen={onOpen} primaryKey={mobilePrimaryKey} />
+      <div className="hidden sm:block overflow-x-auto overscroll-x-contain -mx-1 px-1">
+        <table className="w-full border-collapse min-w-[520px] tabular-nums">
+          <thead>
+            <tr className="h-[30px] bg-black/25 text-[11px] sm:text-xs text-ink-2">
               {columns.map((col) => (
-                <td key={col.key} className={`px-1.5 sm:px-2 ${col.align === 'right' ? 'text-right' : 'text-left'} text-xs sm:text-sm ${col.className || ''}`}>
-                  {col.render(row)}
-                </td>
+                <th
+                  key={col.key}
+                  className={`px-1.5 sm:px-2 font-medium whitespace-nowrap ${col.align === 'right' ? 'text-right' : 'text-left'} ${col.className || ''}`}
+                >
+                  {col.label}
+                </th>
               ))}
             </tr>
-          ))}
-        </tbody>
-      </table>
+          </thead>
+          <tbody className="divide-y divide-canvas">
+            {rows.map((row) => (
+              <tr
+                key={`${row.player.id}-${row.year}-${row.competition}`}
+                {...rowActivateProps(() => onOpen(row.player.id), `${row.player.name} 선수 도감 열기`)}
+                className="h-12 cursor-pointer hover:bg-white/[0.04] focus-visible:bg-white/[0.06] focus-visible:outline focus-visible:outline-1 focus-visible:outline-brand transition-colors"
+              >
+                {columns.map((col) => (
+                  <td key={col.key} className={`px-1.5 sm:px-2 ${col.align === 'right' ? 'text-right' : 'text-left'} text-xs sm:text-sm ${col.className || ''}`}>
+                    {col.render(row)}
+                  </td>
+                ))}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </>
+  );
+}
+
+// ============================================================================
+// 선배님 친화 페이지네이션 — ‹ 이전 | 1 / N | 다음 › (높이 44px+, 다크 네이비 + 시안)
+// ============================================================================
+export function RecordPagination({
+  page,
+  totalPages,
+  total,
+  pageSize,
+  onChange,
+  subLabel
+}: {
+  page: number;
+  totalPages: number;
+  total: number;
+  pageSize: number;
+  onChange: (next: number) => void;
+  /** 중앙 보조 문구. 없으면 '1–10위 · 총 47명' */
+  subLabel?: string;
+}) {
+  const from = total === 0 ? 0 : (page - 1) * pageSize + 1;
+  const to = Math.min(page * pageSize, total);
+  const prevDisabled = page <= 1;
+  const nextDisabled = page >= totalPages;
+  const btnCls =
+    'inline-flex min-h-[46px] flex-1 sm:flex-none sm:min-w-[104px] items-center justify-center gap-1 rounded-lg border border-cyan-400/45 bg-cyan-500/15 px-3 text-[14px] font-black text-cyan-50 transition-colors hover:bg-cyan-500/25 active:bg-cyan-500/35 focus-visible:outline focus-visible:outline-2 focus-visible:outline-cyan-300 disabled:cursor-not-allowed disabled:border-white/10 disabled:bg-white/[0.03] disabled:text-ink-3';
+
+  return (
+    <div
+      className="mt-3 flex items-center justify-between gap-1.5 rounded-xl border border-cyan-400/30 bg-[#0a1730] p-1.5 sm:p-2"
+      data-records-pagination
+      data-page={page}
+      data-total-pages={totalPages}
+    >
+      <button
+        type="button"
+        onClick={() => onChange(page - 1)}
+        disabled={prevDisabled}
+        aria-label="이전 페이지"
+        className={btnCls}
+      >
+        <ChevronLeft className="w-4 h-4 shrink-0" aria-hidden="true" /> 이전
+      </button>
+      <div className="min-w-0 px-1 text-center leading-tight" aria-live="polite">
+        <div className="font-mono text-[16px] font-black tracking-tight text-white tabular-nums">
+          {page} / {totalPages}
+        </div>
+        <div className="whitespace-nowrap text-[10px] font-semibold text-cyan-200/80 tabular-nums">
+          {subLabel ?? `${from}–${to}위 · 총 ${total.toLocaleString()}명`}
+        </div>
+      </div>
+      <button
+        type="button"
+        onClick={() => onChange(page + 1)}
+        disabled={nextDisabled}
+        aria-label="다음 페이지"
+        className={btnCls}
+      >
+        다음 <ChevronRight className="w-4 h-4 shrink-0" aria-hidden="true" />
+      </button>
     </div>
   );
 }
 
-export function ShowMore({
-  shown,
-  total,
-  step,
-  onMore,
-  onCollapse
+/**
+ * 10명 단위로 잘라 보여주는 기록 표 + 페이지네이션.
+ * - resetKey(리그·연도·부문·모드·선수/투수)가 바뀌면 자동으로 1페이지로 리셋
+ * - 페이지를 넘기면 가장 가까운 순위 카드(section) 상단으로 부드럽게 스크롤
+ */
+export function PaginatedRecordTable({
+  columns,
+  rows,
+  onOpen,
+  emptyText,
+  primaryKey,
+  resetKey,
+  pageSize = 10,
+  subLabelBuilder
 }: {
-  shown: number;
-  total: number;
-  step: number;
-  onMore: () => void;
-  /** 펼침이 끝났을 때 '접기' 버튼을 노출하려면 전달 */
-  onCollapse?: () => void;
+  columns: ColumnDef[];
+  rows: any[];
+  onOpen: (playerId: string) => void;
+  emptyText: string;
+  primaryKey: string;
+  resetKey: string;
+  pageSize?: number;
+  subLabelBuilder?: (from: number, to: number, total: number) => string;
 }) {
-  if (shown >= total) {
-    if (!onCollapse) return null;
-    return (
-      <button
-        type="button"
-        onClick={onCollapse}
-        aria-expanded="true"
-        className="mt-2 w-full min-h-[44px] rounded-xl border border-line/70 bg-card-2/80 hover:bg-white/[0.07] text-[13px] font-bold text-ink-2 hover:text-white inline-flex items-center justify-center gap-1.5 transition-colors"
-      >
-        <ChevronUp className="w-4 h-4" />
-        접기
-      </button>
-    );
+  const [page, setPage] = useState(1);
+  const wrapRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    setPage(1);
+  }, [resetKey]);
+
+  const total = rows.length;
+  const totalPages = Math.max(1, Math.ceil(total / pageSize));
+  const safePage = Math.min(Math.max(1, page), totalPages);
+  const start = (safePage - 1) * pageSize;
+  const pageRows = rows.slice(start, start + pageSize);
+
+  const handleChange = (next: number) => {
+    const clamped = Math.min(Math.max(1, next), totalPages);
+    if (clamped === safePage) return;
+    setPage(clamped);
+    requestAnimationFrame(() => {
+      const card = wrapRef.current?.closest('section');
+      card?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    });
+  };
+
+  if (total === 0) {
+    return <p className="py-10 text-center text-sm text-ink-3">{emptyText}</p>;
   }
+
+  const from = start + 1;
+  const to = Math.min(start + pageSize, total);
+
   return (
-    <button
-      type="button"
-      onClick={onMore}
-      aria-expanded="false"
-      className="group mt-2 w-full min-h-[44px] rounded-xl border border-brand/35 bg-gradient-to-r from-brand/15 via-sky-500/10 to-transparent hover:from-brand/25 hover:border-brand/60 text-[13px] font-bold text-brand-soft hover:text-white inline-flex items-center justify-center gap-1.5 transition-colors"
-    >
-      <ChevronDown className="w-4 h-4 transition-transform group-hover:translate-y-0.5" />
-      더보기 (+{Math.min(step, total - shown).toLocaleString()}명)
-    </button>
+    <div ref={wrapRef}>
+      <RecordTable
+        columns={columns}
+        rows={pageRows}
+        onOpen={onOpen}
+        emptyText={emptyText}
+        mobilePrimaryKey={primaryKey}
+      />
+      <RecordPagination
+        page={safePage}
+        totalPages={totalPages}
+        total={total}
+        pageSize={pageSize}
+        onChange={handleChange}
+        subLabel={subLabelBuilder ? subLabelBuilder(from, to, total) : undefined}
+      />
+    </div>
   );
 }

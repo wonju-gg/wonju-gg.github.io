@@ -1,5 +1,8 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { rowActivateProps } from '../Shared';
+import { RecordPagination } from './recordColumns';
+
+const PO_PAGE_SIZE = 8;
 
 export type RecordsPlayoffSummaryProps = {
   playoffSummary: any;
@@ -52,9 +55,11 @@ function statLeagues(row: any, statKey: string): string[] {
   return Array.isArray(row?.lg) ? row.lg.map(String) : [];
 }
 
-/** 가을야구(포스트시즌): 북원/영서 탭 · 역대 우승·준우승 · 통산 홈런/탈삼진 순위(리그 표기) */
+/** 가을야구(포스트시즌): 북원/영서 탭 · 역대 우승·준우승(최신순·페이지네이션) · 통산 홈런/탈삼진 순위(리그 표기) */
 export function RecordsPlayoffSummary({ playoffSummary, onOpenPlayer }: RecordsPlayoffSummaryProps) {
   const [poLeague, setPoLeague] = useState<PlayoffLeagues>('북원');
+  const [poPage, setPoPage] = useState(1);
+  const sectionRef = useRef<HTMLElement>(null);
   if (!playoffSummary) return null;
 
   const byLeague = playoffSummary.byLeague || {};
@@ -62,12 +67,41 @@ export function RecordsPlayoffSummary({ playoffSummary, onOpenPlayer }: RecordsP
   const battingTopHr = leagueData?.battingTopHr || [];
   const pitchingTopSo = leagueData?.pitchingTopSo || [];
   const allChampions = (playoffSummary.champions || []) as any[];
-  const champions = allChampions.filter((c) => championFamily(c) === poLeague);
+  // 최신순 (2026 → 2025 → … → 2011). 같은 해 복수 리그(클래식·첼린저)는 라벨순 유지.
+  const champions = allChampions
+    .filter((c) => championFamily(c) === poLeague)
+    .slice()
+    .sort(
+      (a, b) =>
+        Number(b.season) - Number(a.season) ||
+        String(a.league_label || '').localeCompare(String(b.league_label || ''), 'ko')
+    );
+  const totalChampPages = Math.max(1, Math.ceil(champions.length / PO_PAGE_SIZE));
+  const safePoPage = Math.min(Math.max(1, poPage), totalChampPages);
+  const poStart = (safePoPage - 1) * PO_PAGE_SIZE;
+  const pageChampions = champions.slice(poStart, poStart + PO_PAGE_SIZE);
   const games = leagueData?.games;
+
+  const changePoLeague = (next: PlayoffLeagues) => {
+    setPoLeague(next);
+    setPoPage(1);
+  };
+
+  const changePoPage = (next: number) => {
+    const clamped = Math.min(Math.max(1, next), totalChampPages);
+    if (clamped === safePoPage) return;
+    setPoPage(clamped);
+    requestAnimationFrame(() => {
+      sectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    });
+  };
 
   return (
     <>
-      <section className="bg-card border border-line/80 rounded-xl p-4 sm:p-5 space-y-3">
+      <section
+        ref={sectionRef}
+        className="bg-card border border-line/80 rounded-xl p-4 sm:p-5 space-y-3 scroll-mt-3 sm:scroll-mt-[64px]"
+      >
         <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
           <div className="flex flex-wrap items-center gap-2">
             <h2 className="text-base sm:text-lg font-bold text-white tracking-tight">🏆 포스트시즌(가을야구)</h2>
@@ -82,7 +116,7 @@ export function RecordsPlayoffSummary({ playoffSummary, onOpenPlayer }: RecordsP
                   type="button"
                   role="tab"
                   aria-selected={poLeague === t.key}
-                  onClick={() => setPoLeague(t.key)}
+                  onClick={() => changePoLeague(t.key)}
                   className={`px-2.5 py-1 rounded-md text-[11px] font-bold transition-colors ${
                     poLeague === t.key ? 'bg-brand text-white' : 'text-ink-3 hover:text-white'
                   }`}
@@ -105,11 +139,14 @@ export function RecordsPlayoffSummary({ playoffSummary, onOpenPlayer }: RecordsP
                 {`${poLeague} ${leagueData?.games ?? 0}경기 · 결승 ${champions.length}회`}
               </span>
             </p>
-            <div className="max-h-72 overflow-y-auto rounded-lg border border-line/60 divide-y divide-line/40">
-              {champions.map((c: any, i: number) => {
+            <div className="rounded-lg border border-line/60 divide-y divide-line/40">
+              {champions.length === 0 && (
+                <p className="px-2.5 py-6 text-center text-[11.5px] text-ink-3">우승·준우승 기록이 없습니다.</p>
+              )}
+              {pageChampions.map((c: any, i: number) => {
                 const fam = championFamily(c);
                 return (
-                  <div key={i} className="px-2.5 py-1.5 text-[11.5px] space-y-0.5">
+                  <div key={`${c.season}-${c.league_label || i}`} className="px-2.5 py-1.5 text-[11.5px] space-y-0.5">
                     <div className="flex items-center gap-1.5">
                       <span className="text-ink-3 font-mono tabular-nums shrink-0">{c.season}</span>
                       <span className={`shrink-0 px-1.5 rounded border text-[10px] font-bold leading-5 ${lgBadgeCls(fam)}`}>
@@ -128,6 +165,16 @@ export function RecordsPlayoffSummary({ playoffSummary, onOpenPlayer }: RecordsP
                 );
               })}
             </div>
+            {champions.length > 0 && (
+              <RecordPagination
+                page={safePoPage}
+                totalPages={totalChampPages}
+                total={champions.length}
+                pageSize={PO_PAGE_SIZE}
+                onChange={changePoPage}
+                subLabel={`최신순 ${poStart + 1}–${Math.min(poStart + PO_PAGE_SIZE, champions.length)} · 총 ${champions.length}회`}
+              />
+            )}
           </div>
 
           <div className="space-y-3">

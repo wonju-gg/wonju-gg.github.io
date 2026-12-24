@@ -11,19 +11,15 @@
   ],
   "batter": {
     "tierThresholds": {
-      "S+": 75.9,
-      "S": 68.6,
-      "A+": 61.3,
-      "A": 54.8,
-      "B+": 48.2,
-      "B": 41.4
+      "S+": 90.0,
+      "S": 82.7,
+      "A+": 71.8,
+      "A": 60.1,
+      "B+": 47.4,
+      "B": 34.1
     },
     "weights": {
-      "ops": 0.42,
-      "isop": 0.2,
-      "eye": 0.18,
-      "rbiPerG": 0.1,
-      "sbPerG": 0.1
+      "ebWoba": 1.0
     },
     "shrinkageK": {
       "season": 25,
@@ -34,26 +30,24 @@
       "minPaCareer": 300
     },
     "unrankedPolicy": "UNRANKED",
-    "weightsNote": "AVG(20%)가 OPS(35%) 안에 이중 반영되던 문제를 제거(2026-12-24 수리통계 감사) — ops 0.42/isop 0.20/eye 0.18/rbi 0.10/sb 0.10",
-    "thresholdsNote": "전체 규정타석(4,496) 분포 상위 3/8/18/32/50/72% 분위수 기준 재정비"
+    "weightsNote": "EB-wOBA 단일 공식(2026-12-24): 연도·리그 보정 wOBA(출루·장타·선구안)를 규정 풀 평균으로 소표본 수축(PA/(PA+25·통산 60)) — 타점(RBI)·도루(SB) 제외, 타율/장타 이중계상 제거",
+    "thresholdsNote": "새 EB-wOBA 점수 분포(2008~2026, 2010 제외 규정 충족 시즌 4,496행)의 상위 3/8/18/32/50/72% 분위수로 재산출"
   },
   "pitcher": {
     "tierThresholds": {
       "basisInnings": 7,
-      "S+": 78,
-      "S": 71,
-      "A+": 64,
-      "A": 57,
-      "B+": 50,
-      "B": 43
+      "S+": 79.0,
+      "S": 72.7,
+      "A+": 66.5,
+      "A": 59.3,
+      "B+": 51.8,
+      "B": 40.6
     },
     "weights": {
-      "era": 0.35,
-      "whip": 0.25,
-      "k9": 0.2,
-      "bb9": 0.1,
-      "stamina": 0.05,
-      "winImpact": 0.05
+      "fip": 0.45,
+      "era": 0.3,
+      "whip": 0.15,
+      "stamina": 0.1
     },
     "shrinkageK": {
       "season": 36,
@@ -63,7 +57,10 @@
       "minOutsSeason": 45,
       "minOutsCareer": 180
     },
-    "unrankedPolicy": "UNRANKED"
+    "unrankedPolicy": "UNRANKED",
+    "weightsNote": "정석 투수 공식(2026-12-24): FIP7 45% + ERA7 30% + WHIP 15% + 이닝 소화 10% — 승패(winImp) 0%, K/9·BB/9는 FIP7 안에 반영되어 중복 제거",
+    "thresholdsNote": "새 투수 점수 분포(2008~2026, 2010 제외 규정 충족 시즌 438행)의 상위 3/8/18/32/50/72% 분위수로 재산출",
+    "popNote": "WONJU_PITCHER_POP.fip7 낡은 상수([5.437,1.153]/[6.309,1.617])를 실측([7.6714,1.5842]/[8.354,1.6158])으로 교체; 7이닝 FIP7 = core/IP × (7/9) + cFIP7(7.844)"
   },
   "schema": {
     "player": {

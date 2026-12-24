@@ -72,7 +72,8 @@ export const BATTER_GLOSSARY = [
   { term: '순장타율', abbr: 'IsoP', desc: '장타율에서 타율을 뺀 값. 안타가 얼마나 멀리 나갔는지(순수 장타력)를 보여줍니다.' },
   { term: '인플레이 타율', abbr: 'BABIP', desc: '홈런·삼진을 제외하고, 그라운드 안에 들어간 타구(땅볼·뜬공·라이너)가 안타가 된 비율입니다. 원주 리그 평균은 약 .436으로 프로 야구(.300~.330)보다 높습니다. 이 평균보다 크게 높으면 운이 따랐을 수 있습니다.' },
   { term: '가중출루율 (추정)', abbr: 'wOBA', desc: '안타 종류(단타·2루타·3루타·홈런)와 볼넷·사구에 서로 다른 가중치를 둔 출루 지표입니다. 원주 리그는 MLB 표준 가중치를 빌려 쓴 추정치입니다.' },
-  { term: '조정득점창출력 (추정)', abbr: 'wRC+', desc: '연도·리그(북원/영서) 평균을 100으로 놓고 득점 생산력을 비교합니다. 120이면 평균보다 20% 더 생산적입니다. 리그 기록 기반 추정치이며 수비·주루 상황은 반영하지 않습니다.' }
+  { term: '조정득점창출력 (추정)', abbr: 'wRC+', desc: '연도·리그(북원/영서) 평균을 100으로 놓고 득점 생산력을 비교합니다. 120이면 평균보다 20% 더 생산적입니다. 리그 기록 기반 추정치이며 수비·주루 상황은 반영하지 않습니다.' },
+  { term: 'EB-wOBA (티어 점수 기준)', abbr: 'EB-wOBA', desc: '연도·리그 평균을 보정한 가중출루율(wOBA)을 표본 수로 한 번 더 보정(수축)한 값입니다. 타자 티어 점수(W-Score)는 이 값만으로 매기며, 타점·도루 같은 팀 상황 지표는 제외합니다.' }
 ];
 
 export const PITCHER_GLOSSARY = [
@@ -765,7 +766,8 @@ export function TierGuideModal({ open, onClose }: { open: boolean; onClose: () =
   if (!open) return null;
 
   const bt = TIER_RULE_SUMMARY.batter.thresholds as Record<string, number>;
-  const pt = TIER_RULE_SUMMARY.pitcher as Record<string, number>;
+  const pt = TIER_RULE_SUMMARY.pitcher as unknown as Record<string, number>;
+  const ptT = TIER_RULE_SUMMARY.pitcher.thresholds as Record<string, number>;
 
   const safeTotal = Math.max(1, Math.min(40, Number(totalGames) || 0));
   const safeForfeit = Math.max(0, Math.min(safeTotal - 1, Number(forfeitGames) || 0));
@@ -779,31 +781,48 @@ export function TierGuideModal({ open, onClose }: { open: boolean; onClose: () =
   const hasPlayoffRoundingGap = officialGames % playoffDivisor !== 0;
 
   const batterWeights = [
-    { name: '출루+장타 (OPS)', weight: '35%', avg: '시즌 1.066 · 통산 .976', desc: '살아나가는 능력과 장타력을 합친 타격 핵심' },
-    { name: '타율 (AVG)', weight: '20%', avg: '시즌 .401 · 통산 .366', desc: '안타를 만들어내는 정교한 컨택 능력' },
-    { name: '순장타율 (IsoP)', weight: '15%', avg: '시즌 .167 · 통산 .137', desc: '단타를 뺀 순수 장타력 (장타율 − 타율)' },
-    { name: '볼삼비 (BB/K)', weight: '15%', avg: '시즌 2.18 · 통산 1.47', desc: '삼진 1개당 볼넷 비율 (선구안·눈야구)' },
-    { name: '경기당 타점 (RBI/G)', weight: '7.5%', avg: '시즌 0.87 · 통산 0.71', desc: '주자를 홈으로 불러들이는 해결사 능력' },
-    { name: '경기당 도루 (SB/G)', weight: '7.5%', avg: '시즌 0.75 · 통산 0.65', desc: '베이스를 훔쳐 득점권을 만드는 주루력' }
+    {
+      name: 'EB-wOBA (개인 득점 기여도)',
+      weight: '100%',
+      avg: '시즌 .464 · 통산 .454',
+      desc: '단타·2루타·3루타·홈런·볼넷·사구에 실제 득점 가치를 매긴 wOBA(출루·장타·선구안)를 연도·리그 평균으로 보정하고, 표본이 적으면 평균으로 수축한 값'
+    },
+    {
+      name: 'wOBA 선형 가중치',
+      weight: '원주 실측',
+      avg: '1B .89 · 2B 1.27 · 3B 1.62 · HR 2.10 · BB .69 · HBP .72',
+      desc: '안타 종류와 볼넷·사구마다 득점 가치를 다르게 주는 정석 가중치 (분모 = 타수+볼넷−고의사구+희생플라이+사구)'
+    },
+    {
+      name: '연도·리그 보정',
+      weight: '보정',
+      avg: '2008~2026, 2010 제외 전체 평균 wOBA .439',
+      desc: '매 시즌·북원/영서 평균 wOBA와의 차이를 원주 전체 평균 기준으로 환산해 시대·리그 차이를 맞춥니다.'
+    },
+    {
+      name: '제외: 타점(RBI) · 도루(SB)',
+      weight: '0%',
+      avg: '팀 상황 지표',
+      desc: '타점은 앞 타자 출루 운, 도루는 팀 전술·상대 투수 운이 섞입니다. 순수 개인 득점 기여도에서 빼고 참고 지표로만 표시합니다.'
+    }
   ];
 
   const pitcherWeights = [
-    { name: '평균자책 (ERA·7회)', weight: '25%', avg: '시즌 7.74 · 통산 9.87', desc: '7이닝 기준 자책점 (낮을수록 우수)' },
-    { name: '이닝당 주자 (WHIP)', weight: '25%', avg: '시즌 2.36 · 통산 2.79', desc: '이닝당 안타+볼넷 허용 억제력' },
-    { name: '수비무관 자책 (FIP)', weight: '15%', avg: '시즌 5.44 · 통산 6.31', desc: '야수 실책 운을 덜어낸 삼진·볼넷·피홈런 투구 본질' },
-    { name: '9이닝 삼진 (K/9)', weight: '15%', avg: '시즌 7.36 · 통산 7.22', desc: '타자를 압도해 삼진으로 돌려세우는 구위' },
-    { name: '9이닝 볼넷 (BB/9)', weight: '10%', avg: '시즌 5.41 · 통산 8.07', desc: '볼넷을 줄이는 제구 안정감 (낮을수록 우수)' },
-    { name: '이닝 소화 · 승기여', weight: '10%', avg: '시즌 3.6이닝/경기', desc: '경기당 투구 이닝(5%) + 승률·세이브·홀드(5%)' }
+    { name: '수비무관 자책 (FIP7)', weight: '45%', avg: '시즌 7.67 · 통산 8.35', desc: '홈런·볼넷·사구·삼진만으로 계산한 7이닝 환산 실력 (수비·실책 운 제거)' },
+    { name: '평균자책 (ERA7)', weight: '30%', avg: '시즌 7.75 · 통산 9.46', desc: '7이닝 기준 실제 자책점 (낮을수록 우수)' },
+    { name: '이닝당 주자 (WHIP)', weight: '15%', avg: '시즌 2.36 · 통산 2.70', desc: '이닝당 안타+볼넷 허용 억제력 (낮을수록 우수)' },
+    { name: '이닝 소화', weight: '10%', avg: '시즌 3.58 · 통산 2.74이닝/경기', desc: '경기당 투구 이닝 — 경기를 길게 책임지는 체력' },
+    { name: '제외: 승패(승률·세이브·홀드)', weight: '0%', avg: '팀 타선 운', desc: '잘 던져도 팀이 못 치면 패전이라 승패는 뺍니다. K/9·BB/9는 FIP7 안에 이미 들어 있어 중복 채점하지 않습니다.' }
   ];
 
   const tierRows = [
-    { tier: 'S+' as TierGrade, cut: `${bt['S+']}점+`, cls: 'text-rose-300' },
-    { tier: 'S' as TierGrade, cut: `${bt.S}점+`, cls: 'text-amber-300' },
-    { tier: 'A+' as TierGrade, cut: `${bt['A+']}점+`, cls: 'text-cyan-300' },
-    { tier: 'A' as TierGrade, cut: `${bt.A}점+`, cls: 'text-brand-soft' },
-    { tier: 'B+' as TierGrade, cut: `${bt['B+']}점+`, cls: 'text-emerald-300' },
-    { tier: 'B' as TierGrade, cut: `${bt.B}점+`, cls: 'text-teal-300' },
-    { tier: 'C' as TierGrade, cut: `${bt.B}점 미만`, cls: 'text-slate-300' }
+    { tier: 'S+' as TierGrade, cut: `${bt['S+']}점+`, cutP: `${ptT['S+']}점+`, cls: 'text-rose-300' },
+    { tier: 'S' as TierGrade, cut: `${bt.S}점+`, cutP: `${ptT.S}점+`, cls: 'text-amber-300' },
+    { tier: 'A+' as TierGrade, cut: `${bt['A+']}점+`, cutP: `${ptT['A+']}점+`, cls: 'text-cyan-300' },
+    { tier: 'A' as TierGrade, cut: `${bt.A}점+`, cutP: `${ptT.A}점+`, cls: 'text-brand-soft' },
+    { tier: 'B+' as TierGrade, cut: `${bt['B+']}점+`, cutP: `${ptT['B+']}점+`, cls: 'text-emerald-300' },
+    { tier: 'B' as TierGrade, cut: `${bt.B}점+`, cutP: `${ptT.B}점+`, cls: 'text-teal-300' },
+    { tier: 'C' as TierGrade, cut: `${bt.B}점 미만`, cutP: `${ptT.B}점 미만`, cls: 'text-slate-300' }
   ];
 
   return (
@@ -847,9 +866,19 @@ export function TierGuideModal({ open, onClose }: { open: boolean; onClose: () =
               <span className="text-[11px] font-bold px-2 py-0.5 rounded bg-brand/20 text-brand-soft">타자·투수 공통 평균 = 50.0점</span>
             </div>
             <p className="text-ink-2 leading-relaxed">
-              원주시 18시즌 실측 규정 충족자 분포(Z-score)를 바탕으로, 타자와 투수 모두 <strong className="text-white">원주 리그 평균 = 50.0점</strong>이 되도록
-              표준화한 뒤 소표본 수축을 거쳐 <strong className="text-white">W-Score(0–100점)</strong> 및 <strong className="text-white">20–80 스케일</strong>을 산출합니다.
+              원주시 2008~2026, 2010 제외 실측 규정 충족자 분포를 바탕으로, 타자와 투수 모두 <strong className="text-white">규정 풀 평균 = 50.0점</strong>이 되도록
+              표준화한 뒤 소표본 수축을 거쳐 <strong className="text-white">W-Score(0–100점)</strong> 및 <strong className="text-white">20–80 스케일</strong>(50 + (점수 − 50) × 0.9)을 산출합니다.
             </p>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+              <div className="bg-card rounded-lg p-2.5 border border-amber-400/25">
+                <p className="text-[11px] font-bold text-amber-300">타자 티어 = EB-wOBA</p>
+                <p className="text-[11px] text-ink-2 leading-relaxed mt-1">타점·팀 운을 뺀 순수 개인 득점 기여도(EB-wOBA · 출루·장타·선구안)</p>
+              </div>
+              <div className="bg-card rounded-lg p-2.5 border border-emerald-400/25">
+                <p className="text-[11px] font-bold text-emerald-300">투수 티어 = 정석 투수 공식</p>
+                <p className="text-[11px] text-ink-2 leading-relaxed mt-1">승패 운을 뺀 순수 투구 실력(FIP7 45% · ERA7 30% · WHIP 15% · 이닝소화 10%)</p>
+              </div>
+            </div>
             <p className="text-[11px] text-amber-200/90 bg-amber-500/10 border border-amber-400/25 rounded-lg px-3 py-2 leading-relaxed">
               • <strong className="text-amber-300">통합 기준 &amp; 비공식 안내</strong>: 시즌(정식경기×2, 투수는 1/2 이상 등판 포함)·통산(300타석/60이닝)·프로필·TOP 4 모두 동일한
               W-Score 100 기준을 적용합니다. 2026 TOP 4는 <strong className="text-white">북원(2부) · 영서(3부)</strong>를 분리 선정하며,
@@ -857,19 +886,19 @@ export function TierGuideModal({ open, onClose }: { open: boolean; onClose: () =
             </p>
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 pt-1">
               <div className="bg-card rounded-lg p-2.5 text-center">
-                <p className="text-[11px] text-ink-3">75–80 (78점+)</p>
+                <p className="text-[11px] text-ink-3">상위 3% · 타자 {bt['S+']}점+ · 투수 {ptT['S+']}점+</p>
                 <p className="font-black text-rose-300">S+ 초월 레전드</p>
               </div>
               <div className="bg-card rounded-lg p-2.5 text-center">
-                <p className="text-[11px] text-ink-3">63–74 (64점+)</p>
+                <p className="text-[11px] text-ink-3">상위 18% · 타자 {bt['A+']}점+ · 투수 {ptT['A+']}점+</p>
                 <p className="font-black text-amber-300">S ~ A+ 올스타</p>
               </div>
               <div className="bg-card rounded-lg p-2.5 text-center">
-                <p className="text-[11px] text-ink-3">50–62 (50점+)</p>
+                <p className="text-[11px] text-ink-3">상위 50% · 타자 {bt['B+']}점+ · 투수 {ptT['B+']}점+</p>
                 <p className="font-black text-emerald-300">B+ ~ A 주전급</p>
               </div>
               <div className="bg-card rounded-lg p-2.5 text-center">
-                <p className="text-[11px] text-ink-3">20–49 (50점 미만)</p>
+                <p className="text-[11px] text-ink-3">그 아래 · B ~ C</p>
                 <p className="font-black text-slate-300">B ~ C 육성형</p>
               </div>
             </div>
@@ -921,11 +950,14 @@ export function TierGuideModal({ open, onClose }: { open: boolean; onClose: () =
           {/* 3. 7티어 커트라인 표 */}
           <div className="space-y-2">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <h3 className="text-sm font-extrabold text-white">3. 7단계 통일 티어 커트라인 (타자·투수 공통)</h3>
+              <h3 className="text-sm font-extrabold text-white">3. 7단계 티어 커트라인 (타자·투수 각 점수 분포 기준)</h3>
               <span className="text-[11px] text-ink-3">
                 시즌 = 정식경기×2·투수 1/2등판 (폴백 {TIER_RULE_SUMMARY.batter.minPaSeason}PA/{formatInnings(TIER_RULE_SUMMARY.pitcher.minOutsSeason)}IP) · 통산 = {TIER_RULE_SUMMARY.batter.minPaCareer}PA/{formatInnings(TIER_RULE_SUMMARY.pitcher.minOutsCareer)}IP
               </span>
             </div>
+            <p className="text-[11px] text-ink-3 leading-relaxed">
+              커트라인은 새 점수 분포(2008~2026, 2010 제외 규정 충족 시즌 4,496타자행·438투수행)의 상위 3 / 8 / 18 / 32 / 50 / 72% 분위수입니다. 타자(EB-wOBA)와 투수(FIP7·ERA7·WHIP·이닝)는 점수 분포가 달라 컷을 따로 둡니다.
+            </p>
             <p className="sm:hidden text-[11px] text-ink-3 text-right">좌우로 스크롤하여 전체 표를 확인하세요</p>
             <div className="overflow-x-auto rounded-xl border border-line/70 bg-canvas">
               <table className="w-full min-w-[540px] text-left border-collapse">
@@ -933,8 +965,8 @@ export function TierGuideModal({ open, onClose }: { open: boolean; onClose: () =
                   <tr className="bg-black/30 text-[11px] text-ink-2 border-b border-line/70 whitespace-nowrap">
                     <th className="py-2 px-3">티어</th>
                     <th className="py-2 px-3">등급 · 비율</th>
-                    <th className="py-2 px-3 text-right">W-Score (타자·투수)</th>
-                    <th className="py-2 px-3 text-right">20–80 스케일</th>
+                    <th className="py-2 px-3 text-right">타자 W-Score</th>
+                    <th className="py-2 px-3 text-right">투수 W-Score</th>
                     <th className="py-2 px-3 min-w-[180px]">한줄 코멘트</th>
                   </tr>
                 </thead>
@@ -948,8 +980,8 @@ export function TierGuideModal({ open, onClose }: { open: boolean; onClose: () =
                           <span className={`font-bold ${row.cls}`}>{m.title}</span>
                           <span className="ml-1.5 text-[11px] text-ink-3">{m.badge}</span>
                         </td>
-                        <td className="py-2.5 px-3 text-right font-mono text-white tabular-nums whitespace-nowrap">{row.cut}</td>
-                        <td className="py-2.5 px-3 text-right font-mono text-brand-soft tabular-nums whitespace-nowrap">{m.scoutRange}</td>
+                        <td className="py-2.5 px-3 text-right font-mono text-amber-200 tabular-nums whitespace-nowrap">{row.cut}</td>
+                        <td className="py-2.5 px-3 text-right font-mono text-emerald-200 tabular-nums whitespace-nowrap">{row.cutP}</td>
                         <td className="py-2.5 px-3 text-ink-2 min-w-[180px]">{m.desc}</td>
                       </tr>
                     );

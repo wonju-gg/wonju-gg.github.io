@@ -30,6 +30,15 @@ const W_THRESHOLDS = {
   B: TIER_RULES.batter.tierThresholds.B
 };
 
+const P_THRESHOLDS = {
+  'S+': TIER_RULES.pitcher.tierThresholds['S+'],
+  S: TIER_RULES.pitcher.tierThresholds.S,
+  'A+': TIER_RULES.pitcher.tierThresholds['A+'],
+  A: TIER_RULES.pitcher.tierThresholds.A,
+  'B+': TIER_RULES.pitcher.tierThresholds['B+'],
+  B: TIER_RULES.pitcher.tierThresholds.B
+};
+
 export const TIER_RULE_SUMMARY = {
   batter: {
     ...TIER_RULES.batter.qualification,
@@ -38,6 +47,6 @@ export const TIER_RULE_SUMMARY = {
   pitcher: {
     ...TIER_RULES.pitcher.qualification,
     basisInnings: TIER_RULES.pitcher.tierThresholds.basisInnings,
-    ...W_THRESHOLDS
+    thresholds: P_THRESHOLDS
   }
 };

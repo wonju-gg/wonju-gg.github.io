@@ -367,6 +367,22 @@ export function computeBatterStats(records: any[], baselines?: BatterBaselines) 
     if (lgRuns > 0) wrcPlus = Math.max(0, ((wraa + lgRuns) / lgRuns) * 100);
   }
 
+  // 연도·리그 평균 wOBA를 원주 전체 평균(WOBA_REF) 기준으로 보정한 wOBA — EB-wOBA(티어 점수)의 원천
+  let adjWoba: number | null = null;
+  if (baselines) {
+    let adjNum = 0;
+    let adjDen = 0;
+    for (const rec of records) {
+      const p = wobaParts(rec);
+      if (p.den <= 0) continue;
+      const base = baselines.get(baselineKey(rec.year, rec.league || ''));
+      const adj = p.num / p.den + (base ? WOBA_REF - base.lgWoba : 0);
+      adjNum += adj * p.den;
+      adjDen += p.den;
+    }
+    if (adjDen > 0) adjWoba = adjNum / adjDen;
+  }
+
   // M4: 홈런이 있는데 분류 데이터가 없는 기록(미분류)도 표에 드러나도록 hasHrSplit 을 넓힌다.
   const hasHrSplit = records.some((r) => r.hrOtf != null || r.hrG != null) || sum.hr > 0;
   const hrOtf = hasHrSplit ? records.reduce((acc, r) => acc + (r.hrOtf ?? 0), 0) : null;
@@ -394,6 +410,7 @@ export function computeBatterStats(records: any[], baselines?: BatterBaselines) 
     isop,
     babip,
     woba,
+    adjWoba,
     wrcPlus,
     requiredPa,
     officialQualified
@@ -683,6 +700,16 @@ export const W_SCORE_THRESHOLDS: Record<Exclude<TierGrade, 'C' | 'UNRANKED'>, nu
   B: TIER_RULES.batter.tierThresholds.B
 };
 
+// 투수는 타자와 점수 분포가 다르므로 새 투수 점수 분포의 분위수로 따로 산출한 컷오프를 쓴다
+export const PITCHER_SCORE_THRESHOLDS: Record<Exclude<TierGrade, 'C' | 'UNRANKED'>, number> = {
+  'S+': TIER_RULES.pitcher.tierThresholds['S+'],
+  S: TIER_RULES.pitcher.tierThresholds.S,
+  'A+': TIER_RULES.pitcher.tierThresholds['A+'],
+  A: TIER_RULES.pitcher.tierThresholds.A,
+  'B+': TIER_RULES.pitcher.tierThresholds['B+'],
+  B: TIER_RULES.pitcher.tierThresholds.B
+};
+
 export const TIER_META: Record<
   TierGrade,
   { title: string; badge: string; desc: string; scoutRange: string }
@@ -737,18 +764,31 @@ export const TIER_META: Record<
   }
 };
 
-// 원주시 사회인야구(2008~2026) 실측 규정 충족자 분포 기반 W-Score 100 기준선
-const WONJU_BATTER_POP = {
-  season: { ops: [1.066, 0.297], avg: [0.401, 0.114], isop: [0.167, 0.127], bbk: [2.177, 2.359], rbiG: [0.874, 0.413], sbG: [0.754, 0.452] },
-  career: { ops: [0.976, 0.238], avg: [0.366, 0.093], isop: [0.137, 0.092], bbk: [1.468, 1.42], rbiG: [0.708, 0.306], sbG: [0.652, 0.361] }
+// 원주시 사회인야구(2008~2026, 2010 제외) 전체 타자 시즌 wOBA 분자/분모 합 — 연도·리그 wOBA 보정 기준점
+const WOBA_REF = 0.43946;
+
+// ── 타자 EB-wOBA 티어 기준 (2008~2026, 2010 제외 규정 충족 풀 실측: 시즌 4,496행 / 통산 412명) ──
+// mean = 소표본 수축 중심(규정 풀 평균 EB-wOBA)이자 표준화 기준 평균, sd = 표준화 기준 표준편차
+const EB_WOBA_POP = {
+  season: { mean: 0.46355, sd: 0.07223 },
+  career: { mean: 0.45435, sd: 0.06919 }
 } as const;
 
-// 원주 리그 실측 FIP 상수 cFIP7 (2008~2026 전체 투수 ERA7 9.54 − core7 1.69 ≈ 7.84; MLB식 4.5 대체)
-const WBSA_CFIP7 = 7.84;
+// 스카우팅 참고 툴 전용 원주 실측 분포 (티어 점수 산정에는 사용하지 않음)
+const WONJU_BATTER_TOOL_POP = {
+  season: { ops: [1.066, 0.2967], avg: [0.4013, 0.1136], isop: [0.1666, 0.1271], bbk: [1.9683, 1.6657], rbiG: [0.8736, 0.4131], sbG: [0.7542, 0.4515] },
+  career: { ops: [1.0438, 0.2133], avg: [0.394, 0.0792], isop: [0.158, 0.0883], bbk: [1.6301, 1.0799], rbiG: [0.8083, 0.2837], sbG: [0.6853, 0.3244] }
+} as const;
 
+// 원주 리그 실측 FIP 상수 cFIP7 (2008~2026, 2010 제외 전체 투수 ERA7 9.54 − core7 1.69 ≈ 7.84; MLB식 4.5 대체)
+// 7이닝 FIP7 = core/IP × (7/9) + cFIP7 — 9이닝 FIP를 7이닝 ERA7 스케일로 환산한 정석 식
+const WBSA_CFIP7 = 7.844;
+
+// ── 투수 정석 공식 기준 (2008~2026, 2010 제외 규정 충족 풀 실측: 시즌 438행 / 통산 270명) ──
+// 낡은 fip7 상수(구 cFIP 4.5 시절 [5.437, 1.153]/[6.309, 1.617])를 실측값으로 교체(2026-12-24)
 const WONJU_PITCHER_POP = {
-  season: { era7: [7.739, 3.35], fip7: [5.437, 1.153], whip: [2.361, 0.652], k9: [7.363, 2.687], bb9: [5.414, 2.888], outsG: [10.771, 2.019], winImp: [0.591, 0.259] },
-  career: { era7: [9.869, 4.182], fip7: [6.309, 1.617], whip: [2.79, 0.806], k9: [7.216, 2.445], bb9: [8.069, 4.69], outsG: [7.926, 2.025], winImp: [0.531, 0.268] }
+  season: { era7: [7.7518, 3.3557], fip7: [7.6714, 1.5842], whip: [2.3631, 0.6534], k9: [7.3723, 2.6856], bb9: [5.4329, 2.8879], outsG: [10.7378, 1.9775], winImp: [0.5917, 0.2596] },
+  career: { era7: [9.46, 3.8774], fip7: [8.354, 1.6158], whip: [2.6981, 0.7529], k9: [7.2658, 2.3871], bb9: [7.5648, 4.1255], outsG: [8.2261, 1.9256], winImp: [0.5686, 0.2663] }
 } as const;
 
 function clampScore(v: number, lo = 10, hi = 99) {
@@ -773,46 +813,50 @@ function zToToolScore(z: number) {
   return clampScore(50 + z * 15, 5, 99);
 }
 
-function gradeFromWScore(score: number): TierGrade {
-  if (score >= W_SCORE_THRESHOLDS['S+']) return 'S+';
-  if (score >= W_SCORE_THRESHOLDS.S) return 'S';
-  if (score >= W_SCORE_THRESHOLDS['A+']) return 'A+';
-  if (score >= W_SCORE_THRESHOLDS.A) return 'A';
-  if (score >= W_SCORE_THRESHOLDS['B+']) return 'B+';
-  if (score >= W_SCORE_THRESHOLDS.B) return 'B';
+function gradeFromWScore(
+  score: number,
+  thresholds: Record<Exclude<TierGrade, 'C' | 'UNRANKED'>, number> = W_SCORE_THRESHOLDS
+): TierGrade {
+  if (score >= thresholds['S+']) return 'S+';
+  if (score >= thresholds.S) return 'S';
+  if (score >= thresholds['A+']) return 'A+';
+  if (score >= thresholds.A) return 'A';
+  if (score >= thresholds['B+']) return 'B+';
+  if (score >= thresholds.B) return 'B';
   return 'C';
 }
 
 export function computeBatterComposite(stats: any, isCareer: boolean) {
-  const pop = isCareer ? WONJU_BATTER_POP.career : WONJU_BATTER_POP.season;
-  const isop = stats.isop ?? Math.max(0, (stats.slg || 0) - (stats.avg || 0));
-  const zOps = zWinsorPop(stats.ops || 0, pop.ops);
-  const zAvg = zWinsorPop(stats.avg || 0, pop.avg);
-  const zIso = zWinsorPop(isop, pop.isop);
-  const zEye = zWinsorPop(Math.min(6, stats.bbk || 0), pop.bbk);
-  const zRbi = zWinsorPop((stats.rbi || 0) / Math.max(1, stats.g || 1), pop.rbiG);
-  const zSb = zWinsorPop((stats.sb || 0) / Math.max(1, stats.g || 1), pop.sbG);
-
-  // 가중치: AVG가 OPS 안에 이중 반영되지 않도록 avg 가중치를 제거하고 isop·eye·rbi·sb 로 재배분했다.
-  const w: Record<string, number> = TIER_RULES.batter.weights as Record<string, number>;
-  const zRaw =
-    (w.ops ?? 0) * zOps +
-    (w.avg ?? 0) * zAvg +
-    (w.isop ?? 0) * zIso +
-    (w.eye ?? 0) * zEye +
-    (w.rbiPerG ?? 0) * zRbi +
-    (w.sbPerG ?? 0) * zSb;
-
   const k = isCareer ? TIER_RULES.batter.shrinkageK.career : TIER_RULES.batter.shrinkageK.season;
   const pa = stats.pa || 0;
   const reliability = pa > 0 ? pa / (pa + k) : 0;
-  const score = wLogistic100(reliability * zRaw);
+
+  // EB-wOBA: 연도·리그 보정 wOBA(출루·장타·선구안의 실제 득점 가치)를 규정 풀 평균으로
+  // 소표본 수축한 단일 지표. 타점(RBI)·도루(SB) 같은 팀 상황 지표는 점수에서 제외한다.
+  const pop = isCareer ? EB_WOBA_POP.career : EB_WOBA_POP.season;
+  const adjWoba = stats.adjWoba ?? stats.woba ?? WOBA_REF;
+  const ebWoba = pop.mean + reliability * (adjWoba - pop.mean);
+  const zWoba = zWinsorPop(ebWoba, [pop.mean, pop.sd] as const);
+  const score = wLogistic100(zWoba);
   const scout2080 = to2080(score);
+
+  // 스카우팅 참고 툴 — 개별 지표 참고용(티어 점수 가중치에는 사용하지 않음)
+  const tpop = isCareer ? WONJU_BATTER_TOOL_POP.career : WONJU_BATTER_TOOL_POP.season;
+  const isop = stats.isop ?? Math.max(0, (stats.slg || 0) - (stats.avg || 0));
+  const zOps = zWinsorPop(stats.ops || 0, tpop.ops);
+  const zAvg = zWinsorPop(stats.avg || 0, tpop.avg);
+  const zIso = zWinsorPop(isop, tpop.isop);
+  const zEye = zWinsorPop(Math.min(6, stats.bbk || 0), tpop.bbk);
+  const zRbi = zWinsorPop((stats.rbi || 0) / Math.max(1, stats.g || 1), tpop.rbiG);
+  const zSb = zWinsorPop((stats.sb || 0) / Math.max(1, stats.g || 1), tpop.sbG);
+
   return {
     score,
     scout2080,
     reliability: Math.round(reliability * 100),
+    ebWoba,
     tools: {
+      sWoba: zToToolScore(zWoba),
       sOps: zToToolScore(zOps),
       sAvg: zToToolScore(zAvg),
       sIso: zToToolScore(zIso),
@@ -852,15 +896,14 @@ export function computePitcherComposite(stats: any, isCareer: boolean, eraBasis 
   const zStam = zWinsorPop(outsPerG, pop.outsG);
   const zWin = zWinsorPop(winImp, pop.winImp);
 
-  // 수비 실책 비중이 높은 사회인야구 특성을 반영해 ERA(25%) + FIP(15%) 분할 반영
+  // 정석 투수 공식: 수비 무관 실력(FIP7 45%) 중심 + 실제 억제력(ERA7 30%·WHIP 15%) + 이닝 소화(10%)
+  // K/9·BB/9 는 FIP7 안에 이미 반영되므로 중복 제거, 승패(winImp)는 팀 타선 운이므로 0%
+  const w: Record<string, number> = TIER_RULES.pitcher.weights as Record<string, number>;
   const zRaw =
-    0.25 * zEra +
-    0.15 * zFip +
-    0.25 * zWhip +
-    0.15 * zK9 +
-    0.10 * zBb9 +
-    0.05 * zStam +
-    0.05 * zWin;
+    (w.fip ?? 0) * zFip +
+    (w.era ?? 0) * zEra +
+    (w.whip ?? 0) * zWhip +
+    (w.stamina ?? 0) * zStam;
 
   const k = isCareer ? TIER_RULES.pitcher.shrinkageK.career : TIER_RULES.pitcher.shrinkageK.season;
   const reliability = outs > 0 ? outs / (outs + k) : 0;
@@ -871,6 +914,7 @@ export function computePitcherComposite(stats: any, isCareer: boolean, eraBasis 
     scout2080,
     reliability: Math.round(reliability * 100),
     tools: {
+      sFip: zToToolScore(zFip),
       sEra: zToToolScore(zEra),
       sWhip: zToToolScore(zWhip),
       sK9: zToToolScore(zK9),
@@ -904,7 +948,7 @@ export function computeBatterTier(stats: any, isCareer: boolean, precomputedScor
 export function computePitcherTier(stats: any, isCareer: boolean, eraBasis = 7, precomputedScore?: number): TierGrade {
   if (!isPitcherQualified(stats, isCareer)) return 'UNRANKED';
   const score = precomputedScore ?? computePitcherComposite(stats, isCareer, eraBasis).score;
-  return gradeFromWScore(score);
+  return gradeFromWScore(score, PITCHER_SCORE_THRESHOLDS);
 }
 
 // 포켓몬 타입 배지 감성의 자동 플레이 스타일 라벨

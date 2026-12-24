@@ -215,20 +215,6 @@ export default function GoldGloveView({ onOpenPlayer }: Props) {
 
   const weights = meta?.weights || {};
   const rules = meta?.rules;
-  const params = meta?.params;
-  const selKey = `${leagueId}:${season}`;
-  const selParams = params
-    ? {
-        kOff: params.off.kOff[selKey],
-        tau: params.off.tau[selKey],
-        cPooled: params.off.cPooled,
-        rPerE: params.def.rPerE[leagueId]?.pooled,
-        kPos: params.def.kPos,
-        kEra: params.pit.kEra,
-        kFip: params.pit.kFip,
-        kKbb: params.pit.kKbb
-      }
-    : null;
 
   const leagueTab = GG_LEAGUE_TABS.find((t) => t.id === leagueId) || GG_LEAGUE_TABS[0];
   const leagueName = league?.name || leagueTab.name;
@@ -1190,162 +1176,34 @@ export default function GoldGloveView({ onOpenPlayer }: Props) {
               </div>
             )}
 
-            {/* 4) 상세 방법론 (<details>) */}
-            <MethodologyDetails
-              summary="GG-Score 산정 방법론 자세히 (수리통계 공식 · 파라미터 · 한계)"
-              className="bg-slate-900/70 border-amber-300/20"
-            >
-              <div className="space-y-2.5">
-                <div className="rounded-lg bg-amber-400/[0.07] border border-amber-400/30 px-3 py-2 text-amber-100 font-semibold leading-relaxed">
-                  원주시야구소프트볼협회 {(rules?.revision || '').replace(/-/g, '.')} 개정 규정 적용: 규정타석·규정이닝 =
-                  정식경기×{rules?.qualifiedMultiplier ?? 2}, 투수 등판 ≥ {rules?.eraMinAppearanceRatio ?? 0.5}, 리그 경기만 산정
-                </div>
-
-                <div>
-                  <h3 className="font-extrabold text-slate-100">1) 자격 요건 — 협회 공식 규정 + 포지션 기준</h3>
-                  <ul className="list-disc pl-4 space-y-0.5">
-                    <li>
-                      규정타석 = 해당 시즌 팀 정식경기 수 × {rules?.qualifiedMultiplier ?? 2} (시즌 공식 시즌표의
-                      qualification.required_pa).
-                    </li>
-                    <li>
-                      규정이닝 = 팀 정식경기 수 × {rules?.qualifiedMultiplier ?? 2}이닝(=아웃{' '}
-                      {6 * (rules?.qualifiedMultiplier ?? 2)}개) AND 등판 ≥ 팀 경기 수 ×{' '}
-                      {rules?.eraMinAppearanceRatio ?? 0.5} (소수점 버림) — 제10조 4항 ③.
-                    </li>
-                    <li>
-                      산정 범위: {league.name}({league.division}) 리그 내 정식 경기만. 2010시즌(공식 시즌표 없음)과 몰수·0행
-                      경기(한 팀만 행이 있거나 타석 0인 경기)는 제외.
-                    </li>
-                    <li>
-                      포지션 자격: 선수-시즌-리그당 대표 포지션 1개만 인정합니다. 박스스코어 선발 출전이 가장 많은 포지션(투수는
-                      game_pit 선발 등판), 최다 출전이 동률이면 GG-Score 가 높은 포지션을 택합니다. 해당 포지션 최소 선발 출전
-                      3회(DH 2회).
-                    </li>
-                    <li>규정 충족자가 0명인 포지션은 억지로 채우지 않고 “자격 충족자 없음”으로 표시합니다.</li>
-                  </ul>
-                </div>
-
-                <div>
-                  <h3 className="font-extrabold text-slate-100">2) 공격(Off) — Empirical Bayes 수축 OPS z-score + 누적 기여</h3>
-                  <ul className="list-disc pl-4 space-y-0.5">
-                    <li>
-                      리그 보정 OPS 지수: X = OBP/OBP_리그 + SLG/SLG_리그 (리그 평균 = 2.0). 리그 기준선은 시즌 × 리그(부) 공식
-                      시즌표 전체 합산 OBP·SLG 이며, 이중 등록 선수는 타석 가중 평균을 사용합니다.
-                    </li>
-                    <li>
-                      Normal–Normal EB: d = X − 2 ~ N(0, τ² + c/PA). 분산 성분 c 는 시즌 고정효과 풀링 회귀, τ² 는 시즌·리그별
-                      적률 추정. 수축가중 λ = PA/(PA + K), x̂ = 2 + λ·d, z_rate = λ·d/τ.
-                    </li>
-                    <li>
-                      누적 기여: cum = (x̂ − 2) × PA → 시즌 규정타석 후보 표준화 z_cum. z_off = 0.65·z_rate + 0.35·z_cum, Off =
-                      50 + 50·tanh({params?.off.scale ?? 0.6}·z_off).
-                    </li>
-                    {selParams && (
-                      <li className="text-slate-400">
-                        적용 파라미터({selKey}): c_pooled = {selParams.cPooled}, K_off = {selParams.kOff}, τ = {selParams.tau}
-                      </li>
-                    )}
-                  </ul>
-                </div>
-
-                <div>
-                  <h3 className="font-extrabold text-slate-100">3) 수비(Def) — Gamma-Poisson EB 추정 실책률 + EDRS(기대실점 방지)</h3>
-                  <ul className="list-disc pl-4 space-y-0.5">
-                    <li>
-                      2008~2026 전체 박스스코어 타석 이벤트(pas)에서 실책출루(ROE)의 수비 위치(pa[3])를 그 경기 상대팀{' '}
-                      <b className="text-slate-200">선발 수비수</b>에게 귀속하고, 모든 인플레이 타구를 수비 기회(chances)로
-                      집계합니다. (build_lineup_defense.py 엔진 재사용·전 시즌 확장)
-                    </li>
-                    <li>
-                      포지션별 실책률 λ̂ = (e + K_pos·μ_pos)/(g + K_pos): Gamma-Poisson marginal MLE 사전 경기수 K_pos ∈ [
-                      {params?.def.kPosMin ?? 10}, {params?.def.kPosMax ?? 80}] 안정화. μ_pos = 시즌·리그별 선발경기당 평균 추정
-                      실책.
-                    </li>
-                    <li>
-                      EDRS = −(λ̂ − μ_pos) × R_per_E × (타구 기회 / 리그 평균 기회). R_per_E 는 팀-경기 OLS(연도 고정효과)로
-                      추정한 “상대 실책 1개당 추가 실점”이며, {league.name} pooled 값은 {selParams?.rPerE ?? '—'} 입니다.
-                    </li>
-                    <li>
-                      포지션 후보군 표준화: z_def = (EDRS − 후보 평균)/SD, Def = 50 + 50·tanh({params?.def.scale ?? 0.55}·z_def).
-                      DH 는 수비를 산정하지 않고 공격 100% 로만 평가합니다.
-                    </li>
-                    <li className="text-slate-400">
-                      K_pos:{' '}
-                      {Object.entries(params?.def.kPos || {})
-                        .map(([k, v]) => `${k} ${v}`)
-                        .join(' · ')}
-                    </li>
-                  </ul>
-                </div>
-
-                <div>
-                  <h3 className="font-extrabold text-slate-100">4) 투수(P) — EB 수축 ERA·FIP·K−BB% + 이닝 기여 + 수비 안정성</h3>
-                  <ul className="list-disc pl-4 space-y-0.5">
-                    <li>
-                      ERA(7이닝 기준, 21·ER/아웃)와 FIP(13·HR + 3·(BB−IBB+HBP) − 2·SO)/(IP)·7/9 + 리그 ERA7 보정 상수)를 각각
-                      EB 수축: λ = n/(n + K_m), n = 아웃 수(ERA·FIP) 또는 타자 수(K−BB%). K−BB% = (SO−BB)/BF×100.
-                    </li>
-                    <li>
-                      수축된 ERA·FIP·K−BB% 와 이닝(outs)을 해당 시즌·리그 규정 투수 후보군에서 표준화해 z_pitch = 0.35·zERA +
-                      0.30·zFIP + 0.15·zK−BB + 0.20·z아웃, Pitch = 50 + 50·tanh({params?.pit.scale ?? 0.6}·z_pitch).
-                    </li>
-                    <li>GG-Score(P) = 0.85·Pitch + 0.15·Def_P (Def_P 는 투구 위치 P 의 EDRS 표준화 점수 · 수비 안정성).</li>
-                    <li className="text-slate-400">
-                      적용 파라미터: K_ERA = {params?.pit.kEra}, K_FIP = {params?.pit.kFip}, K_KBB(타자 기준) = {params?.pit.kKbb}
-                    </li>
-                  </ul>
-                </div>
-
-                <div>
-                  <h3 className="font-extrabold text-slate-100">5) 포지션별 공·수 가중치 (GG-Score)</h3>
-                  <ul className="list-disc pl-4 space-y-0.5">
-                    {POSITION_WEIGHT_ROWS.map((row) => {
-                      const wFromData =
-                        row.key === 'OF1B' ? weights['1B'] : row.key === 'INFC' ? weights['SS'] : weights[row.key];
-                      const offPct = Math.round((wFromData?.off ?? row.off / 100) * 100);
-                      const defPct = Math.round((wFromData?.def ?? row.def / 100) * 100);
-                      return (
-                        <li key={row.key}>
-                          {row.label}: 공격(투구) <b className="text-slate-200">{offPct}%</b> : 수비{' '}
-                          <b className="text-slate-200">{defPct}%</b>
-                        </li>
-                      );
-                    })}
-                  </ul>
-                </div>
-
-                <div>
-                  <h3 className="font-extrabold text-slate-100">6) 동률 타이브레이커 (config/league-rules.json tieBreakers)</h3>
-                  <p>
-                    GG-Score 표시값(소수 첫째 자리) 동률 시 타자는 타석(많은 순) → 타수 → 경기 수, 투수는 아웃(많은 순) → 승 →
-                    탈삼진 → 이름 순으로 정렬합니다. (협회 tieBreakers: avg pa_desc·ab_desc·g_desc / era outs_desc·w_desc·so_desc)
-                  </p>
-                </div>
-
-                <div>
-                  <h3 className="font-extrabold text-slate-100">7) 한계 · 각주</h3>
-                  <ul className="list-disc pl-4 space-y-0.5">
-                    <li>
-                      수비 실책은 실제 개인 방어 기록이 아니라 박스스코어 ROE 이벤트의 수비 위치를 <b>그 경기 선발 수비수</b>에게
-                      귀속한 추정치입니다. 대수비로 교체된 선수·포지션 이동은 반영되지 않아 해당 교체 상황에서 오차(귀속 불일치)가
-                      생길 수 있습니다.
-                    </li>
-                    <li>
-                      타구 기회(chances)는 해당 포지션 방향으로 향한 인플레이 타구 수(zone)를 선발 수비수 기준으로 센 값입니다.
-                    </li>
-                    <li>{rules?.proExclusionNote}</li>
-                    <li>{rules?.otherLeagueNote}</li>
-                    <li>
-                      2010시즌은 공식 시즌표(타격·투구)가 없어 제외했고, 몰수·0행 경기는 타석 0/한 팀만 기록된 경기를 자동
-                      제외했습니다.
-                    </li>
-                    <li>
-                      골든글러브는 협회 공식 시상 요강에 없는 자체 수리통계 지표이며, GG-Score·EDRS 는 협회 공식 기록·수상 기준이
-                      아닙니다.
-                    </li>
-                  </ul>
-                </div>
+            {/* 4) 수상 기준 간단 보기 (<details>) */}
+            <MethodologyDetails summary="수상 기준 간단 보기" className="bg-slate-900/70 border-amber-300/20">
+              <div
+                data-testid="gg-method-simple"
+                className="space-y-1.5 text-[11px] sm:text-xs text-slate-300 leading-relaxed"
+              >
+                <p>
+                  <b className="font-extrabold text-amber-200">자격</b> — 팀 정식경기 × 2 규정타석·규정이닝 (투수는 팀 경기 수 절반 이상
+                  등판) · 해당 포지션 최소 <b className="text-white">3회 선발</b> (지명타자 2회)
+                </p>
+                <p>
+                  <b className="font-extrabold text-amber-200">범위</b> — <b className="text-white">정규리그 정식 경기만</b> 산정 (2010년·몰수·포스트시즌
+                  제외) · 선수 1명당 <b className="text-white">대표 포지션 1개</b>만 후보
+                </p>
+                <p>
+                  <b className="font-extrabold text-amber-200">채점</b> — 공격(출루·장타력 + 출전 기여) + 수비(실책 억제) 합산{' '}
+                  <b className="text-white">100점 만점</b>
+                  <span className="block pl-3 text-[11px] text-slate-400">
+                    비중: 지명타자 100:0 · 1루·외야 70:30 · 포수·내야 60:40 · 투수 85:15
+                  </span>
+                </p>
+                <p>
+                  <b className="font-extrabold text-amber-200">참고</b> — 대수비 교체 이력이 없어 수비 기록은 선발 기준 근사치이며, 동률 시
+                  타석/이닝 → 승리/삼진 순 공식 타이브레이커를 적용합니다.
+                </p>
+                <p className="pt-1.5 border-t border-slate-700/50 text-[10.5px] text-slate-400">
+                  ※ WONJU.GG 자체 산정 지표 · 협회 공식 시상 요강에 없는 참고 기준입니다.
+                </p>
               </div>
             </MethodologyDetails>
 

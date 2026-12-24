@@ -171,25 +171,34 @@ export function RecordsTeamTitlesBoard({ gameMl }: RecordsTeamTitlesBoardProps) 
                 const yMax = Math.min(100, Math.ceil(Math.max(...vals) / 10) * 10 + 4);
                 const cW = 440;
                 const cH = 190;
-                const cPadL = 38;
-                const cPadR = 26;
-                const cPadT = 26;
-                const cPadB = 50;
+                // Y축 라벨(74% 등)과 첫 데이터 라벨(65.9%)이 겹치지 않도록 왼쪽 여백을 넓히고,
+                // 첫 점 라벨은 점의 오른쪽 위(start 정렬)로 붙여 Y축 텍스트와 x 영역을 완전히 분리한다.
+                const cPadL = 56;
+                const cPadR = 32;
+                const cPadT = 28;
+                const cPadB = 52;
                 const pW = cW - cPadL - cPadR;
                 const pH = cH - cPadT - cPadB;
                 const xAt = (i: number) => cPadL + (i / Math.max(1, curve.length - 1)) * pW;
                 const yAt = (v: number) => cPadT + pH - ((v - yMin) / Math.max(1, yMax - yMin)) * pH;
                 const pts = curve.map((c, i) => `${xAt(i).toFixed(1)},${yAt(c.winPct).toFixed(1)}`).join(' ');
                 const yMid = (yMin + yMax) / 2;
+                const axisX = cPadL - 8;
                 return (
                   <div className="bg-canvas/75 border border-line/70 rounded-xl p-3 sm:p-4 space-y-2">
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <span className="inline-flex items-center gap-1.5 text-xs font-extrabold text-white">
-                        <Shield className="w-3.5 h-3.5 text-emerald-400" />
-                        원주 리그 실책별 승률 곡선
-                        <span className="text-[11px] font-normal text-ink-3">(전체 리그 · 2008~2026 박스스코어 실측)</span>
+                    <div className="flex flex-col gap-1 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between sm:gap-2">
+                      <span className="flex flex-col gap-0.5 sm:flex-row sm:flex-wrap sm:items-baseline sm:gap-x-1.5">
+                        <span className="inline-flex items-center gap-1.5 text-xs font-extrabold text-white">
+                          <Shield className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+                          <span className="whitespace-nowrap">원주 리그 실책별 승률 곡선</span>
+                        </span>
+                        <span className="pl-[22px] text-[11px] font-normal text-ink-3 sm:pl-0">
+                          (전체 리그 · 2008~2026 박스스코어 실측)
+                        </span>
                       </span>
-                      <span className="text-[11px] text-ink-3">실책이 늘수록 승률이 어떻게 달라지는지 보여줍니다</span>
+                      <span className="text-[11px] text-ink-3">
+                        실책이 늘수록 승률이 어떻게 달라지는지 보여줍니다
+                      </span>
                     </div>
                     <svg
                       viewBox={`0 0 ${cW} ${cH}`}
@@ -200,7 +209,7 @@ export function RecordsTeamTitlesBoard({ gameMl }: RecordsTeamTitlesBoardProps) 
                       {[yMin, yMid, yMax].map((v) => (
                         <g key={v}>
                           <line x1={cPadL} y1={yAt(v)} x2={cW - cPadR} y2={yAt(v)} stroke="#2e2e3a" strokeDasharray="2 3" />
-                          <text x={cPadL - 6} y={yAt(v) + 4} textAnchor="end" fill="#a7a7bd" fontSize="11.5">
+                          <text data-axis-label={Math.round(v)} x={axisX} y={yAt(v) + 4} textAnchor="end" fill="#a7a7bd" fontSize="11.5">
                             {Math.round(v)}%
                           </text>
                         </g>
@@ -216,7 +225,15 @@ export function RecordsTeamTitlesBoard({ gameMl }: RecordsTeamTitlesBoardProps) 
                             stroke="#131418"
                             strokeWidth="1.5"
                           />
-                          <text x={xAt(i)} y={yAt(c.winPct) - 11} textAnchor="middle" fill="#e2e8f0" fontSize="12.5" fontWeight="bold">
+                          <text
+                            data-point-label={c.key}
+                            x={i === 0 ? xAt(i) + 8 : xAt(i)}
+                            y={yAt(c.winPct) - (i === 0 ? 8 : 11)}
+                            textAnchor={i === 0 ? 'start' : 'middle'}
+                            fill="#e2e8f0"
+                            fontSize="12.5"
+                            fontWeight="bold"
+                          >
                             {c.winPct}%
                           </text>
                           <text x={xAt(i)} y={cH - 20} textAnchor="middle" fill="#a7a7bd" fontSize="12.5">
@@ -228,9 +245,6 @@ export function RecordsTeamTitlesBoard({ gameMl }: RecordsTeamTitlesBoardProps) 
                         </g>
                       ))}
                     </svg>
-                    <p className="text-[11px] text-ink-3 leading-relaxed">
-                      실책별 리그 전체 승률 곡선은 이 화면에서만 자세히 볼 수 있고, 팀 전력·경기 브리핑 화면에는 핵심 요약 수치만 표시됩니다.
-                    </p>
                   </div>
                 );
               })()}

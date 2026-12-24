@@ -417,7 +417,7 @@ export function AppHeader({
             <div
               data-testid="featured-search-chips"
               aria-label="인기 검색어"
-              className="mt-1.5 sm:mt-2 pl-[50px] sm:pl-[56px] flex items-center gap-1.5 h-8 overflow-x-auto no-scrollbar whitespace-nowrap"
+              className="mt-1.5 sm:mt-2 pl-0 sm:pl-[56px] flex items-center gap-1.5 h-8 overflow-x-auto no-scrollbar whitespace-nowrap"
             >
               <span className="inline-flex items-center gap-1 shrink-0 text-[11px] font-bold text-gold whitespace-nowrap">
                 <Flame className="w-3 h-3" aria-hidden="true" />

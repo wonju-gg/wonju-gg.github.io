@@ -1163,29 +1163,29 @@ function LeaderboardView({
               </div>
             )}
 
-            {/* 페이지네이션 */}
+            {/* 페이지네이션 — 요약은 중앙, 이전/다음은 좌우 끝 정렬 */}
             {leaderboardRows.length > pageSize && (
-              <div className="flex flex-wrap items-center justify-between gap-3 bg-card rounded-2xl px-4 py-3 text-xs">
-                <span className="text-ink-2 tabular-nums">
+              <div className="bg-card rounded-2xl px-4 py-3 text-xs space-y-2.5">
+                <div className="text-ink-2 tabular-nums text-center">
                   총 <strong className="text-white">{leaderboardRows.length.toLocaleString()}명</strong> 중{' '}
                   {((safePage - 1) * pageSize + 1).toLocaleString()}–
                   {Math.min(safePage * pageSize, leaderboardRows.length).toLocaleString()}명 표시
-                </span>
-                <div className="flex items-center gap-1.5">
+                </div>
+                <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-3 w-full">
                   <button
                     onClick={() => setPage((p: number) => Math.max(1, p - 1))}
                     disabled={safePage <= 1}
-                    className="inline-flex items-center gap-1 h-11 px-4 rounded-xl bg-card-2 border border-line text-sm font-semibold text-slate-200 disabled:opacity-40 hover:bg-white/10 transition-colors"
+                    className="justify-self-start inline-flex items-center gap-1 h-11 px-4 rounded-xl bg-card-2 border border-line text-sm font-semibold text-slate-200 disabled:opacity-40 hover:bg-white/10 transition-colors"
                   >
                     <ChevronLeft className="w-4 h-4" /> 이전
                   </button>
-                  <span className="px-3 h-11 inline-flex items-center font-mono font-bold text-white tabular-nums">
+                  <span className="px-3 h-11 inline-flex items-center justify-center font-mono font-bold text-white tabular-nums text-center">
                     {safePage} / {totalPages}
                   </span>
                   <button
                     onClick={() => setPage((p: number) => Math.min(totalPages, p + 1))}
                     disabled={safePage >= totalPages}
-                    className="inline-flex items-center gap-1 h-11 px-4 rounded-xl bg-card-2 border border-line text-sm font-semibold text-slate-200 disabled:opacity-40 hover:bg-white/10 transition-colors"
+                    className="justify-self-end inline-flex items-center gap-1 h-11 px-4 rounded-xl bg-card-2 border border-line text-sm font-semibold text-slate-200 disabled:opacity-40 hover:bg-white/10 transition-colors"
                   >
                     다음 <ChevronRight className="w-4 h-4" />
                   </button>

@@ -344,21 +344,20 @@ export default function App() {
       </ErrorBoundary>
 
       <footer className="border-t border-line/80 bg-canvas/85 mt-8 sm:mt-10">
-        <div className="max-w-[1240px] mx-auto px-3 sm:px-4 py-4 space-y-1.5 text-[11px] text-ink-3">
-          <div className="flex flex-col sm:flex-row items-center justify-between gap-2">
-            <span>
-              WONJU.GG · 원주시 사회인야구 (북원리그 2부 · 영서리그 3부) 비공식 데이터 기록실
-            </span>
-            <div className="flex items-center gap-2">
-              {/* 모바일에서는 상단 헤더 대신 여기서 TODAY/ALL 조회수를 보여준다 */}
-              <DailyHitsBadge className="inline-flex sm:hidden" />
-              <span className="font-mono text-ink-3">
-                {lastUpdated ? `최근 업데이트 ${lastUpdated.slice(0, 10)}` : '정적 기록 엔진'}
-              </span>
-            </div>
+        <div className="max-w-[1240px] mx-auto px-3 sm:px-4 py-4 space-y-2 text-[11px] text-ink-3 text-center">
+          <div className="flex flex-col sm:flex-row flex-wrap items-center justify-center gap-x-1.5 gap-y-0.5">
+            <span>WONJU.GG · 원주시 사회인야구 비공식 데이터 기록실</span>
+            <span className="text-ink-3/70">북원리그 2부 · 영서리그 3부</span>
           </div>
-          <p className="text-[10px] text-ink-3/85 text-center sm:text-left leading-relaxed">
-            본 서비스는 원주시야구소프트볼협회 공식 홈페이지가 아닌 동호인 데이터 분석 플랫폼이며, 티어 점수·티어·AI 예측·수비 지표는 협회 공식 시상·징계 기준이 아닙니다.
+          <div className="flex flex-wrap items-center justify-center gap-x-3 gap-y-2">
+            {/* 모바일에서는 상단 헤더 대신 여기서 TODAY/ALL 조회수를 보여준다 */}
+            <DailyHitsBadge className="inline-flex sm:hidden" />
+            <span className="font-mono text-ink-3 tabular-nums">
+              {lastUpdated ? `최근 업데이트 ${lastUpdated.slice(0, 10)}` : '정적 기록 엔진'}
+            </span>
+          </div>
+          <p className="text-[10px] text-ink-3/85 leading-relaxed text-center max-w-md mx-auto">
+            본 서비스는 원주시야구소프트볼협회 공식 홈페이지가 아닌 동호인 데이터 분석 플랫폼이며, 티어 점수·AI 예측·수비 지표는 협회 공식 시상·징계 기준이 아닙니다.
             원천 기록은 게임원(Gameone) 공개 경기기록을 기반으로 가공되었으며, 기록 정정·비공개 요청은 소속 팀 또는{' '}
             <a
               href="https://github.com/wonju-gg/wonju-gg.github.io/issues"

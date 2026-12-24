@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { ChevronDown } from 'lucide-react';
+import { ChevronDown, ChevronUp } from 'lucide-react';
 import { formatInnings, formatRate } from '../../domain';
 import type {
   PitcherRecordCategory,
@@ -346,15 +346,43 @@ export function RecordTable({
   );
 }
 
-export function ShowMore({ shown, total, step, onMore }: { shown: number; total: number; step: number; onMore: () => void }) {
-  if (shown >= total) return null;
+export function ShowMore({
+  shown,
+  total,
+  step,
+  onMore,
+  onCollapse
+}: {
+  shown: number;
+  total: number;
+  step: number;
+  onMore: () => void;
+  /** 펼침이 끝났을 때 '접기' 버튼을 노출하려면 전달 */
+  onCollapse?: () => void;
+}) {
+  if (shown >= total) {
+    if (!onCollapse) return null;
+    return (
+      <button
+        type="button"
+        onClick={onCollapse}
+        aria-expanded="true"
+        className="mt-2 w-full min-h-[44px] rounded-xl border border-line/70 bg-card-2/80 hover:bg-white/[0.07] text-[13px] font-bold text-ink-2 hover:text-white inline-flex items-center justify-center gap-1.5 transition-colors"
+      >
+        <ChevronUp className="w-4 h-4" />
+        접기
+      </button>
+    );
+  }
   return (
     <button
+      type="button"
       onClick={onMore}
-      className="mt-2 w-full h-10 rounded-lg bg-card-2 hover:bg-white/10 text-xs font-bold text-ink-2 hover:text-white inline-flex items-center justify-center gap-1.5 transition-colors"
+      aria-expanded="false"
+      className="group mt-2 w-full min-h-[44px] rounded-xl border border-brand/35 bg-gradient-to-r from-brand/15 via-sky-500/10 to-transparent hover:from-brand/25 hover:border-brand/60 text-[13px] font-bold text-brand-soft hover:text-white inline-flex items-center justify-center gap-1.5 transition-colors"
     >
-      <ChevronDown className="w-3.5 h-3.5" />
-      더 보기 (+{Math.min(step, total - shown)}명)
+      <ChevronDown className="w-4 h-4 transition-transform group-hover:translate-y-0.5" />
+      더보기 (+{Math.min(step, total - shown).toLocaleString()}명)
     </button>
   );
 }

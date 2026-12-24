@@ -1,7 +1,7 @@
 import { CAREER_RATE_MIN_PA, RECORD_FAMILIES, getYearBoards, type RankedEntry, type RecordCategory, type RecordEntry, type RecordFamily } from '../../records';
 import { Pill } from '../Chrome';
 import { buildColumns, RecordTable, ShowMore } from './recordColumns';
-import { FAMILY_META, type Mode } from './recordsMeta';
+import { BATTER_INITIAL_ROWS, FAMILY_META, type Mode } from './recordsMeta';
 
 import { TableSkeleton } from '../Skeleton';
 export type RecordsBatterBoardsProps = {
@@ -80,12 +80,13 @@ export function RecordsBatterBoards({
                           </div>
                         ))
                       )}
-                      {boards.length > 0 && totalForMore > shownForMore && (
+                      {boards.length > 0 && totalForMore > BATTER_INITIAL_ROWS && (
                         <ShowMore
                           shown={shownForMore}
                           total={totalForMore}
-                          step={20}
-                          onMore={() => setLimit((n) => n + 20)}
+                          step={totalForMore - shownForMore}
+                          onMore={() => setLimit(() => 99999)}
+                          onCollapse={() => setLimit(() => BATTER_INITIAL_ROWS)}
                         />
                       )}
                     </section>
@@ -128,12 +129,15 @@ export function RecordsBatterBoards({
                   onOpen={(id) => onOpenPlayer(id, 'BATTER')}
                   emptyText="조건을 충족한 선수가 없습니다."
                 />
-                <ShowMore
-                  shown={Math.min(limit, careerRows.length)}
-                  total={careerRows.length}
-                  step={50}
-                  onMore={() => setLimit((n) => n + 50)}
-                />
+                {careerRows.length > BATTER_INITIAL_ROWS && (
+                  <ShowMore
+                    shown={Math.min(limit, careerRows.length)}
+                    total={careerRows.length}
+                    step={careerRows.length - Math.min(limit, careerRows.length)}
+                    onMore={() => setLimit(() => 99999)}
+                    onCollapse={() => setLimit(() => BATTER_INITIAL_ROWS)}
+                  />
+                )}
               </section>
             )}
           </>

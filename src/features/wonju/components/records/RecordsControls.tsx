@@ -1,5 +1,5 @@
 import { PITCHER_RECORD_CATEGORIES, RECORD_CATEGORIES, RECORD_FAMILIES, type PitcherRecordCategory, type RecordCategory, type RecordFamily } from '../../records';
-import { FAMILY_META, MODES, type Mode } from './recordsMeta';
+import { FAMILY_META, MODES, initialRows, type Mode } from './recordsMeta';
 import { CustomSelectSheet } from '../CustomSelectSheet';
 
 export type RecordsControlsProps = {
@@ -50,7 +50,7 @@ export function RecordsControls({
                     key={pos}
                     onClick={() => {
                       setPosition(pos);
-                      setLimit(mode === 'career' ? 50 : 20);
+                      setLimit(initialRows(pos, mode));
                     }}
                     className={`px-3 rounded-md text-sm font-bold transition-colors ${
                       position === pos
@@ -86,7 +86,7 @@ export function RecordsControls({
                 value={year}
                 onChange={(v) => {
                   setYearChoice(v);
-                  setLimit(20);
+                  setLimit(initialRows(position, mode));
                 }}
                 ariaLabel="연도 선택"
                 sheetTitle="연도 선택"
@@ -119,7 +119,7 @@ export function RecordsControls({
                     key={c.key}
                     onClick={() => {
                       setCategoryKey(c.key);
-                      setLimit(mode === 'career' ? 50 : 20);
+                      setLimit(initialRows(position, mode));
                     }}
                     className={`h-8 px-3 rounded-lg text-sm transition-colors ${
                       c.key === category.key
@@ -135,7 +135,7 @@ export function RecordsControls({
                     key={c.key}
                     onClick={() => {
                       setPitcherCatKey(c.key);
-                      setLimit(mode === 'career' ? 50 : 20);
+                      setLimit(initialRows(position, mode));
                     }}
                     className={`h-8 px-3 rounded-lg text-sm transition-colors ${
                       c.key === pitcherCategory.key

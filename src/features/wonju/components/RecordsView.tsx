@@ -19,7 +19,7 @@ import {
   type RecordFamily
 } from '../records';
 import { PageHero, Pill } from './Chrome';
-import { MODES, type Mode } from './records/recordsMeta';
+import { MODES, initialRows, type Mode } from './records/recordsMeta';
 import { buildEnvTimeline } from './records/envTimeline';
 import { RecordsEnvTimeline } from './records/RecordsEnvTimeline';
 import { RecordsControls } from './records/RecordsControls';
@@ -74,7 +74,7 @@ export default function RecordsView({
   // 역대 1위 보드와 구단 수비·타이틀 보드는 서로 다른 리그를 볼 수 있게 상태를 분리한다
   const [leaderFamily, setLeaderFamily] = useState<RecordFamily>('북원');
   const [titleFamily, setTitleFamily] = useState<RecordFamily>('북원');
-  const [limit, setLimit] = useState(20);
+  const [limit, setLimit] = useState(initialRows('BATTER', 'year'));
   const [envOpen, setEnvOpen] = useState(false);
   const [recordsTab, setRecordsTab] = useState<'boards' | 'hof'>('boards');
   const [mathPriors, setMathPriors] = useState<MathPriorsData | null>(null);
@@ -170,7 +170,7 @@ export default function RecordsView({
 
   const changeMode = (next: Mode) => {
     setMode(next);
-    setLimit(next === 'career' ? 50 : 20);
+    setLimit(initialRows(position, next));
   };
 
   const careerRows = useMemo(

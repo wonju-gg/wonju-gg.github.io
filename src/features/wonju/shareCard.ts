@@ -1,4 +1,5 @@
 import { savantColor } from './wrapped2026';
+import { fitText, roundRect } from './canvasUtils';
 
 export async function copyShareUrl(): Promise<boolean> {
   if (typeof window === 'undefined') return false;
@@ -192,16 +193,6 @@ function createCanvas(W: number, H: number) {
   return { canvas, ctx };
 }
 
-function roundRect(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, r: number) {
-  ctx.beginPath();
-  ctx.moveTo(x + r, y);
-  ctx.arcTo(x + w, y, x + w, y + h, r);
-  ctx.arcTo(x + w, y + h, x, y + h, r);
-  ctx.arcTo(x, y + h, x, y, r);
-  ctx.arcTo(x, y, x + w, y, r);
-  ctx.closePath();
-}
-
 function drawBackdrop(ctx: CanvasRenderingContext2D, W: number, H: number, accentBorder = '#38bdf8') {
   const bg = ctx.createLinearGradient(0, 0, W, H);
   bg.addColorStop(0, '#080c14');
@@ -222,15 +213,6 @@ function drawDivisionLabel(league: string): string {
   if (league.includes('북원')) return '북원 (2부)';
   if (league.includes('영서')) return '영서 (3부)';
   return league || '원주 리그';
-}
-
-function fitText(ctx: CanvasRenderingContext2D, text: string, maxWidth: number): string {
-  if (ctx.measureText(text).width <= maxWidth) return text;
-  let out = text;
-  while (out.length > 1 && ctx.measureText(`${out}…`).width > maxWidth) {
-    out = out.slice(0, -1);
-  }
-  return `${out}…`;
 }
 
 function drawFooter(ctx: CanvasRenderingContext2D, W: number, H: number, leftNote: string) {
@@ -1167,8 +1149,3 @@ export async function shareCardImageNative(card: GeneratedShareCard): Promise<bo
   }
 }
 
-export function downloadProfileShareCard(payload: ShareCardPayload): boolean {
-  const card = renderProfileShareCard(payload);
-  if (!card) return false;
-  return triggerCardFileDownload(card);
-}

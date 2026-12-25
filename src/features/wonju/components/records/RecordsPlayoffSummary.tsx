@@ -117,7 +117,7 @@ export function RecordsPlayoffSummary({ playoffSummary, onOpenPlayer }: RecordsP
                   role="tab"
                   aria-selected={poLeague === t.key}
                   onClick={() => changePoLeague(t.key)}
-                  className={`px-2.5 py-1 rounded-md text-[11px] font-bold transition-colors ${
+                  className={`min-h-[40px] px-3 rounded-md text-[11px] font-bold transition-colors ${
                     poLeague === t.key ? 'bg-slate-100 text-slate-900 shadow-sm' : 'text-ink-3 hover:text-white'
                   }`}
                 >

@@ -87,7 +87,7 @@ export function RecordsControls({
                 role="tab"
                 aria-selected={position === pos}
                 onClick={() => setPosition(pos)}
-                className={`rounded-lg text-sm font-semibold transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-gold ${
+                className={`min-h-[40px] rounded-lg text-sm font-semibold transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-gold ${
                   position === pos
                     ? 'bg-slate-100 text-slate-900 shadow-sm'
                     : 'text-ink-2 hover:text-white'
@@ -106,7 +106,7 @@ export function RecordsControls({
               role="tab"
               aria-selected={mode === m.id}
               onClick={() => changeMode(m.id)}
-              className={`rounded-lg text-sm font-semibold transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-gold ${
+              className={`min-h-[40px] rounded-lg text-sm font-semibold transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-gold ${
                 mode === m.id ? 'bg-slate-100 text-slate-900 shadow-sm' : 'text-ink-2 hover:text-white'
               }`}
             >

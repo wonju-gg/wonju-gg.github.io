@@ -208,13 +208,17 @@ export function HelpTip({
   label = '설명 보기',
   align = 'center',
   className = '',
-  buttonClassName = ''
+  buttonClassName = 'w-7 h-7 -m-1.5',
+  dotClassName = 'w-4 h-4 text-[10px]'
 }: {
   text: string;
   label?: string;
   align?: 'left' | 'center' | 'right';
   className?: string;
+  /** 터치 히트박스(기본 28×28px, -m-1.5로 레이아웃 변동 없음) */
   buttonClassName?: string;
+  /** 보이는 원 크기·글자 (기본 16×16px) */
+  dotClassName?: string;
 }) {
   const [open, setOpen] = useState(false);
   const [pos, setPos] = useState<{ top: number; left: number; width: number } | null>(null);
@@ -222,10 +226,17 @@ export function HelpTip({
   const btnRef = useRef<HTMLButtonElement>(null);
   const popRef = useRef<HTMLSpanElement>(null);
 
-  const place = () => {
+  // 툴팁·팝오버는 히트박스가 아니라 보이는 동그라미(첫 자식) 기준으로 붙인다.
+  const anchorRect = () => {
     const btn = btnRef.current;
-    if (!btn) return;
-    const r = btn.getBoundingClientRect();
+    if (!btn) return null;
+    const dot = btn.firstElementChild as HTMLElement | null;
+    return (dot || btn).getBoundingClientRect();
+  };
+
+  const place = () => {
+    const r = anchorRect();
+    if (!r) return;
     const width = Math.min(260, window.innerWidth - 16);
     let left = r.left + r.width / 2 - width / 2;
     if (align === 'left') left = r.left - 8;
@@ -239,10 +250,9 @@ export function HelpTip({
   // 팝오버 실제 높이를 기준으로 하단이 좁으면 위로 반전하고, 화면 밖으로 나가지 않게 보정한다.
   useLayoutEffect(() => {
     if (!open || !pos) return;
-    const btn = btnRef.current;
     const pop = popRef.current;
-    if (!btn || !pop) return;
-    const r = btn.getBoundingClientRect();
+    const r = anchorRect();
+    if (!r || !pop) return;
     const height = pop.offsetHeight;
     const gap = 6;
     const margin = 8;
@@ -303,9 +313,14 @@ export function HelpTip({
           // 부모 th/tr/div 의 Enter·Space 핸들러로 전파되지 않게 막는다
           if (e.key === 'Enter' || e.key === ' ') e.stopPropagation();
         }}
-        className={`inline-flex items-center justify-center w-4 h-4 rounded-full bg-card-2 hover:bg-white/10 border border-line/80 text-[10px] font-black text-ink-2 hover:text-white leading-none shrink-0 transition-colors ${buttonClassName}`}
+        className={`group/tip inline-flex items-center justify-center rounded-full shrink-0 transition-colors ${buttonClassName}`}
       >
-        ?
+        <span
+          aria-hidden="true"
+          className={`inline-flex items-center justify-center rounded-full bg-card-2 group-hover/tip:bg-white/10 border border-line/80 font-black text-ink-2 group-hover/tip:text-white leading-none pointer-events-none transition-colors ${dotClassName}`}
+        >
+          ?
+        </span>
       </button>
       {open && pos && (
         <span
@@ -927,8 +942,7 @@ export function TierGuideModal({ open, onClose }: { open: boolean; onClose: () =
             <div className="flex flex-wrap items-center justify-between gap-2">
               <h3 className="text-sm font-extrabold text-white">2. 티어 등급 기준표</h3>
               <span className="text-[11px] text-ink-3">
-                시즌 = 정식경기×2·투수 1/2 이상 등판 (폴백 {TIER_RULE_SUMMARY.batter.minPaSeason}타석/
-                {formatInnings(TIER_RULE_SUMMARY.pitcher.minOutsSeason)}이닝) · 통산 = {TIER_RULE_SUMMARY.batter.minPaCareer}
+                시즌 = 정식경기×2·투수 1/2 이상 등판 (기본 최소 {TIER_RULE_SUMMARY.batter.minPaSeason}타석 / {formatInnings(TIER_RULE_SUMMARY.pitcher.minOutsSeason)}이닝) · 통산 = {TIER_RULE_SUMMARY.batter.minPaCareer}
                 타석/{formatInnings(TIER_RULE_SUMMARY.pitcher.minOutsCareer)}이닝
               </span>
             </div>
@@ -1019,7 +1033,7 @@ export function TierGuideModal({ open, onClose }: { open: boolean; onClose: () =
               <p>
                 • <strong className="text-cyan-300">플레이오프(7강) 출전(제9조 1항 ④)</strong>: 북원·영서 모두 정식경기의 1/3 이상 출전기록 필요
                 {hasPlayoffRoundingGap
-                  ? <> (요강에 소수점 처리 미명시 → 안전 기준 <strong className="text-slate-200">{minPlayoffGamesCeil}경기</strong>, 버림 시 {minPlayoffGamesFloor}경기 · 협회 확인 필요).</>
+                  ? <> (소수점 처리 방식에 따라 <strong className="text-slate-200">{minPlayoffGamesFloor}경기 또는 {minPlayoffGamesCeil}경기</strong>로 달라질 수 있습니다).</>
                   : <> (<strong className="text-slate-200">{minPlayoffGamesCeil}경기 이상</strong>).</>}
               </p>
               <p>

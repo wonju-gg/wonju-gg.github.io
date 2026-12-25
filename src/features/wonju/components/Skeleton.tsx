@@ -55,37 +55,6 @@ export function TableSkeleton({
   );
 }
 
-/** 카드 그리드 로딩 스켈레톤 */
-export function CardGridSkeleton({
-  count = 3,
-  className = ''
-}: {
-  count?: number;
-  className?: string;
-}) {
-  return (
-    <div
-      aria-hidden="true"
-      className={`grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 ${className}`}
-    >
-      {Array.from({ length: count }).map((_, i) => (
-        <div key={i} className="rounded-xl border border-line/70 bg-card p-4 space-y-3">
-          <div className="flex items-center gap-2">
-            <Skeleton className="w-9 h-9 rounded-xl" />
-            <div className="flex-1 space-y-1.5">
-              <Skeleton className="h-4 w-1/2" />
-              <Skeleton className="h-3 w-1/3" />
-            </div>
-          </div>
-          <Skeleton className="h-7 w-2/3" />
-          <Skeleton className="h-3 w-full" />
-          <Skeleton className="h-3 w-4/5" />
-        </div>
-      ))}
-    </div>
-  );
-}
-
 /** 스탯 타일 그리드 (2~6칸) */
 export function StatTilesSkeleton({ count = 6, className = '' }: { count?: number; className?: string }) {
   return (

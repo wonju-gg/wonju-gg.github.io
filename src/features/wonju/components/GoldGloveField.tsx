@@ -7,7 +7,6 @@ import {
   type CareerWin,
   type GoldGloveSeason
 } from '../goldGlove';
-import { rowActivateProps } from './Shared';
 
 // ============================================================================
 // 골든글러브 그라운드 — 나이트 스타디움 다이아몬드 위에
@@ -208,14 +207,13 @@ export default function GoldGloveField({ seasonData, careerById, selectedPos, mv
           const multiChamp = winCount >= 3;
 
           return (
-            <div
+            <button
               key={pos}
+              type="button"
               data-testid={`gg-field-chip-${pos}`}
-              {...rowActivateProps(
-                () => onSelectPos(pos),
-                `${meta?.full || pos} 수상자 ${w.n} · GG-Score ${w.gg.toFixed(1)} 상세 보기`
-              )}
               aria-pressed={isSelected}
+              aria-label={`${meta?.full || pos} 수상자 ${w.n} · GG-Score ${w.gg.toFixed(1)} 상세 보기`}
+              onClick={() => onSelectPos(pos)}
               style={{ left: `${xPct}%`, top: `${yPct}%`, transform: 'translate(-50%, -50%)' }}
               className={`absolute z-10 w-[72px] sm:w-[118px] md:w-[128px] rounded-xl px-1.5 py-1 sm:px-2 sm:py-1.5 text-left backdrop-blur-md border transition-all duration-150 cursor-pointer ${
                 isSelected
@@ -227,39 +225,23 @@ export default function GoldGloveField({ seasonData, careerById, selectedPos, mv
                   : 'border-amber-300/30 bg-gradient-to-b from-slate-900/90 to-slate-950/95 shadow-[0_4px_14px_rgba(0,0,0,0.5)] hover:border-amber-200/70'
               }`}
             >
-              <div className="flex items-center justify-between gap-1">
+              <span className="flex items-center justify-between gap-1">
                 <span className="px-1 py-[1px] rounded bg-amber-300/20 border border-amber-300/30 text-amber-200 text-[9px] sm:text-[10px] font-black font-mono leading-none shrink-0">
                   {meta?.label || pos}
                 </span>
                 <span className="font-mono font-black text-[12px] sm:text-[15px] leading-none tabular-nums text-amber-100 whitespace-nowrap">
                   {w.gg.toFixed(1)}
                 </span>
-              </div>
-              <div className="mt-0.5 flex items-center gap-0.5 min-w-0">
-                {onOpenPlayer ? (
-                  <button
-                    type="button"
-                    data-testid={`gg-field-player-${pos}`}
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      onOpenPlayer(w.id, playerTypeForPosition(pos));
-                    }}
-                    title={`${w.n} 선수 도감 보기`}
-                    className="inline-flex items-center gap-0.5 min-w-0 text-[11px] sm:text-[13px] font-black text-white hover:text-amber-200 hover:underline cursor-pointer truncate leading-tight"
-                  >
-                    <span className="truncate">{w.n}</span>
-                    <ArrowUpRight className="hidden sm:block w-2.5 h-2.5 sm:w-3 sm:h-3 shrink-0 text-slate-400" />
-                  </button>
-                ) : (
-                  <span className="text-[11px] sm:text-[13px] font-black text-white truncate leading-tight">{w.n}</span>
-                )}
+              </span>
+              <span className="mt-0.5 flex items-center gap-0.5 min-w-0">
+                <span className="text-[11px] sm:text-[13px] font-black text-white truncate leading-tight">{w.n}</span>
                 {isMvp && (
                   <span className="text-[10px] sm:text-[11px] leading-none shrink-0" title="시즌 최고 GG-Score 👑">
                     👑
                   </span>
                 )}
-              </div>
-              <div className="mt-[2px] flex items-center gap-1 min-w-0">
+              </span>
+              <span className="mt-[2px] flex items-center gap-1 min-w-0">
                 {winCount >= 2 ? (
                   <span
                     className="inline-flex items-center px-1 py-[1px] rounded bg-amber-300/15 border border-amber-300/40 text-amber-200 text-[8.5px] sm:text-[9.5px] font-extrabold leading-none whitespace-nowrap"
@@ -280,8 +262,8 @@ export default function GoldGloveField({ seasonData, careerById, selectedPos, mv
                     다관왕
                   </span>
                 )}
-              </div>
-            </div>
+              </span>
+            </button>
           );
         })}
       </div>

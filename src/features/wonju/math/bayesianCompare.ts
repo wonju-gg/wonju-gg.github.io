@@ -1,4 +1,5 @@
 // Zero-dependency exact special functions & Bayesian comparison engine
+import { hashSeed } from '../hashUtils';
 
 const LANCZOS_G = 7;
 const LANCZOS_P = [
@@ -61,11 +62,6 @@ export function betainc(x: number, a: number, b: number): number {
   const bt = Math.exp(lgamma(a + b) - lgamma(a) - lgamma(b) + a * Math.log(x) + b * Math.log(1 - x));
   if (x < (a + 1) / (a + b + 2)) return (bt * betacf(a, b, x)) / a;
   return 1 - (bt * betacf(b, a, 1 - x)) / b;
-}
-
-/** Exact closed-form P(lambda_A > lambda_B) for Gamma(shape, rate) */
-export function probGammaGreater(aA: number, bA: number, aB: number, bB: number): number {
-  return betainc(bB / (bA + bB), aB, aA);
 }
 
 /** Jeffreys scale label for log(BF_10) */
@@ -243,15 +239,6 @@ export function jsDistance(p: number[], q: number[]): number {
 // ============================================================================
 // Deterministic Dirichlet Posterior Simulation (wOBA / OPS / Cross Matchup)
 // ============================================================================
-
-export function hashSeed(input: string): number {
-  let h = 2166136261 >>> 0;
-  for (let i = 0; i < input.length; i++) {
-    h ^= input.charCodeAt(i);
-    h = Math.imul(h, 16777619);
-  }
-  return h >>> 0;
-}
 
 export function mulberry32(seed: number): () => number {
   let a = seed >>> 0;

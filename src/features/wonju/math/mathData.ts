@@ -1,6 +1,7 @@
 // Lazy cached loaders and math helpers for public/data/math/*.json
 
 import type { PlayerSplitsIndex, PlayerSplitsRawEntry } from '../playerSplits';
+import { FALLBACK_LATEST_SEASON } from '../season';
 
 export interface MarkovStratum {
   adv: number;
@@ -675,9 +676,9 @@ export function resolveStratumKey(
   priors: MathPriorsData | null,
   season?: { year?: string | number; leagueGroupCode?: string; league?: string } | null,
 ): string {
-  if (!priors) return '2026|37';
+  if (!priors) return `${FALLBACK_LATEST_SEASON}|37`;
   const keys = Object.keys(priors.batterPriors).sort();
-  if (keys.length === 0) return '2026|37';
+  if (keys.length === 0) return `${FALLBACK_LATEST_SEASON}|37`;
   const yr = season?.year ? String(season.year) : String(priors.meta.latestYear);
   const code = season?.leagueGroupCode ? String(season.leagueGroupCode) : '';
   if (code && priors.batterPriors[`${yr}|${code}`]) return `${yr}|${code}`;

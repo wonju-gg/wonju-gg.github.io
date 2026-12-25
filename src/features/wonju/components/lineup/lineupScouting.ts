@@ -1,5 +1,6 @@
 import { computeBatterStats, computePitcherStats, type BatterBaselines } from '../../domain';
 import type { GameMlInsightsData, SprayBucket } from '../../math/mathData';
+import { FALLBACK_LATEST_SEASON } from '../../season';
 
 /** 상대 팀 스카우팅: 경계 타자 2명(타구 시프트 팁) · 주력 투수 · 상대 수비 프로필 · 공략 포인트 3줄 */
 export function buildOpponentScouting({
@@ -78,12 +79,14 @@ export function buildOpponentScouting({
       return `고른 스프레이 (좌 ${lfPct}% · 우 ${rfPct}%)`;
     };
 
-    const oppSeasonLookup = activeYear && activeYear !== 'ALL' ? String(activeYear) : '2026';
+    const defenseBySeason = gameMl?.errorAnalytics?.teamDefenseBySeason || {};
+    const defenseYearsDesc = Object.keys(defenseBySeason).sort((a, b) => Number(b) - Number(a));
+    const oppSeasonLookup =
+      activeYear && activeYear !== 'ALL' ? String(activeYear) : defenseYearsDesc[0] || FALLBACK_LATEST_SEASON;
     const oppDef =
-      gameMl?.errorAnalytics?.teamDefenseBySeason?.[oppSeasonLookup]?.[oppBoardRow.team] ||
-      gameMl?.errorAnalytics?.teamDefenseBySeason?.['2026']?.[oppBoardRow.team] ||
-      gameMl?.errorAnalytics?.teamDefenseBySeason?.['2025']?.[oppBoardRow.team] ||
-      null;
+      [oppSeasonLookup, ...defenseYearsDesc]
+        .map((y) => defenseBySeason[y]?.[oppBoardRow.team])
+        .find(Boolean) || null;
 
     const tips: string[] = [];
     if (acePitcher) {

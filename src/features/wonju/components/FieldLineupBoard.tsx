@@ -514,7 +514,8 @@ export function FieldLineupBoard({
               <HelpTip
                 align="right"
                 className="shrink-0"
-                buttonClassName="w-10 h-10 text-sm sm:w-4 sm:h-4 sm:text-[10px]"
+                buttonClassName="w-10 h-10 sm:w-7 sm:h-7 sm:-m-1.5"
+                dotClassName="w-10 h-10 text-sm sm:w-4 sm:h-4 sm:text-[10px]"
                 text="박스스코어 포지션 선발 경험 + ROE(실책출루)에서 귀속한 추정 실책율을 함께 점수화해 9/10개 포지션을 최적으로 다시 배정합니다. 실책율은 포지션별 Gamma-Poisson EB(사전 경기수 K_pos)로 수축하고, 목적함수는 EDRS(기대 실점 절감, 실점 단위) = −R_per_E × (λ̂ − μ_pos) × 기회 기반 노출량 + 약한 경험 안정화 항입니다."
               />
             </div>

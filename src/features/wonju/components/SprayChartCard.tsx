@@ -7,6 +7,7 @@ import {
   type PitcherBipBucket,
   type SprayBucket,
 } from '../math/mathData';
+import { hashSeed } from '../hashUtils';
 
 interface SprayChartCardProps {
   playerId: string;
@@ -140,15 +141,6 @@ function halton(index: number, base: number): number {
     f /= base;
   }
   return result;
-}
-
-function hashSeed(str: string): number {
-  let h = 2166136261;
-  for (let i = 0; i < str.length; i += 1) {
-    h ^= str.charCodeAt(i);
-    h = Math.imul(h, 16777619);
-  }
-  return Math.abs(h);
 }
 
 function generateFieldDots(bips: Record<string, number> | undefined, pid: string): FieldDot[] {

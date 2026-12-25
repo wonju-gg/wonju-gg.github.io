@@ -34,6 +34,7 @@ export default function App() {
     allPlayers,
     seasonOptions,
     seasonSpanLabel,
+    latestSeason,
     activeView,
     setActiveView,
     viewMode,
@@ -276,6 +277,7 @@ export default function App() {
                 hasPitcherProfile={hasPitcherProfile}
                 profilePeriod={profilePeriod}
                 setProfilePeriod={setProfilePeriod}
+                latestSeason={latestSeason}
                 setSelectedPlayerId={setSelectedPlayerId}
                 eraBasis={eraBasis}
                 setEraBasis={setEraBasis}
@@ -338,7 +340,7 @@ export default function App() {
             </span>
           </div>
           <p className="text-[10px] text-ink-3/85 leading-relaxed text-center max-w-2xl mx-auto">
-            원주시야구소프트볼협회 비공식 기록실 · 원천: 게임원 공개 기록 · 정정 요청은 제보함
+            원주시야구소프트볼협회 비공식 기록실 · 원천: 게임원 공개 기록
           </p>
         </div>
       </footer>

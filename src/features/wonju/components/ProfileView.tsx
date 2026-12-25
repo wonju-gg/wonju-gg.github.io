@@ -16,6 +16,7 @@ import { PlayerBadgesBar } from './PlayerBadgesBar';
 import { Wrapped2026Modal } from './Wrapped2026Modal';
 import type { PlayerSplits } from '../playerSplits';
 import { getPlayerSplit, getPlayerTraitsMap, getWrapped2026 } from '../dataClient';
+import { FALLBACK_LATEST_SEASON } from '../season';
 import { ProfileToolbar } from './profile/ProfileToolbar';
 import { ProfileTabBar } from './profile/ProfileTabBar';
 import { ProfileHeroCard } from './profile/ProfileHeroCard';
@@ -54,6 +55,8 @@ export type ProfileViewProps = {
   hasPitcherProfile: boolean;
   profilePeriod: string;
   setProfilePeriod: (p: string) => void;
+  /** 데이터의 최신 시즌(예: 2026 → 2027 자동 추적) */
+  latestSeason?: string;
   setSelectedPlayerId: (id: string, type?: 'BATTER' | 'PITCHER') => void;
   eraBasis: number;
   setEraBasis: (b: number) => void;
@@ -82,6 +85,7 @@ export default function ProfileView({
   hasPitcherProfile,
   profilePeriod,
   setProfilePeriod,
+  latestSeason,
   setSelectedPlayerId,
   eraBasis,
   setEraBasis,
@@ -410,8 +414,8 @@ export default function ProfileView({
                 {/* 칭호·업적 배지 바 (요약 탭 상단, lazy 로드 · 대표 칩 한 줄 + 전체 모달) */}
                 <PlayerBadgesBar playerId={selectedPlayer.id} playerName={selectedPlayer.name} />
 
-                {/* 2026 Savant 백분위 + 공식 시즌 검증 지표 (요약 탭) — 2026 시즌을 선택했을 때만 표시 */}
-                {wrappedEntry && profilePeriod === '2026' && <SavantPercentileCard entry={wrappedEntry} />}
+                {/* Savant 백분위 + 공식 시즌 검증 지표 (요약 탭) — 최신 시즌을 선택했을 때만 표시 */}
+                {wrappedEntry && profilePeriod === (latestSeason || FALLBACK_LATEST_SEASON) && <SavantPercentileCard entry={wrappedEntry} />}
 
                 <ProfileCareerTrend selectedPlayer={selectedPlayer} profileData={profileData} eraBasis={eraBasis} />
 

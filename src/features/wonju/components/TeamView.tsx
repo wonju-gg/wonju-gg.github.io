@@ -11,6 +11,7 @@ import { buildTeamLeaderboard, buildTeamSummary, getTeamDirectory, getTeamYears,
 import { TeamFilterBar } from './TeamFilterBar';
 import { loadGameMlInsights, loadTeamRankingsOfficial, type GameMlInsightsData } from '../math/mathData';
 import { getTeamLineage } from '../dataClient';
+import { getLatestSeason } from '../season';
 import { PageHero, Pill } from './Chrome';
 import { TeamSkeleton } from './Skeleton';
 import { DivisionChip, HelpTip, MethodologyDetails, TierBadge, rowActivateProps } from './Shared';
@@ -69,7 +70,7 @@ export default function TeamView({
   const [lineage, setLineage] = useState<any | null>(null);
   const [officialRanks, setOfficialRanks] = useState<any | null>(null);
   const years = useMemo(() => getTeamYears(batters, pitchers), [batters, pitchers]);
-  const activeYear = selectedYear || years[0] || '2026';
+  const activeYear = selectedYear || getLatestSeason(years);
   const yearLeagues = useMemo(
     () => getYearLeagues(batters, pitchers, activeYear),
     [batters, pitchers, activeYear]
@@ -875,7 +876,7 @@ export default function TeamView({
                         <div className="flex flex-wrap items-center justify-between gap-2">
                           <div className="flex items-center gap-2">
                             <Sparkles className="w-3.5 h-3.5 text-brand-soft" />
-                            <h4 className="text-xs font-extrabold text-white">2026 핵심 전력 기여 · 타선 분산도</h4>
+                            <h4 className="text-xs font-extrabold text-white">{activeYear} 핵심 전력 기여 · 타선 분산도</h4>
                             <span className="px-2 py-0.5 rounded-md bg-brand/15 border border-brand/35 text-[11px] font-bold text-brand-soft">
                               {myRel.balanceTag}
                             </span>
@@ -918,7 +919,7 @@ export default function TeamView({
                   {gameMl?.teamReliance && (
                     <MethodologyDetails>
                       <p>
-                        • 타선 분산 균형도: 2026 시즌 정규 타순의 타석 비중을 Shannon 정규화 엔트로피(0~100%)로 나타냈습니다.
+                        • 타선 분산 균형도: {activeYear} 시즌 정규 타순의 타석 비중을 Shannon 정규화 엔트로피(0~100%)로 나타냈습니다.
                         100%에 가까울수록 전 타선이 귤등하게 타석을 가집니다.
                       </p>
                       <p>

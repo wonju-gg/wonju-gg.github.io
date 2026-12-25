@@ -417,7 +417,7 @@ export function AppHeader({
             <div
               data-testid="featured-search-chips"
               aria-label="인기 검색어"
-              className="mt-1.5 sm:mt-2 pl-0 sm:pl-[56px] flex items-center gap-1.5 h-8 overflow-x-auto no-scrollbar whitespace-nowrap"
+              className="mt-1.5 sm:mt-2 pl-0 sm:pl-[56px] flex items-center gap-1.5 min-h-[36px] overflow-x-auto no-scrollbar whitespace-nowrap"
             >
               <span className="inline-flex items-center gap-1 shrink-0 text-[11px] font-bold text-gold whitespace-nowrap">
                 <Flame className="w-3 h-3" aria-hidden="true" />
@@ -428,7 +428,7 @@ export function AppHeader({
                   key={`chip-${item.id}-${item.type}`}
                   type="button"
                   onClick={() => onOpenPlayer(item.id, item.type)}
-                  className="inline-flex items-center gap-1 h-8 px-3 rounded-full bg-card-2/70 border border-line hover:border-white/25 hover:bg-white/[0.06] text-[11px] transition-colors whitespace-nowrap shrink-0"
+                  className="inline-flex items-center gap-1 min-h-[36px] px-3 rounded-full bg-card-2/70 border border-line hover:border-white/25 hover:bg-white/[0.06] text-[11px] transition-colors whitespace-nowrap shrink-0"
                 >
                   <span className="font-semibold text-slate-100">{item.name}</span>
                   {item.tag && <span className="text-[10px] font-mono text-ink-3">{item.tag}</span>}

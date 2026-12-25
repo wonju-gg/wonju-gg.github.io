@@ -4,11 +4,6 @@ import type { BatSplits, BatStadiumStats, BatTimeStats, H2hStats, PitSplits, Pit
 
 type OpenPlayer = (id: string, type?: 'BATTER' | 'PITCHER') => void;
 
-export type SplitSectionProps = {
-  /** 완투 경기 상성이 없을 때도 표시 */
-  splitBasisNote?: string;
-};
-
 const STADIUMS = ['태장1', '태장2', '태장3', '태장4'] as const;
 const INNING_META = [
   { key: 'early', label: '초반', sub: '1~2회' },

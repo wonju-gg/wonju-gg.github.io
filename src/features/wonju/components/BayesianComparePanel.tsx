@@ -506,10 +506,10 @@ export function BayesianSameRolePanel({
           </div>
           <div className="min-w-0">
             <h2 className="text-sm sm:text-base font-black text-white inline-flex items-center gap-1.5">
-              베이지안 확률 판정 & ML 분포 비교
+              예상 성적 & 승리 확률 비교
               <HelpTip
-                text="베이지안은 관측된 기록으로 '누가 더 나을 확률'을 계산하는 통계 방법이고, ML은 과거 기록 추세로 다음 시즌을 예상하는 머신러닝입니다. 두 선수의 실력 차이가 우연인지 함께 판정합니다."
-                label="베이지안 확률 판정 설명"
+                text="관측된 기록으로 '누가 더 나을 확률'을 계산하고, 과거 기록 추세로 다음 시즌 예상 성적을 계산합니다. 두 선수의 실력 차이가 우연인지 함께 판정합니다."
+                label="예상 성적·승리 확률 비교 설명"
                 align="left"
               />
             </h2>
@@ -768,7 +768,7 @@ export function BayesianSameRolePanel({
       <div className="bg-canvas/80 border border-line/70 rounded-xl p-3 sm:p-4 space-y-2">
         <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-ink-2">
           <span className="font-bold text-slate-200">
-            사후 확률 밀도 곡선 — {analysis.label}
+            예상 성적 분포 — {analysis.label}
             {compareType === 'PITCHER' && ' (낮을수록 우수)'}
           </span>
           <div className="flex flex-wrap items-center gap-3 font-mono">
@@ -869,7 +869,7 @@ export function BayesianSameRolePanel({
         </svg>
 
         <p className="text-[11px] text-ink-3">
-          대괄호 `[하한~상한]`은 90% 사후 신용구간입니다. 표본({analysis.unit})이 적으면 곡선이 넓게 퍼지고, 많을수록 뾰족하게 모입니다.
+          대괄호 `[하한~상한]`은 90% 예상 범위입니다. 표본({analysis.unit})이 적으면 곡선이 넓게 퍼지고, 많을수록 뾰족하게 모입니다.
         </p>
       </div>
 
@@ -997,7 +997,7 @@ export function BayesianSameRolePanel({
           현재 JSD {analysis.jsd.toFixed(3)} · 스타일 차이 {analysis.jsdPct}%.
         </p>
         <p>
-          • 90% 사후 신용구간과 다음 시즌 예상 성적은 {mlContext.model === 'marcel' ? 'Marcel' : 'Kalman'} 추세 모형을 사용합니다.
+          • 90% 예상 범위와 다음 시즌 예상 성적은 {mlContext.model === 'marcel' ? 'Marcel' : 'Kalman'} 추세 모형을 사용합니다.
         </p>
       </MethodologyDetails>
       <ShareCardPreviewModal card={previewCard} onClose={() => setPreviewCard(null)} />
@@ -1417,7 +1417,7 @@ export function CrossMatchupPanel({ batter, pitcher, period, mlInsights, onOpenP
               )}
               {bExpected && (
                 <span className="px-2.5 py-1 rounded-lg bg-amber-500/10 border border-amber-400/30 text-amber-200">
-                  타자 xOPS {bExpected.ops.toFixed(3)}
+                  예상 OPS {bExpected.ops.toFixed(3)}
                 </span>
               )}
               {pExpected && (

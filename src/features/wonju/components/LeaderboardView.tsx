@@ -138,7 +138,7 @@ function MobileStatTh({
         <span className={`text-[10px] font-bold ${tip ? 'border-b border-dotted border-slate-600' : ''}`}>
           {label}
         </span>
-        <HelpTip text={tip} label={`${label} 지표 설명`} buttonClassName="w-3 h-3 text-[8px]" />
+        <HelpTip text={tip} label={`${label} 지표 설명`} buttonClassName="-m-2 w-7 h-7" dotClassName="w-3 h-3 text-[8px]" />
         {isActive ? (
           sortConfig.dir === 'desc' ? (
             <ChevronDown className="w-2 h-2 text-brand-soft shrink-0" />

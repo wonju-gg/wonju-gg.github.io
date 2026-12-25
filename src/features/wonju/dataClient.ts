@@ -118,11 +118,6 @@ function memo<T>(key: string, loader: () => Promise<T>): Promise<T> {
   return promise;
 }
 
-/** 데이터 계약 manifest (sha256·size_bytes·excluded_seasons) */
-export function getManifest(): Promise<DataManifest | null> {
-  return memo('manifest', () => fetchDataJson<DataManifest>('manifest.json'));
-}
-
 /** 선수 1명 스플릿 — 해당 ID 앞 2자 샤드 1개만 fetch + 캐시 (전체 player_splits.json 2.2MB 미사용) */
 export function getPlayerSplit(id: string): Promise<PlayerSplits | null> {
   return memo(`playerSplit:${id}`, () => loadPlayerSplit(id));
@@ -158,7 +153,3 @@ export function getPlayerTraitsMap(): Promise<PlayerTraitsMapData | null> {
   return memo('playerTraitsMap', () => loadPlayerTraitsMap() as Promise<PlayerTraitsMapData | null>);
 }
 
-/** 테스트·수동 새로고침용: 이 모듈의 인메모리 캐시만 비운다(원본 로더 캐시는 유지). */
-export function resetDataClientCache(): void {
-  inflight.clear();
-}

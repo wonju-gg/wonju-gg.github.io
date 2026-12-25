@@ -237,7 +237,7 @@ export function TeamFilterBar({
 
           {/* 북원 / 영서 (연도에 없는 리그는 비활성) */}
           <div
-            className="grid grid-cols-2 h-11 sm:inline-flex shrink-0 items-stretch bg-card-2/70 border border-line/70 p-1 rounded-xl"
+            className="grid grid-cols-2 min-h-[50px] sm:inline-flex shrink-0 items-stretch bg-card-2/70 border border-line/70 p-1 rounded-xl"
             role="group"
             aria-label="리그 필터"
           >
@@ -252,7 +252,7 @@ export function TeamFilterBar({
                   aria-pressed={active}
                   title={disabled ? `${activeYear}년에는 ${label}리그 기록이 없습니다` : `${label}리그`}
                   onClick={() => !disabled && onSelectLeague(val)}
-                  className={`h-full px-2 sm:px-3 rounded-lg text-sm font-semibold whitespace-nowrap transition-colors ${
+                  className={`min-h-[40px] px-2 sm:px-3 rounded-lg text-sm font-semibold whitespace-nowrap transition-colors ${
                     active
                       ? 'bg-slate-100 text-slate-900 shadow-sm'
                       : disabled

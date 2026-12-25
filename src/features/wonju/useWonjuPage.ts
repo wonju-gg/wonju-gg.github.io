@@ -20,6 +20,7 @@ import {
   resolvePlayerId
 } from './domain';
 import { LEAGUE_FILTER_OPTIONS } from './constants';
+import { getLatestSeason } from './season';
 import { useWonjuData } from './useWonjuData';
 import {
   buildFeaturedSearchChips,
@@ -262,7 +263,7 @@ export function useWonjuPage() {
 
   // 최신 시즌 — 데이터 매니페스트의 가장 최근 연도(현재 2026, 2027 개막 즉시 2027).
   // 랭킹 기본 시즌 · 1:1 비교 기본 시즌 · TOP 4 배지가 모두 이 값을 따른다.
-  const latestSeason = useMemo(() => seasonOptions.find((s) => s !== 'ALL') || '2026', [seasonOptions]);
+  const latestSeason = useMemo(() => getLatestSeason(seasonOptions), [seasonOptions]);
 
   // 네비게이션, 뷰 모드, 모달
   const initialUrl = useRef(readUrlState());
@@ -332,7 +333,7 @@ export function useWonjuPage() {
   const [selectedPlayerId, setSelectedPlayerIdState] = useState(initialUrl.current.player || '');
   const [profileType, setProfileTypeState] = useState<'BATTER' | 'PITCHER'>(initialUrl.current.type || 'BATTER');
   // 기본값은 최신 시즌(예: 2026). 선수가 정해지면 해당 선수의 최신 보유 연도로 맞춘다.
-  const [profilePeriod, setProfilePeriod] = useState('2026');
+  const [profilePeriod, setProfilePeriod] = useState<string>(() => latestSeason);
   const [pinnedTeam, setPinnedTeamState] = useState<string | null>(() => loadPinnedTeam());
   const [recentTeams, setRecentTeams] = useState<string[]>(() => loadRecentTeams());
   const [selectedTeam, setSelectedTeamState] = useState(initialUrl.current.team || loadPinnedTeam() || '');
@@ -830,7 +831,7 @@ export function useWonjuPage() {
 
   // 2026 현 시즌 기준 대시보드 TOP 4 (북원/영서 리그 분리 · 규정 충족자 중 리그 내 Z-score + 소표본 보정 100점 순)
   const dashboardTop4 = useMemo(() => {
-    const targetYear = seasonOptions.find((s) => s !== 'ALL') || '2026';
+    const targetYear = latestSeason;
     if (activeView !== 'leaderboard') {
       return {
         season: targetYear,
@@ -894,7 +895,7 @@ export function useWonjuPage() {
         영서: buildPitchers('영서')
       }
     };
-  }, [activeView, batters, pitchers, getPlayerBundle, seasonOptions, eraBasis]);
+  }, [activeView, batters, pitchers, getPlayerBundle, latestSeason, eraBasis]);
 
   const handleSort = useCallback((key: string) => {
     setSortConfig((prev) => {
@@ -1144,6 +1145,7 @@ export function useWonjuPage() {
     showTierInfo,
     setShowTierInfo,
     setPage,
+    latestSeason,
     profilePeriod,
     setProfilePeriod,
     setSelectedPlayerId,

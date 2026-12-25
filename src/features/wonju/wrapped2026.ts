@@ -205,17 +205,35 @@ function mixHex(a: string, b: string, t: number): string {
   return `#${[r, g, bl].map((v) => v.toString(16).padStart(2, '0')).join('')}`;
 }
 
-/** Savant 백분위 색 스케일 (2026-12-24 1톤 통일): 0 스틸 슬레이트(#64748b) → 99 샴페인 골드(#e5b84b)
- *  기존 파랑→회색→빨강 무지개 대신 옵시디언 네이비·로얄 골드 테마에 맞춘 절제된 1톤 그라데이션 */
+/** Savant 백분위 색 스케일 (2026-12-24 1톤 통일): 0 스틸 슬레이트(#5b6a82) → 99 샴페인 골드(#e5b84b)
+ *  기존 파랑→회색→빨강 무지개 대신 옵시디언 네이비·로얄 골드 테마에 맞춘 절제된 1톤 그라데이션.
+ *  낮은 구간은 흰 글씨 대비(WCAG AA 4.5:1)를 넘기도록 슬레이트를 한 톤 어둡게 잡았다. */
 export function savantColor(pct: number): string {
   const t = Math.max(0, Math.min(99, pct)) / 99;
-  return mixHex('#64748b', '#e5b84b', t);
+  return mixHex('#5b6a82', '#e5b84b', t);
 }
 
-/** 백분위 원형 배지·칩 위 글자색 — 밝은 샴페인 골드 구간에서는 옵시디언 잉크, 낮은 구간은 화이트 */
+function relativeLuminance(hex: string): number {
+  const [r, g, b] = hexToRgb(hex).map((v) => {
+    const c = v / 255;
+    return c <= 0.03928 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4);
+  });
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+}
+
+function contrastRatio(a: string, b: string): number {
+  const la = relativeLuminance(a);
+  const lb = relativeLuminance(b);
+  return (Math.max(la, lb) + 0.05) / (Math.min(la, lb) + 0.05);
+}
+
+/** 백분위 원형 배지·칩 위 글자색 — 배경 명도에 따라 흰색 → 옅은 옵시디언 잉크 → 검정 순으로
+ *  항상 WCAG AA(4.5:1) 이상이 되는 색을 고른다. */
 export function savantInkColor(pct: number): string {
-  const t = Math.max(0, Math.min(99, pct)) / 99;
-  return t >= 0.42 ? '#0b1120' : '#f8fafc';
+  const bg = savantColor(pct);
+  if (contrastRatio('#f8fafc', bg) >= 4.5) return '#f8fafc';
+  if (contrastRatio('#0b1120', bg) >= 4.5) return '#0b1120';
+  return '#000000';
 }
 
 /** 게이지 바 그라데이션용: 현재 백분위 색상 계열 */

@@ -28,6 +28,7 @@ import {
 } from '../goldGlove';
 import GoldGloveField from './GoldGloveField';
 import { getGoldGlove } from '../dataClient';
+import { FALLBACK_LATEST_SEASON, getLatestSeason } from '../season';
 import { HelpTip, MethodologyDetails, TeamBadge } from './Shared';
 
 import { GoldGloveSkeleton } from './Skeleton';
@@ -136,12 +137,12 @@ export default function GoldGloveView({ onOpenPlayer }: Props) {
   const [data, setData] = useState<GoldGloveData | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [leagueId, setLeagueId] = useState<GoldGloveLeagueId>('bukwon');
-  const [season, setSeason] = useState<string>('2026');
+  const [season, setSeason] = useState<string>(FALLBACK_LATEST_SEASON);
   const [mode, setMode] = useState<'season' | 'history'>('season');
   const [view, setView] = useState<'ground' | 'table'>('ground');
   const [selectedPos, setSelectedPos] = useState<string | null>(null);
   const [guideOpen, setGuideOpen] = useState(false);
-  const [openYear, setOpenYear] = useState<string | null>('2026');
+  const [openYear, setOpenYear] = useState<string | null>(FALLBACK_LATEST_SEASON);
   const [showAllLeaders, setShowAllLeaders] = useState(false);
   const [reloadNonce, setReloadNonce] = useState(0);
   const showcaseRef = useRef<HTMLElement | null>(null);
@@ -153,7 +154,7 @@ export default function GoldGloveView({ onOpenPlayer }: Props) {
       .then((d) => {
         if (!alive) return;
         setData(d);
-        const latest = d.meta.seasons[0] || '2026';
+        const latest = getLatestSeason(d.meta.seasons);
         setSeason(latest);
         setOpenYear(latest);
       })
@@ -292,7 +293,7 @@ export default function GoldGloveView({ onOpenPlayer }: Props) {
                       data-testid={`gg-league-${tab.id}`}
                       aria-pressed={active}
                       onClick={() => setLeagueId(tab.id)}
-                      className={`h-9 rounded-lg inline-flex items-center justify-center gap-1.5 text-xs sm:text-sm font-extrabold transition-all whitespace-nowrap ${
+                      className={`min-h-[40px] rounded-lg inline-flex items-center justify-center gap-1.5 text-xs sm:text-sm font-extrabold transition-all whitespace-nowrap ${
                         active
                           ? 'bg-gradient-to-b from-amber-200 via-amber-300 to-amber-400 text-slate-950 shadow-[0_0_18px_rgba(251,191,36,0.3)]'
                           : 'text-slate-300 hover:text-white'
@@ -313,7 +314,7 @@ export default function GoldGloveView({ onOpenPlayer }: Props) {
                   data-testid="gg-mode-season"
                   aria-pressed={mode === 'season'}
                   onClick={() => setMode('season')}
-                  className={`h-8 rounded-lg text-xs sm:text-[13px] font-extrabold transition-colors whitespace-nowrap ${
+                  className={`min-h-[40px] rounded-lg text-xs sm:text-[13px] font-extrabold transition-colors whitespace-nowrap ${
                     mode === 'season'
                       ? 'bg-slate-700 text-amber-100 ring-1 ring-amber-300/35'
                       : 'text-slate-400 hover:text-white'
@@ -326,7 +327,7 @@ export default function GoldGloveView({ onOpenPlayer }: Props) {
                   data-testid="gg-mode-history"
                   aria-pressed={mode === 'history'}
                   onClick={() => setMode('history')}
-                  className={`h-8 rounded-lg text-xs sm:text-[13px] font-extrabold transition-colors whitespace-nowrap ${
+                  className={`min-h-[40px] rounded-lg text-xs sm:text-[13px] font-extrabold transition-colors whitespace-nowrap ${
                     mode === 'history'
                       ? 'bg-slate-700 text-amber-100 ring-1 ring-amber-300/35'
                       : 'text-slate-400 hover:text-white'
@@ -352,7 +353,7 @@ export default function GoldGloveView({ onOpenPlayer }: Props) {
                           data-testid={`gg-season-${y}`}
                           onClick={() => setSeason(y)}
                           title={hasData ? `${y}시즌 ${league.name}` : `${y}시즌 ${league.name} 기록 없음`}
-                          className={`shrink-0 h-8 px-2.5 rounded-lg text-xs font-mono font-bold tabular-nums transition-colors ${
+                          className={`shrink-0 min-h-[40px] px-2.5 rounded-lg text-xs font-mono font-bold tabular-nums transition-colors ${
                             active
                               ? 'bg-gradient-to-b from-amber-200 to-amber-400 text-slate-950 shadow'
                               : hasData
@@ -371,7 +372,7 @@ export default function GoldGloveView({ onOpenPlayer }: Props) {
                       data-testid="gg-view-ground"
                       aria-pressed={view === 'ground'}
                       onClick={() => setView('ground')}
-                      className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-md text-[11px] font-bold whitespace-nowrap shrink-0 transition-colors ${
+                      className={`inline-flex items-center gap-1 min-h-[40px] px-2.5 py-1.5 rounded-md text-[11px] font-bold whitespace-nowrap shrink-0 transition-colors ${
                         view === 'ground'
                           ? 'bg-amber-300 text-slate-950 shadow-[0_0_12px_rgba(251,191,36,0.28)]'
                           : 'text-slate-400 hover:text-white'
@@ -385,7 +386,7 @@ export default function GoldGloveView({ onOpenPlayer }: Props) {
                       data-testid="gg-view-table"
                       aria-pressed={view === 'table'}
                       onClick={() => setView('table')}
-                      className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-md text-[11px] font-bold whitespace-nowrap shrink-0 transition-colors ${
+                      className={`inline-flex items-center gap-1 min-h-[40px] px-2.5 py-1.5 rounded-md text-[11px] font-bold whitespace-nowrap shrink-0 transition-colors ${
                         view === 'table'
                           ? 'bg-amber-300 text-slate-950 shadow-[0_0_12px_rgba(251,191,36,0.28)]'
                           : 'text-slate-400 hover:text-white'
@@ -442,19 +443,12 @@ export default function GoldGloveView({ onOpenPlayer }: Props) {
                           const multiChamp = (win?.count || 1) >= 3;
                           return (
                             <li key={pos} data-testid={`gg-winner-row-${pos}`}>
-                              <div
-                                role="button"
-                                tabIndex={0}
+                              <button
+                                type="button"
                                 aria-pressed={isSelected}
-                                aria-label={`${metaPos?.full || pos} 수상자 ${w.n} 상세 보기`}
+                                aria-label={`${metaPos?.full || pos} 수상자 ${w.n} · GG-Score ${w.gg.toFixed(1)} 상세 보기`}
                                 onClick={() => setSelectedPos(isSelected ? null : pos)}
-                                onKeyDown={(e) => {
-                                  if (e.key === 'Enter' || e.key === ' ') {
-                                    e.preventDefault();
-                                    setSelectedPos(isSelected ? null : pos);
-                                  }
-                                }}
-                                className={`cursor-pointer px-3 py-2.5 flex items-center gap-2.5 transition-colors ${
+                                className={`w-full text-left cursor-pointer px-3 py-2.5 flex items-center gap-2.5 transition-colors ${
                                   isSelected
                                     ? 'bg-amber-300/[0.09] shadow-[inset_2px_0_0_0_rgba(252,211,77,0.9)]'
                                     : multiChamp
@@ -463,21 +457,14 @@ export default function GoldGloveView({ onOpenPlayer }: Props) {
                                 }`}
                               >
                                 <PosBadge pos={pos} />
-                                <div className="min-w-0 flex-1">
-                                  <div className="flex items-center gap-1.5 flex-wrap">
-                                    <button
-                                      type="button"
+                                <span className="min-w-0 flex-1">
+                                  <span className="flex items-center gap-1.5 flex-wrap">
+                                    <span
                                       data-testid={`gg-winner-player-${pos}`}
-                                      onClick={(e) => {
-                                        e.stopPropagation();
-                                        onOpenPlayer(w.id, playerTypeForPosition(pos));
-                                      }}
-                                      className="text-sm font-black text-white hover:text-amber-200 transition-colors inline-flex items-center gap-0.5 min-w-0 max-w-full cursor-pointer"
-                                      title={`${w.n} 선수 도감 보기`}
+                                      className="text-sm font-black text-white inline-flex items-center min-w-0 max-w-full"
                                     >
                                       <span className="truncate">{w.n}</span>
-                                      <ArrowUpRight className="w-3 h-3 shrink-0 text-slate-400" />
-                                    </button>
+                                    </span>
                                     {isMvp && (
                                       <span
                                         title="시즌 최고 GG-Score"
@@ -492,21 +479,21 @@ export default function GoldGloveView({ onOpenPlayer }: Props) {
                                         명예 다관왕
                                       </span>
                                     )}
-                                  </div>
-                                  <div className="mt-1 flex items-center gap-1.5 flex-wrap min-w-0">
+                                  </span>
+                                  <span className="mt-1 flex items-center gap-1.5 flex-wrap min-w-0">
                                     <TeamBadge team={w.t} />
                                     <span className="text-[10.5px] font-mono text-slate-300 tabular-nums">
                                       {statLineFor(pos, w)}
                                     </span>
-                                  </div>
-                                </div>
-                                <div className="text-right shrink-0">
-                                  <div className="font-mono text-lg sm:text-xl font-black text-amber-100 tabular-nums leading-none">
+                                  </span>
+                                </span>
+                                <span className="text-right shrink-0">
+                                  <span className="block font-mono text-lg sm:text-xl font-black text-amber-100 tabular-nums leading-none">
                                     {w.gg.toFixed(1)}
-                                  </div>
-                                  <div className="text-[11px] font-bold text-slate-400 leading-none mt-0.5">GG-SCORE</div>
-                                </div>
-                              </div>
+                                  </span>
+                                  <span className="block text-[11px] font-bold text-slate-400 leading-none mt-0.5">GG-SCORE</span>
+                                </span>
+                              </button>
                             </li>
                           );
                         })}
@@ -750,7 +737,7 @@ export default function GoldGloveView({ onOpenPlayer }: Props) {
                           <Calculator className="w-4 h-4 text-amber-300 shrink-0" />
                           <span className="truncate">{season} 시즌 요약 · 채점 기준 한눈에 보기</span>
                           <span className="hidden md:inline text-[11px] font-normal text-slate-400 truncate">
-                            협회 규정 · 포지션별 공·수 가중치 · Empirical Bayes + EDRS
+                            협회 규정 · 포지션별 공·수 가중치 · 선발 기준
                           </span>
                         </span>
                         {guideOpen ? (
@@ -851,7 +838,7 @@ export default function GoldGloveView({ onOpenPlayer }: Props) {
                               <ul className="text-[11px] leading-relaxed text-slate-300 space-y-1 list-disc pl-4">
                                 <li>
                                   <b className="text-slate-100">규정타석</b> = 해당 시즌 팀 정식경기 수 ×{' '}
-                                  {rules?.qualifiedMultiplier ?? 2} (2026시즌 예: 14경기 팀 → 28타석)
+                                  {rules?.qualifiedMultiplier ?? 2} (예: 14경기 팀 → 28타석)
                                 </li>
                                 <li>
                                   <b className="text-slate-100">규정이닝</b> = 팀 정식경기 수 ×{' '}
@@ -908,20 +895,19 @@ export default function GoldGloveView({ onOpenPlayer }: Props) {
                             </div>
 
                             <div className="rounded-lg bg-slate-950/60 border border-slate-700/50 p-3 space-y-1.5 min-w-0">
-                              <h3 className="text-xs font-extrabold text-amber-200">③ 점수 계산 — Empirical Bayes + EDRS</h3>
+                              <h3 className="text-xs font-extrabold text-amber-200">③ 점수 계산 — 공격 + 수비 합산</h3>
                               <ul className="text-[11px] leading-relaxed text-slate-300 space-y-1 list-disc pl-4">
                                 <li>
-                                  <b className="text-slate-100">공격</b>: 시즌·리그 평균 대비 OPS(출루율·장타율 비율)를{' '}
-                                  <b className="text-slate-100">EB 수축</b>으로 보정 — 타석이 적은 소표본은 리그 평균 쪽으로 당겨
-                                  과대평가를 막고, 실제 뛴 타석만큼의 누적 가치도 함께 반영해요.
+                                  <b className="text-slate-100">공격</b>: 시즌·리그 평균 대비 OPS(출루율·장타율 비율)를 봅니다. 타석이 적은
+                                  선수는 평균 쪽으로 살짝 당겨 과대평가를 막고, 실제 뛴 타석만큼의 누적 가치도 함께 반영해요.
                                 </li>
                                 <li>
                                   <b className="text-slate-100">수비</b>: 박스스코어 실책출루(ROE)를 그 경기 선발 수비수에게 귀속해 포지션별
-                                  추정 실책률을 Gamma-Poisson EB 로 수축하고, 실책 1개당 실점(R_per_E)을 곱한{' '}
+                                  실책률을 보정하고, 실책 1개가 실점에 미치는 영향(약 1.61점)을 곱한{' '}
                                   <b className="text-slate-100">EDRS(기대실점 방지)</b>로 환산해요.
                                 </li>
                                 <li>
-                                  <b className="text-slate-100">투수</b>: ERA(7이닝)·FIP·K−BB% 를 각각 EB 수축해 표준화한 값 + 이닝 소화
+                                  <b className="text-slate-100">투수</b>: ERA(7이닝)·FIP·볼넷·삼진 비율(K%−BB%)을 보정한 값 + 이닝 소화
                                   기여(아웃 수)를 합산해요.
                                 </li>
                                 <li>

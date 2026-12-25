@@ -969,6 +969,84 @@ def check_hall_of_fame() -> None:
         )
 
 
+def check_scorigami() -> None:
+    """원주 스코리가미 (games/scorigami.json) — 2008~2026 정규리그, 2010 · 몰수 제외."""
+    label = "scorigami.json"
+    data = load_json(GAMES / "scorigami.json", label)
+    if not isinstance(data, dict):
+        if data is not None:
+            fail(f"[{label}] 최상위 객체가 아닙니다")
+        return
+    meta = data.get("meta") if isinstance(data.get("meta"), dict) else {}
+    scores = data.get("scores") if isinstance(data.get("scores"), dict) else {}
+    highlights = data.get("highlights") if isinstance(data.get("highlights"), dict) else {}
+    for key in ("totalGames", "uniqueScores", "maxScore", "seasonRange", "updatedAt", "excludedNote"):
+        if key not in meta or meta.get(key) in (None, ""):
+            fail(f"[{label}] meta.'{key}' 누락")
+    seasons = [str(s) for s in (meta.get("seasons") or [])]
+    if EXCLUDED_SEASON in seasons:
+        fail(f"[{label}] meta.seasons 에 제치 시즌 {EXCLUDED_SEASON} 이 있습니다")
+    if "2008" not in seasons or "2026" not in seasons:
+        fail(f"[{label}] meta.seasons 가 2008~2026 전체 기간을 포함하지 않습니다")
+    if f"{EXCLUDED_SEASON}" in str(meta.get("seasonRange") or ""):
+        fail(f"[{label}] meta.seasonRange 에 {EXCLUDED_SEASON} 이 있습니다")
+    if not scores:
+        fail(f"[{label}] scores 가 비어 있습니다")
+        return
+    if len(scores) != int(meta.get("uniqueScores") or -1):
+        fail(f"[{label}] scores {len(scores)}개 != meta.uniqueScores {meta.get('uniqueScores')!r}")
+    total = 0
+    by_league_total = 0
+    max_w = 0
+    for key, rec in scores.items():
+        if not isinstance(rec, dict):
+            fail(f"[{label}] scores['{key}'] 가 객체가 아닙니다")
+            continue
+        w, l = rec.get("w"), rec.get("l")
+        if not isinstance(w, int) or not isinstance(l, int) or key != f"{w}-{l}" or w < l:
+            fail(f"[{label}] scores['{key}'] 키/점수 불일치: w={w!r} l={l!r}")
+            continue
+        count = int(rec.get("count") or 0)
+        by_league = rec.get("byLeague") or {}
+        if count != int(by_league.get("bukwon", 0)) + int(by_league.get("yeongseo", 0)):
+            fail(f"[{label}] scores['{key}'] count 와 byLeague 합이 다릅니다")
+        total += count
+        by_league_total += int(by_league.get("bukwon", 0)) + int(by_league.get("yeongseo", 0))
+        max_w = max(max_w, w)
+        for edge in ("first", "last"):
+            g = rec.get(edge)
+            if not isinstance(g, dict):
+                fail(f"[{label}] scores['{key}'].{edge} 누락")
+                continue
+            for gk in ("date", "season", "league", "home", "away", "score"):
+                if g.get(gk) in (None, ""):
+                    fail(f"[{label}] scores['{key}'].{edge}.'{gk}' 누락")
+            if str(g.get("date") or "").startswith(EXCLUDED_SEASON):
+                fail(f"[{label}] scores['{key}'].{edge} 에 제치 시즌 {EXCLUDED_SEASON} 경기가 있습니다")
+            if g.get("league") not in ("북원", "영서"):
+                fail(f"[{label}] scores['{key}'].{edge} 리그가 북원/영서가 아닙니다: {g.get('league')!r}")
+    if total != int(meta.get("totalGames") or -1) or total != by_league_total:
+        fail(f"[{label}] 경기 합계 불일치: sum(count)={total} byLeague={by_league_total} meta.totalGames={meta.get('totalGames')!r}")
+    if max_w != int(meta.get("maxScore") or -1):
+        fail(f"[{label}] 최고 승팀 점수 불일치: {max_w} != {meta.get('maxScore')!r}")
+    most_common = highlights.get("mostCommon") or []
+    if len(most_common) != 5:
+        fail(f"[{label}] highlights.mostCommon 이 {len(most_common)}개입니다 (5개 필요)")
+    elif any(int(most_common[i].get("count") or 0) < int(most_common[i + 1].get("count") or 0) for i in range(4)):
+        fail(f"[{label}] highlights.mostCommon 이 경기 수 내림차순이 아닙니다")
+    for hk in ("highestScoring", "biggestBlowout"):
+        g = highlights.get(hk) or {}
+        if g.get("key") not in scores:
+            fail(f"[{label}] highlights.{hk}.key('{g.get('key')}') 가 scores 에 없습니다")
+    if not (highlights.get("latestUnique") or {}).get("key"):
+        fail(f"[{label}] highlights.latestUnique 누락")
+    if not any(e.startswith(f"[{label}]") for e in errors):
+        checked.append(
+            f"{label}: {meta.get('seasonRange')}(2010 제외) 정규리그 {total:,}경기 · "
+            f"{len(scores)}종 스코어 · 최고 {max_w}:0 · highlights OK"
+        )
+
+
 def main() -> int:
     check_gold_glove()
     check_player_badges()
@@ -979,6 +1057,7 @@ def main() -> int:
     check_player_splits()
     check_game_ml_fixes()
     check_hall_of_fame()
+    check_scorigami()
 
     if errors:
         print(f"❌ 데이터 무결성 검증 실패 ({len(errors)}건)", file=sys.stderr)

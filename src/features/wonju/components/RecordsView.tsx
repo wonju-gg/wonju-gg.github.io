@@ -28,6 +28,7 @@ import { RecordsPitcherBoards } from './records/RecordsPitcherBoards';
 import { RecordsTeamTitlesBoard } from './records/RecordsTeamTitlesBoard';
 import { RecordsPlayoffSummary } from './records/RecordsPlayoffSummary';
 import { HallOfFamePanel } from './HallOfFamePanel';
+import { RecordsScorigami } from './records/RecordsScorigami';
 import { RecordsSkeleton } from './Skeleton';
 
 // ============================================================================
@@ -74,7 +75,7 @@ export default function RecordsView({
   // 리그 선택은 연도별·역대 1위·통산 순위 모두에서 공통으로 쓴다 (기본 북원 2부)
   const [family, setFamily] = useState<RecordFamily>('북원');
   const [envOpen, setEnvOpen] = useState(false);
-  const [recordsTab, setRecordsTab] = useState<'boards' | 'hof'>('boards');
+  const [recordsTab, setRecordsTab] = useState<'boards' | 'hof' | 'scorigami'>('boards');
   const [mathPriors, setMathPriors] = useState<MathPriorsData | null>(null);
   const [gameMl, setGameMl] = useState<GameMlInsightsData | null>(null);
   const [playoffSummary, setPlayoffSummary] = useState<any | null>(null);
@@ -178,6 +179,7 @@ export default function RecordsView({
   // 선택 연도(시즌 모드) 또는 전체 연도(역대 1위·통산·연대기)를 지연 로딩한다
   useEffect(() => {
     if (availableYears === undefined) return; // 분할 로딩 미사용(기존 호출 호환)
+    if (recordsTab === 'scorigami') return; // 스코리가미는 자체 JSON만 지연 로드 — 시즌 추가 요청 없음
     if (mode === 'year') {
       const yNum = Number(year);
       if (Number.isFinite(yNum) && availableYears.includes(String(yNum)) && !loadedYearSet.has(yNum)) {
@@ -187,7 +189,7 @@ export default function RecordsView({
       return;
     }
     if (!allYearsLoaded) void ensureAllYears?.();
-  }, [availableYears, mode, year, envOpen, allYearsLoaded, loadedYearSet, ensureYears, ensureAllYears]);
+  }, [availableYears, mode, year, envOpen, allYearsLoaded, loadedYearSet, ensureYears, ensureAllYears, recordsTab]);
 
   const changeMode = (next: Mode) => {
     setMode(next);
@@ -224,14 +226,14 @@ export default function RecordsView({
       </PageHero>
 
       <main className="flex-1 max-w-[1240px] w-full mx-auto px-3 py-4 sm:px-4 sm:py-6 space-y-4">
-        {/* 기록실 서브 탭: 기록실 보드 / 명예의 전당 */}
-        <div className="grid grid-cols-2 gap-1.5 bg-card p-1.5 rounded-xl border border-line/70" role="tablist" aria-label="기록실 구분">
+        {/* 기록실 서브 탭: 기록실 보드 / 명예의 전당 / 스코리가미 */}
+        <div className="grid grid-cols-3 gap-1.5 bg-card p-1.5 rounded-xl border border-line/70" role="tablist" aria-label="기록실 구분">
           <button
             type="button"
             role="tab"
             aria-selected={recordsTab === 'boards'}
             onClick={() => setRecordsTab('boards')}
-            className={`h-11 rounded-xl text-sm font-semibold inline-flex items-center justify-center gap-1.5 transition-colors ${
+            className={`min-h-[44px] px-1 rounded-xl text-[13px] sm:text-sm font-semibold inline-flex items-center justify-center gap-1 whitespace-nowrap transition-colors ${
               recordsTab === 'boards' ? 'bg-slate-100 text-slate-900 shadow-sm' : 'text-ink-2 hover:text-white'
             }`}
           >
@@ -242,7 +244,7 @@ export default function RecordsView({
             role="tab"
             aria-selected={recordsTab === 'hof'}
             onClick={() => setRecordsTab('hof')}
-            className={`h-11 rounded-xl text-sm font-semibold inline-flex items-center justify-center gap-1.5 transition-colors ${
+            className={`min-h-[44px] px-1 rounded-xl text-[13px] sm:text-sm font-semibold inline-flex items-center justify-center gap-1 whitespace-nowrap transition-colors ${
               recordsTab === 'hof'
                 ? 'bg-gradient-to-r from-[#F3DA96] via-[#E5B84B] to-[#C49637] text-slate-950 shadow-[0_0_14px_rgba(229,184,75,0.25)]'
                 : 'text-gold-soft/80 hover:text-gold-soft'
@@ -250,10 +252,25 @@ export default function RecordsView({
           >
             🏛️ 명예의 전당
           </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={recordsTab === 'scorigami'}
+            onClick={() => setRecordsTab('scorigami')}
+            className={`min-h-[44px] px-1 rounded-xl text-[13px] sm:text-sm font-semibold inline-flex items-center justify-center gap-1 whitespace-nowrap transition-colors ${
+              recordsTab === 'scorigami'
+                ? 'bg-gradient-to-r from-[#F3DA96] via-[#E5B84B] to-[#C49637] text-slate-950 shadow-[0_0_14px_rgba(229,184,75,0.25)]'
+                : 'text-gold-soft/80 hover:text-gold-soft'
+            }`}
+          >
+            🗺️ 스코리가미
+          </button>
         </div>
 
         {recordsTab === 'hof' ? (
           <HallOfFamePanel onOpenPlayer={onOpenPlayer} />
+        ) : recordsTab === 'scorigami' ? (
+          <RecordsScorigami />
         ) : (
           <>
         {/* 18시즌 타고투저 · 득점 환경 연대기 */}

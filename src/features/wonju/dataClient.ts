@@ -21,6 +21,7 @@ import {
 import { loadPlayerSplit, type PlayerSplits } from './playerSplits';
 import { loadGoldGlove, type GoldGloveData } from './goldGlove';
 import { loadPlayerBadges, type PlayerBadgesRawData } from './badges';
+import type { ScorigamiData } from './scorigami';
 
 /** public/data/manifest.json — scripts/pipeline.py --manifest 산출 */
 export interface DataManifestFile {
@@ -151,5 +152,10 @@ export function getTeamLineage(): Promise<TeamLineageData | null> {
 /** 선수 투타 유형 배지 맵 (player_traits_map.json) */
 export function getPlayerTraitsMap(): Promise<PlayerTraitsMapData | null> {
   return memo('playerTraitsMap', () => loadPlayerTraitsMap() as Promise<PlayerTraitsMapData | null>);
+}
+
+/** 원주 스코리가미 (games/scorigami.json) — 기록실 '스코리가미' 탭 진입 시에만 지연 로드 */
+export function loadScorigamiData(): Promise<ScorigamiData | null> {
+  return memo('scorigami', () => fetchDataJson<ScorigamiData>('games/scorigami.json'));
 }
 

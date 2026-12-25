@@ -970,7 +970,7 @@ def check_hall_of_fame() -> None:
 
 
 def check_gym_leaders() -> None:
-    """체육관 관장님(왕좌 배지·방어전) (games/gym_leaders.json) — 최신 시즌 정규리그, 2010 제외."""
+    """시즌 타이틀(1위·2위 배지) (games/gym_leaders.json) — 최신 시즌 정규리그, 2010 제외."""
     label = "gym_leaders.json"
     data = load_json(GAMES / "gym_leaders.json", label)
     if not isinstance(data, dict):
@@ -1003,7 +1003,8 @@ def check_gym_leaders() -> None:
         fail(f"[{label}] meta.season {meta.get('season')!r} 이 원천 데이터 최신 시즌 {latest} 과 다릅니다")
 
     leagues = data.get("leagues") if isinstance(data.get("leagues"), dict) else {}
-    expected_stats = {"avg": ("BATTER", "desc", True), "hr": ("BATTER", "desc", False),
+    expected_stats = {"avg": ("BATTER", "desc", True), "hr_otf": ("BATTER", "desc", False),
+                      "hr_g": ("BATTER", "desc", False),
                       "ops": ("BATTER", "desc", True), "sb": ("BATTER", "desc", False),
                       "era7": ("PITCHER", "asc", True), "so": ("PITCHER", "desc", False),
                       "w": ("PITCHER", "desc", False)}
@@ -1016,18 +1017,18 @@ def check_gym_leaders() -> None:
             fail(f"[{label}] leagues.{lid} 가 없습니다")
             continue
         gyms = lg.get("gyms") or []
-        if len(gyms) != 7:
-            fail(f"[{label}] leagues.{lid}.gyms 가 {len(gyms)}개입니다 (7개 필요)")
+        if len(gyms) != 8:
+            fail(f"[{label}] leagues.{lid}.gyms 가 {len(gyms)}개입니다 (8개 필요)")
         got_stats = set()
         for g in gyms:
             if not isinstance(g, dict):
-                fail(f"[{label}] leagues.{lid} 체육관 항목이 객체가 아닙니다")
+                fail(f"[{label}] leagues.{lid} 타이틀 항목이 객체가 아닙니다")
                 continue
             total += 1
             stat = str(g.get("statKey") or "")
             got_stats.add(stat)
             if g.get("league") != lid:
-                fail(f"[{label}] {lid} 체육관 '{g.get('gymId')}' 의 league 이 '{g.get('league')}' 입니다")
+                fail(f"[{label}] {lid} 타이틀 '{g.get('gymId')}' 의 league 이 '{g.get('league')}' 입니다")
             for key in ("gymId", "title", "icon", "gapDisplay", "dangerLevel", "dangerLabel", "historyLine"):
                 if g.get(key) in (None, ""):
                     fail(f"[{label}] {lid}/'{stat}' 필수 키 '{key}' 누락")
@@ -1056,28 +1057,29 @@ def check_gym_leaders() -> None:
                     continue
                 if direction == "asc":
                     if not (cv < lv):
-                        fail(f"[{label}] {lid}/'{stat}' 관장님({cv}) 이 도전자({lv}) 보다 앞서지 않습니다(낮을수록 좋음)")
+                        fail(f"[{label}] {lid}/'{stat}' 1위({cv}) 가 2위({lv}) 보다 앞서지 않습니다(낮을수록 좋음)")
                     gap_ok = abs((lv - cv) - float(g.get("gap") or 0)) <= 0.011
                 else:
                     if not (cv > lv):
-                        fail(f"[{label}] {lid}/'{stat}' 관장님({cv}) 이 도전자({lv}) 보다 높지 않습니다")
+                        fail(f"[{label}] {lid}/'{stat}' 1위({cv}) 가 2위({lv}) 보다 높지 않습니다")
                     gap_ok = abs((cv - lv) - float(g.get("gap") or 0)) <= 0.011
                 if not gap_ok:
-                    fail(f"[{label}] {lid}/'{stat}' gap {g.get('gap')!r} 이 관장님−도전자 차이와 다릅니다")
+                    fail(f"[{label}] {lid}/'{stat}' gap {g.get('gap')!r} 이 1위−2위 차이와 다릅니다")
                 if is_rate and not ch.get("qualified"):
-                    fail(f"[{label}] {lid}/'{stat}' 관장님이 규정 미달입니다")
+                    fail(f"[{label}] {lid}/'{stat}' 1위가 규정 미달입니다")
                 co = g.get("coChampions") or [ch]
                 if not any(abs(float(c.get("value") or 0) - cv) < 1e-9 for c in co):
-                    fail(f"[{label}] {lid}/'{stat}' coChampions 에 관장님 기록이 없습니다")
+                    fail(f"[{label}] {lid}/'{stat}' coChampions 에 1위 기록이 없습니다")
         if got_stats != set(expected_stats):
             fail(f"[{label}] leagues.{lid} statKey 구성이 다릅니다: {sorted(got_stats)}")
 
     if len(set(seen_keys)) != len(seen_keys):
         fail(f"[{label}] gymId 가 중복됩니다: {seen_keys}")
-    if int(meta.get("totalGyms") or 0) != total or total != 14:
-        fail(f"[{label}] totalGyms {meta.get('totalGyms')!r} · 실제 {total}개 (14개 필요)")
+    if int(meta.get("totalGyms") or 0) != total or total != 16:
+        fail(f"[{label}] totalGyms {meta.get('totalGyms')!r} · 실제 {total}개 (16개 필요)")
 
-    # 대표 값 교차 검증: 관장님/도전자 value 가 공식 시즌표에서 다시 계산한 값과 일치하는지
+    # 대표 값 교차 검증: 1위/2위 value 가 공식 시즌표에서 다시 계산한 값과 일치하는지
+    # (장외홈런·그라운드홈런은 data/out/games/hr_breakdown.json 의 otf/g 를 대조하고 합계=총 홈런도 확인)
     aliases: dict[str, str] = {}
     alias_path = ROOT / "config" / "player-aliases.json"
     if alias_path.exists():
@@ -1094,8 +1096,28 @@ def check_gym_leaders() -> None:
     b_rows = load_json(DATA / "batter_seasons.json", "batter_seasons.json") or []
     p_rows = load_json(DATA / "pitcher_seasons.json", "pitcher_seasons.json") or []
 
+    # 장외/그라운드 홈런 분리 집계 원천
+    hb_map: dict[tuple[str, str, str], list[int]] = {}
+    hb_fp = ROOT / "data" / "out" / "games" / "hr_breakdown.json"
+    if not hb_fp.exists():
+        fail(f"[{label}] hr_breakdown.json 원천이 없습니다")
+    else:
+        try:
+            hb_raw = json.loads(hb_fp.read_text(encoding="utf-8")) or {}
+            for hk, hv in hb_raw.items():
+                parts = str(hk).split("|", 2)
+                if len(parts) != 3 or not isinstance(hv, dict):
+                    continue
+                pid, yr, fam = parts
+                rpid = resolve(pid)
+                cur = hb_map.setdefault((yr, fam, rpid), [0, 0])
+                cur[0] += int(hv.get("otf") or 0)
+                cur[1] += int(hv.get("g") or 0)
+        except Exception as exc:  # noqa: BLE001
+            fail(f"[{label}] hr_breakdown.json 을 읽지 못했습니다: {exc}")
+
     def recompute(pid: str, fam: str, stat: str) -> float | None:
-        rows = (b_rows if stat in ("avg", "hr", "ops", "sb") else p_rows)
+        rows = (b_rows if stat in ("avg", "hr", "hr_otf", "hr_g", "ops", "sb") else p_rows)
         agg = {"g": 0, "pa": 0, "ab": 0, "h": 0, "d2": 0, "d3": 0, "hr": 0, "bb": 0, "hbp": 0, "sf": 0, "sb": 0,
                "outs": 0, "er": 0, "so": 0, "w": 0}
         found = False
@@ -1133,9 +1155,28 @@ def check_gym_leaders() -> None:
             if stat not in expected_stats:
                 continue
             tol = 0.0006 if stat in ("avg", "ops") else (0.0051 if stat == "era7" else 1e-6)
-            for who in ("champion", "challenger"):
-                rec = g.get(who) or {}
+            entries: list[tuple[str, dict[str, Any]]] = [
+                ("champion", g.get("champion") or {}),
+                ("challenger", g.get("challenger") or {}),
+            ]
+            for i, co in enumerate(g.get("coChampions") or []):
+                entries.append((f"coChampions[{i}]", co or {}))
+            for who, rec in entries:
                 pid = resolve(rec.get("playerId"))
+                if stat in ("hr_otf", "hr_g"):
+                    idx = 0 if stat == "hr_otf" else 1
+                    hb = hb_map.get((season, fam, pid))
+                    if hb is None:
+                        fail(f"[{label}] {lid}/'{stat}'.{who} '{rec.get('name')}' 의 hr_breakdown {season} {fam} 기록이 없습니다")
+                        continue
+                    expected = float(hb[idx])
+                    total_hr = recompute(pid, fam, "hr")
+                    label_txt = "장외홈런" if stat == "hr_otf" else "그라운드홈런"
+                    if abs(expected - float(rec.get("value") or 0)) > tol:
+                        fail(f"[{label}] {lid}/'{stat}'.{who} '{rec.get('name')}' value {rec.get('value')!r} ≠ hr_breakdown {label_txt} {expected:.0f}")
+                    if total_hr is not None and abs((hb[0] + hb[1]) - total_hr) > 1e-6:
+                        fail(f"[{label}] {lid}/'{stat}'.{who} '{rec.get('name')}' 장외 {hb[0]}+그라운드 {hb[1]} ≠ 총 홈런 {total_hr:.0f}")
+                    continue
                 val = recompute(pid, fam, stat)
                 if val is None:
                     fail(f"[{label}] {lid}/'{stat}'.{who} '{rec.get('name')}' 의 {season} {fam} 기록을 원천에서 찾을 수 없습니다")
@@ -1144,8 +1185,8 @@ def check_gym_leaders() -> None:
 
     if not any(e.startswith(f"[{label}]") for e in errors):
         checked.append(
-            f"{label}: {season} 정규리그(직전 {meta.get('prevSeason')}) · 북원/영서 14개 왕좌 · "
-            f"관장님·도전자 value 원천 교차검증 OK · 2010 제외"
+            f"{label}: {season} 정규리그(직전 {meta.get('prevSeason')}) · 북원/영서 {total}개 타이틀 · "
+            f"1위·2위 value 원천 교차검증 OK (장외·그라운드홈런 hr_breakdown 대조) · 2010 제외"
         )
 
 

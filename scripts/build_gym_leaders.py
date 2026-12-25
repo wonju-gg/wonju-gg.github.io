@@ -7,13 +7,15 @@
   · 기준 시즌: 공식 시즌표(`public/data/batter_seasons.json` · `pitcher_seasons.json`)에
     실제 기록이 있는 **가장 최신 시즌**(현재 2026 → 2027 데이터가 들어오면 자동으로 2027).
     제외 시즌(2010)과 몰수/기권 경기(공식 시즌표에 미반영)는 자동으로 빠진다.
-  · 리그: 북원리그(2부) · 영서리그(3부) 각각 7개 타이틀 = 총 14개 타이틀.
-      타자 4개 — 타율(AVG) · 홈런(HR) · OPS(장타력) · 도루(SB)
+  · 리그: 북원리그(2부) · 영서리그(3부) 각각 8개 타이틀 = 총 16개 타이틀.
+      타자 5개 — 타율(AVG) · 장외홈런(HR_OTF) · 그라운드홈런(HR_G) · OPS(장타력) · 도루(SB)
       투수 3개 — 평균자책(ERA7) · 탈삼진(SO) · 다승(W)
+  · 홈런은 `data/out/games/hr_breakdown.json`(박스스코어 장외/그라운드 분리 집계)을 읽어
+    장외홈런(`otf`)·그라운드홈런(`g`)으로 나눠 집계한다 (2010 제외).
   · 자격(기존 리그 타이틀 규칙 `build_hall_of_fame.py` 와 동일):
       - 타율 · OPS : 규정타석(`qualification.qualified`) 충족자
       - 평균자책   : 규정이닝(`qualification.qualified` and `era_eligible`) 충족자
-      - 홈런 · 도루 · 탈삼진 · 다승 : 누적 부문 — 기록 보유자 전체(값 > 0)
+      - 장외홈런 · 그라운드홈런 · 도루 · 탈삼진 · 다승 : 누적 부문 — 기록 보유자 전체(값 > 0)
   · 선수 집계: 같은 시즌·리그에 여러 행이 있으면 합산하고, 소속팀/이름은 출전이 가장 많은 행 기준.
   · 1위 = 1위(동률이면 공동 1위 `coChampions`), 2위 = 1위 다음 순위(엄격히 낮은 첫 값).
   · 격차(`gap`) = 1위가 2위보다 앞선 크기(항상 양수), `gapDisplay` 는 사람이 읽는 한글 표기.
@@ -46,6 +48,7 @@ if str(SCRIPTS) not in sys.path:
 from core.loader import DATA, is_excluded_season  # noqa: E402
 
 OUT_PATH = DATA / "games" / "gym_leaders.json"
+HR_BREAKDOWN_PATH = ROOT / "data" / "out" / "games" / "hr_breakdown.json"
 ALIAS_PATH = ROOT / "config" / "player-aliases.json"
 KST = timezone(timedelta(hours=9))
 
@@ -58,7 +61,8 @@ LEAGUES: tuple[tuple[str, str, str, str], ...] = (
 
 GYM_DEFS: tuple[dict[str, Any], ...] = (
     {"statKey": "avg", "title": "타율왕", "statLabel": "타율", "playerType": "BATTER", "rate": True, "direction": "desc", "icon": "🎯"},
-    {"statKey": "hr", "title": "홈런왕", "statLabel": "홈런", "playerType": "BATTER", "rate": False, "direction": "desc", "icon": "💣"},
+    {"statKey": "hr_otf", "title": "장외홈런왕", "statLabel": "장외홈런", "playerType": "BATTER", "rate": False, "direction": "desc", "icon": "💣"},
+    {"statKey": "hr_g", "title": "그라운드홈런왕", "statLabel": "그라운드홈런", "playerType": "BATTER", "rate": False, "direction": "desc", "icon": "💨"},
     {"statKey": "ops", "title": "OPS왕", "statLabel": "OPS", "playerType": "BATTER", "rate": True, "direction": "desc", "icon": "💥"},
     {"statKey": "sb", "title": "도루왕", "statLabel": "도루", "playerType": "BATTER", "rate": False, "direction": "desc", "icon": "🏃"},
     {"statKey": "era7", "title": "방어율왕", "statLabel": "평균자책", "playerType": "PITCHER", "rate": True, "direction": "asc", "icon": "🛡️"},
@@ -71,7 +75,8 @@ DANGER_THRESHOLDS: dict[str, dict[str, float]] = {
     "avg": {"tight": 0.010, "close": 0.030},
     "ops": {"tight": 0.020, "close": 0.060},
     "era7": {"tight": 0.30, "close": 0.80},
-    "hr": {"tight": 1, "close": 2},
+    "hr_otf": {"tight": 1, "close": 2},
+    "hr_g": {"tight": 1, "close": 2},
     "sb": {"tight": 1, "close": 3},
     "so": {"tight": 3, "close": 8},
     "w": {"tight": 1, "close": 2},
@@ -80,8 +85,9 @@ DANGER_LABELS = {"tight": "초접전", "close": "접전", "safe": "선두 유지
 
 RULES_NOTE = (
     "타율·OPS는 규정타석, 평균자책은 규정이닝 충족자 기준 · "
-    "홈런·도루·탈삼진·다승 누적 부문은 리그 기록 보유자 전체 기준 "
-    "(2010 시즌 · 몰수/기권 경기 제외). 격차 = 1위 기록에서 2위 기록을 뺀 크기(평균자책은 2위−1위)."
+    "장외홈런·그라운드홈런·도루·탈삼진·다승 누적 부문은 리그 기록 보유자 전체 기준 "
+    "(2010 시즌 · 몰수/기권 경기 제외) · 홈런은 장외홈런·그라운드홈런 분리 집계. "
+    "격차 = 1위 기록에서 2위 기록을 뺀 크기(평균자책은 2위−1위)."
 )
 
 
@@ -118,7 +124,7 @@ def _display_value(stat_key: str, v: float) -> str:
         return f"{v:.3f}"
     if stat_key == "era7":
         return f"{v:.2f}"
-    if stat_key in ("hr", "sb"):
+    if stat_key in ("hr", "hr_otf", "hr_g", "sb"):
         return f"{int(round(v))}개"
     if stat_key == "so":
         return f"{int(round(v))}K"
@@ -134,7 +140,7 @@ def _gap_display(stat_key: str, gap: float) -> str:
         return f"{gap:.3f}차"
     if stat_key == "era7":
         return f"{gap:.2f}차"
-    if stat_key in ("hr", "sb"):
+    if stat_key in ("hr", "hr_otf", "hr_g", "sb"):
         return f"{int(round(gap))}개차"
     if stat_key == "so":
         return f"{int(round(gap))}K차"
@@ -160,6 +166,19 @@ class Builder:
 
         raw_b = _read_json(DATA / "batter_seasons.json") or []
         raw_p = _read_json(DATA / "pitcher_seasons.json") or []
+        # 장외/그라운드 홈런 분리 집계: "pid|season|league" → {otf, g}
+        self.hr_map: dict[tuple[str, str, str], list[int]] = {}
+        if HR_BREAKDOWN_PATH.exists():
+            raw_hb = _read_json(HR_BREAKDOWN_PATH) or {}
+            for hk, hv in raw_hb.items():
+                parts = str(hk).split("|", 2)
+                if len(parts) != 3 or not isinstance(hv, dict):
+                    continue
+                pid, yr, fam = parts
+                rpid = self.aliases.get(pid, pid)
+                cur = self.hr_map.setdefault((yr, fam, rpid), [0, 0])
+                cur[0] += int(hv.get("otf") or 0)
+                cur[1] += int(hv.get("g") or 0)
         # 2010 제외 방어(원천에 2010 이 있더라도 절대 섞이지 않게)
         self.batter_rows = [r for r in raw_b if isinstance(r, dict) and not is_excluded_season(r.get("season"))]
         self.pitcher_rows = [r for r in raw_p if isinstance(r, dict) and not is_excluded_season(r.get("season"))]
@@ -227,6 +246,7 @@ class Builder:
             tb = (h - d2 - d3 - hr) + 2 * d2 + 3 * d3 + 4 * hr
             slg = tb / ab if ab > 0 else None
             ops = (obp + slg) if (obp is not None and slg is not None) else None
+            otf, g_hr = self.hr_map.get((str(yr), fam, acc["playerId"]), [0, 0])
             acc.update(
                 {
                     "name": str(top.get("name") or "").strip() or "이름 미상",
@@ -234,6 +254,8 @@ class Builder:
                     "avg": avg,
                     "ops": ops,
                     "hr": float(hr),
+                    "hr_otf": float(otf),
+                    "hr_g": float(g_hr),
                     "sb": float(acc["sb"]),
                 }
             )

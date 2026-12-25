@@ -159,7 +159,7 @@ export function ProfileHeroCard({
         </div>
       </div>
 
-      {/* 👑 1위 · 2위 배지 — 최신 시즌 14개 타이틀 기준 */}
+      {/* 👑 1위 · 2위 배지 — 최신 시즌 16개 타이틀 기준 */}
       {gymStatus && (gymStatus.crowns.length > 0 || gymStatus.challenges.length > 0) && (
         <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
           {gymStatus.crowns.map((c) => (

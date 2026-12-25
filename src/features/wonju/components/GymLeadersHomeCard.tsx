@@ -3,6 +3,7 @@ import {
   dangerPillClass,
   getLeagueGyms,
   getTopMatchups,
+  getTotalGyms,
   useGymLeaders,
   type GymLeagueId
 } from '../gymLeaders';
@@ -20,7 +21,7 @@ export type GymLeadersHomeCardProps = {
 
 /**
  * 랭킹 홈 TOP 4 아래 슬림 카드 — 👑 시즌 타이틀.
- * 북원/영서 전환 + 가장 치열한 매치업 4개 미리보기 + 전체 14개 타이틀 모달(GymLeadersModal).
+ * 북원/영서 전환 + 가장 치열한 매치업 4개 미리보기 + 전체 16개 타이틀 모달(GymLeadersModal).
  */
 export default function GymLeadersHomeCard({ openPlayerProfile }: GymLeadersHomeCardProps) {
   const { data } = useGymLeaders();
@@ -30,6 +31,7 @@ export default function GymLeadersHomeCard({ openPlayerProfile }: GymLeadersHome
   if (!data) return null;
 
   const season = data.meta?.season || '2026';
+  const totalGyms = getTotalGyms(data);
   const gyms = getLeagueGyms(data, league);
   const matchups = getTopMatchups(gyms, 4);
   const leagueInfo = data.leagues?.[league];
@@ -54,7 +56,7 @@ export default function GymLeadersHomeCard({ openPlayerProfile }: GymLeadersHome
               <span className="font-mono">{season}</span> 시즌 타이틀
             </h2>
             <p className="truncate text-[11px] leading-tight text-ink-3">
-              북원·영서 14개 부문 현재 1위
+              북원·영서 {totalGyms}개 부문 현재 1위
             </p>
           </div>
         </div>
@@ -156,7 +158,7 @@ export default function GymLeadersHomeCard({ openPlayerProfile }: GymLeadersHome
           onClick={() => setModalOpen(true)}
           className="mt-2.5 flex h-11 w-full items-center justify-center gap-1.5 rounded-xl border border-gold/30 bg-gold/10 text-[13px] font-extrabold text-gold-soft transition-colors hover:bg-gold/15 focus-visible:outline focus-visible:outline-1 focus-visible:outline-gold"
         >
-          전체 14개 타이틀 보기 <span aria-hidden>→</span>
+          전체 {totalGyms}개 타이틀 보기 <span aria-hidden>→</span>
         </button>
       </div>
 

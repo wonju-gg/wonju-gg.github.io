@@ -4,6 +4,7 @@ import { useDialogA11y } from './Shared';
 import {
   dangerPillClass,
   getLeagueGyms,
+  getTotalGyms,
   type GymLeagueId,
   type GymLeadersData,
   type GymPlayer,
@@ -158,6 +159,7 @@ export default function GymLeadersModal({
   if (!open || !data) return null;
 
   const season = data.meta?.season || '2026';
+  const totalGyms = getTotalGyms(data);
   const gyms = getLeagueGyms(data, league);
   const leagueInfo = data.leagues?.[league];
 
@@ -195,7 +197,7 @@ export default function GymLeadersModal({
                 {season} 시즌 타이틀
               </h2>
               <p className="mt-0.5 text-[11px] leading-tight text-ink-2">
-                북원·영서 14개 부문 현재 1위
+                북원·영서 {totalGyms}개 부문 현재 1위
               </p>
             </div>
           </div>
@@ -242,12 +244,12 @@ export default function GymLeadersModal({
           </div>
         </div>
 
-        {/* 14개 타이틀 보드 */}
+        {/* 16개 타이틀 보드 */}
         <div className="min-h-0 flex-1 overflow-y-auto px-4 py-3.5 sm:px-5">
           <p className="mb-2.5 flex flex-wrap items-center gap-x-1.5 gap-y-1 text-[11px] text-ink-2">
             <span className="font-extrabold text-gold-soft">{leagueInfo?.label || league}</span>
             <span className="text-ink-3">·</span>
-            <span>7개 타이틀</span>
+            <span>{gyms.length}개 타이틀</span>
             <span className="text-ink-3">·</span>
             <span className="text-ink-3">이름을 누르면 선수 도감으로 이동합니다</span>
           </p>

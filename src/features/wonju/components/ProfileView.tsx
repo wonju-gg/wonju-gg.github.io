@@ -16,6 +16,7 @@ import { PlayerBadgesBar } from './PlayerBadgesBar';
 import { Wrapped2026Modal } from './Wrapped2026Modal';
 import type { PlayerSplits } from '../playerSplits';
 import { getPlayerSplit, getPlayerTraitsMap, getWrapped2026 } from '../dataClient';
+import { getPlayerGymStatus, useGymLeaders } from '../gymLeaders';
 import { FALLBACK_LATEST_SEASON } from '../season';
 import { ProfileToolbar } from './profile/ProfileToolbar';
 import { ProfileTabBar } from './profile/ProfileTabBar';
@@ -223,6 +224,13 @@ export default function ProfileView({
     });
   }, [selectedPlayer, batters, pitchers, batterBaselines, pitcherBaselines, eraBasis]);
 
+  // 👑 체육관 관장님(최신 시즌 왕좌 보유자) / ⚔️ 도전자 배지 — gym_leaders.json 지연 로드(공유 캐시)
+  const { data: gymLeadersData } = useGymLeaders();
+  const gymStatus = useMemo(
+    () => getPlayerGymStatus(gymLeadersData, selectedPlayer?.id),
+    [gymLeadersData, selectedPlayer?.id]
+  );
+
   const milestones = useMemo(() => {
     if (!selectedPlayer) return null;
     return computePlayerMilestones(selectedPlayer.type, selectedPlayer.seasons);
@@ -405,6 +413,7 @@ export default function ProfileView({
                   traitsMap={traitsMap}
                   titleAwards={titleAwards}
                   playerBadges={playerBadges}
+                  gymStatus={gymStatus}
                   showAllBadges={showAllBadges}
                   setShowAllBadges={setShowAllBadges}
                   openTeamView={openTeamView}

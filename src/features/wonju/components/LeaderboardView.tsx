@@ -26,6 +26,8 @@ import {
 } from '../domain';
 import { buildUpcomingMilestonesBoard } from '../milestones';
 import { Pill, RankNumber, TopListCard } from './Chrome';
+import GymLeadersHomeCard from './GymLeadersHomeCard';
+import { getCrownHolderIds, useGymLeaders } from '../gymLeaders';
 import { CustomSelectSheet } from './CustomSelectSheet';
 import {
   ArchetypeChip,
@@ -227,6 +229,23 @@ function LeaderboardView({
   const topBatterRows = dashboardTop4?.batters?.[batterTopTab] ?? topHighlights.topBatters.slice(0, 4);
   const topPitcherRows = dashboardTop4?.pitchers?.[pitcherTopTab] ?? topHighlights.topPitchers.slice(0, 4);
   const topSeasonLabel = dashboardTop4?.season || '2026';
+
+  // 체육관 관장님(왕좌 보유자) 👑 미니 마크 — 최신 시즌을 보고 있을 때만 표시한다
+  const { data: gymLeadersData } = useGymLeaders();
+  const crownHolderIds = useMemo(
+    () => (gymLeadersData && period === topSeasonLabel ? getCrownHolderIds(gymLeadersData) : new Set<string>()),
+    [gymLeadersData, period, topSeasonLabel]
+  );
+  const crownMark = (playerId: string) =>
+    crownHolderIds.has(playerId) ? (
+      <span
+        title={`${topSeasonLabel} 체육관 관장님 (왕좌 보유)`}
+        aria-label="체육관 관장님"
+        className="shrink-0 text-[12px] leading-none"
+      >
+        👑
+      </span>
+    ) : null;
 
   const upcomingMilestones = useMemo(
     () => buildUpcomingMilestonesBoard(batters, pitchers, Number(topSeasonLabel) || 2026),
@@ -530,6 +549,9 @@ function LeaderboardView({
                 </div>
               </div>
             </section>
+
+            {/* 👑 체육관 관장님 방어전 — TOP 4 바로 아래 슬림 카드 (북원/영서 · 14개 왕좌) */}
+            <GymLeadersHomeCard openPlayerProfile={openPlayerProfile} />
 
 
             {/* 현역 통산 마일스톤 달성 임박 보드 (북원 2부 / 영서 3부 분리) */}
@@ -1024,6 +1046,7 @@ function LeaderboardView({
                                   <span className="text-[13px] font-bold text-white group-hover:text-brand-soft transition-colors whitespace-nowrap">
                                     {player.name}
                                   </span>
+                                  {crownMark(player.id)}
                                   <span className="inline-flex items-center shrink-0">
                                     <TierBadge tier={tier} size="sm" />
                                   </span>
@@ -1192,6 +1215,7 @@ function LeaderboardView({
                                   <span className="font-bold text-white group-hover:text-brand-soft transition-colors whitespace-nowrap">
                                     {player.name}
                                   </span>
+                                  {crownMark(player.id)}
                                   <span className="sm:hidden inline-flex items-center shrink-0">
                                     <TierBadge tier={tier} size="sm" />
                                   </span>
@@ -1459,6 +1483,15 @@ function LeaderboardView({
                             <div className="min-w-0">
                               <h3 className="text-base font-black text-white group-hover:text-brand-soft truncate transition-colors">
                                 {player.name}
+                                {crownHolderIds.has(player.id) && (
+                                  <span
+                                    title={`${topSeasonLabel} 체육관 관장님 (왕좌 보유)`}
+                                    aria-label="체육관 관장님"
+                                    className="ml-1 align-middle text-[13px] leading-none"
+                                  >
+                                    👑
+                                  </span>
+                                )}
                               </h3>
                               <div className="mt-1 flex flex-wrap items-center gap-1">
                                 <ArchetypeChip type={positionTab} stats={stats} />

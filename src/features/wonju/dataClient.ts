@@ -159,3 +159,8 @@ export function loadScorigamiData(): Promise<ScorigamiData | null> {
   return memo('scorigami', () => fetchDataJson<ScorigamiData>('games/scorigami.json'));
 }
 
+/** 체육관 관장님 왕좌 배지·방어전 (games/gym_leaders.json) — 홈 카드·프로필·랭킹 표에서 지연 로드 */
+export function loadGymLeadersData<T = any>(): Promise<T | null> {
+  return memo('gymLeaders', () => fetchDataJson<T>('games/gym_leaders.json'));
+}
+

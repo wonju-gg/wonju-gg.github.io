@@ -1,0 +1,244 @@
+/**
+ * 체육관 관장님(왕좌 배지 · 방어전) 데이터 타입과 헬퍼.
+ *
+ * 원천: `public/data/games/gym_leaders.json` (scripts/build_gym_leaders.py)
+ *  - 최신 시즌 정규리그(현재 2026, 2027 데이터가 들어오면 자동 2027) 기준
+ *  - 북원리그(2부) · 영서리그(3부) 각각 7개 체육관 = 14개 왕좌
+ *  - 홈 카드 · 14개 왕좌 모달 · 선수 프로필 배지 · 랭킹 표 👑 마크에서 공유한다.
+ */
+import { useEffect, useState } from 'react';
+import { loadGymLeadersData } from './dataClient';
+
+export type GymLeagueId = 'bukwon' | 'yeongseo';
+export type GymDangerLevel = 'tight' | 'close' | 'safe';
+export type GymPlayerType = 'BATTER' | 'PITCHER';
+
+export interface GymPlayer {
+  playerId: string;
+  name: string;
+  team: string;
+  value: number;
+  displayValue: string;
+  playerType: GymPlayerType;
+  qualified?: boolean;
+  games?: number;
+  season?: string;
+}
+
+export interface GymRecord {
+  gymId: string;
+  league: GymLeagueId;
+  leagueLabel: string;
+  statKey: string;
+  title: string;
+  statLabel?: string;
+  icon: string;
+  champion: GymPlayer;
+  coChampions: GymPlayer[];
+  isTie: boolean;
+  challenger: GymPlayer;
+  gap: number;
+  gapDisplay: string;
+  dangerLevel: GymDangerLevel;
+  dangerLabel: string;
+  historyLine: string;
+  prevChampionName: string | null;
+  prevChampionId: string | null;
+  defended: boolean;
+  streak: number;
+}
+
+export interface GymLeague {
+  id: GymLeagueId;
+  name: string;
+  label: string;
+  leagueLabel: string;
+  gyms: GymRecord[];
+}
+
+export interface GymLeadersMeta {
+  version?: number;
+  generatedAt?: string;
+  generatedBy?: string;
+  title?: string;
+  season: string;
+  prevSeason: string | null;
+  updatedAt?: string;
+  totalGyms: number;
+  rulesNote?: string;
+  basisLabel?: string;
+  previousSeasonBasisLabel?: string;
+  excludedSeasons?: number[];
+  forfeitExcluded?: boolean;
+}
+
+export interface GymLeadersData {
+  meta: GymLeadersMeta;
+  leagues: Record<GymLeagueId, GymLeague>;
+}
+
+export interface GymCrownBadge {
+  gymId: string;
+  leagueName: string;
+  title: string;
+  statKey: string;
+  icon: string;
+  isTie: boolean;
+  historyLine: string;
+  defended: boolean;
+  streak: number;
+  displayValue: string;
+}
+
+export interface GymChallengeBadge {
+  gymId: string;
+  leagueName: string;
+  title: string;
+  statKey: string;
+  gapDisplay: string;
+  dangerLevel: GymDangerLevel;
+  displayValue: string;
+}
+
+const LEAGUE_NAMES: Record<GymLeagueId, string> = { bukwon: '북원', yeongseo: '영서' };
+
+let cache: GymLeadersData | null = null;
+let pending: Promise<GymLeadersData | null> | null = null;
+
+function isValidGymData(d: any): d is GymLeadersData {
+  return Boolean(
+    d &&
+      d.meta &&
+      d.leagues &&
+      Array.isArray(d.leagues?.bukwon?.gyms) &&
+      d.leagues.bukwon.gyms.length > 0 &&
+      Array.isArray(d.leagues?.yeongseo?.gyms) &&
+      d.leagues.yeongseo.gyms.length > 0
+  );
+}
+
+function ensureGymLeaders(): Promise<GymLeadersData | null> {
+  if (cache) return Promise.resolve(cache);
+  if (!pending) {
+    pending = loadGymLeadersData<GymLeadersData>()
+      .then((d) => {
+        if (isValidGymData(d)) cache = d;
+        return cache;
+      })
+      .catch(() => null)
+      .finally(() => {
+        pending = null;
+      });
+  }
+  return pending;
+}
+
+/** 체육관 관장님 데이터를 지연 로드한다(모듈 캐시 공유 — 여러 컴포넌트가 불러도 요청 1회). */
+export function useGymLeaders(): { data: GymLeadersData | null; loading: boolean } {
+  const [data, setData] = useState<GymLeadersData | null>(cache);
+  const [loading, setLoading] = useState(!cache);
+
+  useEffect(() => {
+    if (cache) {
+      setData(cache);
+      setLoading(false);
+      return;
+    }
+    let alive = true;
+    ensureGymLeaders().then((d) => {
+      if (!alive) return;
+      setData(d);
+      setLoading(false);
+    });
+    return () => {
+      alive = false;
+    };
+  }, []);
+
+  return { data, loading };
+}
+
+/** 리그 순서(북원 → 영서)대로 체육관 목록을 돌려준다. */
+export function getLeagueGyms(data: GymLeadersData | null, league: GymLeagueId): GymRecord[] {
+  if (!data) return [];
+  return data.leagues?.[league]?.gyms || [];
+}
+
+/** 가장 치열한 매치업 TOP N — 위협도(tight → close → safe) 순, 같은 단계면 종목 순. */
+export function getTopMatchups(gyms: GymRecord[], n = 4): GymRecord[] {
+  const weight: Record<GymDangerLevel, number> = { tight: 0, close: 1, safe: 2 };
+  return [...gyms]
+    .sort((a, b) => weight[a.dangerLevel] - weight[b.dangerLevel])
+    .slice(0, n);
+}
+
+/** 현재 왕좌(관장님 — 공동 관장님 포함)를 하나 이상 보유한 선수 ID 집합. */
+export function getCrownHolderIds(data: GymLeadersData | null): Set<string> {
+  const ids = new Set<string>();
+  if (!data) return ids;
+  for (const league of ['bukwon', 'yeongseo'] as const) {
+    for (const g of data.leagues?.[league]?.gyms || []) {
+      if (g.champion?.playerId) ids.add(g.champion.playerId);
+      for (const co of g.coChampions || []) {
+        if (co?.playerId) ids.add(co.playerId);
+      }
+    }
+  }
+  return ids;
+}
+
+/** 선수 1명의 현재 왕좌 상태 — 관장님(1위) 배지와 도전자(2위) 칩. */
+export function getPlayerGymStatus(
+  data: GymLeadersData | null,
+  playerId: string | undefined
+): { crowns: GymCrownBadge[]; challenges: GymChallengeBadge[] } {
+  const crowns: GymCrownBadge[] = [];
+  const challenges: GymChallengeBadge[] = [];
+  if (!data || !playerId) return { crowns, challenges };
+  for (const league of ['bukwon', 'yeongseo'] as const) {
+    for (const g of data.leagues?.[league]?.gyms || []) {
+      const leagueName = LEAGUE_NAMES[league] || g.leagueLabel;
+      const co = g.coChampions && g.coChampions.length > 0 ? g.coChampions : [g.champion];
+      const mine = co.find((c) => c?.playerId === playerId);
+      if (mine) {
+        crowns.push({
+          gymId: g.gymId,
+          leagueName,
+          title: g.title,
+          statKey: g.statKey,
+          icon: g.icon,
+          isTie: Boolean(g.isTie),
+          historyLine: g.historyLine,
+          defended: Boolean(g.defended),
+          streak: g.streak || 1,
+          displayValue: mine.displayValue
+        });
+      }
+      if (g.challenger?.playerId === playerId) {
+        challenges.push({
+          gymId: g.gymId,
+          leagueName,
+          title: g.title,
+          statKey: g.statKey,
+          gapDisplay: g.gapDisplay,
+          dangerLevel: g.dangerLevel,
+          displayValue: g.challenger.displayValue
+        });
+      }
+    }
+  }
+  return { crowns, challenges };
+}
+
+/** 위협도 배지 색 (탈환 직전 = 빨강/장밋빛, 추격 중 = 로얄 골드, 여유 방어 = 에메랄드). */
+export function dangerPillClass(level: GymDangerLevel): string {
+  if (level === 'tight') return 'bg-rose-500/15 text-rose-300 ring-1 ring-rose-400/35';
+  if (level === 'close') return 'bg-gold/15 text-gold-soft ring-1 ring-gold/35';
+  return 'bg-emerald-500/10 text-emerald-300 ring-1 ring-emerald-400/25';
+}
+
+/** 관장님 프로필 배지 문구 — "북원 OPS왕 관장님 · 황병현로부터 탈환!" */
+export function crownBadgeText(badge: GymCrownBadge): string {
+  const tie = badge.isTie ? ' (공동 1위)' : '';
+  return `${badge.leagueName} ${badge.title} 관장님${tie} · ${badge.historyLine}`;
+}

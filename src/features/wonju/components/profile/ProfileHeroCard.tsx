@@ -7,6 +7,11 @@ import {
   formatRate,
 } from "../../domain";
 import { HelpTip, TeamBadge, TierBadge } from "../Shared";
+import {
+  crownBadgeText,
+  type GymChallengeBadge,
+  type GymCrownBadge,
+} from "../../gymLeaders";
 
 export type ProfileHeroCardProps = {
   selectedPlayer: any;
@@ -17,6 +22,7 @@ export type ProfileHeroCardProps = {
   traitsMap: any;
   titleAwards: { year: string | number; competition: string; label: string }[];
   playerBadges: { id: string; label: string; desc?: string; tone?: string }[];
+  gymStatus?: { crowns: GymCrownBadge[]; challenges: GymChallengeBadge[] };
   showAllBadges: boolean;
   setShowAllBadges: (v: boolean) => void;
   openTeamView: (team: string, year?: string) => void;
@@ -55,6 +61,7 @@ export function ProfileHeroCard({
   traitsMap,
   titleAwards,
   playerBadges,
+  gymStatus,
   openTeamView,
   eraBasis,
 }: ProfileHeroCardProps) {
@@ -151,6 +158,41 @@ export function ProfileHeroCard({
           )}
         </div>
       </div>
+
+      {/* 👑 체육관 관장님(왕좌 보유) · ⚔️ 도전자 배지 — 최신 시즌 14개 왕좌 기준 */}
+      {gymStatus && (gymStatus.crowns.length > 0 || gymStatus.challenges.length > 0) && (
+        <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
+          {gymStatus.crowns.map((c) => (
+            <span
+              key={c.gymId}
+              title={`${c.leagueName} ${c.title} · ${c.historyLine}${c.isTie ? " · 공동 1위" : ""}`}
+              className="inline-flex max-w-full items-center gap-1 rounded-full bg-gradient-to-r from-[#F3DA96] via-[#E5B84B] to-[#C49637] px-2.5 py-1 text-[11px] sm:text-xs font-extrabold leading-tight text-slate-950 ring-1 ring-white/25 shadow-[0_0_16px_rgba(229,184,75,0.4)]"
+            >
+              <span aria-hidden className="shrink-0">
+                👑
+              </span>
+              <span className="min-w-0">{crownBadgeText(c)}</span>
+            </span>
+          ))}
+          {gymStatus.challenges.map((c) => (
+            <span
+              key={c.gymId}
+              title={`${c.leagueName} ${c.title} 도전자 · 격차 ${c.gapDisplay}`}
+              className="inline-flex max-w-full items-center gap-1 rounded-full border border-line/80 bg-card-2/85 px-2.5 py-1 text-[11px] font-bold leading-tight text-slate-200"
+            >
+              <span aria-hidden className="shrink-0">
+                ⚔️
+              </span>
+              <span className="min-w-0">
+                {c.leagueName} {c.title} 도전자
+              </span>
+              <span className="shrink-0 font-mono text-[10.5px] font-semibold text-ink-3">
+                ({c.gapDisplay})
+              </span>
+            </span>
+          ))}
+        </div>
+      )}
 
       {/* 핵심 메타(1줄 flex-wrap): 리그·손·겸업·활동 시즌 · 스타일·주포지션·타순·MVP */}
       <div className="mt-1.5 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[11px] leading-tight text-ink-2">

@@ -550,7 +550,7 @@ function LeaderboardView({
               </div>
             </section>
 
-            {/* 👑 타이틀 방어전 — TOP 4 바로 아래 슬림 카드 (북원/영서 · 14개 타이틀) */}
+            {/* 👑 시즌 타이틀 — TOP 4 바로 아래 슬림 카드 (북원/영서 · 14개 타이틀) */}
             <GymLeadersHomeCard openPlayerProfile={openPlayerProfile} />
 
 

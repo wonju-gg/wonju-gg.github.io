@@ -1,5 +1,5 @@
 /**
- * 타이틀 방어전(타이틀 홀더 배지) 데이터 타입과 헬퍼.
+ * 시즌 타이틀(1위·2위 배지) 데이터 타입과 헬퍼.
  *
  * 원천: `public/data/games/gym_leaders.json` (scripts/build_gym_leaders.py)
  *  - 최신 시즌 정규리그(현재 2026, 2027 데이터가 들어오면 자동 2027) 기준
@@ -133,7 +133,7 @@ function ensureGymLeaders(): Promise<GymLeadersData | null> {
   return pending;
 }
 
-/** 타이틀 방어전 데이터를 지연 로드한다(모듈 캐시 공유 — 여러 컴포넌트가 불러도 요청 1회). */
+/** 시즌 타이틀 데이터를 지연 로드한다(모듈 캐시 공유 — 여러 컴포넌트가 불러도 요청 1회). */
 export function useGymLeaders(): { data: GymLeadersData | null; loading: boolean } {
   const [data, setData] = useState<GymLeadersData | null>(cache);
   const [loading, setLoading] = useState(!cache);
@@ -187,7 +187,7 @@ export function getCrownHolderIds(data: GymLeadersData | null): Set<string> {
   return ids;
 }
 
-/** 선수 1명의 현재 타이틀 상태 — 타이틀 홀더(1위) 배지와 도전자(2위) 칩. */
+/** 선수 1명의 현재 타이틀 상태 — 1위 배지와 2위 칩. */
 export function getPlayerGymStatus(
   data: GymLeadersData | null,
   playerId: string | undefined
@@ -230,15 +230,15 @@ export function getPlayerGymStatus(
   return { crowns, challenges };
 }
 
-/** 위협도 배지 색 (탈환 직전 = 빨강/장밋빛, 추격 중 = 로얄 골드, 여유 방어 = 에메랄드). */
+/** 위협도 배지 색 (초접전 = 빨강/장밋빛, 접전 = 로얄 골드, 선두 유지 = 에메랄드). */
 export function dangerPillClass(level: GymDangerLevel): string {
   if (level === 'tight') return 'bg-rose-500/15 text-rose-300 ring-1 ring-rose-400/35';
   if (level === 'close') return 'bg-gold/15 text-gold-soft ring-1 ring-gold/35';
   return 'bg-emerald-500/10 text-emerald-300 ring-1 ring-emerald-400/25';
 }
 
-/** 타이틀 홀더 프로필 배지 문구 — "북원 OPS왕 · 황병현으로부터 탈환!" */
+/** 1위 프로필 배지 문구 — "북원 OPS왕" (공동 1위면 "북원 홈런왕 (공동 1위)") */
 export function crownBadgeText(badge: GymCrownBadge): string {
   const tie = badge.isTie ? ' (공동 1위)' : '';
-  return `${badge.leagueName} ${badge.title}${tie} · ${badge.historyLine}`;
+  return `${badge.leagueName} ${badge.title}${tie}`;
 }

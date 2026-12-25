@@ -49,7 +49,7 @@ function PlayerSide({
           isChamp ? 'text-gold-soft' : 'text-ink-3'
         }`}
       >
-        {isChamp ? '👑 타이틀 홀더' : '⚔️ 도전자'}
+        {isChamp ? '👑 1위' : '2위'}
       </span>
       <span
         className={`mt-1 block text-[14px] font-black leading-tight break-words ${
@@ -103,7 +103,6 @@ function GymCard({
               </span>
             </h3>
             <p className="mt-0.5 text-[11px] leading-tight text-ink-2">
-              <span className="text-ink-3">전년 대비 </span>
               {gym.historyLine}
             </p>
           </div>
@@ -133,7 +132,7 @@ function GymCard({
       )}
 
       <div className="mt-2.5 flex items-center justify-between gap-2 border-t border-line/70 pt-2 text-[11px]">
-        <span className="text-ink-3">타이틀 홀더 − 도전자 격차</span>
+        <span className="text-ink-3">1위 − 2위 격차</span>
         <span className="font-mono text-xs font-black tabular-nums text-gold-soft">{gym.gapDisplay}</span>
       </div>
     </article>
@@ -193,18 +192,17 @@ export default function GymLeadersModal({
                 id="gym-leaders-modal-title"
                 className="truncate text-[16px] font-black tracking-tight text-white sm:text-lg"
               >
-                {season} 타이틀 방어전
+                {season} 시즌 타이틀
               </h2>
               <p className="mt-0.5 text-[11px] leading-tight text-ink-2">
-                북원·영서 14개 타이틀 · 뺏고 뺏기는{' '}
-                <span className="font-mono font-bold text-gold-soft">{season}</span> 정규리그
+                북원·영서 14개 부문 현재 1위
               </p>
             </div>
           </div>
           <button
             type="button"
             onClick={onClose}
-            aria-label="타이틀 방어전 닫기"
+            aria-label="타이틀 닫기"
             className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl text-ink-2 transition-colors hover:bg-white/[0.07] hover:text-white"
           >
             <X className="h-5 w-5" />
@@ -268,8 +266,8 @@ export default function GymLeadersModal({
           </p>
           {data.meta?.previousSeasonBasisLabel && (
             <p className="mt-1 text-[11px] leading-relaxed text-ink-3">
-              전년 대비 한 줄 = {data.meta.previousSeasonBasisLabel} · 격차가 작을수록{' '}
-              <span className="font-bold text-rose-300">탈환 직전!</span>
+              한 줄 비교 = {data.meta.previousSeasonBasisLabel} · 격차가 작을수록{' '}
+              <span className="font-bold text-rose-300">초접전</span>
             </p>
           )}
         </div>

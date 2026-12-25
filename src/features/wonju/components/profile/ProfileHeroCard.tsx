@@ -159,13 +159,13 @@ export function ProfileHeroCard({
         </div>
       </div>
 
-      {/* 👑 타이틀 홀더(1위) · ⚔️ 도전자 배지 — 최신 시즌 14개 타이틀 기준 */}
+      {/* 👑 1위 · 2위 배지 — 최신 시즌 14개 타이틀 기준 */}
       {gymStatus && (gymStatus.crowns.length > 0 || gymStatus.challenges.length > 0) && (
         <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
           {gymStatus.crowns.map((c) => (
             <span
               key={c.gymId}
-              title={`${c.leagueName} ${c.title} · ${c.historyLine}${c.isTie ? " · 공동 1위" : ""}`}
+              title={`${c.leagueName} ${c.title}${c.isTie ? " · 공동 1위" : ""} · ${c.historyLine}`}
               className="inline-flex max-w-full items-center gap-1 rounded-full bg-gradient-to-r from-[#F3DA96] via-[#E5B84B] to-[#C49637] px-2.5 py-1 text-[11px] sm:text-xs font-extrabold leading-tight text-slate-950 ring-1 ring-white/25 shadow-[0_0_16px_rgba(229,184,75,0.4)]"
             >
               <span aria-hidden className="shrink-0">
@@ -177,14 +177,11 @@ export function ProfileHeroCard({
           {gymStatus.challenges.map((c) => (
             <span
               key={c.gymId}
-              title={`${c.leagueName} ${c.title} 도전자 · 격차 ${c.gapDisplay}`}
+              title={`${c.leagueName} ${c.title} 2위 · 격차 ${c.gapDisplay}`}
               className="inline-flex max-w-full items-center gap-1 rounded-full border border-line/80 bg-card-2/85 px-2.5 py-1 text-[11px] font-bold leading-tight text-slate-200"
             >
-              <span aria-hidden className="shrink-0">
-                ⚔️
-              </span>
               <span className="min-w-0">
-                {c.leagueName} {c.title} 도전자
+                {c.leagueName} {c.title} 2위
               </span>
               <span className="shrink-0 font-mono text-[10.5px] font-semibold text-ink-3">
                 ({c.gapDisplay})

@@ -19,7 +19,7 @@ export type GymLeadersHomeCardProps = {
 };
 
 /**
- * 랭킹 홈 TOP 4 아래 슬림 카드 — 👑 타이틀 방어전.
+ * 랭킹 홈 TOP 4 아래 슬림 카드 — 👑 시즌 타이틀.
  * 북원/영서 전환 + 가장 치열한 매치업 4개 미리보기 + 전체 14개 타이틀 모달(GymLeadersModal).
  */
 export default function GymLeadersHomeCard({ openPlayerProfile }: GymLeadersHomeCardProps) {
@@ -37,7 +37,7 @@ export default function GymLeadersHomeCard({ openPlayerProfile }: GymLeadersHome
   return (
     <section
       id="gym-leaders-home"
-      aria-label="타이틀 방어전"
+      aria-label="시즌 타이틀"
       className="relative overflow-hidden rounded-2xl border border-gold/25 bg-card p-3.5 sm:p-4"
     >
       <div
@@ -51,10 +51,10 @@ export default function GymLeadersHomeCard({ openPlayerProfile }: GymLeadersHome
           </span>
           <div className="min-w-0">
             <h2 className="truncate text-[15px] font-black tracking-tight text-white sm:text-base">
-              <span className="font-mono">{season}</span> 타이틀 방어전
+              <span className="font-mono">{season}</span> 시즌 타이틀
             </h2>
             <p className="truncate text-[11px] leading-tight text-ink-3">
-              북원·영서 14개 타이틀 · 뺏고 뺏기는 정규리그
+              북원·영서 14개 부문 현재 1위
             </p>
           </div>
         </div>
@@ -139,7 +139,7 @@ export default function GymLeadersHomeCard({ openPlayerProfile }: GymLeadersHome
                   className="flex min-w-0 flex-1 items-center gap-1 rounded-md py-0.5 text-left transition-colors hover:text-white"
                 >
                   <span aria-hidden className="shrink-0 text-[11px]">
-                    ⚔️
+                    🥈
                   </span>
                   <span className="truncate text-slate-300">{g.challenger.name}</span>
                   <span className="ml-auto shrink-0 font-mono tabular-nums text-ink-3">

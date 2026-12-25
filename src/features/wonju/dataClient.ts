@@ -153,7 +153,7 @@ export function getPlayerTraitsMap(): Promise<PlayerTraitsMapData | null> {
   return memo('playerTraitsMap', () => loadPlayerTraitsMap() as Promise<PlayerTraitsMapData | null>);
 }
 
-/** 타이틀 방어전(타이틀 홀더 배지) (games/gym_leaders.json) — 홈 카드·프로필·랭킹 표에서 지연 로드 */
+/** 시즌 타이틀(1위·2위 배지) (games/gym_leaders.json) — 홈 카드·프로필·랭킹 표에서 지연 로드 */
 export function loadGymLeadersData<T = any>(): Promise<T | null> {
   return memo('gymLeaders', () => fetchDataJson<T>('games/gym_leaders.json'));
 }

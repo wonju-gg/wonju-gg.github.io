@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""WONJU.GG 타이틀 방어전(타이틀 홀더 배지) 빌더.
+"""WONJU.GG 시즌 타이틀(1위·2위 배지) 빌더.
 
 `public/data/games/gym_leaders.json` (lazy 로드, 경량)을 만든다.
 
@@ -15,12 +15,12 @@
       - 평균자책   : 규정이닝(`qualification.qualified` and `era_eligible`) 충족자
       - 홈런 · 도루 · 탈삼진 · 다승 : 누적 부문 — 기록 보유자 전체(값 > 0)
   · 선수 집계: 같은 시즌·리그에 여러 행이 있으면 합산하고, 소속팀/이름은 출전이 가장 많은 행 기준.
-  · 타이틀 홀더 = 1위(동률이면 공동 1위 `coChampions`), 도전자 = 1위 다음 순위(엄격히 낮은 첫 값).
-  · 격차(`gap`) = 타이틀 홀더가 도전자보다 앞선 크기(항상 양수), `gapDisplay` 는 사람이 읽는 한글 표기.
-  · 위협도(`dangerLevel`): tight(탈환 직전!) / close(추격 중) / safe(여유 방어) — 종목별 절대 격차 기준.
-  · 한 줄 히스토리: 직전 시즌 같은 리그·같은 타이틀 홀더와 비교해
-      같은 선수가 지키고 있으면 "N연속 방어 중!", 바뀌었으면 "○○으로부터/로부터 탈환!"(받침에 맞는 조사),
-      비교할 직전 시즌이 없으면 "초대 타이틀 홀더!".
+  · 1위 = 1위(동률이면 공동 1위 `coChampions`), 2위 = 1위 다음 순위(엄격히 낮은 첫 값).
+  · 격차(`gap`) = 1위가 2위보다 앞선 크기(항상 양수), `gapDisplay` 는 사람이 읽는 한글 표기.
+  · 위협도(`dangerLevel`): tight(초접전) / close(접전) / safe(선두 유지) — 종목별 절대 격차 기준.
+  · 한 줄 히스토리: 직전 시즌 같은 리그·같은 부문 1위와 비교해
+      같은 선수가 1위면 "N연속 1위", 바뀌었으면 "전년 1위: ○○",
+      비교할 직전 시즌이 없으면 "전년 기록 없음".
 
 Usage
   python3 scripts/build_gym_leaders.py
@@ -66,7 +66,7 @@ GYM_DEFS: tuple[dict[str, Any], ...] = (
     {"statKey": "w", "title": "다승왕", "statLabel": "다승", "playerType": "PITCHER", "rate": False, "direction": "desc", "icon": "🏆"},
 )
 
-#: 종목별 위협도 기준(타이틀 홀더 − 도전자 격차, 종목 단위)
+#: 종목별 위협도 기준(1위 − 2위 격차, 종목 단위)
 DANGER_THRESHOLDS: dict[str, dict[str, float]] = {
     "avg": {"tight": 0.010, "close": 0.030},
     "ops": {"tight": 0.020, "close": 0.060},
@@ -76,12 +76,12 @@ DANGER_THRESHOLDS: dict[str, dict[str, float]] = {
     "so": {"tight": 3, "close": 8},
     "w": {"tight": 1, "close": 2},
 }
-DANGER_LABELS = {"tight": "탈환 직전!", "close": "추격 중", "safe": "여유 방어"}
+DANGER_LABELS = {"tight": "초접전", "close": "접전", "safe": "선두 유지"}
 
 RULES_NOTE = (
     "타율·OPS는 규정타석, 평균자책은 규정이닝 충족자 기준 · "
     "홈런·도루·탈삼진·다승 누적 부문은 리그 기록 보유자 전체 기준 "
-    "(2010 시즌 · 몰수/기권 경기 제외). 격차 = 타이틀 홀더 기록에서 도전자 기록을 뺀 크기(평균자책은 도전자−타이틀 홀더)."
+    "(2010 시즌 · 몰수/기권 경기 제외). 격차 = 1위 기록에서 2위 기록을 뺀 크기(평균자책은 2위−1위)."
 )
 
 
@@ -141,22 +141,6 @@ def _gap_display(stat_key: str, gap: float) -> str:
     if stat_key == "w":
         return f"{int(round(gap))}승차"
     return f"{gap}차"
-
-
-def _from_particle(name: str) -> str:
-    """이름 뒤 '로부터/으로부터' 조사 — 마지막 글자의 받침을 보고 고른다.
-
-    받침이 없거나 ㄹ받침(종성 8)이면 '로부터', 그 밖의 받침이면 '으로부터'.
-    '·' 등으로 이어진 여러 이름은 마지막 이름 기준. 영문·괄호 등 한글이 아니면 '로부터'.
-    """
-    s = str(name or "").strip()
-    if not s:
-        return "로부터"
-    ch = s[-1]
-    if "가" <= ch <= "힣":
-        batchim = (ord(ch) - 0xAC00) % 28
-        return "으로부터" if batchim not in (0, 8) else "로부터"
-    return "로부터"
 
 
 def _danger_level(stat_key: str, gap: float) -> str:
@@ -351,7 +335,7 @@ class Builder:
         }
 
     def _split_ties(self, ranked: list[dict[str, Any]], key: str) -> tuple[list[dict[str, Any]], dict[str, Any] | None]:
-        """1위 동률 묶음과 그다음 순위(도전자)를 돌려준다."""
+        """1위 동률 묶음과 그다음 순위(2위)를 돌려준다."""
         if not ranked:
             return [], None
         best = float(ranked[0][key])
@@ -397,7 +381,7 @@ class Builder:
         danger = _danger_level(key, gap_raw)
 
         # ── 이전 시즌과 비교한 한 줄 히스토리 ──
-        history_line = "초대 타이틀 홀더!"
+        history_line = "전년 기록 없음"
         prev_champion_name: str | None = None
         prev_champion_id: str | None = None
         prev_ids: list[str] = []
@@ -414,7 +398,7 @@ class Builder:
                 common = [pid for pid in current_ids if pid in prev_ids]
                 if common:
                     defended = True
-                    # 연속 방어 횟수: 직전 시즌부터 거슬러 올라가며 같은 선수가 지킨 시즌 수를 센다
+                    # 연속 1위 횟수: 직전 시즌부터 거슬러 올라가며 같은 선수가 1위인 시즌 수를 센다
                     holder = common[0]
                     streak = 1
                     for yr in self.seasons[1:]:
@@ -425,13 +409,13 @@ class Builder:
                             break
                     holder_name = next((p["name"] for p in tops if p["playerId"] == holder), holder)
                     if holder == current_ids[0]:
-                        history_line = f"{max(2, streak)}연속 방어 중!"
+                        history_line = f"{max(2, streak)}연속 1위"
                     else:
-                        # 공동 1위 중 직전 시즌 타이틀 홀더가 방어 중인 경우 — 누구의 연속 방어인지 이름을 붙인다
-                        history_line = f"{holder_name} {max(2, streak)}연속 방어 중!"
+                        # 공동 1위 중 직전 시즌 1위가 연속 1위인 경우 — 누구의 연속 1위인지 이름을 붙인다
+                        history_line = f"{holder_name} {max(2, streak)}연속 1위"
                 else:
                     names = "·".join(p["name"] for p in prev_tops)
-                    history_line = f"{names}{_from_particle(names)} 탈환!"
+                    history_line = f"전년 1위: {names}"
 
         return {
             "gymId": f"{league_id}-{key}",
@@ -480,7 +464,7 @@ class Builder:
             "version": 1,
             "generatedAt": now,
             "generatedBy": "scripts/build_gym_leaders.py",
-            "title": "원주 야구 타이틀 방어전",
+            "title": "원주 야구 시즌 타이틀",
             "season": str(self.latest_season),
             "prevSeason": str(self.prev_season) if self.prev_season is not None else None,
             "updatedAt": now,
@@ -525,14 +509,14 @@ class Builder:
                 tie = f" (공동 1위 {len(g['coChampions'])}명)" if g.get("isTie") else ""
                 lines.append(
                     f"[{league['name']}] {g['icon']} {g['title']}: 👑 {ch['name']}({ch['team']}) {ch['displayValue']}"
-                    f"{tie} vs ⚔️ {cl['name']}({cl['team']}) {cl['displayValue']} · 격차 {g['gapDisplay']} · "
+                    f"{tie} vs 2위 {cl['name']}({cl['team']}) {cl['displayValue']} · 격차 {g['gapDisplay']} · "
                     f"{g['dangerLabel']} · {g['historyLine']}"
                 )
         return lines
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="WONJU.GG 타이틀 방어전(타이틀 홀더 배지) JSON 빌더")
+    parser = argparse.ArgumentParser(description="WONJU.GG 시즌 타이틀(1위·2위 배지) JSON 빌더")
     parser.add_argument("--quiet", action="store_true", help="요약 출력 생략")
     args = parser.parse_args()
 

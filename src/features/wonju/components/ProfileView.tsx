@@ -224,7 +224,7 @@ export default function ProfileView({
     });
   }, [selectedPlayer, batters, pitchers, batterBaselines, pitcherBaselines, eraBasis]);
 
-  // 👑 체육관 관장님(최신 시즌 왕좌 보유자) / ⚔️ 도전자 배지 — gym_leaders.json 지연 로드(공유 캐시)
+  // 👑 타이틀 홀더(최신 시즌 1위) / ⚔️ 도전자 배지 — gym_leaders.json 지연 로드(공유 캐시)
   const { data: gymLeadersData } = useGymLeaders();
   const gymStatus = useMemo(
     () => getPlayerGymStatus(gymLeadersData, selectedPlayer?.id),

@@ -397,19 +397,3 @@ tr.rank-one-row:hover > td {
 tr.rank-one-row:hover > td.sticky-col {
   background-color: #222838;
 }
-
-
-/* ── 원주 스코리가미 히트맵 격자판 ─────────────────────────────────────────
-   · 모바일(360/390px): 셀 26px — 손가락으로 누르기 편하게, 가로는 컨테이너 안에서만 스크롤
-   · 데스크톱(≥640px): 셀 21px — 1440px 한 화면에 0~49 전체가 들어오게
-   · 문서 전체 가로 오버플로우 0px (스크롤은 .scorigami-scroll 안에서만) */
-.scorigami-grid {
-  --sg-cell: 26px;
-  --sg-label: 24px;
-}
-@media (min-width: 640px) {
-  .scorigami-grid {
-    --sg-cell: 21px;
-    --sg-label: 26px;
-  }
-}

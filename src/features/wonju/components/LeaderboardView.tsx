@@ -230,7 +230,7 @@ function LeaderboardView({
   const topPitcherRows = dashboardTop4?.pitchers?.[pitcherTopTab] ?? topHighlights.topPitchers.slice(0, 4);
   const topSeasonLabel = dashboardTop4?.season || '2026';
 
-  // 체육관 관장님(왕좌 보유자) 👑 미니 마크 — 최신 시즌을 보고 있을 때만 표시한다
+  // 타이틀 홀더(1위) 👑 미니 마크 — 최신 시즌을 보고 있을 때만 표시한다
   const { data: gymLeadersData } = useGymLeaders();
   const crownHolderIds = useMemo(
     () => (gymLeadersData && period === topSeasonLabel ? getCrownHolderIds(gymLeadersData) : new Set<string>()),
@@ -239,8 +239,8 @@ function LeaderboardView({
   const crownMark = (playerId: string) =>
     crownHolderIds.has(playerId) ? (
       <span
-        title={`${topSeasonLabel} 체육관 관장님 (왕좌 보유)`}
-        aria-label="체육관 관장님"
+        title={`${topSeasonLabel} 타이틀 홀더 (1위)`}
+        aria-label="타이틀 홀더"
         className="shrink-0 text-[12px] leading-none"
       >
         👑
@@ -550,7 +550,7 @@ function LeaderboardView({
               </div>
             </section>
 
-            {/* 👑 체육관 관장님 방어전 — TOP 4 바로 아래 슬림 카드 (북원/영서 · 14개 왕좌) */}
+            {/* 👑 타이틀 방어전 — TOP 4 바로 아래 슬림 카드 (북원/영서 · 14개 타이틀) */}
             <GymLeadersHomeCard openPlayerProfile={openPlayerProfile} />
 
 
@@ -1485,8 +1485,8 @@ function LeaderboardView({
                                 {player.name}
                                 {crownHolderIds.has(player.id) && (
                                   <span
-                                    title={`${topSeasonLabel} 체육관 관장님 (왕좌 보유)`}
-                                    aria-label="체육관 관장님"
+                                    title={`${topSeasonLabel} 타이틀 홀더 (1위)`}
+                                    aria-label="타이틀 홀더"
                                     className="ml-1 align-middle text-[13px] leading-none"
                                   >
                                     👑

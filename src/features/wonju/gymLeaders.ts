@@ -1,10 +1,10 @@
 /**
- * 체육관 관장님(왕좌 배지 · 방어전) 데이터 타입과 헬퍼.
+ * 타이틀 방어전(타이틀 홀더 배지) 데이터 타입과 헬퍼.
  *
  * 원천: `public/data/games/gym_leaders.json` (scripts/build_gym_leaders.py)
  *  - 최신 시즌 정규리그(현재 2026, 2027 데이터가 들어오면 자동 2027) 기준
- *  - 북원리그(2부) · 영서리그(3부) 각각 7개 체육관 = 14개 왕좌
- *  - 홈 카드 · 14개 왕좌 모달 · 선수 프로필 배지 · 랭킹 표 👑 마크에서 공유한다.
+ *  - 북원리그(2부) · 영서리그(3부) 각각 7개 타이틀 = 14개 타이틀
+ *  - 홈 카드 · 14개 타이틀 모달 · 선수 프로필 배지 · 랭킹 표 👑 마크에서 공유한다.
  */
 import { useEffect, useState } from 'react';
 import { loadGymLeadersData } from './dataClient';
@@ -133,7 +133,7 @@ function ensureGymLeaders(): Promise<GymLeadersData | null> {
   return pending;
 }
 
-/** 체육관 관장님 데이터를 지연 로드한다(모듈 캐시 공유 — 여러 컴포넌트가 불러도 요청 1회). */
+/** 타이틀 방어전 데이터를 지연 로드한다(모듈 캐시 공유 — 여러 컴포넌트가 불러도 요청 1회). */
 export function useGymLeaders(): { data: GymLeadersData | null; loading: boolean } {
   const [data, setData] = useState<GymLeadersData | null>(cache);
   const [loading, setLoading] = useState(!cache);
@@ -158,7 +158,7 @@ export function useGymLeaders(): { data: GymLeadersData | null; loading: boolean
   return { data, loading };
 }
 
-/** 리그 순서(북원 → 영서)대로 체육관 목록을 돌려준다. */
+/** 리그 순서(북원 → 영서)대로 타이틀 목록을 돌려준다. */
 export function getLeagueGyms(data: GymLeadersData | null, league: GymLeagueId): GymRecord[] {
   if (!data) return [];
   return data.leagues?.[league]?.gyms || [];
@@ -172,7 +172,7 @@ export function getTopMatchups(gyms: GymRecord[], n = 4): GymRecord[] {
     .slice(0, n);
 }
 
-/** 현재 왕좌(관장님 — 공동 관장님 포함)를 하나 이상 보유한 선수 ID 집합. */
+/** 현재 타이틀(1위 — 공동 1위 포함)을 하나 이상 보유한 선수 ID 집합. */
 export function getCrownHolderIds(data: GymLeadersData | null): Set<string> {
   const ids = new Set<string>();
   if (!data) return ids;
@@ -187,7 +187,7 @@ export function getCrownHolderIds(data: GymLeadersData | null): Set<string> {
   return ids;
 }
 
-/** 선수 1명의 현재 왕좌 상태 — 관장님(1위) 배지와 도전자(2위) 칩. */
+/** 선수 1명의 현재 타이틀 상태 — 타이틀 홀더(1위) 배지와 도전자(2위) 칩. */
 export function getPlayerGymStatus(
   data: GymLeadersData | null,
   playerId: string | undefined
@@ -237,8 +237,8 @@ export function dangerPillClass(level: GymDangerLevel): string {
   return 'bg-emerald-500/10 text-emerald-300 ring-1 ring-emerald-400/25';
 }
 
-/** 관장님 프로필 배지 문구 — "북원 OPS왕 관장님 · 황병현로부터 탈환!" */
+/** 타이틀 홀더 프로필 배지 문구 — "북원 OPS왕 · 황병현으로부터 탈환!" */
 export function crownBadgeText(badge: GymCrownBadge): string {
   const tie = badge.isTie ? ' (공동 1위)' : '';
-  return `${badge.leagueName} ${badge.title} 관장님${tie} · ${badge.historyLine}`;
+  return `${badge.leagueName} ${badge.title}${tie} · ${badge.historyLine}`;
 }

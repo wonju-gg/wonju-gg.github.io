@@ -49,7 +49,7 @@ function PlayerSide({
           isChamp ? 'text-gold-soft' : 'text-ink-3'
         }`}
       >
-        {isChamp ? '👑 관장님' : '⚔️ 도전자'}
+        {isChamp ? '👑 타이틀 홀더' : '⚔️ 도전자'}
       </span>
       <span
         className={`mt-1 block text-[14px] font-black leading-tight break-words ${
@@ -133,7 +133,7 @@ function GymCard({
       )}
 
       <div className="mt-2.5 flex items-center justify-between gap-2 border-t border-line/70 pt-2 text-[11px]">
-        <span className="text-ink-3">관장님 − 도전자 격차</span>
+        <span className="text-ink-3">타이틀 홀더 − 도전자 격차</span>
         <span className="font-mono text-xs font-black tabular-nums text-gold-soft">{gym.gapDisplay}</span>
       </div>
     </article>
@@ -193,10 +193,10 @@ export default function GymLeadersModal({
                 id="gym-leaders-modal-title"
                 className="truncate text-[16px] font-black tracking-tight text-white sm:text-lg"
               >
-                {season} 체육관 관장님 방어전
+                {season} 타이틀 방어전
               </h2>
               <p className="mt-0.5 text-[11px] leading-tight text-ink-2">
-                북원·영서 14개 왕좌 · 뺏고 뺏기는{' '}
+                북원·영서 14개 타이틀 · 뺏고 뺏기는{' '}
                 <span className="font-mono font-bold text-gold-soft">{season}</span> 정규리그
               </p>
             </div>
@@ -204,7 +204,7 @@ export default function GymLeadersModal({
           <button
             type="button"
             onClick={onClose}
-            aria-label="체육관 관장님 방어전 닫기"
+            aria-label="타이틀 방어전 닫기"
             className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl text-ink-2 transition-colors hover:bg-white/[0.07] hover:text-white"
           >
             <X className="h-5 w-5" />
@@ -215,7 +215,7 @@ export default function GymLeadersModal({
         <div className="border-b border-line px-4 py-2.5 sm:px-5">
           <div
             role="tablist"
-            aria-label="체육관 리그 선택"
+            aria-label="타이틀 리그 선택"
             className="grid grid-cols-2 gap-1 rounded-xl border border-line/70 bg-card-2/70 p-1"
           >
             {LEAGUE_TABS.map((t) => {
@@ -244,12 +244,12 @@ export default function GymLeadersModal({
           </div>
         </div>
 
-        {/* 14개 체육관 보드 */}
+        {/* 14개 타이틀 보드 */}
         <div className="min-h-0 flex-1 overflow-y-auto px-4 py-3.5 sm:px-5">
           <p className="mb-2.5 flex flex-wrap items-center gap-x-1.5 gap-y-1 text-[11px] text-ink-2">
             <span className="font-extrabold text-gold-soft">{leagueInfo?.label || league}</span>
             <span className="text-ink-3">·</span>
-            <span>7개 체육관</span>
+            <span>7개 타이틀</span>
             <span className="text-ink-3">·</span>
             <span className="text-ink-3">이름을 누르면 선수 도감으로 이동합니다</span>
           </p>

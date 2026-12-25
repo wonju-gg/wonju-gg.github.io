@@ -19,8 +19,8 @@ export type GymLeadersHomeCardProps = {
 };
 
 /**
- * 랭킹 홈 TOP 4 아래 슬림 카드 — 👑 체육관 관장님 방어전.
- * 북원/영서 전환 + 가장 치열한 매치업 4개 미리보기 + 전체 14개 왕좌 모달(GymLeadersModal).
+ * 랭킹 홈 TOP 4 아래 슬림 카드 — 👑 타이틀 방어전.
+ * 북원/영서 전환 + 가장 치열한 매치업 4개 미리보기 + 전체 14개 타이틀 모달(GymLeadersModal).
  */
 export default function GymLeadersHomeCard({ openPlayerProfile }: GymLeadersHomeCardProps) {
   const { data } = useGymLeaders();
@@ -37,7 +37,7 @@ export default function GymLeadersHomeCard({ openPlayerProfile }: GymLeadersHome
   return (
     <section
       id="gym-leaders-home"
-      aria-label="체육관 관장님 방어전"
+      aria-label="타이틀 방어전"
       className="relative overflow-hidden rounded-2xl border border-gold/25 bg-card p-3.5 sm:p-4"
     >
       <div
@@ -51,10 +51,10 @@ export default function GymLeadersHomeCard({ openPlayerProfile }: GymLeadersHome
           </span>
           <div className="min-w-0">
             <h2 className="truncate text-[15px] font-black tracking-tight text-white sm:text-base">
-              <span className="font-mono">{season}</span> 체육관 관장님 방어전
+              <span className="font-mono">{season}</span> 타이틀 방어전
             </h2>
             <p className="truncate text-[11px] leading-tight text-ink-3">
-              북원·영서 14개 왕좌 · 뺏고 뺏기는 정규리그 타이틀
+              북원·영서 14개 타이틀 · 뺏고 뺏기는 정규리그
             </p>
           </div>
         </div>
@@ -62,7 +62,7 @@ export default function GymLeadersHomeCard({ openPlayerProfile }: GymLeadersHome
         {/* 리그 전환 */}
         <div
           role="tablist"
-          aria-label="체육관 관장님 리그 선택"
+          aria-label="타이틀 리그 선택"
           className="mt-2.5 grid grid-cols-2 gap-1 rounded-xl border border-line/70 bg-card-2/70 p-1"
         >
           {LEAGUE_TABS.map((t) => {
@@ -156,7 +156,7 @@ export default function GymLeadersHomeCard({ openPlayerProfile }: GymLeadersHome
           onClick={() => setModalOpen(true)}
           className="mt-2.5 flex h-11 w-full items-center justify-center gap-1.5 rounded-xl border border-gold/30 bg-gold/10 text-[13px] font-extrabold text-gold-soft transition-colors hover:bg-gold/15 focus-visible:outline focus-visible:outline-1 focus-visible:outline-gold"
         >
-          전체 14개 왕좌 보기 <span aria-hidden>→</span>
+          전체 14개 타이틀 보기 <span aria-hidden>→</span>
         </button>
       </div>
 

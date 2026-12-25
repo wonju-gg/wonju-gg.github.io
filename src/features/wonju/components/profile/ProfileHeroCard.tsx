@@ -159,7 +159,7 @@ export function ProfileHeroCard({
         </div>
       </div>
 
-      {/* 👑 체육관 관장님(왕좌 보유) · ⚔️ 도전자 배지 — 최신 시즌 14개 왕좌 기준 */}
+      {/* 👑 타이틀 홀더(1위) · ⚔️ 도전자 배지 — 최신 시즌 14개 타이틀 기준 */}
       {gymStatus && (gymStatus.crowns.length > 0 || gymStatus.challenges.length > 0) && (
         <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
           {gymStatus.crowns.map((c) => (

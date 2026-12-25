@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""WONJU.GG 체육관 관장님(왕좌 배지 · 방어전) 빌더.
+"""WONJU.GG 타이틀 방어전(타이틀 홀더 배지) 빌더.
 
 `public/data/games/gym_leaders.json` (lazy 로드, 경량)을 만든다.
 
@@ -7,7 +7,7 @@
   · 기준 시즌: 공식 시즌표(`public/data/batter_seasons.json` · `pitcher_seasons.json`)에
     실제 기록이 있는 **가장 최신 시즌**(현재 2026 → 2027 데이터가 들어오면 자동으로 2027).
     제외 시즌(2010)과 몰수/기권 경기(공식 시즌표에 미반영)는 자동으로 빠진다.
-  · 리그: 북원리그(2부) · 영서리그(3부) 각각 7개 체육관 = 총 14개 왕좌.
+  · 리그: 북원리그(2부) · 영서리그(3부) 각각 7개 타이틀 = 총 14개 타이틀.
       타자 4개 — 타율(AVG) · 홈런(HR) · OPS(장타력) · 도루(SB)
       투수 3개 — 평균자책(ERA7) · 탈삼진(SO) · 다승(W)
   · 자격(기존 리그 타이틀 규칙 `build_hall_of_fame.py` 와 동일):
@@ -15,12 +15,12 @@
       - 평균자책   : 규정이닝(`qualification.qualified` and `era_eligible`) 충족자
       - 홈런 · 도루 · 탈삼진 · 다승 : 누적 부문 — 기록 보유자 전체(값 > 0)
   · 선수 집계: 같은 시즌·리그에 여러 행이 있으면 합산하고, 소속팀/이름은 출전이 가장 많은 행 기준.
-  · 관장님 = 1위(동률이면 공동 관장님 `coChampions`), 도전자 = 1위 다음 순위(엄격히 낮은 첫 값).
-  · 격차(`gap`) = 관장님이 도전자보다 앞선 크기(항상 양수), `gapDisplay` 는 사람이 읽는 한글 표기.
+  · 타이틀 홀더 = 1위(동률이면 공동 1위 `coChampions`), 도전자 = 1위 다음 순위(엄격히 낮은 첫 값).
+  · 격차(`gap`) = 타이틀 홀더가 도전자보다 앞선 크기(항상 양수), `gapDisplay` 는 사람이 읽는 한글 표기.
   · 위협도(`dangerLevel`): tight(탈환 직전!) / close(추격 중) / safe(여유 방어) — 종목별 절대 격차 기준.
-  · 한 줄 히스토리: 직전 시즌 같은 리그·같은 체육관 관장님과 비교해
-      같은 선수가 지키고 있으면 "N연속 방어 중!", 바뀌었으면 "○○로부터 탈환!",
-      비교할 직전 시즌이 없으면 "초대 관장님!".
+  · 한 줄 히스토리: 직전 시즌 같은 리그·같은 타이틀 홀더와 비교해
+      같은 선수가 지키고 있으면 "N연속 방어 중!", 바뀌었으면 "○○으로부터/로부터 탈환!"(받침에 맞는 조사),
+      비교할 직전 시즌이 없으면 "초대 타이틀 홀더!".
 
 Usage
   python3 scripts/build_gym_leaders.py
@@ -49,7 +49,7 @@ OUT_PATH = DATA / "games" / "gym_leaders.json"
 ALIAS_PATH = ROOT / "config" / "player-aliases.json"
 KST = timezone(timedelta(hours=9))
 
-# ── 체육관(왕좌) 정의 ────────────────────────────────────────────────────────
+# ── 타이틀 정의 ─────────────────────────────────────────────────────────────
 LEAGUES: tuple[tuple[str, str, str, str], ...] = (
     # (id, 이름, 전체 라벨, 리그명 매칭 키)
     ("bukwon", "북원", "북원리그 (2부)", "북원"),
@@ -66,7 +66,7 @@ GYM_DEFS: tuple[dict[str, Any], ...] = (
     {"statKey": "w", "title": "다승왕", "statLabel": "다승", "playerType": "PITCHER", "rate": False, "direction": "desc", "icon": "🏆"},
 )
 
-#: 종목별 위협도 기준(관장님 − 도전자 격차, 종목 단위)
+#: 종목별 위협도 기준(타이틀 홀더 − 도전자 격차, 종목 단위)
 DANGER_THRESHOLDS: dict[str, dict[str, float]] = {
     "avg": {"tight": 0.010, "close": 0.030},
     "ops": {"tight": 0.020, "close": 0.060},
@@ -81,7 +81,7 @@ DANGER_LABELS = {"tight": "탈환 직전!", "close": "추격 중", "safe": "여�
 RULES_NOTE = (
     "타율·OPS는 규정타석, 평균자책은 규정이닝 충족자 기준 · "
     "홈런·도루·탈삼진·다승 누적 부문은 리그 기록 보유자 전체 기준 "
-    "(2010 시즌 · 몰수/기권 경기 제외). 격차 = 관장님 기록에서 도전자 기록을 뺀 크기(평균자책은 도전자−관장님)."
+    "(2010 시즌 · 몰수/기권 경기 제외). 격차 = 타이틀 홀더 기록에서 도전자 기록을 뺀 크기(평균자책은 도전자−타이틀 홀더)."
 )
 
 
@@ -141,6 +141,22 @@ def _gap_display(stat_key: str, gap: float) -> str:
     if stat_key == "w":
         return f"{int(round(gap))}승차"
     return f"{gap}차"
+
+
+def _from_particle(name: str) -> str:
+    """이름 뒤 '로부터/으로부터' 조사 — 마지막 글자의 받침을 보고 고른다.
+
+    받침이 없거나 ㄹ받침(종성 8)이면 '로부터', 그 밖의 받침이면 '으로부터'.
+    '·' 등으로 이어진 여러 이름은 마지막 이름 기준. 영문·괄호 등 한글이 아니면 '로부터'.
+    """
+    s = str(name or "").strip()
+    if not s:
+        return "로부터"
+    ch = s[-1]
+    if "가" <= ch <= "힣":
+        batchim = (ord(ch) - 0xAC00) % 28
+        return "으로부터" if batchim not in (0, 8) else "로부터"
+    return "로부터"
 
 
 def _danger_level(stat_key: str, gap: float) -> str:
@@ -381,7 +397,7 @@ class Builder:
         danger = _danger_level(key, gap_raw)
 
         # ── 이전 시즌과 비교한 한 줄 히스토리 ──
-        history_line = "초대 관장님!"
+        history_line = "초대 타이틀 홀더!"
         prev_champion_name: str | None = None
         prev_champion_id: str | None = None
         prev_ids: list[str] = []
@@ -411,11 +427,11 @@ class Builder:
                     if holder == current_ids[0]:
                         history_line = f"{max(2, streak)}연속 방어 중!"
                     else:
-                        # 공동 1위 중 직전 시즌 관장님이 방어 중인 경우 — 누구의 연속 방어인지 이름을 붙인다
+                        # 공동 1위 중 직전 시즌 타이틀 홀더가 방어 중인 경우 — 누구의 연속 방어인지 이름을 붙인다
                         history_line = f"{holder_name} {max(2, streak)}연속 방어 중!"
                 else:
                     names = "·".join(p["name"] for p in prev_tops)
-                    history_line = f"{names}로부터 탈환!"
+                    history_line = f"{names}{_from_particle(names)} 탈환!"
 
         return {
             "gymId": f"{league_id}-{key}",
@@ -464,7 +480,7 @@ class Builder:
             "version": 1,
             "generatedAt": now,
             "generatedBy": "scripts/build_gym_leaders.py",
-            "title": "원주 야구 체육관 관장님 방어전",
+            "title": "원주 야구 타이틀 방어전",
             "season": str(self.latest_season),
             "prevSeason": str(self.prev_season) if self.prev_season is not None else None,
             "updatedAt": now,
@@ -501,7 +517,7 @@ class Builder:
         lines: list[str] = []
         meta = data["meta"]
         lines.append(
-            f"체육관 관장님 {meta['totalGyms']}개 왕좌 · {meta['season']} 정규리그 (직전 시즌 {meta['prevSeason']})"
+            f"타이틀 {meta['totalGyms']}개 · {meta['season']} 정규리그 (직전 시즌 {meta['prevSeason']})"
         )
         for league in data["leagues"].values():
             for g in league["gyms"]:
@@ -516,7 +532,7 @@ class Builder:
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="WONJU.GG 체육관 관장님(왕좌 배지) JSON 빌더")
+    parser = argparse.ArgumentParser(description="WONJU.GG 타이틀 방어전(타이틀 홀더 배지) JSON 빌더")
     parser.add_argument("--quiet", action="store_true", help="요약 출력 생략")
     args = parser.parse_args()
 
@@ -529,7 +545,7 @@ def main() -> int:
         for line in builder.summary_lines(data):
             print(line)
         size = OUT_PATH.stat().st_size
-        print(f"✅ {OUT_PATH.relative_to(ROOT)} ({size / 1024:.1f}KB) — 총 {data['meta']['totalGyms']}개 왕좌")
+        print(f"✅ {OUT_PATH.relative_to(ROOT)} ({size / 1024:.1f}KB) — 총 {data['meta']['totalGyms']}개 타이틀")
     return 0
 
 

@@ -285,7 +285,7 @@ export function HallOfFamePanel({ onOpenPlayer, basisDate }: Props) {
         <p>
           <strong className="text-slate-200">기간</strong> — {HALL_OF_FAME_SCOPE}. 공식 시즌표가 0행인 2010
           시즌과 몰수·기권 경기는 제외했습니다. 골든글러브는 2008~2026(2010 없음), 포스트시즌은 2011~2026 기록을 모두 합산해
-          명예 지수·누적 가치에 반영했습니다(일반 프로필·랭킹의 '원주 공식 통산'은 정규리그 기준이며 포스트시즌은 별도).
+          명예 지수·누적 가치에 반영했습니다(일반 프로필·랭킹의 '원주 리그 통산'은 정규리그 기준이며 포스트시즌은 별도).
         </p>
         <p>
           <strong className="text-slate-200">자격</strong> — 타자 통산 {meta.qualification.batterMinPa}타석 이상(

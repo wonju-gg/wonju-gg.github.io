@@ -169,7 +169,7 @@ export function AppHeader({
     <>
       {/* 1단: 상단 스트립 */}
       <div className="bg-canvas/90 border-b border-line/70">
-        <div className="max-w-[1240px] mx-auto px-3 sm:px-4 h-11 flex items-center justify-between gap-2 sm:gap-3 text-xs">
+        <div className="max-w-[1500px] mx-auto px-3 sm:px-4 h-11 flex items-center justify-between gap-2 sm:gap-3 text-xs">
           <div className="flex items-center gap-2 sm:gap-3 min-w-0">
             <span className="text-[15px] font-extrabold tracking-tight text-white shrink-0">
               WONJU<span className="text-gold">.GG</span>
@@ -215,7 +215,7 @@ export function AppHeader({
 
       {/* 2단: 로고 + 검색 (+ 인기 검색어 A안: 검색창 아래 상시 1줄 칩) */}
       <div className="bg-card/80 border-b border-line/70">
-        <div className="max-w-[1240px] mx-auto px-3 sm:px-4 py-2.5 sm:py-3">
+        <div className="max-w-[1500px] mx-auto px-3 sm:px-4 py-2.5 sm:py-3">
           <div className="flex items-center gap-2.5 sm:gap-3">
           <button
             onClick={() => onChangeView('leaderboard')}
@@ -452,8 +452,9 @@ export function AppHeader({
           </div>
           </div>
 
-          {/* 인기 검색어 A안 — 검색창을 누르지 않아도 바로 아래에 1줄 가로 스크롤 칩 상시 노출 */}
-          {featuredSearchChips.length > 0 && (
+          {/* 인기 검색어 A안 — 랭킹 홈(leaderboard)에서만 검색창 아래 1줄 가로 스크롤 칩 상시 노출.
+              다른 탭(기록·골든글러브·팀 전력·비교·프로필·일정)에서는 숨겨 첫 화면을 +50px 확보한다. */}
+          {activeView === 'leaderboard' && featuredSearchChips.length > 0 && (
             <div
               data-testid="featured-search-chips"
               aria-label="인기 검색어"
@@ -481,7 +482,7 @@ export function AppHeader({
 
       {/* 3단: 메뉴 탭 (선택 탭 골드 2px 인디케이터) — 데스크톱 상단 고정, 모바일은 하단 고정 독만 표시 */}
       <nav className="hidden sm:block sm:sticky sm:top-0 z-40 bg-canvas/95 border-b border-line/80">
-        <div className="max-w-[1240px] mx-auto px-4 flex items-stretch gap-6">
+        <div className="max-w-[1500px] mx-auto px-4 flex items-stretch gap-6">
           {NAV_TABS.map((tab) => {
             const Icon = tab.icon;
             const active = activeView === tab.id;
@@ -586,7 +587,7 @@ export function PageHero({
   return (
     <section className="hero-banner border-b border-line/70">
       {/* 모바일 히어로 슬림화 (2026-12-24): 상하 여백·제목·부제를 컴팩트하게 줄여 첫 화면에 핵심 지표가 더 빨리 올라온다 */}
-      <div className="max-w-[1240px] mx-auto px-4 pt-4 pb-4 sm:pt-14 sm:pb-16">
+      <div className="max-w-[1500px] mx-auto px-4 pt-4 pb-4 sm:pt-14 sm:pb-16">
         <h1 className="text-[21px] sm:text-[32px] font-bold text-white tracking-tight leading-tight">{title}</h1>
         <p className="mt-1.5 text-xs sm:text-[15px] sm:mt-2.5 text-ink-2 max-w-xl leading-snug sm:leading-relaxed">{subtitle}</p>
         {children && (

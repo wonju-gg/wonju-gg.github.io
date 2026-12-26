@@ -1,6 +1,6 @@
-# WONJU.GG 「개선 제보」 익명 · 비공개 제보함 연결 가이드 (Supabase 무료 티어)
+# WONJU.GG 「기록 정정 · 의견 보내기」 익명 · 비공개 제보함 연결 가이드 (Supabase 무료 티어)
 
-WONJU.GG는 정적 사이트(GitHub Pages)입니다. 오른쪽 아래 **「개선 제보」** 버튼을 누르면
+WONJU.GG는 정적 사이트(GitHub Pages)입니다. 오른쪽 아래 **「기록 정정 · 의견 보내기」** 버튼을 누르면
 **로그인 없이 익명으로** 제보를 보낼 수 있는 비공개 제보 모달이 열립니다.
 
 - 프론트엔드(`src/features/wonju/components/FeedbackModal.tsx`)는 Supabase REST API로
@@ -24,7 +24,7 @@ WONJU.GG는 정적 사이트(GitHub Pages)입니다. 오른쪽 아래 **「개�
 
 ```sql
 -- ============================================================
--- WONJU.GG 「개선 제보」 익명 비공개 제보함
+-- WONJU.GG 「기록 정정 · 의견 보내기」 익명 비공개 제보함
 --   anon 역할: INSERT 1건만 허용 / SELECT · UPDATE · DELETE 전면 차단
 -- ============================================================
 
@@ -193,7 +193,7 @@ npm run build        # check_data_integrity.py && tsc --noEmit && vite build
 git push origin main # GitHub Actions 가 GitHub Pages 로 자동 배포
 ```
 
-배포 1~2분 뒤 https://wonju-gg.github.io/ 에 들어가 오른쪽 아래 **「개선 제보」** →
+배포 1~2분 뒤 https://wonju-gg.github.io/ 에 들어가 오른쪽 아래 **「기록 정정 · 의견 보내기」** →
 분류(🐛 버그 / 📊 데이터 오류 / 💡 기능 제안 / 💬 기타) 선택 → 내용 입력(필수, 최대 1,000자)
 → 연락처/이름(선택) → **비공개로 보내기** → "비공개로 접수했어요" 가 보이면 성공입니다.
 Supabase 대시보드 **Table Editor → feedback** 에 방금 보낸 행이 들어와 있어야 합니다.
@@ -218,7 +218,7 @@ curl -i "$VITE_SUPABASE_URL/rest/v1/feedback?select=*" \
 ### 키를 아직 넣지 않았을 때
 
 - 사이트는 아무 오류 없이 그대로 동작합니다(콘솔 오류 0건).
-- 「개선 제보」 모달을 열면 **"제보 수신함 연결 준비 중 — 지금은 제보를 보낼 수 없어요"**
+- 「기록 정정 · 의견 보내기」 모달을 열면 **"제보 수신함 연결 준비 중 — 지금은 제보를 보낼 수 없어요"**
   안내가 보이고 보내기 버튼이 비활성화됩니다.
 - 키를 넣고 다시 배포하면 이 안내가 사라지고 바로 전송됩니다.
 
@@ -299,7 +299,7 @@ select
   has_table_privilege('anon', 'public.feedback', 'DELETE')          as anon_delete;   -- false
 ```
 
-그다음 https://wonju-gg.github.io/ 에서 오른쪽 아래 **「개선 제보」** → 모달 하단의 **`🔒 관리자`** →
+그다음 https://wonju-gg.github.io/ 에서 오른쪽 아래 **「기록 정정 · 의견 보내기」** → 모달 하단의 **`🔒 관리자`** →
 관리자 이메일·비밀번호 입력 → **로그인** → **`관리자 전용 제보함`** 에 제보가 보이면 성공입니다.
 
 ### 문제가 생기면 (관리자 화면)
@@ -319,8 +319,9 @@ select
 
 - 일반 방문자 화면에는 **조회수·통계 숫자·배지를 어디에도 표시하지 않습니다.**
 - **개인정보 0건**: IP · 쿠키 · 이메일 · 전화번호 · 기기 식별자 · fingerprint 를 저장하는 컬럼이 없습니다.
-  남기는 값은 `event_type`(tab/player/team/search) · `target_key`(탭 id·선수 id·팀 이름·소문자 검색어) ·
-  `label`(표시용 이름) · `league`(리그, 선택) · `has_results`(검색 결과 유무, 선택) 뿐입니다.
+  남기는 값은 `event_type`(tab/player/team/search/**client_error**) · `target_key`(탭 id·선수 id·팀 이름·소문자 검색어·오류가 난 화면 id) ·
+  `label`(표시용 이름 / client_error 는 160자로 자른 짧은 오류 메시지 — URL·이메일·전화번호·긴 ID 마스킹) · `league`(리그, 선택) · `has_results`(검색 결과 유무, 선택) 뿐입니다.
+- **client_error(2026-12-26)**: `window` error · `unhandledrejection` 을 잡아 `event_type = 'client_error'` 로 보냅니다. **세션당 최대 3건** · Supabase 미연결/로컬 DEV 는 무시 · 메시지는 160자 컷. 방문 통계 집계에는 넣지 않고 로그만 남깁니다.
 - 프론트엔드(`src/features/wonju/analytics.ts`)는 Supabase 가 설정된 실서비스 빌드에서만,
   **익명 `anon` 키로 `POST /rest/v1/analytics_events` (`Prefer: return=minimal`) INSERT 만** 호출합니다.
   실패(테이블 미생성 404 · 권한 42501 · 네트워크)는 **콘솔 출력 없이 조용히 무시**하며 UI 를 막지 않습니다.
@@ -346,11 +347,11 @@ create table if not exists public.analytics_events (
   id bigint generated always as identity primary key,
   created_at timestamptz not null default now(),
   event_type text not null
-    check (event_type in ('tab', 'player', 'team', 'search')),
+    check (event_type in ('tab', 'player', 'team', 'search', 'client_error')),
   target_key text not null
     check (char_length(target_key) between 1 and 120),
   label text
-    check (label is null or char_length(label) <= 120),
+    check (label is null or char_length(label) <= 160),
   league text
     check (league is null or char_length(league) <= 40),
   has_results boolean
@@ -359,7 +360,7 @@ create table if not exists public.analytics_events (
 comment on table public.analytics_events is
   'WONJU.GG 관리자 전용 조용한 방문 통계. 개인정보 컬럼 없음. anon은 INSERT만, 운영자만 SELECT/DELETE.';
 comment on column public.analytics_events.event_type is
-  'tab=탭 조회, player=선수 프로필 조회, team=팀 전력 조회, search=검색';
+  'tab=탭 조회, player=선수 프로필 조회, team=팀 전력 조회, search=검색, client_error=클라이언트 오류(세션 3건·160자 컷)';
 comment on column public.analytics_events.target_key is
   '집계 키: 탭 id / 선수 id / 팀 이름 / 소문자 검색어';
 comment on column public.analytics_events.label is
@@ -395,9 +396,9 @@ create policy "analytics_events_insert_anon"
   on public.analytics_events for insert
   to anon
   with check (
-    event_type in ('tab', 'player', 'team', 'search')
+    event_type in ('tab', 'player', 'team', 'search', 'client_error')
     and char_length(target_key) between 1 and 120
-    and (label is null or char_length(label) <= 120)
+    and (label is null or char_length(label) <= 160)
     and (league is null or char_length(league) <= 40)
     and (has_results is null or event_type = 'search')
   );
@@ -453,6 +454,36 @@ create trigger analytics_events_guard_trg
   for each row execute function public.analytics_events_guard();
 ```
 
+### 1-1) 이미 위 SQL 을 실행한 경우 — `client_error` 허용 마이그레이션 (2026-12-26)
+
+`analytics_events` 가 이미 만들어진 상태라면 아래 SQL 만 한 번 실행하면 됩니다.
+(실행 전에는 `client_error` INSERT 가 RLS·CHECK 에서 조용히 거부되어 사이트에는 아무 영향이 없습니다.)
+
+```sql
+-- 클라이언트 에러(client_error) 이벤트 허용 + label 160자
+alter table public.analytics_events drop constraint if exists analytics_events_event_type_check;
+alter table public.analytics_events
+  add constraint analytics_events_event_type_check
+  check (event_type in ('tab', 'player', 'team', 'search', 'client_error'));
+
+alter table public.analytics_events drop constraint if exists analytics_events_label_check;
+alter table public.analytics_events
+  add constraint analytics_events_label_check
+  check (label is null or char_length(label) <= 160);
+
+drop policy if exists "analytics_events_insert_anon" on public.analytics_events;
+create policy "analytics_events_insert_anon"
+  on public.analytics_events for insert
+  to anon
+  with check (
+    event_type in ('tab', 'player', 'team', 'search', 'client_error')
+    and char_length(target_key) between 1 and 120
+    and (label is null or char_length(label) <= 160)
+    and (league is null or char_length(league) <= 40)
+    and (has_results is null or event_type = 'search')
+  );
+```
+
 ### 2) 설정 확인 (같은 SQL Editor 에서 실행)
 
 ```sql
@@ -474,7 +505,7 @@ select
 
 ### 3) 확인
 
-SQL 실행 후 https://wonju-gg.github.io/ 에서 **`개선 제보` → `🔒 관리자` → 로그인 → `방문 통계`** 탭을 열면
+SQL 실행 후 https://wonju-gg.github.io/ 에서 **`기록 정정·의견 보내기` → `🔒 관리자` → 로그인 → `방문 통계`** 탭을 열면
 최근 7일 / 30일 **탭 조회 · 선수 조회 · 검색** KPI 와 **인기 탭 · 많이 본 선수 · 많이 본 팀 ·
 인기 검색어 · 결과 0건 검색어**가 보입니다. 기간을 바꾸거나 `새로고침`을 눌러 다시 읽을 수 있고,
 하단 `90일 지난 기록 정리` 는 2단계 인라인 확인 후 90일이 지난 기록만 삭제합니다.

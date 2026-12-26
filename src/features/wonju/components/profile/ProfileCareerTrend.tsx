@@ -9,7 +9,7 @@ export type ProfileCareerTrendProps = {
   basisDate?: string | null;
 };
 
-/** 원주 공식 통산 기록 요약 & 최근 폼(시즌별 추이) */
+/** 원주 리그 통산 기록 요약 & 최근 폼(시즌별 추이) */
 export function ProfileCareerTrend({ selectedPlayer, profileData, eraBasis, basisDate }: ProfileCareerTrendProps) {
   const basisDateText = formatBasisDate(basisDate);
   return (
@@ -19,9 +19,9 @@ export function ProfileCareerTrend({ selectedPlayer, profileData, eraBasis, basi
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <h2 className="text-sm font-extrabold text-white flex items-center gap-2">
                     <Trophy className="w-4 h-4 text-amber-400" />
-                    원주 공식 통산 기록 요약
+                    원주 리그 통산 기록 요약
                     <span className="px-1.5 py-0.5 rounded-md bg-amber-400/15 border border-amber-400/35 text-[10px] font-extrabold text-amber-200 whitespace-nowrap">
-                      원주 공식 통산
+                      원주 리그 통산
                     </span>
                   </h2>
                   <span className="text-[11px] font-mono text-ink-3 tabular-nums">
@@ -81,7 +81,7 @@ export function ProfileCareerTrend({ selectedPlayer, profileData, eraBasis, basi
                   </>
                 )}
                 <p className="text-[11px] text-ink-3 leading-relaxed">
-                  ※ 원주 공식 통산 = 정규리그·2010 제외·몰수 제외 — 조회 기간 선택과 관계없이 전 시즌·전팀 공식 기록을 모두 합산한 누계입니다.
+                  ※ 원주 리그 통산 = 정규리그·2010 제외·몰수 제외 — 조회 기간 선택과 관계없이 전 시즌·전팀 공식 기록을 모두 합산한 누계입니다.
                   {basisDateText ? ` 기준일 ${basisDateText}` : ''}
                 </p>
               </div>
@@ -113,7 +113,7 @@ export function ProfileCareerTrend({ selectedPlayer, profileData, eraBasis, basi
                                 : diff <= 0 ? 'text-emerald-300' : 'text-rose-300'
                             }`}
                           >
-                            {diff >= 0 ? '+' : ''}{isBatter ? diff.toFixed(3) : diff.toFixed(2)} vs 원주 공식 통산
+                            {diff >= 0 ? '+' : ''}{isBatter ? diff.toFixed(3) : diff.toFixed(2)} vs 원주 리그 통산
                           </span>
                         )}
                       </span>

@@ -28,7 +28,7 @@ import {
 } from "../analytics";
 
 // ============================================================================
-// 「개선 제보」 — 익명 · 비공개 제보함 (Supabase REST INSERT 전용)
+// 「기록 정정·의견 보내기」 — 익명 · 비공개 제보함 (Supabase REST INSERT 전용)
 //   · 로그인 없이 누구나 익명으로 보낼 수 있고, 운영자만 비공개로 확인한다.
 //     공개 게시판(GitHub Discussions/Issues 등)으로는 아무것도 노출하지 않는다.
 //   · VITE_SUPABASE_URL + VITE_SUPABASE_ANON_KEY 가 설정되면
@@ -1034,7 +1034,7 @@ export default function FeedbackFab() {
         type="button"
         onClick={openModal}
         data-testid="feedback-fab"
-        aria-label="개선 제보"
+        aria-label="기록 정정·의견 보내기"
         aria-hidden={fabHidden || undefined}
         tabIndex={fabHidden ? -1 : 0}
         className={`fixed right-3 bottom-[calc(4.75rem+env(safe-area-inset-bottom,0px))] sm:bottom-5 sm:right-5 z-40 inline-flex items-center justify-center gap-1 sm:gap-1.5 h-10 w-10 sm:w-auto sm:h-10 sm:px-3.5 rounded-full bg-brand hover:brightness-110 text-white text-[11px] sm:text-xs font-extrabold shadow-lg shadow-black/40 border border-white/10 transition-all duration-200 ${
@@ -1042,10 +1042,10 @@ export default function FeedbackFab() {
             ? "opacity-0 translate-y-2 pointer-events-none"
             : "opacity-100 translate-y-0"
         }`}
-        title="개선 제보"
+        title="기록 정정·의견 보내기"
       >
         <MessageSquarePlus className="w-4 h-4 sm:w-4 sm:h-4" />
-        <span className="sr-only sm:not-sr-only sm:inline">개선 제보</span>
+        <span className="sr-only sm:not-sr-only sm:inline">의견 보내기</span>
       </button>
 
       {open && (
@@ -1056,7 +1056,7 @@ export default function FeedbackFab() {
           }}
           role="dialog"
           aria-modal="true"
-          aria-label="개선 제보"
+          aria-label="기록 정정 · 의견 보내기"
           data-testid="feedback-modal"
         >
           <div className="w-full sm:max-w-lg max-h-[88vh] overflow-y-auto bg-card border border-line rounded-t-2xl sm:rounded-2xl p-4 sm:p-5 safe-bottom-padded space-y-3">
@@ -1065,7 +1065,7 @@ export default function FeedbackFab() {
                 {pane === "form" && (
                   <>
                     <MessageSquarePlus className="w-4 h-4 text-brand-soft" />
-                    개선 제보
+                    기록 정정 · 의견 보내기
                   </>
                 )}
                 {pane === "login" && (

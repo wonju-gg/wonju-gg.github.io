@@ -67,6 +67,9 @@ export default function App() {
     setPage,
     profilePeriod,
     setProfilePeriod,
+    profileTab,
+    setProfileTab,
+    profileRivalInfo,
     setSelectedPlayerId,
     compareType,
     comparePeriod,
@@ -92,6 +95,7 @@ export default function App() {
     handleCompareTypeChange,
     openPlayerProfile,
     openCompareWithPlayer,
+    openCompareWithRival,
     searchResults,
     tierDistribution,
     leaderboardRows,
@@ -185,7 +189,7 @@ export default function App() {
 
       {/* 홈(랭킹)은 OP.GG처럼 히어로 배너 없이 바로 TOP 4부터 — 화면 낭독기용 페이지 제목만 시각적으로 숨겨 둔다 */}
       {activeView === 'leaderboard' && (
-        <h1 className="sr-only">원주시 사회인야구 티어 랭킹{period === 'ALL' ? ' — 원주 공식 통산' : ` — ${period} 시즌`}</h1>
+        <h1 className="sr-only">원주시 사회인야구 티어 랭킹{period === 'ALL' ? ' — 원주 리그 통산' : ` — ${period} 시즌`}</h1>
       )}
 
       {/* 뷰 단위 ErrorBoundary: 청크/렌더 오류가 나도 상단·하단 nav 는 살아 있게 격리 */}
@@ -228,7 +232,7 @@ export default function App() {
             archiveLoading={archiveLoading}
           />
         ) : (
-          <main className="flex-1 max-w-[1240px] w-full mx-auto px-3 py-4 sm:px-4 sm:py-6 space-y-5">
+          <main className="flex-1 max-w-[1500px] w-full mx-auto px-3 py-4 sm:px-4 sm:py-6 space-y-5">
             {activeView === 'leaderboard' && (
               <LeaderboardView
                 batters={batters}
@@ -308,6 +312,10 @@ export default function App() {
                 lookupPlayerId={selectedPlayerId || undefined}
                 basisDate={lastUpdated}
                 seasonSpanLabel={seasonSpanLabel}
+                profileTab={profileTab}
+                setProfileTab={setProfileTab}
+                profileRivalInfo={profileRivalInfo}
+                openCompareWithRival={openCompareWithRival}
               />
             )}
 
@@ -343,7 +351,7 @@ export default function App() {
       </ErrorBoundary>
 
       <footer className="border-t border-line/80 bg-canvas/85 mt-8 sm:mt-10">
-        <div className="max-w-[1240px] mx-auto px-3 sm:px-4 py-4 space-y-2 text-[11px] text-ink-3 text-center">
+        <div className="max-w-[1500px] mx-auto px-3 sm:px-4 py-4 space-y-2 text-[11px] text-ink-3 text-center">
           <div className="flex flex-col sm:flex-row flex-wrap items-center justify-center gap-x-1.5 gap-y-0.5">
             <span>WONJU.GG · 북원리그 2부 · 영서리그 3부</span>
           </div>
@@ -364,14 +372,14 @@ export default function App() {
               data-testid="footer-feedback-link"
               className="inline-block -mx-1 px-1 rounded-md font-bold text-brand-soft underline underline-offset-2 decoration-brand/70 hover:text-white transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gold/70"
             >
-              정정·개선 요청은 제보함
+              기록 정정·의견 보내기
             </button>
           </p>
           <p
             data-testid="footer-official-basis"
             className="text-[11px] text-ink-3/80 leading-relaxed text-center max-w-2xl mx-auto"
           >
-            <strong className="font-bold text-amber-200/85">원주 공식 통산</strong> = 원주시 정규리그 공식 시즌표 {seasonSpanLabel} (2010 제외 · 몰수 제외)
+            <strong className="font-bold text-amber-200/85">원주 리그 통산</strong> = 원주시 정규리그 공식 시즌표 {seasonSpanLabel} (2010 제외 · 몰수 제외)
             <span className="mx-1.5 text-ink-3/60">·</span>
             포스트시즌(2011~2026)은 별도 표기
             {formatBasisDate(lastUpdated) ? (

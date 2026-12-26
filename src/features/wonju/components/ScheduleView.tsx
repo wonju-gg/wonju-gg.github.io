@@ -319,7 +319,7 @@ export default function ScheduleView() {
       </PageHero>
 
       <main
-        className="flex-1 max-w-[1240px] w-full mx-auto px-3 py-4 sm:px-4 sm:py-6 space-y-4"
+        className="flex-1 max-w-[1500px] w-full mx-auto px-3 py-4 sm:px-4 sm:py-6 space-y-4"
         data-testid="schedule-view"
       >
         {/* 현재 원주 태장동 날씨 — 슬림 1줄 바 (실시간 Open-Meteo, 빈 상태에서도 항상 표시) */}

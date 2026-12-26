@@ -31,6 +31,7 @@ import { RecordsStadiumCompare } from './records/RecordsStadiumCompare';
 import { RecordsPlayoffSummary } from './records/RecordsPlayoffSummary';
 import { HallOfFamePanel } from './HallOfFamePanel';
 import { RecordsSkeleton } from './Skeleton';
+import { readQueryParam, readQueryParamEnum, writeQueryParam } from '../urlParams';
 
 // ============================================================================
 // 역대 기록실: KBO 기록실처럼 [연도 · 선수 · 소속 · 타수 · 안타 · 타율] 중심으로
@@ -71,15 +72,36 @@ export default function RecordsView({
 }) {
   const allYearsLoaded = archiveLoaded ?? true;
   const loadedYearSet = useMemo(() => new Set((loadedYears || []).map(Number)), [loadedYears]);
-  const [position, setPosition] = useState<'BATTER' | 'PITCHER'>('BATTER');
-  const [mode, setMode] = useState<Mode>('year');
+  // 핵심 탭/필터는 URL 쿼리로 유지해 새로고침(F5)해도 같은 화면이 열린다.
+  const [position, setPosition] = useState<'BATTER' | 'PITCHER'>(() =>
+    readQueryParamEnum('rpos', ['BATTER', 'PITCHER'] as const, 'BATTER')
+  );
+  const [mode, setMode] = useState<Mode>(() => readQueryParamEnum('rmode', ['year', 'leaders', 'career'] as const, 'year'));
   const [categoryKey, setCategoryKey] = useState<RecordCategory['key']>('avg');
   const [pitcherCatKey, setPitcherCatKey] = useState<PitcherRecordCategory['key']>('eraSafe');
-  const [yearChoice, setYearChoice] = useState('');
+  const [yearChoice, setYearChoice] = useState(() => readQueryParam('ryear') || '');
   // 리그 선택은 연도별·역대 1위·통산 순위 모두에서 공통으로 쓴다 (기본 북원 2부)
-  const [family, setFamily] = useState<RecordFamily>('북원');
+  const [family, setFamily] = useState<RecordFamily>(() => readQueryParamEnum('rleague', ['북원', '영서'] as const, '북원'));
   const [envOpen, setEnvOpen] = useState(false);
-  const [recordsTab, setRecordsTab] = useState<'boards' | 'hof'>('boards');
+  const [recordsTab, setRecordsTab] = useState<'boards' | 'hof'>(() =>
+    readQueryParamEnum('rtab', ['boards', 'hof'] as const, 'boards')
+  );
+
+  useEffect(() => {
+    writeQueryParam('rtab', recordsTab === 'boards' ? null : recordsTab);
+  }, [recordsTab]);
+  useEffect(() => {
+    writeQueryParam('rleague', family === '북원' ? null : family);
+  }, [family]);
+  useEffect(() => {
+    writeQueryParam('rpos', position === 'BATTER' ? null : position);
+  }, [position]);
+  useEffect(() => {
+    writeQueryParam('rmode', mode === 'year' ? null : mode);
+  }, [mode]);
+  useEffect(() => {
+    writeQueryParam('ryear', yearChoice || null);
+  }, [yearChoice]);
   const [mathPriors, setMathPriors] = useState<MathPriorsData | null>(null);
   const [gameMl, setGameMl] = useState<GameMlInsightsData | null>(null);
   const [playoffSummary, setPlayoffSummary] = useState<any | null>(null);
@@ -222,13 +244,14 @@ export default function RecordsView({
     <>
       <PageHero
         title="역대 기록실"
-        subtitle="연도별 순위, 역대 1위, 통산 기록을 북원리그(2부)와 영서리그(3부)로 나눠 확인하세요. 행을 누르면 선수 도감으로 이동합니다. 명예의 전당에서 2008~2026 통산 레전드와 구단별 프랜차이즈 스타도 만날 수 있습니다."
+        subtitle="연도별 순위 · 역대 1위 · 통산 기록 — 이름을 누르면 선수 도감으로 이동합니다."
+        hideChildrenOnMobile
       >
         <Pill tone="brand">원주시 사회인야구</Pill>
         <Pill>2008~2026</Pill>
       </PageHero>
 
-      <main className="flex-1 max-w-[1240px] w-full mx-auto px-3 py-4 sm:px-4 sm:py-6 space-y-4">
+      <main className="flex-1 max-w-[1500px] w-full mx-auto px-3 py-4 sm:px-4 sm:py-6 space-y-4">
         {/* 기록실 서브 탭: 기록실 보드 / 명예의 전당 */}
         <div className="grid grid-cols-2 gap-1.5 bg-card p-1.5 rounded-xl border border-line/70" role="tablist" aria-label="기록실 구분">
           <button
@@ -261,25 +284,12 @@ export default function RecordsView({
           <HallOfFamePanel onOpenPlayer={onOpenPlayer} basisDate={basisDate} />
         ) : (
           <>
-        {/* 원주 공식 통산 집계 범위·기준일 1줄 각주 */}
+        {/* 원주 리그 통산 집계 범위·기준일 1줄 각주 */}
         <OfficialBasisNote
           scope="정규리그 2008~2026 · 2010 제외 · 몰수 제외 · 포스트시즌은 가을야구 섹션 별도"
           basisDate={basisDate}
         />
-        {/* 18시즌 타고투저 · 득점 환경 연대기 → 태장 1~4구장 비교(파크 팩터) 순으로 '환경' 묶음 */}
-        <RecordsEnvTimeline
-          envOpen={envOpen}
-          onToggle={() => setEnvOpen((v) => !v)}
-          envSeasonCount={envSeasonCount}
-          allYearsLoaded={allYearsLoaded}
-          availableYears={availableYears}
-          envTimeline={envTimeline}
-        />
-
-        {/* 태장 1~4구장 비교 (파크 팩터) — 구장별 득점·홈런·안타·실책·콜드·장외홈런 비율 (기본 접힘 요약 스트립) */}
-        <RecordsStadiumCompare />
-
-        {/* 컨트롤 */}
+        {/* 컨트롤 · 순위 보드 (첫 화면에 바로 노출) */}
         <RecordsControls
           hasPitchers={pitchers.length > 0}
           position={position}
@@ -327,6 +337,19 @@ export default function RecordsView({
             onOpenPlayer={onOpenPlayer}
           />
         )}
+
+        {/* 18시즌 타고투저 · 득점 환경 연대기 → 태장 1~4구장 비교(파크 팩터) — 순위 보드 아래 '환경' 접힘 묶음 */}
+        <RecordsEnvTimeline
+          envOpen={envOpen}
+          onToggle={() => setEnvOpen((v) => !v)}
+          envSeasonCount={envSeasonCount}
+          allYearsLoaded={allYearsLoaded}
+          availableYears={availableYears}
+          envTimeline={envTimeline}
+        />
+
+        {/* 태장 1~4구장 비교 (파크 팩터) — 구장별 득점·홈런·안타·실책·콜드·장외홈런 비율 (기본 접힘 요약 스트립) */}
+        <RecordsStadiumCompare />
 
         {/* 구단 수비 · 팀워크 타이틀 보드 (시즌 5관왕 스포트라이트 + 다관왕 명예의 전당 + 연도 매트릭스) — 기본 접힘 요약 스트립 */}
         <RecordsTeamTitlesBoard gameMl={gameMl} />

@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { AccordionSection } from './AccordionSection';
+import { formatBasisDate } from '../basis';
 import {
   MONTHLY_MVP_LEAGUE_ORDER,
   MONTHLY_MVP_MIN_SEASON,
@@ -17,6 +18,8 @@ import {
 
 export type MonthlyMvpCardProps = {
   openPlayerProfile: (id: string, type?: 'BATTER' | 'PITCHER') => void;
+  /** 데이터 기준일 (meta.json lastUpdated) — 대기/실데이터 모두 카드 하단에 `기준일 YYYY. MM. DD.` 1줄 */
+  basisDate?: string | null;
 };
 
 /** 한 리그의 MVP 1명 행 — 선수 이름을 누르면 프로필로 이동한다. */
@@ -111,7 +114,7 @@ function LeagueMvpCard({
  *   선수 이름 탭 시 프로필 이동.
  * · 데이터: `public/data/games/monthly_mvp.json` (scripts/build_monthly_mvp.py) — 지연 로드 1회.
  */
-export default function MonthlyMvpCard({ openPlayerProfile }: MonthlyMvpCardProps) {
+export default function MonthlyMvpCard({ openPlayerProfile, basisDate }: MonthlyMvpCardProps) {
   const { data } = useMonthlyMvp();
   const [open, setOpen] = useState(false);
   const [selectedMonth, setSelectedMonth] = useState<string | null>(null);
@@ -123,6 +126,7 @@ export default function MonthlyMvpCard({ openPlayerProfile }: MonthlyMvpCardProp
     (selectedMonth ? months.find((m) => m.month === selectedMonth) : null) ?? latest;
   const criteriaRules = getMonthlyMvpCriteriaRules(data);
   const waiting = !active || months.length === 0;
+  const basisText = formatBasisDate(basisDate);
 
   const activeCount = active
     ? MONTHLY_MVP_LEAGUE_ORDER.reduce((n, id) => {
@@ -187,6 +191,9 @@ export default function MonthlyMvpCard({ openPlayerProfile }: MonthlyMvpCardProp
             예: 팀당 평균 3.0G → 타자 8타석+ · 투수 5.0이닝+ · {minSeason}년 3월 개막 후 매월 자동 집계
             (몰수/기권 경기 제외)
           </p>
+          <p data-testid="monthly-mvp-basis" className="text-[11px] leading-snug text-ink-3">
+            기준일 {basisText ?? '—'}
+          </p>
         </div>
       ) : (
         <>
@@ -241,6 +248,9 @@ export default function MonthlyMvpCard({ openPlayerProfile }: MonthlyMvpCardProp
 
           <p className="text-[11px] leading-relaxed text-ink-3">
             선정 기준: {criteriaRules.map((r) => r.title).filter(Boolean).join(' / ')} · 몰수/기권 경기 제외
+          </p>
+          <p data-testid="monthly-mvp-basis" className="text-[11px] leading-snug text-ink-3">
+            기준일 {basisText ?? '—'}
           </p>
         </>
       )}

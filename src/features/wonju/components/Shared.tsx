@@ -360,7 +360,7 @@ export function MethodologyDetails({
 }
 
 /**
- * 원주 공식 통산 범위 · 기준일 1줄 각주.
+ * 원주 리그 통산 범위 · 기준일 1줄 각주.
  * 긴 사설 없이 "무엇을 합산했는지(정규리그/PO)"와 "언제 기준인지"만 초슬림으로 표시한다.
  */
 export function OfficialBasisNote({
@@ -380,7 +380,7 @@ export function OfficialBasisNote({
       data-testid="official-basis-note"
       className={`rounded-lg border border-amber-300/20 bg-amber-300/[0.06] px-2.5 py-1.5 text-[11px] leading-snug text-ink-2 ${className}`}
     >
-      <strong className="font-extrabold text-amber-200">원주 공식 통산</strong> = {scope}
+      <strong className="font-extrabold text-amber-200">원주 리그 통산</strong> = {scope}
       {extra ? ` · ${extra}` : ''}
       {date ? ` · 기준일 ${date}` : ''}
     </p>

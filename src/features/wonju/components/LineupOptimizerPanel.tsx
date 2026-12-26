@@ -485,7 +485,7 @@ export function LineupOptimizerPanel({
     }
     return {
       team: summary?.team || '팀',
-      yearLabel: activeYear === 'ALL' ? '원주 공식 통산' : activeYear,
+      yearLabel: activeYear === 'ALL' ? '원주 리그 통산' : activeYear,
       leagueLabel: summary?.league || '',
       rows,
       positions,

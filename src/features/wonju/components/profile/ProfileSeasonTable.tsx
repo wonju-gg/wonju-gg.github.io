@@ -14,7 +14,7 @@ export function ProfileSeasonTable({ selectedPlayer, profileData, eraBasis }: Pr
             {/* 연도별 상세 한글 기록 테이블 */}
             <section className="bg-card rounded-xl overflow-hidden">
               <div className="px-5 py-4 border-b border-line flex items-center justify-between flex-wrap gap-2">
-                <h2 className="text-sm font-extrabold text-white">연도별 상세 기록 & 원주 공식 통산 합계</h2>
+                <h2 className="text-sm font-extrabold text-white">연도별 상세 기록 & 원주 리그 통산 합계</h2>
                 <span className="text-[11px] text-ink-2">총 {profileData.seasonRows.length}개 리그 기록 · 좌우 스크롤 가능</span>
               </div>
               <div className="overflow-x-auto">
@@ -139,7 +139,7 @@ export function ProfileSeasonTable({ selectedPlayer, profileData, eraBasis }: Pr
 
                     <tr className="bg-brand/12 border-t-2 border-brand/55 font-bold">
                       <td colSpan={3} className="py-3.5 px-4 font-sans text-white">
-                        원주 공식 통산 합계 ({profileData.uniqueYears.length}시즌)
+                        원주 리그 통산 합계 ({profileData.uniqueYears.length}시즌)
                       </td>
                       <td className="py-3.5 px-2.5 text-right text-white">{profileData.careerStats.g}</td>
                       {selectedPlayer.type === 'BATTER' ? (

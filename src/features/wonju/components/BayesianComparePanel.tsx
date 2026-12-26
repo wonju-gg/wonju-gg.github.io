@@ -674,7 +674,7 @@ export function BayesianSameRolePanel({
               const card = renderDuelShareCard({
                 mode: 'SAME_ROLE',
                 role: compareType,
-                periodLabel: period === 'ALL' ? '원주 공식 통산' : `${period} 시즌`,
+                periodLabel: period === 'ALL' ? '원주 리그 통산' : `${period} 시즌`,
                 metricLabel: analysis.label,
                 nameA: playerA.name,
                 teamA: sA?.team || '소속 미상',
@@ -1207,7 +1207,7 @@ export function CrossMatchupPanel({ batter, pitcher, period, mlInsights, onOpenP
               const sP = pickSeasonForPeriod(pitcher?.seasons, sim.pFallback ? 'ALL' : period);
               const card = renderDuelShareCard({
                 mode: 'CROSS',
-                periodLabel: period === 'ALL' ? '원주 공식 통산' : `${period} 시즌`,
+                periodLabel: period === 'ALL' ? '원주 리그 통산' : `${period} 시즌`,
                 batterName: batter.name,
                 batterTeam: sB?.team || '소속 미상',
                 batterLeague: sB?.league || '원주 리그',
@@ -1258,7 +1258,7 @@ export function CrossMatchupPanel({ batter, pitcher, period, mlInsights, onOpenP
               {pitcher.name}
             </button>
           ) : pitcher.name) : ''}
-          )는 <strong>원주 공식 통산</strong> 기록으로 자동 대체되었습니다.
+          )는 <strong>원주 리그 통산</strong> 기록으로 자동 대체되었습니다.
         </div>
       )}
 

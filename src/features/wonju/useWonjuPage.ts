@@ -21,7 +21,7 @@ import {
 } from './domain';
 import { LEAGUE_FILTER_OPTIONS } from './constants';
 import { getLatestSeason } from './season';
-import { trackPlayerView, trackSearch, trackTabView } from './analytics';
+import { setAnalyticsView, trackPlayerView, trackSearch, trackTabView } from './analytics';
 import { useWonjuData } from './useWonjuData';
 import {
   buildFeaturedSearchChips,
@@ -39,6 +39,10 @@ import {
 
 type AppView = 'leaderboard' | 'records' | 'goldglove' | 'team' | 'profile' | 'compare' | 'schedule';
 const VALID_VIEWS = new Set<AppView>(['leaderboard', 'records', 'goldglove', 'team', 'profile', 'compare', 'schedule']);
+type LeaderboardPos = 'BATTER' | 'PITCHER';
+type TableModeId = 'basic' | 'full' | 'saber';
+type ViewModeId = 'table' | 'cards';
+type ProfileTabId = 'summary' | 'scout' | 'records';
 
 // 리그 필터 옵션은 항상 같으므로 모듈 상수로 두어 매 렌더 새 배열을 만들지 않는다 (React.memo 비교에도 유리).
 const LEAGUE_OPTIONS = LEAGUE_FILTER_OPTIONS.filter((lg) => lg !== '전체 리그');
@@ -58,7 +62,37 @@ function latestSeasonForPlayer(player: any): string {
   return latest > 0 ? String(latest) : 'ALL';
 }
 
-function readUrlState(): {
+// ── URL 상태 동기화 (2026-12-26) ──────────────────────────────────────────────
+//   새로고침(F5)해도 현재 화면(view)·필터·탭이 유지되도록 핵심 상태를 쿼리에 반영한다.
+//   · leaderboard : season · league · pos · tier · mode · detail · qual · sort · dir
+//   · profile     : player · type · tab(요약/스타일/기록) · pperiod(조회 기간)
+//   · compare     : a · b · cseason(비교 기간, 최신 시즌이 아닐 때만)
+//   · team        : team · year
+//   화면 안 로컬 상태(기록실 rtab·골든글러브 gleague 등)는 각 컴포넌트가 별도 키로
+//   replaceState 하고, 여기서는 그 키들을 건드리지 않는다.
+const PAGE_URL_KEYS = [
+  'view',
+  'player',
+  'type',
+  'a',
+  'b',
+  'team',
+  'year',
+  'season',
+  'league',
+  'pos',
+  'tier',
+  'mode',
+  'detail',
+  'qual',
+  'sort',
+  'dir',
+  'tab',
+  'pperiod',
+  'cseason'
+] as const;
+
+type UrlState = {
   view: AppView;
   player: string | null;
   type: 'BATTER' | 'PITCHER' | null;
@@ -66,14 +100,99 @@ function readUrlState(): {
   b: string | null;
   team: string | null;
   year: string | null;
-} {
-  if (typeof window === 'undefined')
-    return { view: 'leaderboard', player: null, type: null, a: null, b: null, team: null, year: null };
+  season: string | null;
+  league: string | null;
+  pos: LeaderboardPos | null;
+  tier: string | null;
+  mode: ViewModeId | null;
+  detail: TableModeId | null;
+  qual: boolean | null;
+  sort: string | null;
+  dir: 'asc' | 'desc' | null;
+  tab: ProfileTabId | null;
+  pperiod: string | null;
+  cseason: string | null;
+};
+
+type UrlSnapshot = {
+  view: AppView;
+  player: string;
+  type: 'BATTER' | 'PITCHER';
+  a: string;
+  b: string;
+  team: string;
+  year: string;
+  season: string;
+  league: string;
+  pos: LeaderboardPos;
+  tier: string;
+  mode: ViewModeId;
+  detail: TableModeId;
+  qual: boolean;
+  sort: string;
+  dir: 'asc' | 'desc';
+  tab: ProfileTabId;
+  pperiod: string;
+  cseason: string;
+};
+
+function isValidSeasonParam(value: string | null | undefined): value is string {
+  return Boolean(value && (value === 'ALL' || /^\d{4}$/.test(value)));
+}
+
+function defaultSortFor(pos: LeaderboardPos): { key: string; dir: 'asc' | 'desc' } {
+  // 랭킹 홈 기본 정렬 (타자 OPS 내림차순 · 투수 ERA 오름차순)
+  return pos === 'PITCHER' ? { key: 'eraSafe', dir: 'asc' } : { key: 'ops', dir: 'desc' };
+}
+
+function readUrlState(): UrlState {
+  const empty: UrlState = {
+    view: 'leaderboard',
+    player: null,
+    type: null,
+    a: null,
+    b: null,
+    team: null,
+    year: null,
+    season: null,
+    league: null,
+    pos: null,
+    tier: null,
+    mode: null,
+    detail: null,
+    qual: null,
+    sort: null,
+    dir: null,
+    tab: null,
+    pperiod: null,
+    cseason: null
+  };
+  if (typeof window === 'undefined') return empty;
   const params = new URLSearchParams(window.location.search);
   const rawView = params.get('view') as AppView | null;
   const view = rawView && VALID_VIEWS.has(rawView) ? rawView : 'leaderboard';
   const rawType = params.get('type');
   const type = rawType === 'PITCHER' || rawType === 'BATTER' ? rawType : null;
+  const rawPos = params.get('pos');
+  const pos = rawPos === 'PITCHER' || rawPos === 'BATTER' ? rawPos : null;
+  const rawMode = params.get('mode');
+  const mode = rawMode === 'table' || rawMode === 'cards' ? rawMode : null;
+  const rawDetail = params.get('detail');
+  const detail = rawDetail === 'basic' || rawDetail === 'full' || rawDetail === 'saber' ? rawDetail : null;
+  const rawQual = params.get('qual');
+  const qual = rawQual === '0' ? false : rawQual === '1' ? true : null;
+  const rawSort = params.get('sort');
+  const sort = rawSort && /^[a-zA-Z0-9_]{1,24}$/.test(rawSort) ? rawSort : null;
+  const rawDir = params.get('dir');
+  const dir = rawDir === 'asc' || rawDir === 'desc' ? rawDir : null;
+  const rawTab = params.get('tab');
+  const tab = rawTab === 'summary' || rawTab === 'scout' || rawTab === 'records' ? rawTab : null;
+  const rawPperiod = params.get('pperiod');
+  const pperiod = isValidSeasonParam(rawPperiod) ? rawPperiod : null;
+  const rawCseason = params.get('cseason');
+  const cseason = isValidSeasonParam(rawCseason) ? rawCseason : null;
+  const rawSeason = params.get('season');
+  const season = isValidSeasonParam(rawSeason) ? rawSeason : null;
   return {
     view,
     player: params.get('player'),
@@ -81,37 +200,63 @@ function readUrlState(): {
     a: params.get('a'),
     b: params.get('b'),
     team: params.get('team'),
-    year: params.get('year')
+    year: params.get('year'),
+    season,
+    league: params.get('league'),
+    pos,
+    tier: params.get('tier'),
+    mode,
+    detail,
+    qual,
+    sort,
+    dir,
+    tab,
+    pperiod,
+    cseason
   };
 }
 
-function writeUrlState(
-  next: {
-    view: AppView;
-    player?: string | null;
-    type?: 'BATTER' | 'PITCHER' | null;
-    a?: string | null;
-    b?: string | null;
-    team?: string | null;
-    year?: string | null;
-  },
-  mode: 'push' | 'replace' = 'push'
-) {
+/** 현재 URL 에서 이 모듈이 관리하는 키만 빼고, 스냅샷 값으로 다시 쓴 후 history 에 반영 */
+function applyUrlSnapshot(snapshot: UrlSnapshot, latestSeason: string, mode: 'push' | 'replace') {
   if (typeof window === 'undefined') return;
-  const params = new URLSearchParams();
-  if (next.view !== 'leaderboard') params.set('view', next.view);
-  if (next.view === 'profile' && next.player) {
-    params.set('player', next.player);
-    if (next.type === 'PITCHER') params.set('type', 'PITCHER');
+  const params = new URLSearchParams(window.location.search);
+  for (const key of PAGE_URL_KEYS) params.delete(key);
+
+  if (snapshot.view !== 'leaderboard') params.set('view', snapshot.view);
+
+  if (snapshot.view === 'leaderboard') {
+    if (snapshot.season && snapshot.season !== latestSeason) params.set('season', snapshot.season);
+    if (snapshot.league && snapshot.league !== '북원리그') params.set('league', snapshot.league);
+    if (snapshot.pos === 'PITCHER') params.set('pos', 'PITCHER');
+    if (snapshot.tier && snapshot.tier !== 'ALL') params.set('tier', snapshot.tier);
+    if (snapshot.mode === 'cards') params.set('mode', 'cards');
+    if (snapshot.detail !== 'basic') params.set('detail', snapshot.detail);
+    if (!snapshot.qual) params.set('qual', '0');
+    const def = defaultSortFor(snapshot.pos);
+    if (snapshot.sort && snapshot.sort !== def.key) params.set('sort', snapshot.sort);
+    if (snapshot.dir && snapshot.dir !== def.dir) params.set('dir', snapshot.dir);
   }
-  if (next.view === 'team') {
-    if (next.team) params.set('team', next.team);
-    if (next.year) params.set('year', next.year);
+
+  if (snapshot.view === 'profile') {
+    if (snapshot.player) {
+      params.set('player', snapshot.player);
+      if (snapshot.type === 'PITCHER') params.set('type', 'PITCHER');
+    }
+    if (snapshot.tab && snapshot.tab !== 'summary') params.set('tab', snapshot.tab);
+    if (snapshot.pperiod) params.set('pperiod', snapshot.pperiod);
   }
-  if (next.view === 'compare') {
-    if (next.a) params.set('a', next.a);
-    if (next.b) params.set('b', next.b);
+
+  if (snapshot.view === 'compare') {
+    if (snapshot.a) params.set('a', snapshot.a);
+    if (snapshot.b) params.set('b', snapshot.b);
+    if (snapshot.cseason && snapshot.cseason !== latestSeason) params.set('cseason', snapshot.cseason);
   }
+
+  if (snapshot.view === 'team') {
+    if (snapshot.team) params.set('team', snapshot.team);
+    if (snapshot.year) params.set('year', snapshot.year);
+  }
+
   const qs = params.toString();
   const url = qs ? `${window.location.pathname}?${qs}` : window.location.pathname;
   const current = `${window.location.pathname}${window.location.search}`;
@@ -286,26 +431,33 @@ export function useWonjuPage() {
   // 네비게이션, 뷰 모드, 모달
   const initialUrl = useRef(readUrlState());
   const urlHydratedRef = useRef({ player: false, compare: false });
+  // 프로필 세부 탭은 선수가 바뀔 때만 '요약'으로 리셋한다(URL 로 들어온 첫 선수는 유지).
+  const profileTabPlayerRef = useRef(initialUrl.current.player || '');
   const [activeView, setActiveViewState] = useState<AppView>(initialUrl.current.view);
-  const [viewMode, setViewMode] = useState<'table' | 'cards'>('table');
-  const [tableDetailMode, setTableDetailMode] = useState<'basic' | 'full' | 'saber'>('basic');
+  const [viewMode, setViewMode] = useState<ViewModeId>(() => initialUrl.current.mode || 'table');
+  const [tableDetailMode, setTableDetailMode] = useState<TableModeId>(() => initialUrl.current.detail || 'basic');
   const [showGlossary, setShowGlossary] = useState(false);
   const [showTierGuide, setShowTierGuide] = useState(false);
 
   // 랭킹 필터 상태 (초기 랜딩은 최신 시즌으로 시작해 9.2MB 아카이브 즉시 다운로드를 피한다)
-  // URL ?year= 가 있으면 그 시즌, 없으면 항상 데이터 매니페스트의 최신 시즌(latestSeason)을 따른다.
+  // URL ?season=(또는 랭킹의 레거시 ?year=) 가 있으면 그 시즌, 없으면 항상 최신 시즌(latestSeason)을 따른다.
   // 2027 개막 후 1~2경기만 들어와도 초반 폴백 없이 즉시 2027 시즌이 기본 화면·순위·배지로 노출된다.
   const [periodChoice, setPeriodChoice] = useState(() => {
-    const y = initialUrl.current.year;
-    return y && /^\d{4}$/.test(y) ? y : '';
+    const y = initialUrl.current.view === 'leaderboard' ? initialUrl.current.season || initialUrl.current.year : initialUrl.current.season;
+    return isValidSeasonParam(y) ? y : '';
   });
   const period = periodChoice || latestSeason;
   const setPeriod = useCallback((p: string) => setPeriodChoice(p), []);
-  const [positionTab, setPositionTab] = useState<'BATTER' | 'PITCHER'>('BATTER');
-  const [leagueFilter, setLeagueFilter] = useState('북원리그');
-  const [tierFilter, setTierFilter] = useState<'ALL' | TierGrade>('ALL');
+  const [positionTab, setPositionTab] = useState<LeaderboardPos>(() => initialUrl.current.pos || 'BATTER');
+  const [leagueFilter, setLeagueFilter] = useState(() =>
+    initialUrl.current.league && LEAGUE_OPTIONS.includes(initialUrl.current.league) ? initialUrl.current.league : '북원리그'
+  );
+  const [tierFilter, setTierFilter] = useState<'ALL' | TierGrade>(() => {
+    const t = initialUrl.current.tier;
+    return t && (TIER_LIST as readonly string[]).includes(t) ? (t as TierGrade) : 'ALL';
+  });
   const [tableQuery, setTableQuery] = useState('');
-  const [qualifiedOnly, setQualifiedOnly] = useState(true);
+  const [qualifiedOnly, setQualifiedOnly] = useState(() => initialUrl.current.qual ?? true);
   const [eraBasis, setEraBasis] = useState(7);
 
   // 한 렌더 패스 안에서 동일 (선수, 기간, 기록 집합)의 스탯·종합점수·티어를 재사용하는 캐시.
@@ -343,7 +495,11 @@ export function useWonjuPage() {
     [bundleCache, baselines, pitcherBaselines, eraBasis]
   );
 
-  const [sortConfig, setSortConfig] = useState({ key: 'ops', dir: 'desc' });
+  const [sortConfig, setSortConfig] = useState(() => {
+    const s = initialUrl.current.sort;
+    if (s) return { key: s, dir: initialUrl.current.dir || 'desc' };
+    return defaultSortFor(initialUrl.current.pos || 'BATTER');
+  });
   const [showTierInfo, setShowTierInfo] = useState(false);
   const [page, setPage] = useState(1);
 
@@ -351,7 +507,12 @@ export function useWonjuPage() {
   const [selectedPlayerId, setSelectedPlayerIdState] = useState(initialUrl.current.player || '');
   const [profileType, setProfileTypeState] = useState<'BATTER' | 'PITCHER'>(initialUrl.current.type || 'BATTER');
   // 기본값은 최신 시즌(예: 2026). 선수가 정해지면 해당 선수의 최신 보유 연도로 맞춘다.
-  const [profilePeriod, setProfilePeriod] = useState<string>(() => latestSeason);
+  // URL pperiod(조회 기간)로 들어오면 그 값을 한 번만 적용해 새로고침(F5)에도 유지한다.
+  const pendingInitialProfilePeriodRef = useRef<string | null>(initialUrl.current.pperiod || null);
+  const [profilePeriod, setProfilePeriod] = useState<string>(() => initialUrl.current.pperiod || latestSeason);
+  // 프로필 세부 탭(요약 · 타구·스카우팅 · 시즌 기록) — URL tab 으로 유지
+  const [profileTab, setProfileTabState] = useState<ProfileTabId>(() => initialUrl.current.tab || 'summary');
+  const setProfileTab = useCallback((tab: ProfileTabId) => setProfileTabState(tab), []);
   const [pinnedTeam, setPinnedTeamState] = useState<string | null>(() => loadPinnedTeam());
   const [recentTeams, setRecentTeams] = useState<string[]>(() => loadRecentTeams());
   const [selectedTeam, setSelectedTeamState] = useState(initialUrl.current.team || loadPinnedTeam() || '');
@@ -360,7 +521,7 @@ export function useWonjuPage() {
   // 1:1 비교 상태 — 기본 비교 기간은 최신 시즌(latestSeason). 사용자가 드롭다운에서 고르기 전까지는
   // 데이터의 최신 시즌을 따라가므로 2027 개막 직후에도 바로 2027 시즌 기록으로 비교한다.
   const [compareType, setCompareType] = useState<'BATTER' | 'PITCHER'>('BATTER');
-  const [comparePeriodChoice, setComparePeriodChoice] = useState<string | null>(null);
+  const [comparePeriodChoice, setComparePeriodChoice] = useState<string | null>(initialUrl.current.cseason || null);
   const comparePeriod = comparePeriodChoice ?? latestSeason;
   const setComparePeriod = useCallback((p: string) => setComparePeriodChoice(p), []);
   const [comparePlayerA, setComparePlayerAState] = useState(initialUrl.current.a || '');
@@ -451,6 +612,7 @@ export function useWonjuPage() {
     if (!urlHydratedRef.current.player) {
       if (hasPlayer(urlPlayer)) {
         setSelectedPlayerIdState(urlPlayer as string);
+        profileTabPlayerRef.current = urlPlayer as string;
         urlHydratedRef.current.player = true;
       } else if (playerMetaHydrated) {
         // 이미 사용자가 선택한 선수가 있으면 ''로 덮어쓰지 않는다 (홈에서 선수 클릭 직후 아카이브가 도착해도 도감 상세 유지)
@@ -492,71 +654,144 @@ export function useWonjuPage() {
     window.scrollTo({ top: 0, behavior: 'auto' });
   }, [activeView]);
 
+  // ── URL 스냅샷: 현재 상태를 ref 에 담아 두고, 상태가 바뀔 때마다 replaceState 로 URL 에 반영 ──
+  const latestSeasonRef = useRef(latestSeason);
+  latestSeasonRef.current = latestSeason;
+  const urlSnapshotRef = useRef<UrlSnapshot | null>(null);
+  const currentUrlSnapshot: UrlSnapshot = {
+    view: activeView,
+    player: activeView === 'profile' ? selectedPlayerId : '',
+    type: profileType,
+    a: activeView === 'compare' ? comparePlayerA : '',
+    b: activeView === 'compare' ? comparePlayerB : '',
+    team: selectedTeam || '',
+    year: teamYear || '',
+    season: period,
+    league: leagueFilter,
+    pos: positionTab,
+    tier: tierFilter,
+    mode: viewMode,
+    detail: tableDetailMode,
+    qual: qualifiedOnly,
+    sort: sortConfig.key,
+    dir: sortConfig.dir === 'asc' ? 'asc' : 'desc',
+    tab: profileTab,
+    pperiod: profilePeriod,
+    cseason: activeView === 'compare' && comparePeriodChoice ? comparePeriodChoice : ''
+  };
+  urlSnapshotRef.current = currentUrlSnapshot;
+
+  const pushUrl = useCallback((overrides: Partial<UrlSnapshot>, mode: 'push' | 'replace' = 'push') => {
+    const base = urlSnapshotRef.current;
+    if (!base) return;
+    const next = { ...base, ...overrides };
+    urlSnapshotRef.current = next;
+    applyUrlSnapshot(next, latestSeasonRef.current, mode);
+  }, []);
+
+  useEffect(() => {
+    applyUrlSnapshot(currentUrlSnapshot, latestSeason, 'replace');
+    // currentUrlSnapshot 은 매 렌더 새 객체 — 아래 원시 상태값들이 바뀔 때만 동기화한다.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [
+    activeView,
+    selectedPlayerId,
+    profileType,
+    comparePlayerA,
+    comparePlayerB,
+    comparePeriodChoice,
+    selectedTeam,
+    teamYear,
+    period,
+    leagueFilter,
+    positionTab,
+    tierFilter,
+    viewMode,
+    tableDetailMode,
+    qualifiedOnly,
+    sortConfig.key,
+    sortConfig.dir,
+    profileTab,
+    profilePeriod,
+    latestSeason
+  ]);
+
   useEffect(() => {
     const onPopState = () => {
       const next = readUrlState();
+      urlHydratedRef.current.player = true;
+      urlHydratedRef.current.compare = true;
       setActiveViewState(next.view);
-      setSelectedPlayerIdState(next.player || '');
-      if (next.type) setProfileTypeState(next.type);
+      setSelectedPlayerIdState(next.player ? resolvePlayerId(next.player) : '');
+      setProfileTypeState(next.type || 'BATTER');
       setComparePlayerAState(next.a || '');
       setComparePlayerBState(next.b || '');
-      if (next.team) setSelectedTeamState(next.team);
-      if (next.year) setTeamYearState(next.year);
+      if (next.a) {
+        const pA = findKnownPlayer(resolvePlayerId(next.a));
+        if (pA?.type) setCompareType(pA.type);
+      }
+      setSelectedTeamState(next.team || '');
+      setTeamYearState(next.year || '');
+      setPeriodChoice(next.season || (next.view === 'leaderboard' && next.year ? next.year : ''));
+      setLeagueFilter(next.league && LEAGUE_OPTIONS.includes(next.league) ? next.league : '북원리그');
+      setPositionTab(next.pos || 'BATTER');
+      setTierFilter(next.tier && (TIER_LIST as readonly string[]).includes(next.tier) ? (next.tier as TierGrade) : 'ALL');
+      setViewMode(next.mode || 'table');
+      setTableDetailMode(next.detail || 'basic');
+      setQualifiedOnly(next.qual ?? true);
+      setSortConfig(next.sort ? { key: next.sort, dir: next.dir || 'desc' } : defaultSortFor(next.pos || 'BATTER'));
+      setProfileTabState(next.tab || 'summary');
+      setComparePeriodChoice(next.cseason || null);
+      if (next.pperiod) setProfilePeriod(next.pperiod);
     };
     window.addEventListener('popstate', onPopState);
     return () => window.removeEventListener('popstate', onPopState);
-  }, []);
+  }, [findKnownPlayer]);
 
   const setActiveView = (nextView: AppView) => {
     setActiveViewState(nextView);
     if (nextView === 'profile') {
       setSelectedPlayerIdState('');
-      writeUrlState({ view: 'profile', player: null }, 'push');
+      pushUrl({ view: 'profile', player: '', tab: 'summary' });
       return;
     }
     if (nextView === 'compare') {
       setComparePeriodChoice(null);
       setComparePlayerAState('');
       setComparePlayerBState('');
-      writeUrlState({ view: 'compare', a: null, b: null }, 'push');
+      pushUrl({ view: 'compare', a: '', b: '', cseason: '' });
       return;
     }
-    writeUrlState(
-      {
-        view: nextView,
-        player: selectedPlayerId || null,
-        type: profileType,
-        a: comparePlayerA,
-        b: comparePlayerB,
-        team: selectedTeam || null,
-        year: teamYear || null
-      },
-      'push'
-    );
+    pushUrl({ view: nextView });
   };
 
   // 경기일정(A안) — 홈 카드·헤더의 '일정' 버튼에서 호출 (LeaderboardView 는 memo 라 안정 콜백 유지)
   const openScheduleView = useCallback(() => {
     setActiveViewState('schedule');
-    writeUrlState({ view: 'schedule' }, 'push');
-  }, []);
+    pushUrl({ view: 'schedule' });
+  }, [pushUrl]);
 
   const setProfileType = (nextType: 'BATTER' | 'PITCHER') => {
     setProfileTypeState(nextType);
     const nextPlayer = findKnownPlayer(selectedPlayerId, nextType);
+    pendingInitialProfilePeriodRef.current = null;
     setProfilePeriod(latestSeasonForPlayer(nextPlayer));
     if (activeView === 'profile' && selectedPlayerId) {
-      writeUrlState({ view: 'profile', player: selectedPlayerId, type: nextType }, 'replace');
+      pushUrl(
+        { view: 'profile', player: selectedPlayerId, type: nextType, pperiod: latestSeasonForPlayer(nextPlayer) },
+        'replace'
+      );
     }
   };
 
   const setSelectedPlayerId = (id: string, preferredType?: 'BATTER' | 'PITCHER') => {
     // 사용자가 직접 선수를 선택하면 초기 URL 하이드레이션이 나중에 선택을 지우지 않도록 표시한다
     urlHydratedRef.current.player = true;
+    pendingInitialProfilePeriodRef.current = null;
     if (!id) {
       setSelectedPlayerIdState('');
       if (activeView === 'profile') {
-        writeUrlState({ view: 'profile', player: null }, 'push');
+        pushUrl({ view: 'profile', player: '', tab: 'summary' }, 'push');
       }
       return;
     }
@@ -564,9 +799,10 @@ export function useWonjuPage() {
     const nextPlayer = findKnownPlayer(id, nextType);
     setSelectedPlayerIdState(id);
     setProfileTypeState(nextType);
-    setProfilePeriod(latestSeasonForPlayer(nextPlayer));
+    const nextPeriod = latestSeasonForPlayer(nextPlayer);
+    setProfilePeriod(nextPeriod);
     if (activeView === 'profile') {
-      writeUrlState({ view: 'profile', player: id, type: nextType }, 'push');
+      pushUrl({ view: 'profile', player: id, type: nextType, pperiod: nextPeriod, tab: 'summary' }, 'push');
     }
   };
 
@@ -574,7 +810,7 @@ export function useWonjuPage() {
     if (id && id === comparePlayerB) return; // 서로 다른 선수만 비교할 수 있다 (같은 선수 선택 무시)
     setComparePlayerAState(id);
     if (activeView === 'compare') {
-      writeUrlState({ view: 'compare', a: id, b: comparePlayerB }, 'replace');
+      pushUrl({ view: 'compare', a: id, b: comparePlayerB }, 'replace');
     }
   };
 
@@ -582,7 +818,7 @@ export function useWonjuPage() {
     if (id && id === comparePlayerA) return; // 서로 다른 선수만 비교할 수 있다
     setComparePlayerBState(id);
     if (activeView === 'compare') {
-      writeUrlState({ view: 'compare', a: comparePlayerA, b: id }, 'replace');
+      pushUrl({ view: 'compare', a: comparePlayerA, b: id }, 'replace');
     }
   };
 
@@ -592,7 +828,7 @@ export function useWonjuPage() {
     setComparePlayerAState(bId);
     setComparePlayerBState(aId);
     if (activeView === 'compare') {
-      writeUrlState({ view: 'compare', a: bId, b: aId }, 'replace');
+      pushUrl({ view: 'compare', a: bId, b: aId }, 'replace');
     }
   };
 
@@ -617,14 +853,14 @@ export function useWonjuPage() {
     setSelectedTeamState(team);
     if (team) setRecentTeams(saveRecentTeam(team));
     if (activeView === 'team') {
-      writeUrlState({ view: 'team', team, year: teamYear || null }, 'replace');
+      pushUrl({ view: 'team', team, year: teamYear || '' }, 'replace');
     }
   };
 
   const setTeamYear = (year: string) => {
     setTeamYearState(year);
     if (activeView === 'team') {
-      writeUrlState({ view: 'team', team: selectedTeam || null, year }, 'replace');
+      pushUrl({ view: 'team', team: selectedTeam || '', year }, 'replace');
     }
   };
 
@@ -634,7 +870,7 @@ export function useWonjuPage() {
     if (year) setTeamYearState(year);
     setActiveViewState('team');
     setSearchOpen(false);
-    writeUrlState({ view: 'team', team, year: year || teamYear || null }, 'push');
+    pushUrl({ view: 'team', team, year: year || teamYear || '' }, 'push');
   };
 
   const togglePinTeam = (team: string) => {
@@ -653,34 +889,39 @@ export function useWonjuPage() {
     setComparePlayerAState('');
     setComparePlayerBState('');
     if (activeView === 'compare') {
-      writeUrlState({ view: 'compare', a: null, b: null }, 'replace');
+      pushUrl({ view: 'compare', a: '', b: '' }, 'replace');
     }
   };
 
-  const openPlayerProfile = useCallback((playerId: string, preferredType?: 'BATTER' | 'PITCHER') => {
-    // 직접 진입한 선수 선택을 초기 URL 하이드레이션(아카이브 도착 시)이 덮어쓰지 않도록 표시
-    urlHydratedRef.current.player = true;
-    const nextType = resolveKnownPlayerType(playerId, preferredType);
-    const targetObj = findKnownPlayer(playerId, nextType);
-    if (targetObj) {
-      setRecentSearches(
-        saveRecentSearch({
-          id: targetObj.id,
-          name: targetObj.name,
-          type: nextType,
-          team: targetObj.seasons?.[0]?.team || ''
-        })
-      );
-    }
-    setSelectedPlayerIdState(playerId);
-    setProfileTypeState(nextType);
-    setProfilePeriod(latestSeasonForPlayer(targetObj));
-    setActiveViewState('profile');
-    writeUrlState({ view: 'profile', player: playerId, type: nextType }, 'push');
-    setSearchOpen(false);
-    setSearchQuery('');
-    window.scrollTo({ top: 0, behavior: 'smooth' });
-  }, [resolveKnownPlayerType, findKnownPlayer]);
+  const openPlayerProfile = useCallback(
+    (playerId: string, preferredType?: 'BATTER' | 'PITCHER') => {
+      // 직접 진입한 선수 선택을 초기 URL 하이드레이션(아카이브 도착 시)이 덮어쓰지 않도록 표시
+      urlHydratedRef.current.player = true;
+      pendingInitialProfilePeriodRef.current = null;
+      const nextType = resolveKnownPlayerType(playerId, preferredType);
+      const targetObj = findKnownPlayer(playerId, nextType);
+      if (targetObj) {
+        setRecentSearches(
+          saveRecentSearch({
+            id: targetObj.id,
+            name: targetObj.name,
+            type: nextType,
+            team: targetObj.seasons?.[0]?.team || ''
+          })
+        );
+      }
+      setSelectedPlayerIdState(playerId);
+      setProfileTypeState(nextType);
+      const nextPeriod = latestSeasonForPlayer(targetObj);
+      setProfilePeriod(nextPeriod);
+      setActiveViewState('profile');
+      pushUrl({ view: 'profile', player: playerId, type: nextType, pperiod: nextPeriod, tab: 'summary' }, 'push');
+      setSearchOpen(false);
+      setSearchQuery('');
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    },
+    [resolveKnownPlayerType, findKnownPlayer, pushUrl]
+  );
 
   const removeRecentSearch = (id: string, type: 'BATTER' | 'PITCHER') => {
     setRecentSearches(removeRecentSearchItem(id, type));
@@ -698,9 +939,10 @@ export function useWonjuPage() {
     setComparePlayerBState(opponent ? opponent.id : '');
     setComparePeriodChoice(null);
     setActiveViewState('compare');
-    writeUrlState({ view: 'compare', a: player.id, b: opponent ? opponent.id : null }, 'push');
+    pushUrl({ view: 'compare', a: player.id, b: opponent ? opponent.id : '', cseason: '' }, 'push');
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
+
 
   // 글로벌 검색 결과 (미로드 연도 선수는 디렉터리의 소속팀 히스토리까지 매칭)
   const searchResults = useMemo(() => {
@@ -977,11 +1219,32 @@ export function useWonjuPage() {
     return batterMatch || pitcherMatch || null;
   }, [batterById, pitcherById, profileType, selectedPlayerId]);
 
+  /** 라이벌 원탭 비교 — 내 ID(a) vs 라이벌 ID(b) 로 1:1 비교 화면을 바로 연다 */
+  const openCompareWithRival = useCallback(
+    (rivalId: string) => {
+      if (!selectedPlayer || !rivalId) return;
+      const player = selectedPlayer;
+      const latestYear = latestSeasonForPlayer(player);
+      setCompareType(player.type === 'PITCHER' ? 'PITCHER' : 'BATTER');
+      setComparePlayerAState(player.id);
+      setComparePlayerBState(rivalId);
+      // 선수의 최신 시즌이 사이트 최신 시즌과 다르면 그 시즌으로 비교한다.
+      const cseason = latestYear && latestYear !== 'ALL' && latestYear !== latestSeasonRef.current ? latestYear : null;
+      setComparePeriodChoice(cseason);
+      setActiveViewState('compare');
+      pushUrl({ view: 'compare', a: player.id, b: rivalId, cseason: cseason || '' }, 'push');
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    },
+    [selectedPlayer, pushUrl]
+  );
+
+
   // ==========================================================================
   // 조용한 방문 통계 — 관리자 전용(일반 화면에는 아무것도 표시하지 않는다)
   //   실패해도 화면·콘솔에 영향이 없고, 로컬 개발/Supabase 미설정 시 전송하지 않는다.
   // ==========================================================================
   useEffect(() => {
+    setAnalyticsView(activeView);
     // 프로필은 탭이 아니라 '선수 조회' 이벤트로 따로 집계한다
     if (activeView === 'profile') return;
     trackTabView(activeView);
@@ -1083,11 +1346,27 @@ export function useWonjuPage() {
     ]
   );
 
-  // 선수가 바뀌면 해당 선수의 최신 보유 시즌을 기본값으로 맞춘다(수동 기간 선택은 유지).
+  // 선수가 바뀌면 해당 선수의 최신 보유 시즌을 기본값으로 맞춘다(수동 기간 선택·URL pperiod 는 유지).
   useEffect(() => {
     if (!selectedPlayer) return;
+    const pending = pendingInitialProfilePeriodRef.current;
+    if (pending) {
+      pendingInitialProfilePeriodRef.current = null;
+      const valid = pending === 'ALL' || (selectedPlayer.seasons || []).some((s: any) => String(s.year) === pending);
+      if (valid) {
+        setProfilePeriod(pending);
+        return;
+      }
+    }
     setProfilePeriod(latestSeasonForPlayer(selectedPlayer));
   }, [selectedPlayer?.id, profileType]);
+
+  // 다른 선수로 이동하면 프로필 세부 탭을 '요약'으로 되돌린다(첫 진입·URL 의 tab 은 유지).
+  useEffect(() => {
+    if (selectedPlayerId === profileTabPlayerRef.current) return;
+    profileTabPlayerRef.current = selectedPlayerId;
+    setProfileTabState('summary');
+  }, [selectedPlayerId]);
 
   const profileData = useMemo(() => {
     if (activeView !== 'profile' || !selectedPlayer) return null;
@@ -1151,6 +1430,71 @@ export function useWonjuPage() {
 
     return { careerStats, activeStats, tier, tierScore: composite.score, scout2080: composite.scout2080, reliability: composite.reliability, statBars, totalPower, uniqueTeams, uniqueYears, seasonRows, trendRows };
   }, [activeView, selectedPlayer, profilePeriod, eraBasis, baselines, pitcherBaselines]);
+
+  // ==========================================================================
+  // 프로필 라이벌 자동 추천 (2026-12-26)
+  //   같은 리그 · 같은 포지션(타자/투수) · 선수의 최신 시즌 기준.
+  //   랭킹 홈 기본 정렬(타자 OPS 내림차순 · 투수 ERA 오름차순)에서 규정 충족자만 모아
+  //   내 바로 위 선수(내가 1위면 바로 아래 2위)를 찾는다.
+  //   ※ 순위·목록 계산은 랭킹 홈(getPlayerBundle + compareWithTieBreakers)과 같은 코드를 쓴다.
+  // ==========================================================================
+  const profileRivalInfo = useMemo(() => {
+    if (activeView !== 'profile' || !selectedPlayer) return null;
+    const seasons = selectedPlayer.seasons || [];
+    if (seasons.length === 0) return null;
+    const primary = seasons[0];
+    const year = String(primary.year || '');
+    const league = String(primary.league || '');
+    if (!year || !league) return null;
+    const role: 'BATTER' | 'PITCHER' = selectedPlayer.type === 'PITCHER' ? 'PITCHER' : 'BATTER';
+    const source = role === 'BATTER' ? batters : pitchers;
+    const rows = source
+      .map((p: any) => {
+        const recs = (p.seasons || []).filter(
+          (s: any) => String(s.year) === year && matchesLeagueFilter(s, league)
+        );
+        if (recs.length === 0) return null;
+        const bundle = getPlayerBundle(p, role, recs, year);
+        if (bundle.tier === 'UNRANKED') return null;
+        return {
+          player: p,
+          stats: bundle.stats,
+          tier: bundle.tier,
+          tierScore: bundle.score,
+          team: recs[0].team
+        };
+      })
+      .filter(Boolean) as any[];
+    rows.sort((a, b) =>
+      role === 'BATTER'
+        ? compareWithTieBreakers(a, b, 'ops', 'desc')
+        : compareWithTieBreakers(a, b, 'eraSafe', 'asc')
+    );
+    const idx = rows.findIndex((r) => r.player.id === selectedPlayer.id);
+    if (idx < 0) return null;
+    const rivalRow = idx > 0 ? rows[idx - 1] : rows[idx + 1];
+    const metricLabel = role === 'BATTER' ? 'OPS' : 'ERA7';
+    const fmtMetric = (stats: any) =>
+      role === 'BATTER' ? Number(stats.ops || 0).toFixed(3) : Number(stats.eraSafe ?? stats.era ?? 0).toFixed(2);
+    return {
+      rank: idx + 1,
+      total: rows.length,
+      season: year,
+      league,
+      metricLabel,
+      myMetric: fmtMetric(rows[idx].stats),
+      rival: rivalRow
+        ? {
+            id: rivalRow.player.id as string,
+            name: rivalRow.player.name as string,
+            team: rivalRow.team as string,
+            rank: idx > 0 ? idx : idx + 2,
+            metric: fmtMetric(rivalRow.stats),
+            tier: rivalRow.tier as string
+          }
+        : null
+    };
+  }, [activeView, selectedPlayer, batters, pitchers, getPlayerBundle]);
 
   // ==========================================================================
   // 1:1 매치업 데이터
@@ -1246,6 +1590,9 @@ export function useWonjuPage() {
     latestSeason,
     profilePeriod,
     setProfilePeriod,
+    profileTab,
+    setProfileTab,
+    profileRivalInfo,
     setSelectedPlayerId,
     compareType,
     comparePeriod,
@@ -1274,6 +1621,7 @@ export function useWonjuPage() {
     handleCompareTypeChange,
     openPlayerProfile,
     openCompareWithPlayer,
+    openCompareWithRival,
     searchResults,
     tierDistribution,
     leaderboardRows,

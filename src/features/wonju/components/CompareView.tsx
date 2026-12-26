@@ -90,7 +90,7 @@ function CompareVsHeader({
       <div className="absolute -left-10 top-1/2 -translate-y-1/2 w-36 h-36 rounded-full blur-2xl opacity-25 pointer-events-none" style={{ background: accentA }} />
       <div className="absolute -right-10 top-1/2 -translate-y-1/2 w-36 h-36 rounded-full blur-2xl opacity-25 pointer-events-none" style={{ background: accentB }} />
 
-      <div className="relative grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-1.5 sm:gap-4 px-2.5 py-4 sm:px-6 sm:py-5">
+      <div className="relative grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-1.5 sm:gap-4 px-2.5 py-3 sm:px-6 sm:py-4">
         {side(a, accentA, handA, 'left')}
 
         <div className="flex flex-col items-center gap-1 sm:gap-1.5 shrink-0">
@@ -354,23 +354,36 @@ export default function CompareView({
     if (setEraBasis && eraBasis !== 7) setEraBasis(7);
   }, [eraBasis, setEraBasis]);
 
+  // A·B 모두 선택된 상태 — 중복 헤더(이름·점수)를 줄이고 VS 판정 카드가 첫 화면에 바로 보이게 슬림화한다.
+  const bothReady = Boolean(compareData.a && compareData.b && !samePlayer);
+
   return compareData.pool.length === 0 ? (
             <section className="bg-card rounded-xl py-16 text-center">
               <h1 className="text-lg font-black text-white">해당 포지션의 기록이 없습니다</h1>
               <p className="mt-2 text-sm text-ink-2">선수별 시즌 기록 JSON이 준비되면 비교할 수 있습니다.</p>
             </section>
           ) : (
-            <div className="space-y-5">
-              <section className="bg-card rounded-2xl p-4 sm:p-5 space-y-3">
-                <div className="flex items-center gap-2.5">
-                  <div className="w-9 h-9 rounded-xl bg-white/[0.05] border border-line flex items-center justify-center shrink-0">
-                    <Swords className="w-4 h-4 text-gold-soft" />
+            <div className={bothReady ? 'space-y-3 sm:space-y-4' : 'space-y-5'}>
+              <section
+                className={
+                  bothReady
+                    ? 'bg-card rounded-2xl p-3.5 sm:p-4 space-y-2'
+                    : 'bg-card rounded-2xl p-4 sm:p-5 space-y-3'
+                }
+              >
+                {bothReady ? (
+                  <h1 className="sr-only">1:1 능력치 & 확률 비교</h1>
+                ) : (
+                  <div className="flex items-center gap-2.5">
+                    <div className="w-9 h-9 rounded-xl bg-white/[0.05] border border-line flex items-center justify-center shrink-0">
+                      <Swords className="w-4 h-4 text-gold-soft" />
+                    </div>
+                    <div>
+                      <h1 className="text-base sm:text-lg font-bold text-white">1:1 능력치 & 확률 비교</h1>
+                      <p className="text-[11px] text-ink-2">누가 실제로 더 잘 치고 잘 던지는지 확률과 기록으로 한눈에 비교합니다</p>
+                    </div>
                   </div>
-                  <div>
-                    <h1 className="text-base sm:text-lg font-bold text-white">1:1 능력치 & 확률 비교</h1>
-                    <p className="text-[11px] text-ink-2">누가 실제로 더 잘 치고 잘 던지는지 확률과 기록으로 한눈에 비교합니다</p>
-                  </div>
-                </div>
+                )}
 
                 <div
                   className={`grid ${
@@ -411,7 +424,7 @@ export default function CompareView({
                     sheetTitle="비교 기간"
                     options={seasonOptions.map((s) => ({
                       value: s,
-                      label: s === 'ALL' ? '원주 공식 통산' : `${s} 시즌`
+                      label: s === 'ALL' ? '원주 리그 통산' : `${s} 시즌`
                     }))}
                     className="h-11 w-full min-w-0 justify-between bg-card-2/70 border border-line rounded-xl px-3 text-sm font-semibold text-slate-100 hover:border-white/25"
                   />
@@ -493,11 +506,17 @@ export default function CompareView({
                 </>
               ) : (
               <>
-              <section className="grid grid-cols-1 md:grid-cols-2 gap-3 sm:gap-4">
-                <div className="bg-card border border-line rounded-2xl p-4 sm:p-5 space-y-3">
+              <section className={`grid grid-cols-1 md:grid-cols-2 ${bothReady ? 'gap-2' : 'gap-3 sm:gap-4'}`}>
+                <div
+                  className={
+                    bothReady
+                      ? 'bg-card border border-line rounded-xl px-2.5 py-2 space-y-1.5'
+                      : 'bg-card border border-line rounded-2xl p-4 sm:p-5 space-y-3'
+                  }
+                >
                   <div className="flex items-center justify-between">
                     <span className="text-xs font-black text-brand-soft">선수 A</span>
-                    {compareData.a && (
+                    {compareData.a && !bothReady && (
                       <div className="flex items-center gap-2">
                         <span className="text-[11px] font-mono text-slate-300">종합 스탯 {compareData.a.totalPower}</span>
                         <TierBadge tier={compareData.a.tier} size="sm" />
@@ -521,18 +540,20 @@ export default function CompareView({
                     </p>
                   )}
                   {compareData.a ? (
-                    <div className="flex items-center justify-between pt-1 flex-wrap gap-2">
-                      <div className="flex items-center gap-1.5">
-                        <TeamBadge team={compareData.a.team} />
-                        <ArchetypeChip type={compareType} stats={compareData.a.stats} />
+                    bothReady ? null : (
+                      <div className="flex items-center justify-between pt-1 flex-wrap gap-2">
+                        <div className="flex items-center gap-1.5">
+                          <TeamBadge team={compareData.a.team} />
+                          <ArchetypeChip type={compareType} stats={compareData.a.stats} />
+                        </div>
+                        <button
+                          onClick={() => openPlayerProfile(compareData.a.player.id, compareType)}
+                          className="text-xs font-semibold text-brand-soft hover:underline cursor-pointer"
+                        >
+                          도감 상세 보기 →
+                        </button>
                       </div>
-                      <button
-                        onClick={() => openPlayerProfile(compareData.a.player.id, compareType)}
-                        className="text-xs font-semibold text-brand-soft hover:underline cursor-pointer"
-                      >
-                        도감 상세 보기 →
-                      </button>
-                    </div>
+                    )
                   ) : compareData.aId ? (
                     <p className="text-[11px] text-ink-3 pt-1">선수 시즌 기록을 불러오는 중...</p>
                   ) : (
@@ -540,10 +561,16 @@ export default function CompareView({
                   )}
                 </div>
 
-                <div className="md:order-2 bg-card border border-line rounded-2xl p-4 sm:p-5 space-y-3">
+                <div
+                  className={
+                    bothReady
+                      ? 'md:order-2 bg-card border border-line rounded-xl px-2.5 py-2 space-y-1.5'
+                      : 'md:order-2 bg-card border border-line rounded-2xl p-4 sm:p-5 space-y-3'
+                  }
+                >
                   <div className="flex items-center justify-between">
                     <span className="text-xs font-black text-rose-400">선수 B</span>
-                    {compareData.b && (
+                    {compareData.b && !bothReady && (
                       <div className="flex items-center gap-2">
                         <span className="text-[11px] font-mono text-slate-300">종합 스탯 {compareData.b.totalPower}</span>
                         <TierBadge tier={compareData.b.tier} size="sm" />
@@ -567,18 +594,20 @@ export default function CompareView({
                     </p>
                   )}
                   {compareData.b ? (
-                    <div className="flex items-center justify-between pt-1 flex-wrap gap-2">
-                      <div className="flex items-center gap-1.5">
-                        <TeamBadge team={compareData.b.team} />
-                        <ArchetypeChip type={compareType} stats={compareData.b.stats} />
+                    bothReady ? null : (
+                      <div className="flex items-center justify-between pt-1 flex-wrap gap-2">
+                        <div className="flex items-center gap-1.5">
+                          <TeamBadge team={compareData.b.team} />
+                          <ArchetypeChip type={compareType} stats={compareData.b.stats} />
+                        </div>
+                        <button
+                          onClick={() => openPlayerProfile(compareData.b.player.id, compareType)}
+                          className="text-xs font-semibold text-rose-400 hover:underline cursor-pointer"
+                        >
+                          도감 상세 보기 →
+                        </button>
                       </div>
-                      <button
-                        onClick={() => openPlayerProfile(compareData.b.player.id, compareType)}
-                        className="text-xs font-semibold text-rose-400 hover:underline cursor-pointer"
-                      >
-                        도감 상세 보기 →
-                      </button>
-                    </div>
+                    )
                   ) : compareData.bId ? (
                     <p className="text-[11px] text-ink-3 pt-1">선수 시즌 기록을 불러오는 중...</p>
                   ) : (
@@ -623,7 +652,7 @@ export default function CompareView({
                   <section className="bg-card rounded-xl py-12 px-4 text-center">
                     <p className="text-sm font-bold text-white">선수 A와 선수 B를 모두 선택해 주세요</p>
                     <p className="mt-1.5 text-xs text-ink-2">
-                      이름을 입력하면 가장 최신 시즌 기록과 소속팀이 함께 표시되며, 기본적으로 <strong className="text-slate-200">최신 시즌</strong> 기록으로 비교합니다. 위에서 원주 공식 통산으로 바꿀 수도 있어요.
+                      이름을 입력하면 가장 최신 시즌 기록과 소속팀이 함께 표시되며, 기본적으로 <strong className="text-slate-200">최신 시즌</strong> 기록으로 비교합니다. 위에서 원주 리그 통산으로 바꿀 수도 있어요.
                     </p>
                   </section>
                 )
@@ -683,7 +712,7 @@ export default function CompareView({
                     {compareData.a.player.name}
                   </button>
                   <span className="text-ink-2">
-                    항목별 우위 비교 ({comparePeriod === 'ALL' ? '원주 공식 통산' : `${comparePeriod} 시즌`})
+                    항목별 우위 비교 ({comparePeriod === 'ALL' ? '원주 리그 통산' : `${comparePeriod} 시즌`})
                   </span>
                   <button
                     type="button"
@@ -708,7 +737,7 @@ export default function CompareView({
                       <div className="flex flex-wrap items-center justify-between gap-1">
                         <span className="font-extrabold text-emerald-300">⚔️ 상대 투수 확정 경기 기준 상성 보너스</span>
                         <span className="text-ink-3 leading-relaxed">
-                          {compareType === 'BATTER' ? '투수' : '타자'} 확정 경기(완투 + 투수교체 BF 100% 일치) · 불일치 제외 · 2011~2026 원주 공식 통산(정규리그)
+                          {compareType === 'BATTER' ? '투수' : '타자'} 확정 경기(완투 + 투수교체 BF 100% 일치) · 불일치 제외 · 2011~2026 원주 리그 통산(정규리그)
                         </span>
                       </div>
                       <p className="font-mono text-slate-100 tabular-nums leading-relaxed">

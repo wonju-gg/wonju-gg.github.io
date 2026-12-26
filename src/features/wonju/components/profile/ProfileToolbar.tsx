@@ -98,7 +98,7 @@ export function ProfileToolbar({
                       name: selectedPlayer.name,
                       backNumber: selectedPlayer.backNumber,
                       type: selectedPlayer.type,
-                      periodLabel: profilePeriod === 'ALL' ? '원주 공식 통산' : `${profilePeriod} 시즌`,
+                      periodLabel: profilePeriod === 'ALL' ? '원주 리그 통산' : `${profilePeriod} 시즌`,
                       team: selectedPlayer.seasons[0]?.team || '소속 미상',
                       league: selectedPlayer.seasons[0]?.league || '원주 리그',
                       tier: profileData.tier,
@@ -127,7 +127,7 @@ export function ProfileToolbar({
                   className="inline-flex items-center gap-1.5 h-11 px-4 rounded-xl bg-gold/10 hover:bg-gold/20 border border-gold/30 text-sm font-semibold text-gold-soft transition-colors"
                 >
                   <Camera className="w-4 h-4 text-gold" />
-                  도감 카드 캡처
+                  내 카드 저장
                 </button>
                 {hasWrapped && (
                   <button

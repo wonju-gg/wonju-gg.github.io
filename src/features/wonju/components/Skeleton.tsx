@@ -233,7 +233,7 @@ export function ViewSkeleton({ variant }: { variant?: string }) {
   }
   return (
     <main
-      className="flex-1 max-w-[1240px] w-full mx-auto px-3 py-4 sm:px-4 sm:py-6"
+      className="flex-1 max-w-[1500px] w-full mx-auto px-3 py-4 sm:px-4 sm:py-6"
       aria-busy="true"
       data-testid="view-skeleton"
     >

@@ -22,6 +22,8 @@ import { LineupOptimizerPanel } from './LineupOptimizerPanel';
 /** 로스터 기본 표시 인원 — 나머지는 「더보기」로 펼친다 (중첩 스크롤 제거) */
 const ROSTER_PREVIEW = 10;
 
+import { readQueryParamEnum, writeQueryParam } from '../urlParams';
+
 type TeamSubTab = 'roster' | 'lineup';
 
 /** 팀 전력 화면은 이닝 토글을 제거하고 7이닝 고정으로 동작한다. */
@@ -70,7 +72,12 @@ export default function TeamView({
     normalizeTeamLeagueFromUrl() === '영서리그' ? '영서리그' : '북원리그'
   );
   const [teamSort, setTeamSort] = useState<'elo' | 'ops' | 'era' | 'highTier'>('elo');
-  const [teamSubTab, setTeamSubTab] = useState<TeamSubTab>('roster');
+  const [teamSubTab, setTeamSubTab] = useState<TeamSubTab>(() =>
+    readQueryParamEnum('ttab', ['roster', 'lineup'] as const, 'roster')
+  );
+  useEffect(() => {
+    writeQueryParam('ttab', teamSubTab === 'roster' ? null : teamSubTab);
+  }, [teamSubTab]);
   const [showAllBatters, setShowAllBatters] = useState(false);
   const [showAllPitchers, setShowAllPitchers] = useState(false);
   const [gameMl, setGameMl] = useState<GameMlInsightsData | null>(null);
@@ -351,14 +358,14 @@ export default function TeamView({
         subtitle="팀 공격력·마운드·타순 최적화·팀 대결 한눈에."
         hideChildrenOnMobile
       >
-        <Pill tone="brand">{activeYear === 'ALL' ? '원주 공식 통산' : `${activeYear} 시즌`}</Pill>
+        <Pill tone="brand">{activeYear === 'ALL' ? '원주 리그 통산' : `${activeYear} 시즌`}</Pill>
         {leagueFilter !== '전체 리그' && (
           <Pill tone="emerald">{leagueFilter === '북원리그' ? '북원 (2부)' : '영서 (3부)'}</Pill>
         )}
         <Pill>{directory.length}개 팀</Pill>
       </PageHero>
 
-      <main className="flex-1 max-w-[1240px] w-full mx-auto px-3 py-4 sm:px-4 sm:py-6 space-y-5">
+      <main className="flex-1 max-w-[1500px] w-full mx-auto px-3 py-4 sm:px-4 sm:py-6 space-y-5">
         {archiveLoading && directory.length === 0 ? (
           <TeamSkeleton label="팀 전력 데이터를 불러오는 중..." />
         ) : (

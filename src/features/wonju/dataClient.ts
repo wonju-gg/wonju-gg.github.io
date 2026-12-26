@@ -164,6 +164,16 @@ export function loadMonthlyMvpData<T = any>(): Promise<T | null> {
   return memo('monthlyMvp', () => fetchDataJson<T>('games/monthly_mvp.json'));
 }
 
+/** 프로필 `최근 5경기 폼` — games/recent_form/{연도}.json (선수의 최신 시즌 파일 1개만 로드) */
+export function loadRecentFormSeason<T = any>(year: string): Promise<T | null> {
+  return memo(`recentForm:${year}`, () => fetchDataJson<T>(`games/recent_form/${year}.json`));
+}
+
+/** 티어 변동 스냅샷(직전 상태) — data/tier_snapshot_prev.json (변동 없으면 배지 0) */
+export function loadTierSnapshotPrev<T = any>(): Promise<T | null> {
+  return memo('tierSnapshotPrev', () => fetchDataJson<T>('tier_snapshot_prev.json'));
+}
+
 /** 2027 경기일정 (games/schedule_upcoming.json) — 비어 있으면 games: [] (공지 대기) */
 export function getScheduleUpcoming(): Promise<ScheduleUpcomingData | null> {
   return memo('scheduleUpcoming', () =>

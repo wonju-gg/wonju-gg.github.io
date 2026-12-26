@@ -134,13 +134,20 @@ function statLineFor(pos: string, c: GoldGloveCandidate): string {
 }
 
 // ── 본 뷰 ─────────────────────────────────────────────────────────────────────
+import { readQueryParam, readQueryParamEnum, writeQueryParam } from '../urlParams';
+
 export default function GoldGloveView({ onOpenPlayer }: Props) {
   const [data, setData] = useState<GoldGloveData | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [leagueId, setLeagueId] = useState<GoldGloveLeagueId>('bukwon');
-  const [season, setSeason] = useState<string>(FALLBACK_LATEST_SEASON);
-  const [mode, setMode] = useState<'season' | 'history'>('season');
-  const [view, setView] = useState<'ground' | 'table'>('ground');
+  // 탭·리그·연도·보기 방식도 URL 쿼리로 유지해 새로고침(F5)해도 같은 화면이 열린다.
+  const [leagueId, setLeagueId] = useState<GoldGloveLeagueId>(() =>
+    readQueryParamEnum('gleague', ['bukwon', 'yeongseo'] as const, 'bukwon')
+  );
+  const [season, setSeason] = useState<string>(() => readQueryParam('gyear') || FALLBACK_LATEST_SEASON);
+  const [mode, setMode] = useState<'season' | 'history'>(() =>
+    readQueryParamEnum('gmode', ['season', 'history'] as const, 'season')
+  );
+  const [view, setView] = useState<'ground' | 'table'>(() => readQueryParamEnum('gview', ['ground', 'table'] as const, 'ground'));
   const [selectedPos, setSelectedPos] = useState<string | null>(null);
   const [guideOpen, setGuideOpen] = useState(false);
   const [openYear, setOpenYear] = useState<string | null>(FALLBACK_LATEST_SEASON);
@@ -156,7 +163,8 @@ export default function GoldGloveView({ onOpenPlayer }: Props) {
         if (!alive) return;
         setData(d);
         const latest = getLatestSeason(d.meta.seasons);
-        setSeason(latest);
+        const urlYear = readQueryParam('gyear');
+        setSeason(urlYear && (d.meta.seasons || []).map(String).includes(urlYear) ? urlYear : latest);
         setOpenYear(latest);
       })
       .catch((e) => {
@@ -166,6 +174,21 @@ export default function GoldGloveView({ onOpenPlayer }: Props) {
       alive = false;
     };
   }, [reloadNonce]);
+
+  useEffect(() => {
+    writeQueryParam('gleague', leagueId === 'bukwon' ? null : leagueId);
+  }, [leagueId]);
+  useEffect(() => {
+    writeQueryParam('gmode', mode === 'season' ? null : mode);
+  }, [mode]);
+  useEffect(() => {
+    writeQueryParam('gview', view === 'ground' ? null : view);
+  }, [view]);
+  useEffect(() => {
+    if (!data) return;
+    const latest = getLatestSeason(data.meta?.seasons);
+    writeQueryParam('gyear', season === latest ? null : season);
+  }, [season, data]);
 
   const league = data?.leagues[leagueId] || null;
   const meta = data?.meta || null;
@@ -243,7 +266,7 @@ export default function GoldGloveView({ onOpenPlayer }: Props) {
         <div className="pointer-events-none absolute -top-24 left-1/2 -translate-x-1/2 w-[720px] max-w-[130%] h-64 rounded-full bg-amber-300/10 blur-3xl" />
         <div className="pointer-events-none absolute -bottom-24 left-1/2 -translate-x-1/2 w-[520px] max-w-[120%] h-48 rounded-full bg-emerald-500/10 blur-3xl" />
 
-        <div className="relative max-w-[1240px] mx-auto px-4 pt-3 pb-3 sm:pt-8 sm:pb-9">
+        <div className="relative max-w-[1500px] mx-auto px-4 pt-3 pb-3 sm:pt-8 sm:pb-9">
           <p className="text-[10px] sm:text-[11px] font-black tracking-[0.26em] text-amber-300/90">
             WONJU.GG · GOLDEN GLOVE AWARDS
           </p>
@@ -261,7 +284,7 @@ export default function GoldGloveView({ onOpenPlayer }: Props) {
         </div>
       </section>
 
-      <main className="flex-1 max-w-[1240px] w-full mx-auto px-3 py-3 sm:px-4 sm:py-6 space-y-3 sm:space-y-4">
+      <main className="flex-1 max-w-[1500px] w-full mx-auto px-3 py-3 sm:px-4 sm:py-6 space-y-3 sm:space-y-4">
         {!data && !error && <GoldGloveSkeleton label="골든글러브 데이터를 불러오는 중..." />}
         {error && (
           <div

@@ -28,6 +28,10 @@ import { ProfileMlInsightsSection } from './profile/ProfileMlInsightsSection';
 import { ProfileEligibilityCard } from './profile/ProfileEligibilityCard';
 import { ProfileMilestonesCard } from './profile/ProfileMilestonesCard';
 import { ProfileSeasonTable } from './profile/ProfileSeasonTable';
+import { ProfileRecentFormCard } from './profile/ProfileRecentFormCard';
+import { useTierSnapshot } from './TierChangeBadge';
+import { computeTierChange } from '../tierSnapshot';
+import type { ProfileRivalInfo } from './profile/ProfileHeroCard';
 
 import { ProfileSkeleton } from './Skeleton';
 const POS_LABEL_MAP: Record<string, string> = {
@@ -82,6 +86,13 @@ export type ProfileViewProps = {
   basisDate?: string | null;
   /** 데이터 연도 범위 라벨 (예: 2008~2026) */
   seasonSpanLabel?: string;
+  /** 프로필 세부 탭(요약/타구·스카우팅/시즌 기록) — useWonjuPage 에서 URL(tab)로 유지 */
+  profileTab?: 'summary' | 'scout' | 'records';
+  setProfileTab?: (tab: 'summary' | 'scout' | 'records') => void;
+  /** 라이벌 자동 추천 (같은 리그·포지션·최신 시즌 기본 정렬 기준) */
+  profileRivalInfo?: ProfileRivalInfo | null;
+  /** 라이벌 원탭 1:1 비교 이동 */
+  openCompareWithRival?: (rivalId: string) => void;
 };
 
 export default function ProfileView({
@@ -114,14 +125,20 @@ export default function ProfileView({
   playerNotFound = false,
   lookupPlayerId,
   basisDate,
-  seasonSpanLabel
+  seasonSpanLabel,
+  profileTab: profileTabProp,
+  setProfileTab: setProfileTabProp,
+  profileRivalInfo = null,
+  openCompareWithRival
 }: ProfileViewProps) {
   const [copied, setCopied] = useState(false);
   const [previewCard, setPreviewCard] = useState<GeneratedShareCard | null>(null);
   const [playersMetaMap, setPlayersMetaMap] = useState<Record<string, PlayerBoxMeta> | null>(null);
   const [mathForecasts, setMathForecasts] = useState<MathForecastsData | null>(null);
   const [showAllBadges, setShowAllBadges] = useState(false);
-  const [profileTab, setProfileTab] = useState<'summary' | 'scout' | 'records'>('summary');
+  const [localProfileTab, setLocalProfileTab] = useState<'summary' | 'scout' | 'records'>('summary');
+  const profileTab = profileTabProp ?? localProfileTab;
+  const setProfileTab = setProfileTabProp ?? setLocalProfileTab;
   const [wrappedRaw, setWrappedRaw] = useState<Wrapped2026RawData | null>(null);
   const [wrappedOpen, setWrappedOpen] = useState(false);
   const [gameMlForPrediction, setGameMlForPrediction] = useState<GameMlInsightsData | null>(null);
@@ -155,7 +172,6 @@ export default function ProfileView({
 
   useEffect(() => {
     setShowAllBadges(false);
-    setProfileTab('summary');
     setWrappedOpen(false);
     setGameMlForPrediction(null);
     setPredictionSourceChecked(false);
@@ -264,7 +280,7 @@ export default function ProfileView({
   // 화면에 함께 보이는 숫자가 '리그 공식'인지 '전팀 합산'인지 '통산'인지 짧게 표기한다.
   const profileBasisLabel = useMemo(() => {
     if (!selectedPlayer) return '';
-    if (profilePeriod === 'ALL') return '원주 공식 통산';
+    if (profilePeriod === 'ALL') return '원주 리그 통산';
     const targetRecords = (selectedPlayer.seasons || []).filter(
       (season: any) => String(season.year) === String(profilePeriod)
     );
@@ -286,7 +302,7 @@ export default function ProfileView({
   // 티어·점수는 홈 랭킹과 동일하게 단일 시즌의 주 소속(primary) 리그 공식 기록을 기준으로 한다.
   const tierBasisLabel = useMemo(() => {
     if (!selectedPlayer) return '';
-    if (profilePeriod === 'ALL') return '원주 공식 통산';
+    if (profilePeriod === 'ALL') return '원주 리그 통산';
     const targetRecords = (selectedPlayer.seasons || []).filter(
       (season: any) => String(season.year) === String(profilePeriod)
     );
@@ -300,6 +316,21 @@ export default function ProfileView({
         : league.replace(/리그$/, '').trim() || '리그';
     return `${profilePeriod} ${family} 공식`;
   }, [selectedPlayer, profilePeriod]);
+
+  // 티어 변동 스냅샷(직전 상태) 대비 배지 — 변동이 없으면 null 이라 아무것도 표시되지 않는다.
+  const tierSnapshot = useTierSnapshot();
+  const primarySeasonRecord = selectedPlayer?.seasons?.[0] || null;
+  const tierChange = useMemo(() => {
+    if (!selectedPlayer || !profileData || !primarySeasonRecord) return null;
+    return computeTierChange(tierSnapshot, {
+      playerId: selectedPlayer.id,
+      role: selectedPlayer.type === 'PITCHER' ? 'PITCHER' : 'BATTER',
+      league: String(primarySeasonRecord.league || ''),
+      season: String(primarySeasonRecord.year || ''),
+      currentTier: profileData.tier,
+      currentRank: profileRivalInfo?.rank ?? null
+    });
+  }, [tierSnapshot, selectedPlayer, profileData, primarySeasonRecord, profileRivalInfo]);
 
   const handleCopy = async () => {
     const { copyShareUrl } = await import('../shareCard');
@@ -427,6 +458,27 @@ export default function ProfileView({
   return (
           <div className="space-y-5">
 
+            {/* ① 프로필 헤더 — 모바일·PC 모두 이름 · 팀 · 티어가 가장 먼저 보인다 */}
+            <ProfileHeroCard
+              selectedPlayer={selectedPlayer}
+              profileData={profileData}
+              tierBasisLabel={tierBasisLabel}
+              profileBasisLabel={profileBasisLabel}
+              boxMeta={boxMeta}
+              traitsMap={traitsMap}
+              titleAwards={titleAwards}
+              playerBadges={playerBadges}
+              gymStatus={gymStatus}
+              showAllBadges={showAllBadges}
+              setShowAllBadges={setShowAllBadges}
+              openTeamView={openTeamView}
+              eraBasis={eraBasis}
+              rivalInfo={profileRivalInfo}
+              onOpenRival={openCompareWithRival}
+              tierChange={tierChange}
+            />
+
+            {/* ② 액션 툴바 · ③ 세부 탭/조회 기간 컨트롤 — 헤더 아래로 정돈 */}
             <ProfileToolbar
               allPlayers={allPlayers}
               selectedPlayer={selectedPlayer}
@@ -460,7 +512,7 @@ export default function ProfileView({
               setEraBasis={setEraBasis}
             />
 
-            {/* 원주 공식 통산 집계 범위·기준일 1줄 각주 */}
+            {/* 원주 리그 통산 집계 범위·기준일 1줄 각주 */}
             <OfficialBasisNote
               scope={`정규리그 ${seasonSpanLabel || '2008~2026'} · 2010 제외 · 몰수 제외 · 포스트시즌 별도`}
               basisDate={basisDate}
@@ -468,20 +520,13 @@ export default function ProfileView({
 
             {profileTab === 'summary' && (
               <>
-                <ProfileHeroCard
-                  selectedPlayer={selectedPlayer}
-                  profileData={profileData}
-                  tierBasisLabel={tierBasisLabel}
-                  profileBasisLabel={profileBasisLabel}
-                  boxMeta={boxMeta}
-                  traitsMap={traitsMap}
-                  titleAwards={titleAwards}
-                  playerBadges={playerBadges}
-                  gymStatus={gymStatus}
-                  showAllBadges={showAllBadges}
-                  setShowAllBadges={setShowAllBadges}
-                  openTeamView={openTeamView}
-                  eraBasis={eraBasis}
+                {/* 최근 5경기 폼 — 최신 시즌 정규리그 최근 최대 5경기 흐름 (기준일 표기는 카드 하단) */}
+                <ProfileRecentFormCard
+                  playerId={selectedPlayer.id}
+                  role={selectedPlayer.type === 'PITCHER' ? 'p' : 'b'}
+                  seasonRecord={primarySeasonRecord}
+                  fallbackSeason={latestSeason || FALLBACK_LATEST_SEASON}
+                  basisDate={basisDate}
                 />
 
                 {/* 칭호·업적 배지 바 (요약 탭 상단, lazy 로드 · 대표 칩 한 줄 + 전체 모달) */}

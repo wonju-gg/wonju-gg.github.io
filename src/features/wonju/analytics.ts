@@ -3,7 +3,9 @@
 //   · 일반 방문자 화면에는 아무 숫자·배지도 표시하지 않는다(관리자 모달 전용).
 //   · 개인정보(IP · 쿠키 · 이메일 · 전화번호 · 기기 식별자 · fingerprint)는
 //     아무것도 저장하지 않는다. 이벤트 종류·대상 키·표시 이름·리그·검색 결과 유무만 남긴다.
-//   · event_type 4종: 'tab' | 'player' | 'team' | 'search'
+//   · event_type 5종: 'tab' | 'player' | 'team' | 'search' | 'client_error'
+//   · client_error(최소 수집): window error · unhandledrejection → 현재 화면(view)과 짧은 에러 메시지
+//     (160자 컷 · URL/이메일/전화번호/긴 ID 마스킹)만 남긴다. 세션당 최대 3건. 개인정보 0건.
 //   · 전송은 익명 anon 키로 INSERT(POST /rest/v1/analytics_events)만 호출하고,
 //     404(테이블 미생성) · 42501(권한 없음) · 네트워크 실패는 모두 조용히 무시한다.
 //     (콘솔 출력 0 · UI 블로킹 0ms)
@@ -13,7 +15,7 @@
 //   · 비밀번호 · service_role 키 · 관리자 이메일 · 토큰은 코드에 하드코딩하지 않는다.
 // ============================================================================
 
-export type AnalyticsEventType = "tab" | "player" | "team" | "search";
+export type AnalyticsEventType = "tab" | "player" | "team" | "search" | "client_error";
 
 export type AnalyticsErrorKind =
   | "missing_table"
@@ -136,11 +138,75 @@ function sendEvent(payload: AnalyticsEventPayload): void {
 
 // 같은 세션(탭) 안에서 직전 전송 키와 같으면 다시 보내지 않는다.
 const lastKeyByType: Partial<
-  Record<Exclude<AnalyticsEventType, "search">, string>
+  Record<Exclude<AnalyticsEventType, "search" | "client_error">, string>
 > = {};
 // 검색은 같은 검색어를 세션 안에서 한 번만 보낸다.
 const sentSearches = new Set<string>();
 let searchTimer: ReturnType<typeof setTimeout> | null = null;
+
+// ── 클라이언트 에러 수집 (최소 수집 · 세션당 최대 3건) ──────────────────────
+//   · 현재 보고 있는 화면 id 를 기억한다(useWonjuPage 가 탭/뷰 전환마다 호출).
+//   · window error / unhandledrejection 을 잡아 event_type 'client_error' 로 보낸다.
+//   · 메시지는 160자로 자르고 URL·이메일·전화번호·긴 ID 를 마스킹한다(개인정보 0건).
+//   · Supabase 미연결/로컬 개발에서는 TRACKING_ENABLED=false 라 완전히 무시된다.
+const MAX_CLIENT_ERRORS_PER_SESSION = 3;
+const MAX_ERROR_MESSAGE_LEN = 160;
+let currentView = "leaderboard";
+let clientErrorCount = 0;
+
+/** 드로잉되는 화면 id(leaderboard·records·goldglove·team·compare·profile·schedule)를 기억 */
+export function setAnalyticsView(view: string): void {
+  const next = clampText(view, MAX_LEAGUE_LEN);
+  if (next) currentView = next;
+}
+
+function sanitizeErrorMessage(raw: unknown): string {
+  return String(raw ?? "")
+    .split(/\r?\n/)[0]
+    .replace(/https?:\/\/\S+/gi, "[url]")
+    .replace(/[\w.+-]+@[\w-]+\.[\w.-]+/g, "[email]")
+    .replace(/\b\d{2,4}[-\s]?\d{3,4}[-\s]?\d{4}\b/g, "[num]")
+    .replace(/\b[A-Fa-f0-9]{16,}\b/g, "[id]")
+    .replace(/\s+/g, " ")
+    .trim()
+    .slice(0, MAX_ERROR_MESSAGE_LEN);
+}
+
+/** 짧은 클라이언트 에러 1건 전송(세션 3건 제한 · 실패해도 조용히 무시) */
+export function trackClientError(message: unknown): void {
+  if (!TRACKING_ENABLED) return;
+  if (clientErrorCount >= MAX_CLIENT_ERRORS_PER_SESSION) return;
+  const text = sanitizeErrorMessage(message);
+  if (!text) return;
+  clientErrorCount += 1;
+  sendEvent({
+    event_type: "client_error",
+    target_key: clampText(currentView, MAX_KEY_LEN) || "unknown",
+    label: text,
+    league: null,
+    has_results: null,
+  });
+}
+
+/** 앱 시작 시 1회 호출 — window error / unhandledrejection 수집기 설치 (해제 함수 반환) */
+export function installClientErrorTracking(): () => void {
+  if (!TRACKING_ENABLED || typeof window === "undefined") return () => undefined;
+  const onError = (event: ErrorEvent) => {
+    const err = event?.error as { message?: unknown } | undefined;
+    trackClientError(event?.message || err?.message || "script error");
+  };
+  const onRejection = (event: PromiseRejectionEvent) => {
+    const reason = event?.reason as { message?: unknown } | string | undefined;
+    const msg = typeof reason === "string" ? reason : reason?.message || "unhandled rejection";
+    trackClientError(msg);
+  };
+  window.addEventListener("error", onError);
+  window.addEventListener("unhandledrejection", onRejection);
+  return () => {
+    window.removeEventListener("error", onError);
+    window.removeEventListener("unhandledrejection", onRejection);
+  };
+}
 
 // ── 트래킹 4종 ─────────────────────────────────────────────────────────────
 
@@ -324,6 +390,7 @@ function aggregateAnalytics(
   const totals = { tab: 0, player: 0, team: 0, search: 0 };
 
   for (const row of rows) {
+    if (row.event_type === "client_error") continue; // 클라이언트 에러는 방문 통계 집계에서 제외
     totals[row.event_type] += 1;
     if (row.event_type === "tab") bump(tabs, row);
     else if (row.event_type === "player") bump(players, row);

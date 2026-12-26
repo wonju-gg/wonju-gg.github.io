@@ -229,7 +229,7 @@ export function TeamFilterBar({
             ariaLabel="팀 시즌 선택"
             sheetTitle="팀 시즌 선택"
             options={[
-              { value: 'ALL', label: '원주 공식 통산' },
+              { value: 'ALL', label: '원주 리그 통산' },
               ...years.map((y) => ({ value: y, label: `${y}년` }))
             ]}
             className="h-11 sm:h-10 w-full sm:w-auto shrink-0 rounded-lg bg-card-2 border border-line/70 pl-3 pr-2.5 text-sm font-bold text-white hover:border-line"

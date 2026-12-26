@@ -115,36 +115,38 @@ export function RecordsControls({
           ))}
         </div>
 
-        {mode === 'year' && (
-          <CustomSelectSheet
-            value={year}
-            onChange={(v) => setYearChoice(v)}
-            ariaLabel="연도 선택"
-            sheetTitle="연도 선택"
-            options={years.map((y) => ({ value: y, label: `${y}년` }))}
-            className="h-11 rounded-xl bg-card-2/70 border border-line px-3.5 text-sm font-semibold text-white hover:bg-card-2 md:w-[150px]"
-          />
-        )}
-      </div>
-
-      {/* 모바일(<768px): 부문 선택을 바텀시트 1칸으로 — 3줄(≈160px) 칩 → 44px 한 줄 */}
-      <div className="md:hidden">
-        <CustomSelectSheet
-          value={position === 'BATTER' ? category.key : pitcherCategory.key}
-          onChange={(v) => {
-            if (position === 'BATTER') setCategoryKey(v as RecordCategory['key']);
-            else setPitcherCatKey(v as PitcherRecordCategory['key']);
-          }}
-          options={
-            position === 'BATTER'
-              ? RECORD_CATEGORIES.map((c) => ({ value: c.key, label: c.label }))
-              : PITCHER_RECORD_CATEGORIES.map((c) => ({ value: c.key, label: c.label }))
-          }
-          ariaLabel="기록 부문 선택"
-          sheetTitle="기록 부문 선택"
-          testId="records-category-select"
-          className="w-full h-11 rounded-xl bg-card-2/70 border border-line px-3.5 text-sm font-semibold text-white hover:bg-card-2"
-        />
+        {/* 모바일: 연도·부문 선택을 한 줄 2칸으로(F5 유지·첫 화면 순위 노출) / PC: 기존 flex 배치 그대로 */}
+        <div className={mode === 'year' ? 'grid grid-cols-2 gap-2 md:contents' : 'md:contents'}>
+          {mode === 'year' && (
+            <CustomSelectSheet
+              value={year}
+              onChange={(v) => setYearChoice(v)}
+              ariaLabel="연도 선택"
+              sheetTitle="연도 선택"
+              options={years.map((y) => ({ value: y, label: `${y}년` }))}
+              className="h-11 w-full rounded-xl bg-card-2/70 border border-line px-3.5 text-sm font-semibold text-white hover:bg-card-2 md:w-[150px]"
+            />
+          )}
+          {/* 모바일(<768px): 부문 선택을 바텀시트 1칸으로 — 3줄(≈160px) 칩 → 44px 한 줄 */}
+          <div className="md:hidden">
+            <CustomSelectSheet
+              value={position === 'BATTER' ? category.key : pitcherCategory.key}
+              onChange={(v) => {
+                if (position === 'BATTER') setCategoryKey(v as RecordCategory['key']);
+                else setPitcherCatKey(v as PitcherRecordCategory['key']);
+              }}
+              options={
+                position === 'BATTER'
+                  ? RECORD_CATEGORIES.map((c) => ({ value: c.key, label: c.label }))
+                  : PITCHER_RECORD_CATEGORIES.map((c) => ({ value: c.key, label: c.label }))
+              }
+              ariaLabel="기록 부문 선택"
+              sheetTitle="기록 부문 선택"
+              testId="records-category-select"
+              className="w-full h-11 rounded-xl bg-card-2/70 border border-line px-3.5 text-sm font-semibold text-white hover:bg-card-2"
+            />
+          </div>
+        </div>
       </div>
 
       <div className="hidden md:flex md:flex-wrap gap-1.5">

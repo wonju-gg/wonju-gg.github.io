@@ -2,7 +2,11 @@ import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import App from './wonju';
 import ErrorBoundary from './features/wonju/components/ErrorBoundary';
+import { installClientErrorTracking } from './features/wonju/analytics';
 import './style.css';
+
+// 조용한 클라이언트 에러 수집(최소 수집 · 세션당 3건 · Supabase 미설정/로컬 개발은 무시)
+installClientErrorTracking();
 
 /**
  * 청크(preload) 로드 실패 자동 복구.

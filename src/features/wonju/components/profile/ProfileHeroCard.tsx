@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Award, ChevronDown, ChevronUp, Trophy } from "lucide-react";
+import { Award, ChevronDown, ChevronUp, Swords, Trophy } from "lucide-react";
 import {
   TIER_META,
   computeArchetype,
@@ -7,11 +7,31 @@ import {
   formatRate,
 } from "../../domain";
 import { HelpTip, TeamBadge, TierBadge } from "../Shared";
+import { TierChangeBadge } from "../TierChangeBadge";
+import type { TierChange } from "../../tierSnapshot";
 import {
   crownBadgeText,
   type GymChallengeBadge,
   type GymCrownBadge,
 } from "../../gymLeaders";
+
+/** 프로필 라이벌 자동 추천 정보 (useWonjuPage.profileRivalInfo) */
+export type ProfileRivalInfo = {
+  rank: number;
+  total: number;
+  season: string;
+  league: string;
+  metricLabel: string;
+  myMetric: string;
+  rival: {
+    id: string;
+    name: string;
+    team: string;
+    rank: number;
+    metric: string;
+    tier: string;
+  } | null;
+};
 
 export type ProfileHeroCardProps = {
   selectedPlayer: any;
@@ -27,6 +47,12 @@ export type ProfileHeroCardProps = {
   setShowAllBadges: (v: boolean) => void;
   openTeamView: (team: string, year?: string) => void;
   eraBasis: number;
+  /** 라이벌 자동 추천 (같은 리그·포지션·최신 시즌 기본 정렬 기준) */
+  rivalInfo?: ProfileRivalInfo | null;
+  /** 라이벌 원탭 1:1 비교 이동 */
+  onOpenRival?: (rivalId: string) => void;
+  /** 직전 티어 스냅샷 대비 변동 (변동 없으면 null → 배지 미표시) */
+  tierChange?: TierChange | null;
 };
 
 const Dot = () => <span className="text-ink-3/80 select-none">·</span>;
@@ -64,6 +90,9 @@ export function ProfileHeroCard({
   gymStatus,
   openTeamView,
   eraBasis,
+  rivalInfo = null,
+  onOpenRival,
+  tierChange = null,
 }: ProfileHeroCardProps) {
   const [teamsOpen, setTeamsOpen] = useState(false);
   const [titlesOpen, setTitlesOpen] = useState(false);
@@ -128,11 +157,23 @@ export function ProfileHeroCard({
         </div>
 
         <div className="min-w-0 flex-1">
+          {/* 이름 · 팀 · 티어가 프로필에서 가장 먼저 보인다 */}
           <div className="flex flex-wrap items-center gap-x-1.5 gap-y-1">
             <h1 className="text-2xl sm:text-3xl font-bold text-white tracking-tight leading-none">
               {selectedPlayer.name}
             </h1>
             <TierBadge tier={profileData.tier} size="lg" />
+            <TierChangeBadge change={tierChange} />
+            {teams.length > 0 && (
+              <button
+                type="button"
+                onClick={() => openTeamView(teams[0])}
+                className="inline-flex items-center min-w-0 hover:opacity-85 transition-opacity"
+                title={`${teams[0]} 팀 전력·로스터 보기`}
+              >
+                <TeamBadge team={teams[0]} />
+              </button>
+            )}
           </div>
 
           {profileData.tier !== "UNRANKED" && (
@@ -154,6 +195,26 @@ export function ProfileHeroCard({
                 label="티어 점수 설명"
                 align="left"
               />
+            </div>
+          )}
+
+          {/* 라이벌 자동 추천 — 같은 리그·같은 포지션 최신 시즌 기본 정렬에서 바로 위(1위면 바로 아래) 선수 */}
+          {rivalInfo?.rival && onOpenRival && (
+            <div className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1">
+              <button
+                type="button"
+                data-testid="profile-rival-button"
+                onClick={() => onOpenRival(rivalInfo.rival!.id)}
+                aria-label={`라이벌 비교: ${rivalInfo.rival.name} 선수와 1:1 비교 열기`}
+                className="inline-flex items-center gap-1.5 min-h-[40px] px-3 rounded-xl bg-gold/10 hover:bg-gold/20 border border-gold/35 text-xs sm:text-sm font-bold text-gold-soft transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gold/70"
+              >
+                <Swords className="w-4 h-4 text-gold shrink-0" aria-hidden="true" />
+                <span className="whitespace-nowrap">라이벌 비교: {rivalInfo.rival.name} →</span>
+              </button>
+              <span className="text-[11px] leading-snug text-ink-3 tabular-nums">
+                {rivalInfo.season} {rivalInfo.league.replace(/리그$/, '')} {selectedPlayer.type === 'PITCHER' ? '투수' : '타자'}{' '}
+                {rivalInfo.rank}위 {rivalInfo.metricLabel} {rivalInfo.myMetric} · {rivalInfo.rival.rank}위 {rivalInfo.rival.metric}
+              </span>
             </div>
           )}
         </div>
@@ -432,19 +493,6 @@ export function ProfileHeroCard({
         {/* 1) 소속 이력 */}
         <span className="inline-flex flex-wrap items-center gap-1 min-w-0 max-w-full">
           <span className="sr-only">소속 이력</span>
-          {teams.length > 0 && (
-            <button
-              type="button"
-              onClick={() => openTeamView(teams[0])}
-              className="inline-flex items-center gap-1 min-w-0 hover:opacity-85 transition-opacity"
-              title={`${teams[0]} 팀 전력·로스터 보기`}
-            >
-              <TeamBadge team={teams[0]} />
-              <span className="text-[10.5px] text-emerald-400 font-bold shrink-0">
-                (최근)
-              </span>
-            </button>
-          )}
           {teams.length > 1 && (
             <button
               type="button"

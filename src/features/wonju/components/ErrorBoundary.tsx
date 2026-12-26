@@ -97,7 +97,7 @@ export default class ErrorBoundary extends Component<Props, State> {
 
     if (inline) {
       return (
-        <div role="alert" className="max-w-[1240px] w-full mx-auto px-3 sm:px-4 py-8">
+        <div role="alert" className="max-w-[1500px] w-full mx-auto px-3 sm:px-4 py-8">
           <div className="flex justify-center">{content}</div>
         </div>
       );

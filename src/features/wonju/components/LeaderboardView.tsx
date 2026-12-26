@@ -29,6 +29,8 @@ import { Pill, RankNumber, TopListCard } from './Chrome';
 import { AccordionSection } from './AccordionSection';
 import GymLeadersHomeCard from './GymLeadersHomeCard';
 import MonthlyMvpCard from './MonthlyMvpCard';
+import { TierChangeBadge, useTierSnapshot } from './TierChangeBadge';
+import { computeTierChange } from '../tierSnapshot';
 import ScheduleHomeCard from './ScheduleHomeCard';
 import { getCrownHolderIds, useGymLeaders } from '../gymLeaders';
 import { CustomSelectSheet } from './CustomSelectSheet';
@@ -238,6 +240,17 @@ function LeaderboardView({
   useEffect(() => {
     setTopKind(positionTab);
   }, [positionTab]);
+  // 직전 티어 스냅샷(tier_snapshot_prev.json) 대비 변동 배지 — 실제 변동이 있을 때만 표시된다(없으면 null 렌더)
+  const tierSnapshot = useTierSnapshot();
+  const tierChangeFor = (playerId: string, tier: string) =>
+    computeTierChange(tierSnapshot, {
+      playerId,
+      role: positionTab,
+      league: leagueFilter,
+      season: String(period),
+      currentTier: tier,
+      currentRank: null
+    });
   // 랭킹 표 — 내부 68vh 스크롤 제거(자연 스크롤)에 따라 페이지 이동 시 표 시작점으로 올라간다
   const tableSectionRef = useRef<HTMLElement | null>(null);
   const narrowSearch = useNarrowSearchPlaceholder();
@@ -617,7 +630,7 @@ function LeaderboardView({
                     />
                   </div>
                   <Pill tone={leagueFilter === '영서리그' ? 'emerald' : leagueFilter === '북원리그' ? 'brand' : 'neutral'}>
-                    {period === 'ALL' ? '원주 공식 통산' : `${period} 시즌`} ·{' '}
+                    {period === 'ALL' ? '원주 리그 통산' : `${period} 시즌`} ·{' '}
                     {leagueFilter === '영서리그' ? '영서 3부' : leagueFilter === '북원리그' ? '북원 2부' : '전체 리그'}
                   </Pill>
                 </div>
@@ -676,18 +689,18 @@ function LeaderboardView({
             <GymLeadersHomeCard openPlayerProfile={openPlayerProfile} />
 
             {/* 🏅 2027+ 월간 MVP — 시즌 타이틀 바로 아래 접이식 스트립 (2027년 3월 개막 전에는 대기 상태) */}
-            <MonthlyMvpCard openPlayerProfile={openPlayerProfile} />
+            <MonthlyMvpCard openPlayerProfile={openPlayerProfile} basisDate={basisDate} />
 
 
             {/* 현역 통산 마일스톤 달성 임박 보드 (북원 2부 / 영서 3부 분리) — 기본 접힘 요약 스트립 */}
             {(upcomingMilestones['북원'].length > 0 || upcomingMilestones['영서'].length > 0) && (
               <AccordionSection
-                title="원주 공식 통산 기록 달성 임박"
+                title="원주 리그 통산 기록 달성 임박"
                 icon={<Flag className="w-4 h-4 text-emerald-400" />}
                 summary={milestoneSummary}
                 open={milestoneOpen}
                 onOpenChange={setMilestoneOpen}
-                ariaLabel="원주 공식 통산 기록 달성 임박"
+                ariaLabel="원주 리그 통산 기록 달성 임박"
                 testId="milestones-board"
                 bodyClassName="px-3.5 sm:px-4 pt-3 pb-3.5 space-y-2.5"
               >
@@ -815,14 +828,14 @@ function LeaderboardView({
                         <button
                           type="button"
                           onClick={() => setPeriod('ALL')}
-                          title={seasonSpanLabel ? `원주 공식 통산 (${seasonSpanLabel})` : '원주 공식 통산'}
+                          title={seasonSpanLabel ? `원주 리그 통산 (${seasonSpanLabel})` : '원주 리그 통산'}
                           className={`h-11 px-3 sm:px-3.5 rounded-lg text-sm font-semibold transition-all whitespace-nowrap ${
                             period === 'ALL'
                               ? 'bg-slate-100 text-slate-900 shadow-sm'
                               : 'text-ink-2 hover:text-white hover:bg-white/[0.06]'
                           }`}
                         >
-                          원주 공식 통산
+                          원주 리그 통산
                         </button>
                         <span className="h-5 w-px bg-white/10 mx-0.5" aria-hidden="true" />
                         <button
@@ -1002,8 +1015,8 @@ function LeaderboardView({
                     <span className="text-xs text-slate-200 font-semibold">
                       {period === 'ALL'
                         ? positionTab === 'BATTER'
-                          ? '원주 공식 통산 300타석+만'
-                          : '원주 공식 통산 60이닝+만'
+                          ? '원주 리그 통산 300타석+만'
+                          : '원주 리그 통산 60이닝+만'
                         : positionTab === 'BATTER'
                           ? '규정 타석 충족만'
                           : '규정 이닝·등판만'}
@@ -1046,7 +1059,7 @@ function LeaderboardView({
                 </div>
               </div>
 
-              {/* 원주 공식 통산 집계 범위·기준일 1줄 각주 */}
+              {/* 원주 리그 통산 집계 범위·기준일 1줄 각주 */}
               <OfficialBasisNote
                 scope={`정규리그 ${seasonSpanLabel || '2008~2026'} · 2010 제외 · 몰수 제외 · 포스트시즌 별도`}
                 basisDate={basisDate}
@@ -1189,8 +1202,9 @@ function LeaderboardView({
                                     {player.name}
                                   </span>
                                   {crownMark(player.id)}
-                                  <span className="inline-flex items-center shrink-0">
+                                  <span className="inline-flex items-center gap-1 shrink-0">
                                     <TierBadge tier={tier} size="sm" />
+                                    <TierChangeBadge change={tierChangeFor(player.id, tier)} />
                                   </span>
                                   {duplicateNames.has(player.name) && (
                                     <span className="text-[10px] font-mono px-1 py-0.5 rounded bg-slate-700/80 text-slate-300">
@@ -1358,8 +1372,9 @@ function LeaderboardView({
                                     {player.name}
                                   </span>
                                   {crownMark(player.id)}
-                                  <span className="sm:hidden inline-flex items-center shrink-0">
+                                  <span className="sm:hidden inline-flex items-center gap-1 shrink-0">
                                     <TierBadge tier={tier} size="sm" />
+                                    <TierChangeBadge change={tierChangeFor(player.id, tier)} />
                                   </span>
                                   {duplicateNames.has(player.name) && (
                                     <span
@@ -1396,6 +1411,7 @@ function LeaderboardView({
                               <td className="hidden sm:table-cell py-3 px-2 text-center">
                                 <div className="inline-flex flex-col items-center gap-0.5" title={`티어 점수 ${tierScore}점 · 미국 스카우팅 ${scout2080}/80`}>
                                   <TierBadge tier={tier} size="sm" />
+                                  <TierChangeBadge change={tierChangeFor(player.id, tier)} />
                                   {tier !== 'UNRANKED' && (
                                     <span className="text-[11px] font-mono text-ink-3 tabular-nums">{tierScore}점</span>
                                   )}
@@ -1610,7 +1626,10 @@ function LeaderboardView({
                             <span className="text-[11px] font-mono font-black text-ink-2">
                               {rank}위 <span className="text-slate-600 font-normal">· 종합 스탯 {totalPower}</span>
                             </span>
-                            <TierBadge tier={tier} size="sm" />
+                            <span className="inline-flex items-center gap-1 shrink-0">
+                              <TierBadge tier={tier} size="sm" />
+                              <TierChangeBadge change={tierChangeFor(player.id, tier)} />
+                            </span>
                           </div>
 
                           <div className="flex items-center gap-3">

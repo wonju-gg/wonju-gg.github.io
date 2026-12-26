@@ -7,8 +7,12 @@
 
 `--all` 의존성 순서
   build_game_ml.py → build_gold_glove.py → build_badges.py → build_lineup_defense.py
-  → build_wrapped_2026.py → build_player_splits.py
+  → build_wrapped_2026.py → build_player_splits.py → build_recent_form.py
   → build_hall_of_fame.py → check_data_integrity.py → --manifest
+
+참고: `build_tier_snapshot.py`(티어 변동 스냅샷 → public/data/tier_snapshot_prev.json)는
+  `--all` 에 넣지 않는다 — 새 경기 데이터를 덮어쓰기 **전에** 실행해 직전 상태를 저장해야
+  하므로 주간 배치에서 파싱 전에 따로 호출한다.
 """
 
 from __future__ import annotations
@@ -39,7 +43,7 @@ from core.loader import DATA, EXCLUDED_SEASONS  # noqa: E402
 MANIFEST_PATH = DATA / "manifest.json"
 KST = timezone(timedelta(hours=9))
 
-#: `--all` 의존성 순서 (build_game_ml → gold_glove → badges → lineup_defense → wrapped → splits → hall_of_fame)
+#: `--all` 의존성 순서 (build_game_ml → gold_glove → badges → lineup_defense → wrapped → splits → recent_form → hall_of_fame)
 BUILD_ORDER: tuple[str, ...] = (
     "build_game_ml.py",
     "build_gold_glove.py",
@@ -47,6 +51,7 @@ BUILD_ORDER: tuple[str, ...] = (
     "build_lineup_defense.py",
     "build_wrapped_2026.py",
     "build_player_splits.py",
+    "build_recent_form.py",
     "build_hall_of_fame.py",
 )
 

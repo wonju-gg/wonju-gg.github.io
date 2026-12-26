@@ -7,7 +7,7 @@
 
 | 커밋 | 날짜 | 핵심 요약 |
 |---|---|---|
-| `(이번 커밋)` | 2026-12-26 | feat(mvp): add 2027+ Monthly MVP auto-builder and collapsed UI scaffold — `scripts/build_monthly_mvp.py`(평균 팀 경기 기반 유동 최소 타석·이닝, 2027+ 전용·`months: []` 대기) + `MonthlyMvpCard`(시즌 타이틀 아래 접이식 스트립) + `monthly_mvp.json` |
+| `c34cd47` | 2026-12-26 | feat(mvp): add 2027+ Monthly MVP auto-builder and collapsed UI scaffold — `scripts/build_monthly_mvp.py`(평균 팀 경기 기반 유동 최소 타석·이닝, 2027+ 전용·`months: []` 대기) + `MonthlyMvpCard`(시즌 타이틀 아래 접이식 스트립) + `monthly_mvp.json` |
 | `b12a33f` | 2026-12-26 | fix(accuracy): fix K/7 vs K/9 calculation, milestone remaining text, HoF scope wording, mobile TOP4 tab sync |
 | `62a3ae9` | 2026-12-26 | fix(trust): resolve 5 reliability bugs (hof nested click, same-player compare, missing player, search Esc, career scope label) |
 | `7c90ed1` | 2026-12-26 | feat(ui): fix P1 layout defects and encapsulate records/team/home into summary strips |

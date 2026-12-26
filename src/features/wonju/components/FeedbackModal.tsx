@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   AlertCircle,
+  BarChart3,
   CheckCircle2,
   Loader2,
   Lock,
@@ -8,11 +9,23 @@ import {
   LogOut,
   MessageSquarePlus,
   RefreshCw,
+  Search,
   Send,
   ShieldCheck,
   Trash2,
+  UserRound,
+  Users,
   X,
 } from "lucide-react";
+import {
+  ANALYTICS_FETCH_LIMIT,
+  AnalyticsApiError,
+  fetchAdminAnalytics,
+  purgeOldAnalytics,
+  type AnalyticsErrorKind,
+  type AnalyticsRankItem,
+  type AnalyticsSummary,
+} from "../analytics";
 
 // ============================================================================
 // 「개선 제보」 — 익명 · 비공개 제보함 (Supabase REST INSERT 전용)
@@ -267,6 +280,112 @@ function currentPageUrl(): string {
 }
 
 type Pane = "form" | "login" | "list";
+type AdminTab = "feedback" | "analytics";
+type AnalyticsRangeDays = 7 | 30;
+
+// ── 방문 통계(관리자 전용) 작은 표시 컴포넌트 ──────────────────────────────
+
+function AnalyticsKpi({
+  label,
+  value,
+  testId,
+}: {
+  label: string;
+  value: number;
+  testId: string;
+}) {
+  return (
+    <div
+      data-testid={testId}
+      className="min-w-0 rounded-xl border border-line bg-card-2 px-2 py-2.5 text-center"
+    >
+      <p className="text-[11px] font-bold text-ink-3 leading-none">
+        {label}
+      </p>
+      <p className="mt-1.5 text-[20px] leading-none font-black text-white tabular-nums truncate">
+        {value.toLocaleString()}
+      </p>
+    </div>
+  );
+}
+
+function AnalyticsTabBars({ items }: { items: AnalyticsRankItem[] }) {
+  if (items.length === 0) {
+    return (
+      <p className="text-[12px] text-ink-3">아직 탭 조회 기록이 없어요.</p>
+    );
+  }
+  const max = Math.max(1, ...items.map((item) => item.count));
+  return (
+    <ol data-testid="analytics-top-tabs" className="space-y-2">
+      {items.map((item, i) => {
+        const pct = Math.max(4, Math.round((item.count / max) * 100));
+        return (
+          <li key={item.key} className="space-y-1">
+            <div className="flex items-center justify-between gap-2 text-[12px] leading-tight">
+              <span className="min-w-0 truncate font-bold text-white">
+                <span className="mr-1 font-mono tabular-nums text-ink-3">
+                  {i + 1}
+                </span>
+                {item.label}
+              </span>
+              <span className="shrink-0 font-mono font-bold tabular-nums text-brand-soft">
+                {item.count.toLocaleString()}
+              </span>
+            </div>
+            <div className="h-1.5 rounded-full bg-canvas overflow-hidden">
+              <div
+                className="h-full rounded-full bg-gradient-to-r from-[#E5B84B] to-[#B8892B]"
+                style={{ width: `${pct}%` }}
+              />
+            </div>
+          </li>
+        );
+      })}
+    </ol>
+  );
+}
+
+function AnalyticsRankRows({
+  items,
+  testId,
+  showLeague = false,
+  emptyText,
+}: {
+  items: AnalyticsRankItem[];
+  testId: string;
+  showLeague?: boolean;
+  emptyText: string;
+}) {
+  if (items.length === 0) {
+    return <p className="text-[12px] text-ink-3">{emptyText}</p>;
+  }
+  return (
+    <ol data-testid={testId} className="space-y-1.5">
+      {items.map((item, i) => (
+        <li
+          key={item.key}
+          className="flex items-center gap-2 text-[12px] leading-tight"
+        >
+          <span className="w-4 shrink-0 text-right font-mono tabular-nums text-ink-3">
+            {i + 1}
+          </span>
+          <span className="min-w-0 flex-1 truncate font-bold text-white">
+            {item.label}
+          </span>
+          {showLeague && item.league ? (
+            <span className="shrink-0 max-w-[76px] truncate rounded-md border border-line bg-canvas px-1.5 py-0.5 text-[10.5px] font-semibold text-ink-2">
+              {item.league}
+            </span>
+          ) : null}
+          <span className="w-10 shrink-0 text-right font-mono font-bold tabular-nums text-brand-soft">
+            {item.count.toLocaleString()}
+          </span>
+        </li>
+      ))}
+    </ol>
+  );
+}
 
 export default function FeedbackFab() {
   const [open, setOpen] = useState(false);
@@ -318,6 +437,23 @@ export default function FeedbackFab() {
   const [confirmId, setConfirmId] = useState<string | null>(null);
   const [deletingId, setDeletingId] = useState<string | null>(null);
   const [deleteError, setDeleteError] = useState<string | null>(null);
+
+  // ── 관리자 화면: [제보 목록 | 방문 통계] ──
+  const [adminTab, setAdminTab] = useState<AdminTab>("feedback");
+  const [analyticsDays, setAnalyticsDays] = useState<AnalyticsRangeDays>(7);
+  const [analytics, setAnalytics] = useState<AnalyticsSummary | null>(null);
+  const [analyticsLoadedDays, setAnalyticsLoadedDays] = useState<
+    number | null
+  >(null);
+  const [analyticsLoading, setAnalyticsLoading] = useState(false);
+  const [analyticsError, setAnalyticsError] = useState<{
+    kind: AnalyticsErrorKind;
+    message: string;
+  } | null>(null);
+  const [purgeConfirm, setPurgeConfirm] = useState(false);
+  const [purging, setPurging] = useState(false);
+  const [purgeMessage, setPurgeMessage] = useState<string | null>(null);
+  const [purgeError, setPurgeError] = useState<string | null>(null);
 
   const trimmed = message.trim();
   const length = message.length;
@@ -448,6 +584,186 @@ export default function FeedbackFab() {
     }
   }, [open, pane, session, rowsLoaded, loadingRows, loadRows]);
 
+  // ── 방문 통계(관리자 전용) ──
+
+  const resetAnalyticsState = useCallback(() => {
+    setAdminTab("feedback");
+    setAnalyticsDays(7);
+    setAnalytics(null);
+    setAnalyticsLoadedDays(null);
+    setAnalyticsLoading(false);
+    setAnalyticsError(null);
+    setPurgeConfirm(false);
+    setPurging(false);
+    setPurgeMessage(null);
+    setPurgeError(null);
+  }, []);
+
+  // 액세스 토큰을 돌려준다. 만료가 가까우면 refresh_token 으로 한 번 미리 갱신한다.
+  const getFreshAccessToken = useCallback(async (): Promise<string | null> => {
+    const current = sessionRef.current;
+    if (!current) return null;
+    if (current.expiresAt <= Date.now() + 60_000 && current.refreshToken) {
+      const renewed = await requestRefresh(current.refreshToken);
+      if (renewed) {
+        applySession(renewed);
+        return renewed.accessToken;
+      }
+    }
+    return current.accessToken;
+  }, [applySession]);
+
+  const loadAnalytics = useCallback(
+    async (days: number) => {
+      if (!sessionRef.current) return;
+      setAnalyticsLoading(true);
+      setAnalyticsError(null);
+      setPurgeError(null);
+      try {
+        let token = await getFreshAccessToken();
+        if (!token) return;
+        let summary: AnalyticsSummary;
+        try {
+          summary = await fetchAdminAnalytics(token, days);
+        } catch (err) {
+          // 401 이면 토큰을 한 번 갱신해 재시도한다.
+          if (err instanceof AnalyticsApiError && err.kind === "unauthorized") {
+            const refreshToken = sessionRef.current?.refreshToken || "";
+            const renewed = refreshToken
+              ? await requestRefresh(refreshToken)
+              : null;
+            if (!renewed) throw err;
+            applySession(renewed);
+            token = renewed.accessToken;
+            summary = await fetchAdminAnalytics(token, days);
+          } else {
+            throw err;
+          }
+        }
+        if (!sessionRef.current) return;
+        setAnalytics(summary);
+        setAnalyticsLoadedDays(days);
+      } catch (err) {
+        setAnalytics(null);
+        setAnalyticsLoadedDays(days);
+        if (!sessionRef.current) return;
+        if (err instanceof AnalyticsApiError) {
+          if (err.kind === "unauthorized") {
+            applySession(null);
+            setRows(null);
+            setRowsLoaded(false);
+            setRowsError(null);
+            setLoginError(null);
+            setLoginNotice(err.message);
+            setPane("login");
+            return;
+          }
+          setAnalyticsError({ kind: err.kind, message: err.message });
+        } else {
+          setAnalyticsError({
+            kind: "other",
+            message:
+              "방문 통계를 불러오지 못했어요. 잠시 후 다시 시도해 주세요.",
+          });
+        }
+      } finally {
+        setAnalyticsLoading(false);
+      }
+    },
+    [applySession, getFreshAccessToken],
+  );
+
+  // 방문 통계 탭을 열거나 기간을 바꾸면 해당 기간을 아직 안 불러왔을 때만 불러온다.
+  useEffect(() => {
+    if (!open || pane !== "list" || !session || adminTab !== "analytics") {
+      return;
+    }
+    if (analyticsLoading || analyticsLoadedDays === analyticsDays) return;
+    void loadAnalytics(analyticsDays);
+  }, [
+    open,
+    pane,
+    session,
+    adminTab,
+    analyticsDays,
+    analyticsLoadedDays,
+    analyticsLoading,
+    loadAnalytics,
+  ]);
+
+  const changeAnalyticsDays = (days: AnalyticsRangeDays) => {
+    if (analyticsDays === days) return;
+    setAnalyticsDays(days);
+    setAnalytics(null);
+    setAnalyticsError(null);
+    setAnalyticsLoadedDays(null);
+    setPurgeConfirm(false);
+    setPurgeMessage(null);
+    setPurgeError(null);
+  };
+
+  const refreshAnalytics = () => {
+    setPurgeMessage(null);
+    setPurgeError(null);
+    void loadAnalytics(analyticsDays);
+  };
+
+  const purgeOld = async () => {
+    if (purging || !sessionRef.current) return;
+    setPurging(true);
+    setPurgeError(null);
+    setPurgeMessage(null);
+    try {
+      let token = await getFreshAccessToken();
+      if (!token) return;
+      let deleted: number | null;
+      try {
+        deleted = await purgeOldAnalytics(token, 90);
+      } catch (err) {
+        if (err instanceof AnalyticsApiError && err.kind === "unauthorized") {
+          const refreshToken = sessionRef.current?.refreshToken || "";
+          const renewed = refreshToken
+            ? await requestRefresh(refreshToken)
+            : null;
+          if (!renewed) throw err;
+          applySession(renewed);
+          token = renewed.accessToken;
+          deleted = await purgeOldAnalytics(token, 90);
+        } else {
+          throw err;
+        }
+      }
+      setPurgeConfirm(false);
+      setPurgeMessage(
+        deleted == null
+          ? "90일 지난 기록을 정리했어요."
+          : deleted > 0
+            ? `90일 지난 기록 ${deleted.toLocaleString()}건을 정리했어요.`
+            : "정리할 90일 지난 기록이 없어요.",
+      );
+      // 정리 후 통계를 다시 불러온다(실패해도 위 안내는 유지).
+      void loadAnalytics(analyticsDays);
+    } catch (err) {
+      if (err instanceof AnalyticsApiError) {
+        if (err.kind === "unauthorized") {
+          applySession(null);
+          setRows(null);
+          setRowsLoaded(false);
+          setRowsError(null);
+          setLoginError(null);
+          setLoginNotice(err.message);
+          setPane("login");
+          return;
+        }
+        setPurgeError(err.message);
+      } else {
+        setPurgeError("정리에 실패했어요. 잠시 후 다시 시도해 주세요.");
+      }
+    } finally {
+      setPurging(false);
+    }
+  };
+
   useEffect(() => {
     if (!open) return;
     const onKey = (e: KeyboardEvent) => {
@@ -456,12 +772,16 @@ export default function FeedbackFab() {
         setConfirmId(null);
         return;
       }
+      if (purgeConfirm) {
+        setPurgeConfirm(false);
+        return;
+      }
       if (submitting || loggingIn) return;
       setOpen(false);
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [open, submitting, loggingIn, confirmId]);
+  }, [open, submitting, loggingIn, confirmId, purgeConfirm]);
 
   const openModal = () => {
     setOpen(true);
@@ -476,6 +796,7 @@ export default function FeedbackFab() {
     setRowsError(null);
     setRows(null);
     setRowsLoaded(false);
+    resetAnalyticsState();
     const restored = loadStoredSession();
     if (restored) {
       applySession(restored);
@@ -544,6 +865,7 @@ export default function FeedbackFab() {
     setPassword("");
     setConfirmId(null);
     setDeleteError(null);
+    resetAnalyticsState();
     const restored = loadStoredSession();
     if (restored) {
       applySession(restored);
@@ -585,6 +907,7 @@ export default function FeedbackFab() {
       setRowsError(null);
       setDeleteError(null);
       setConfirmId(null);
+      resetAnalyticsState();
       setPane("list");
     } catch (err) {
       setLoginError(
@@ -618,6 +941,7 @@ export default function FeedbackFab() {
     setPassword("");
     setLoginError(null);
     setLoginNotice("로그아웃했어요.");
+    resetAnalyticsState();
     setPane("login");
   };
 
@@ -713,7 +1037,9 @@ export default function FeedbackFab() {
                 {pane === "list" && (
                   <>
                     <Lock className="w-4 h-4 text-brand-soft" />
-                    관리자 전용 제보함
+                    {adminTab === "analytics"
+                      ? "관리자 전용 방문 통계"
+                      : "관리자 전용 제보함"}
                   </>
                 )}
               </h2>
@@ -1085,9 +1411,49 @@ export default function FeedbackFab() {
               </div>
             )}
 
-            {/* ───────────────────────── 3) 관리자 전용 제보 목록 ───────────────────────── */}
+            {/* ───────────────────────── 3) 관리자 전용: 제보 목록 | 방문 통계 ───────────────────────── */}
             {pane === "list" && (
               <div className="space-y-3" data-testid="feedback-admin-panel">
+                {/* 상단 탭: 제보 목록 | 방문 통계 */}
+                <div
+                  className="grid grid-cols-2 gap-1 min-h-[44px] items-stretch bg-card-2/70 border border-line/70 p-1 rounded-xl"
+                  role="tablist"
+                  aria-label="관리자 화면 선택"
+                >
+                  <button
+                    type="button"
+                    role="tab"
+                    aria-selected={adminTab === "feedback"}
+                    data-testid="admin-tab-feedback"
+                    onClick={() => setAdminTab("feedback")}
+                    className={`min-h-[36px] rounded-lg text-sm font-bold whitespace-nowrap transition-colors ${
+                      adminTab === "feedback"
+                        ? "bg-slate-100 text-slate-900 shadow-sm"
+                        : "text-ink-2 hover:text-white"
+                    }`}
+                  >
+                    제보 목록
+                  </button>
+                  <button
+                    type="button"
+                    role="tab"
+                    aria-selected={adminTab === "analytics"}
+                    data-testid="admin-tab-analytics"
+                    onClick={() => setAdminTab("analytics")}
+                    className={`min-h-[36px] rounded-lg text-sm font-bold whitespace-nowrap transition-colors inline-flex items-center justify-center gap-1.5 ${
+                      adminTab === "analytics"
+                        ? "bg-slate-100 text-slate-900 shadow-sm"
+                        : "text-ink-2 hover:text-white"
+                    }`}
+                  >
+                    <BarChart3 className="w-3.5 h-3.5" />
+                    방문 통계
+                  </button>
+                </div>
+
+                {/* ── 3-A) 제보 목록 ── */}
+                {adminTab === "feedback" && (
+                  <>
                 <div className="flex flex-wrap items-center gap-1.5">
                   <span
                     data-testid="feedback-admin-count"
@@ -1297,6 +1663,351 @@ export default function FeedbackFab() {
                   최신순 최대 {ADMIN_LIST_LIMIT}건 · 삭제한 제보는 되돌릴 수
                   없어요.
                 </p>
+                  </>
+                )}
+
+                {/* ── 3-B) 방문 통계 (관리자 전용 · 방문자 화면에는 표시되지 않음) ── */}
+                {adminTab === "analytics" && (
+                  <div className="space-y-3" data-testid="admin-analytics">
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <div
+                        className="inline-flex items-center h-8 p-0.5 rounded-lg bg-card-2 border border-line"
+                        role="group"
+                        aria-label="방문 통계 기간"
+                      >
+                        {([7, 30] as const).map((d) => {
+                          const active = analyticsDays === d;
+                          return (
+                            <button
+                              key={d}
+                              type="button"
+                              aria-pressed={active}
+                              data-testid={`analytics-range-${d}`}
+                              onClick={() => changeAnalyticsDays(d)}
+                              className={`h-7 px-2 rounded-md text-[12px] font-bold transition-colors whitespace-nowrap ${
+                                active
+                                  ? "bg-slate-100 text-slate-900 shadow-sm"
+                                  : "text-ink-2 hover:text-white"
+                              }`}
+                            >
+                              최근 {d}일
+                            </button>
+                          );
+                        })}
+                      </div>
+                      <button
+                        type="button"
+                        onClick={refreshAnalytics}
+                        disabled={analyticsLoading}
+                        data-testid="analytics-refresh"
+                        className="h-8 px-2 rounded-lg bg-card-2 border border-line hover:border-brand/60 text-[12px] font-bold text-ink-2 hover:text-white inline-flex items-center gap-1 disabled:opacity-50"
+                      >
+                        <RefreshCw
+                          className={`w-3 h-3 ${analyticsLoading ? "animate-spin" : ""}`}
+                        />
+                        새로고침
+                      </button>
+                      <button
+                        type="button"
+                        onClick={logout}
+                        data-testid="feedback-admin-logout"
+                        className="h-8 px-2 rounded-lg bg-card-2 border border-line hover:border-brand/60 text-[12px] font-bold text-ink-2 hover:text-white inline-flex items-center gap-1"
+                      >
+                        <LogOut className="w-3 h-3" />
+                        로그아웃
+                      </button>
+                      <button
+                        type="button"
+                        onClick={backToForm}
+                        data-testid="feedback-admin-back-form"
+                        className="h-8 px-2 rounded-lg bg-card-2 border border-line hover:border-brand/60 text-[12px] font-bold text-ink-2 hover:text-white inline-flex items-center gap-1"
+                      >
+                        ← 제보 작성
+                      </button>
+                    </div>
+
+                    {analyticsLoading && !analytics && (
+                      <div className="rounded-xl border border-line bg-card-2 px-4 py-8 text-center text-xs text-ink-2 inline-flex w-full items-center justify-center gap-2">
+                        <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                        방문 통계 불러오는 중...
+                      </div>
+                    )}
+
+                    {analyticsError && (
+                      <div
+                        role="alert"
+                        data-testid={`analytics-error-${analyticsError.kind}`}
+                        className={`rounded-xl border px-3 py-3 space-y-2 ${
+                          analyticsError.kind === "missing_table"
+                            ? "border-amber-400/35 bg-amber-400/10"
+                            : "border-rose-400/30 bg-rose-500/10"
+                        }`}
+                      >
+                        <div className="flex items-start gap-2">
+                          <AlertCircle
+                            className={`w-4 h-4 mt-0.5 shrink-0 ${
+                              analyticsError.kind === "missing_table"
+                                ? "text-amber-200"
+                                : "text-rose-200"
+                            }`}
+                          />
+                          <div className="min-w-0 space-y-1">
+                            {analyticsError.kind === "missing_table" && (
+                              <p className="text-[12.5px] font-black text-white leading-snug">
+                                아직 analytics_events 테이블 SQL이 실행되지
+                                않았어요
+                              </p>
+                            )}
+                            <p
+                              className={`text-[12px] leading-relaxed break-words ${
+                                analyticsError.kind === "missing_table"
+                                  ? "text-amber-100"
+                                  : "text-rose-200 font-bold"
+                              }`}
+                            >
+                              {analyticsError.message}
+                            </p>
+                          </div>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={refreshAnalytics}
+                          disabled={analyticsLoading}
+                          className="h-8 px-3 rounded-lg bg-card-2 border border-line hover:border-brand/60 text-[12px] font-bold text-ink-2 hover:text-white disabled:opacity-50"
+                        >
+                          다시 시도
+                        </button>
+                      </div>
+                    )}
+
+                    {analytics && analytics.total === 0 && (
+                      <div
+                        data-testid="analytics-empty"
+                        className="rounded-xl border border-line bg-card-2 px-4 py-8 text-center space-y-1.5"
+                      >
+                        <p className="text-xs font-bold text-white">
+                          아직 기록된 방문 통계가 없어요
+                        </p>
+                        <p className="text-[12px] leading-relaxed text-ink-3">
+                          방문자가 탭 · 선수 · 팀 · 검색을 이용하면 최근{" "}
+                          {analytics.days}일 기록이 여기에 쌓여요. 방문이
+                          있었는데도 비어 보이면 방문 통계 관리자 RLS SQL이
+                          적용됐는지 확인해 주세요.
+                        </p>
+                      </div>
+                    )}
+
+                    {analytics && analytics.total > 0 && (
+                      <>
+                        <div className="flex flex-wrap items-center justify-between gap-1 text-[11.5px] text-ink-3 leading-tight">
+                          <span>
+                            최근 {analytics.days}일 · 전체{" "}
+                            {analytics.total.toLocaleString()}건
+                          </span>
+                          {analytics.capped && (
+                            <span className="font-bold text-amber-300">
+                              최신 {ANALYTICS_FETCH_LIMIT.toLocaleString()}건 기준
+                              집계
+                            </span>
+                          )}
+                        </div>
+
+                        <div
+                          className="grid grid-cols-3 gap-1.5"
+                          data-testid="analytics-kpis"
+                        >
+                          <AnalyticsKpi
+                            label="탭 조회"
+                            value={analytics.totals.tab}
+                            testId="analytics-kpi-tab"
+                          />
+                          <AnalyticsKpi
+                            label="선수 조회"
+                            value={analytics.totals.player}
+                            testId="analytics-kpi-player"
+                          />
+                          <AnalyticsKpi
+                            label="검색"
+                            value={analytics.totals.search}
+                            testId="analytics-kpi-search"
+                          />
+                        </div>
+
+                        <section className="rounded-xl border border-line bg-card-2 p-3 space-y-2.5">
+                          <h3 className="text-[12px] font-black text-white inline-flex items-center gap-1.5">
+                            <BarChart3 className="w-3.5 h-3.5 text-brand-soft" />
+                            인기 탭 TOP 5
+                          </h3>
+                          <AnalyticsTabBars items={analytics.topTabs} />
+                        </section>
+
+                        <section className="rounded-xl border border-line bg-card-2 p-3 space-y-2.5">
+                          <h3 className="text-[12px] font-black text-white inline-flex items-center gap-1.5">
+                            <UserRound className="w-3.5 h-3.5 text-brand-soft" />
+                            많이 본 선수 TOP 10
+                          </h3>
+                          <AnalyticsRankRows
+                            items={analytics.topPlayers}
+                            testId="analytics-top-players"
+                            showLeague
+                            emptyText="아직 선수 조회 기록이 없어요."
+                          />
+                        </section>
+
+                        <section className="rounded-xl border border-line bg-card-2 p-3 space-y-2.5">
+                          <div className="flex items-center justify-between gap-2">
+                            <h3 className="text-[12px] font-black text-white inline-flex items-center gap-1.5">
+                              <Users className="w-3.5 h-3.5 text-brand-soft" />
+                              많이 본 팀 TOP 5
+                            </h3>
+                            <span className="shrink-0 text-[11px] font-mono tabular-nums text-ink-3">
+                              팀 조회 {analytics.totals.team.toLocaleString()}회
+                            </span>
+                          </div>
+                          <AnalyticsRankRows
+                            items={analytics.topTeams}
+                            testId="analytics-top-teams"
+                            showLeague
+                            emptyText="아직 팀 조회 기록이 없어요."
+                          />
+                        </section>
+
+                        <section className="rounded-xl border border-line bg-card-2 p-3 space-y-2.5">
+                          <h3 className="text-[12px] font-black text-white inline-flex items-center gap-1.5">
+                            <Search className="w-3.5 h-3.5 text-brand-soft" />
+                            인기 검색어 TOP 10
+                          </h3>
+                          <AnalyticsRankRows
+                            items={analytics.topSearches}
+                            testId="analytics-top-searches"
+                            emptyText="아직 검색 기록이 없어요."
+                          />
+                          <div
+                            className="rounded-lg border border-amber-400/40 bg-amber-400/10 p-2.5 space-y-1.5"
+                            data-testid="analytics-zero-searches"
+                          >
+                            <p className="text-[12px] font-black text-amber-200 leading-tight">
+                              결과 0건 검색어{" "}
+                              <span className="font-semibold text-amber-100/80">
+                                · 빠진 선수·오타 발굴
+                              </span>
+                            </p>
+                            {analytics.zeroResultSearches.length === 0 ? (
+                              <p className="text-[12px] text-amber-100/80">
+                                결과 0건이었던 검색어가 없어요.
+                              </p>
+                            ) : (
+                              <ol
+                                className="space-y-1"
+                                data-testid="analytics-zero-list"
+                              >
+                                {analytics.zeroResultSearches.map((item, i) => (
+                                  <li
+                                    key={item.key}
+                                    className="flex items-center gap-2 text-[12px] leading-tight"
+                                  >
+                                    <span className="w-4 shrink-0 text-right font-mono tabular-nums text-amber-200/70">
+                                      {i + 1}
+                                    </span>
+                                    <span className="min-w-0 flex-1 truncate font-bold text-white">
+                                      {item.label}
+                                    </span>
+                                    <span className="w-10 shrink-0 text-right font-mono font-bold tabular-nums text-amber-200">
+                                      {item.count.toLocaleString()}
+                                    </span>
+                                  </li>
+                                ))}
+                              </ol>
+                            )}
+                          </div>
+                        </section>
+                      </>
+                    )}
+
+                    {analytics && (
+                      <div
+                        className="space-y-2 border-t border-line pt-2.5"
+                        data-testid="analytics-purge-section"
+                      >
+                        {!purgeConfirm ? (
+                          <button
+                            type="button"
+                            data-testid="analytics-purge"
+                            onClick={() => {
+                              setPurgeConfirm(true);
+                              setPurgeError(null);
+                              setPurgeMessage(null);
+                            }}
+                            disabled={purging}
+                            className="w-full h-9 rounded-xl bg-card-2 border border-line hover:border-rose-400/50 text-[12px] font-bold text-ink-2 hover:text-rose-200 inline-flex items-center justify-center gap-1.5 disabled:opacity-50"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                            90일 지난 기록 정리
+                          </button>
+                        ) : (
+                          <div
+                            data-testid="analytics-purge-confirm"
+                            className="rounded-xl border border-rose-400/35 bg-rose-500/10 px-3 py-2.5 space-y-2"
+                          >
+                            <p className="text-[12px] font-bold leading-relaxed text-rose-100">
+                              90일이 지난 방문 기록을 모두 삭제할까요? 되돌릴 수
+                              없어요.
+                            </p>
+                            <div className="flex items-center justify-end gap-1.5">
+                              <button
+                                type="button"
+                                onClick={() => setPurgeConfirm(false)}
+                                disabled={purging}
+                                className="h-8 px-3 rounded-lg bg-card border border-line text-[12px] font-bold text-ink-2 hover:text-white disabled:opacity-40"
+                              >
+                                취소
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => void purgeOld()}
+                                disabled={purging}
+                                data-testid="analytics-purge-confirm-yes"
+                                className="h-8 px-3 rounded-lg bg-rose-600/80 hover:bg-rose-600 text-[12px] font-bold text-white inline-flex items-center gap-1 disabled:opacity-50"
+                              >
+                                {purging ? (
+                                  <>
+                                    <Loader2 className="w-3 h-3 animate-spin" />
+                                    정리 중...
+                                  </>
+                                ) : (
+                                  "90일 지난 기록 삭제"
+                                )}
+                              </button>
+                            </div>
+                          </div>
+                        )}
+
+                        {purgeMessage && (
+                          <p
+                            data-testid="analytics-purge-message"
+                            className="text-[12px] font-bold leading-relaxed text-emerald-200"
+                          >
+                            {purgeMessage}
+                          </p>
+                        )}
+                        {purgeError && (
+                          <p
+                            role="alert"
+                            data-testid="analytics-purge-error"
+                            className="text-[12px] font-bold leading-relaxed text-rose-300"
+                          >
+                            {purgeError}
+                          </p>
+                        )}
+
+                        <p className="text-[11px] text-ink-3 leading-relaxed">
+                          정리는 운영자만 할 수 있어요. 방문 통계에는 개인정보(IP
+                          · 쿠키 · 이메일 · 기기 정보)가 저장되지 않아요.
+                        </p>
+                      </div>
+                    )}
+                  </div>
+                )}
               </div>
             )}
           </div>

@@ -21,6 +21,7 @@ import {
 } from './domain';
 import { LEAGUE_FILTER_OPTIONS } from './constants';
 import { getLatestSeason } from './season';
+import { trackPlayerView, trackSearch, trackTabView } from './analytics';
 import { useWonjuData } from './useWonjuData';
 import {
   buildFeaturedSearchChips,
@@ -948,6 +949,52 @@ export function useWonjuPage() {
     }
     return batterMatch || pitcherMatch || null;
   }, [batterById, pitcherById, profileType, selectedPlayerId]);
+
+  // ==========================================================================
+  // 조용한 방문 통계 — 관리자 전용(일반 화면에는 아무것도 표시하지 않는다)
+  //   실패해도 화면·콘솔에 영향이 없고, 로컬 개발/Supabase 미설정 시 전송하지 않는다.
+  // ==========================================================================
+  useEffect(() => {
+    // 프로필은 탭이 아니라 '선수 조회' 이벤트로 따로 집계한다
+    if (activeView === 'profile') return;
+    trackTabView(activeView);
+  }, [activeView]);
+
+  const trackedPlayerId = selectedPlayer?.id || '';
+  const trackedPlayerName = selectedPlayer?.name || '';
+  const trackedPlayerLeague = selectedPlayer?.seasons?.[0]?.league || '';
+  useEffect(() => {
+    if (activeView !== 'profile' || !trackedPlayerId) return;
+    trackPlayerView(trackedPlayerId, trackedPlayerName, trackedPlayerLeague || undefined);
+  }, [activeView, trackedPlayerId]);
+
+  // 헤더 검색 — 1.2초 디바운스는 analytics.ts 안에서 처리(2글자 미만·같은 검색어 무시)
+  const lastHeaderSearchRef = useRef('');
+  useEffect(() => {
+    const q = deferredSearchQuery.trim();
+    const prev = lastHeaderSearchRef.current;
+    lastHeaderSearchRef.current = q;
+    if (!q) {
+      // 입력을 지우면 대기 중인 검색 디바운스를 취소한다(마운트·탭 이동 때는 건드리지 않음)
+      if (prev) trackSearch('', false);
+      return;
+    }
+    trackSearch(deferredSearchQuery, searchResults.length > 0);
+  }, [deferredSearchQuery, searchResults.length]);
+
+  // 랭킹 표 검색 — 헤더 검색과 같은 이벤트(search)로 집계
+  const lastTableSearchRef = useRef('');
+  useEffect(() => {
+    if (activeView !== 'leaderboard') return;
+    const q = deferredTableQuery.trim();
+    const prev = lastTableSearchRef.current;
+    lastTableSearchRef.current = q;
+    if (!q) {
+      if (prev) trackSearch('', false);
+      return;
+    }
+    trackSearch(deferredTableQuery, leaderboardRows.length > 0);
+  }, [activeView, deferredTableQuery, leaderboardRows.length]);
 
   const hasBatterProfile = useMemo(
     () => Boolean(selectedPlayer && batterById.has(selectedPlayer.id)),

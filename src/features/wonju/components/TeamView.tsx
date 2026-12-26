@@ -12,6 +12,7 @@ import { TeamFilterBar } from './TeamFilterBar';
 import { loadGameMlInsights, loadTeamRankingsOfficial, type GameMlInsightsData } from '../math/mathData';
 import { getTeamLineage } from '../dataClient';
 import { getLatestSeason } from '../season';
+import { trackTeamView } from '../analytics';
 import { PageHero, Pill } from './Chrome';
 import { TeamSkeleton } from './Skeleton';
 import { DivisionChip, HelpTip, MethodologyDetails, TierBadge, rowActivateProps } from './Shared';
@@ -136,6 +137,13 @@ export default function TeamView({
       onSelectTeam(activeTeam);
     }
   }, [directory, activeTeam, selectedTeam, onSelectTeam]);
+
+  // 조용한 방문 통계(관리자 전용) — 팀 전력에서 특정 팀을 선택/조회할 때 1회 기록
+  const activeTeamLeague = directory.find((d) => d.team === activeTeam)?.league || '';
+  useEffect(() => {
+    if (!activeTeam) return;
+    trackTeamView(activeTeam, activeTeamLeague || undefined);
+  }, [activeTeam, activeTeamLeague]);
 
   const resolveTeamPower = (teamName: string) => {
     const base = gameMl?.teamPower?.[teamName] || null;

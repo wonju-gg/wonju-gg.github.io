@@ -310,3 +310,183 @@ select
   위 2) SQL 이 실행됐는지, 로그인한 계정의 이메일이 정책의 이메일과 정확히 같은지 확인하세요.
 - **`로그인이 만료됐어요`**: 탭을 닫으면 세션이 사라집니다. 다시 로그인하세요.
 - **관리자 화면을 끄고 싶을 때**: 프론트엔드(`FeedbackModal.tsx`)에서 `🔒 관리자` 링크만 제거하면 됩니다.
+
+---
+
+## 선택: 관리자 전용 조용한 방문 통계(`analytics_events`) 설정
+
+사이트 관리자 화면(`🔒 관리자` → 로그인 → **`방문 통계`** 탭)에서만 보이는 조용한 방문 통계입니다.
+
+- 일반 방문자 화면에는 **조회수·통계 숫자·배지를 어디에도 표시하지 않습니다.**
+- **개인정보 0건**: IP · 쿠키 · 이메일 · 전화번호 · 기기 식별자 · fingerprint 를 저장하는 컬럼이 없습니다.
+  남기는 값은 `event_type`(tab/player/team/search) · `target_key`(탭 id·선수 id·팀 이름·소문자 검색어) ·
+  `label`(표시용 이름) · `league`(리그, 선택) · `has_results`(검색 결과 유무, 선택) 뿐입니다.
+- 프론트엔드(`src/features/wonju/analytics.ts`)는 Supabase 가 설정된 실서비스 빌드에서만,
+  **익명 `anon` 키로 `POST /rest/v1/analytics_events` (`Prefer: return=minimal`) INSERT 만** 호출합니다.
+  실패(테이블 미생성 404 · 권한 42501 · 네트워크)는 **콘솔 출력 없이 조용히 무시**하며 UI 를 막지 않습니다.
+- `analytics_events` 테이블이 아직 없어도 사이트는 그대로 동작합니다. 관리자 **`방문 통계`** 탭에
+  `아직 analytics_events 테이블 SQL이 실행되지 않았어요` 안내가 보이면 아래 SQL 을 실행하세요.
+- 이 SQL 은 위의 **`관리자 계정 만들기`(hopedad.0604@gmail.com) · `관리자 전용 RLS SQL`** 을 이미 실행한
+  상태를 전제로 합니다.
+
+### 1) SQL Editor 에 붙여넣을 전체 SQL
+
+**SQL Editor → New query** 에 아래 SQL 전체를 붙여넣고 **Run**.
+
+```sql
+-- ============================================================
+-- WONJU.GG 「관리자 전용 조용한 방문 통계」 analytics_events
+--   anon              : INSERT 만 허용 (SELECT · UPDATE · DELETE 불가)
+--   authenticated 운영자 : SELECT · DELETE 만 허용 (이메일 = hopedad.0604@gmail.com)
+--   개인정보(IP · 쿠키 · 이메일 · 기기 식별자) 컬럼 없음
+-- ============================================================
+
+-- 1) 테이블
+create table if not exists public.analytics_events (
+  id bigint generated always as identity primary key,
+  created_at timestamptz not null default now(),
+  event_type text not null
+    check (event_type in ('tab', 'player', 'team', 'search')),
+  target_key text not null
+    check (char_length(target_key) between 1 and 120),
+  label text
+    check (label is null or char_length(label) <= 120),
+  league text
+    check (league is null or char_length(league) <= 40),
+  has_results boolean
+);
+
+comment on table public.analytics_events is
+  'WONJU.GG 관리자 전용 조용한 방문 통계. 개인정보 컬럼 없음. anon은 INSERT만, 운영자만 SELECT/DELETE.';
+comment on column public.analytics_events.event_type is
+  'tab=탭 조회, player=선수 프로필 조회, team=팀 전력 조회, search=검색';
+comment on column public.analytics_events.target_key is
+  '집계 키: 탭 id / 선수 id / 팀 이름 / 소문자 검색어';
+comment on column public.analytics_events.label is
+  '표시용 이름: 탭 이름 · 선수 이름 · 팀 이름 · 검색어 원문';
+comment on column public.analytics_events.league is
+  '리그 이름(예: 북원리그) — 선택 값';
+comment on column public.analytics_events.has_results is
+  'search 전용: 검색 결과가 1건 이상 있었는지 (결과 0건 검색어 발굴용)';
+
+-- 2) 인덱스: 최근 기간 조회 · 종류별 조회
+create index if not exists analytics_events_created_at_idx
+  on public.analytics_events (created_at desc);
+create index if not exists analytics_events_type_created_at_idx
+  on public.analytics_events (event_type, created_at desc);
+
+-- 3) RLS 켜기 — 정책이 없는 동작은 기본 전부 거부
+--    (SELECT 정책이 없으면 운영자 로그인 상태여도 빈 목록이 온다)
+alter table public.analytics_events enable row level security;
+
+-- 4) 테이블 권한: anon/authenticated 의 모든 권한을 회수한 뒤 필요한 것만 부여
+revoke all on table public.analytics_events from anon, authenticated;
+grant usage on schema public to anon;
+--    anon 은 INSERT 만 (id·created_at 은 기본값이라 컬럼 목록에서 뺀다)
+grant insert (event_type, target_key, label, league, has_results)
+  on table public.analytics_events to anon;
+--    authenticated 는 SELECT · DELETE 만 (실제 허용 범위는 아래 RLS 정책의 이메일 조건이 정한다)
+grant select, delete on table public.analytics_events to authenticated;
+
+-- 5) RLS 정책 3개
+--    (a) anon INSERT: 값 검증 포함. has_results 는 search 일 때만 허용
+drop policy if exists "analytics_events_insert_anon" on public.analytics_events;
+create policy "analytics_events_insert_anon"
+  on public.analytics_events for insert
+  to anon
+  with check (
+    event_type in ('tab', 'player', 'team', 'search')
+    and char_length(target_key) between 1 and 120
+    and (label is null or char_length(label) <= 120)
+    and (league is null or char_length(league) <= 40)
+    and (has_results is null or event_type = 'search')
+  );
+
+--    (b) 운영자 SELECT
+drop policy if exists "analytics_events_select_admin" on public.analytics_events;
+create policy "analytics_events_select_admin"
+  on public.analytics_events for select
+  to authenticated
+  using ((auth.jwt() ->> 'email') = 'hopedad.0604@gmail.com');
+
+--    (c) 운영자 DELETE (90일 지난 기록 정리)
+drop policy if exists "analytics_events_delete_admin" on public.analytics_events;
+create policy "analytics_events_delete_admin"
+  on public.analytics_events for delete
+  to authenticated
+  using ((auth.jwt() ->> 'email') = 'hopedad.0604@gmail.com');
+
+-- 6) 도배 방지 트리거 (과도한 용량 방지)
+--    · 분당 전체 300건을 넘으면 조용히 버린다
+--    · 같은 종류(event_type) + 같은 대상(target_key)이 3초 안에 또 들어오면 중복으로 보고 조용히 버린다
+--    · return null 로 INSERT 를 건너뛰므로 anon 쪽에는 오류가 보이지 않는다
+--    · security definer: anon 이 SELECT 권한이 없어도 트리거 내부 집계는 가능
+create or replace function public.analytics_events_guard()
+returns trigger
+language plpgsql
+security definer
+set search_path = public
+as $$
+begin
+  if (select count(*) from public.analytics_events
+      where created_at > now() - interval '1 minute') >= 300 then
+    return null;
+  end if;
+  if exists (
+    select 1 from public.analytics_events
+    where created_at > now() - interval '3 seconds'
+      and event_type = new.event_type
+      and target_key = new.target_key
+  ) then
+    return null;
+  end if;
+  return new;
+end;
+$$;
+
+-- 트리거 함수가 PostgREST RPC(/rest/v1/rpc/analytics_events_guard)로 노출되지 않게 실행 권한 회수
+revoke all on function public.analytics_events_guard() from public, anon, authenticated;
+
+drop trigger if exists analytics_events_guard_trg on public.analytics_events;
+create trigger analytics_events_guard_trg
+  before insert on public.analytics_events
+  for each row execute function public.analytics_events_guard();
+```
+
+### 2) 설정 확인 (같은 SQL Editor 에서 실행)
+
+```sql
+-- 정책: analytics_events_insert_anon / analytics_events_select_admin / analytics_events_delete_admin 3개면 정상
+select policyname, cmd, roles
+from pg_policies
+where schemaname = 'public' and tablename = 'analytics_events';
+
+-- 권한: anon 은 INSERT 만(true), SELECT/DELETE 불가(false)
+--       authenticated 는 SELECT·DELETE 가능(true)
+select
+  has_any_column_privilege('anon', 'public.analytics_events', 'INSERT')      as anon_insert,   -- true
+  has_table_privilege('anon', 'public.analytics_events', 'SELECT')           as anon_select,   -- false
+  has_table_privilege('anon', 'public.analytics_events', 'UPDATE')           as anon_update,   -- false
+  has_table_privilege('anon', 'public.analytics_events', 'DELETE')           as anon_delete,   -- false
+  has_table_privilege('authenticated', 'public.analytics_events', 'SELECT')  as auth_select,   -- true
+  has_table_privilege('authenticated', 'public.analytics_events', 'DELETE')  as auth_delete;   -- true
+```
+
+### 3) 확인
+
+SQL 실행 후 https://wonju-gg.github.io/ 에서 **`개선 제보` → `🔒 관리자` → 로그인 → `방문 통계`** 탭을 열면
+최근 7일 / 30일 **탭 조회 · 선수 조회 · 검색** KPI 와 **인기 탭 · 많이 본 선수 · 많이 본 팀 ·
+인기 검색어 · 결과 0건 검색어**가 보입니다. 기간을 바꾸거나 `새로고침`을 눌러 다시 읽을 수 있고,
+하단 `90일 지난 기록 정리` 는 2단계 인라인 확인 후 90일이 지난 기록만 삭제합니다.
+
+> ✅ `anon`(일반 방문자)은 INSERT 만 가능하고 읽을 수 없습니다. 조회·삭제는 운영자 이메일 JWT 로만 허용됩니다.
+> ℹ️ 방문 통계는 로그인한 관리자 화면에만 보이며, 사이트의 일반 화면에는 아무 통계 숫자도 표시되지 않습니다.
+
+### 문제가 생기면 (방문 통계)
+
+- **`아직 analytics_events 테이블 SQL이 실행되지 않았어요`**: 위 1) SQL 이 아직 실행되지 않았습니다. Supabase SQL Editor 에서 전체를 실행하세요.
+- **`analytics_events 테이블 권한이 없어요` (42501)**: 위 1) SQL 의 `grant select, delete ... to authenticated` 와 `analytics_events_select_admin` 정책이 실행됐는지 확인하세요.
+- **비어 보여요**: 방문이 없으면 빈 표가 정상입니다. 방문이 있었는데도 비어 보이면 `analytics_events_select_admin` 정책의 이메일이 로그인한 계정과 같은지 확인하세요.
+- **집계가 `최신 5,000건 기준 집계`로 표시돼요**: 최근 N일 기록이 5,000건을 넘었다는 뜻이며, 최신 5,000건만으로 집계합니다. `90일 지난 기록 정리` 로 오래된 기록을 줄이거나 기간을 7일로 좁혀 보세요.
+- **SQL 로 직접 정리(선택)**: `delete from public.analytics_events where created_at < now() - interval '90 days';`
+- **전체 삭제(선택)**: `truncate table public.analytics_events;`

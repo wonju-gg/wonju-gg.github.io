@@ -1,14 +1,12 @@
 import { useEffect, useMemo, useState } from 'react';
 import { ChevronRight } from 'lucide-react';
 import {
-  DEMO_SCHEDULE_GAMES,
   formatScheduleDateKo,
   loadMyTeam,
   pickNextGame,
   stadiumLabel,
   todayKstIso,
   compareGames,
-  type ScheduleGame,
   type ScheduleUpcomingData
 } from '../schedule';
 import { getScheduleUpcoming } from '../dataClient';
@@ -35,10 +33,9 @@ export default function ScheduleHomeCard({ onOpenSchedule }: { onOpenSchedule: (
   }, []);
 
   const summary = useMemo(() => {
-    if (!data) return '2027 시즌 일정 공지 대기 중';
+    if (!data || data.games.length === 0) return '2027 시즌 일정 공지 대기 중';
     const today = todayKstIso();
-    const isDemoShown = data.games.length === 0;
-    const games: ScheduleGame[] = isDemoShown ? DEMO_SCHEDULE_GAMES : data.games;
+    const games = data.games;
 
     if (myTeam) {
       const mine = pickNextGame(games, myTeam, today);
@@ -47,18 +44,14 @@ export default function ScheduleHomeCard({ onOpenSchedule }: { onOpenSchedule: (
       }
     }
 
-    if (!isDemoShown) {
-      const upcoming = [...games]
-        .filter((g) => g.status === 'scheduled' && g.date >= today)
-        .sort(compareGames)[0];
-      if (upcoming) {
-        return `다음 경기 · ${formatScheduleDateKo(upcoming.date, upcoming.dayLabel)} ${upcoming.time} · ${stadiumLabel(upcoming.stadium)} · ${upcoming.home} vs ${upcoming.away}`;
-      }
+    const upcoming = [...games]
+      .filter((g) => g.status === 'scheduled' && g.date >= today)
+      .sort(compareGames)[0];
+    if (upcoming) {
+      return `다음 경기 · ${formatScheduleDateKo(upcoming.date, upcoming.dayLabel)} ${upcoming.time} · ${stadiumLabel(upcoming.stadium)} · ${upcoming.home} vs ${upcoming.away}`;
     }
 
-    return isDemoShown
-      ? '일정 공지 대기 중 · 예시로 미리보기'
-      : `${data.season} 시즌 일정 ${data.games.length}경기 등록됨`;
+    return `${data.season} 시즌 일정 ${data.games.length}경기 등록됨`;
   }, [data, myTeam]);
 
   return (

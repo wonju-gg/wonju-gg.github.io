@@ -1,7 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { CalendarDays, CloudSun, Star } from 'lucide-react';
 import {
-  DEMO_SCHEDULE_GAMES,
   SCHEDULE_LEAGUE_LABEL,
   SCHEDULE_LEAGUE_TABS,
   SCHEDULE_STATUS_LABEL,
@@ -18,7 +17,6 @@ import {
   type ScheduleUpcomingData
 } from '../schedule';
 import {
-  demoWeatherSnapshot,
   findCurrentWeather,
   findWeatherAt,
   formatCurrentWeatherLine,
@@ -38,7 +36,7 @@ import { CustomSelectSheet } from './CustomSelectSheet';
 //   · 내 팀 고정(localStorage) → '내 팀 다음 경기' 하이라이트 카드
 //   · 구장은 태장 1~4구장만 (텍스트 표기)
 //   · 원주 태장동 날씨: Open-Meteo 16일 예보를 경기 시작 시각에 맞춰 표시
-//   · 미리보기 모드(?view=schedule&demo=1)는 실제 2027 일정이 아닌 예시(일정·날씨)
+//   · 실제 일정 데이터가 없으면 '2027 시즌 일정 공지 대기 중' 빈 상태만 보여준다
 // ============================================================================
 
 type GameWeather = WeatherSnapshot | 'none' | null;
@@ -223,13 +221,7 @@ function GameRow({
   );
 }
 
-export default function ScheduleView({
-  demo,
-  onChangeDemo
-}: {
-  demo: boolean;
-  onChangeDemo: (demo: boolean) => void;
-}) {
+export default function ScheduleView() {
   const [data, setData] = useState<ScheduleUpcomingData | null>(null);
   const [loading, setLoading] = useState(true);
   const [leagueTab, setLeagueTab] = useState<ScheduleLeagueTab>('all');
@@ -278,10 +270,7 @@ export default function ScheduleView({
     return sample ? toWeatherSnapshot(sample) : null;
   }, [weather]);
 
-  const games = useMemo<ScheduleGame[]>(
-    () => (demo ? DEMO_SCHEDULE_GAMES : data?.games ?? []),
-    [demo, data]
-  );
+  const games = useMemo<ScheduleGame[]>(() => data?.games ?? [], [data]);
   const teams = useMemo(() => collectScheduleTeams(games), [games]);
   const teamOptions = useMemo(
     () => [{ value: '', label: '선택 안 함' }, ...teams],
@@ -289,10 +278,9 @@ export default function ScheduleView({
   );
   const groups = useMemo(() => groupScheduleGames(games, leagueTab), [games, leagueTab]);
   const nextGame = useMemo(() => pickNextGame(games, myTeam), [games, myTeam]);
-  const isEmpty = !loading && !demo && games.length === 0;
+  const isEmpty = !loading && games.length === 0;
 
   const weatherForGame = (game: ScheduleGame): GameWeather => {
-    if (demo) return demoWeatherSnapshot(game.id);
     if (!weather) return null; // 로딩 중이거나 조회 실패 → 칸을 비워 둔다
     const sample = findWeatherAt(weather, game.date, game.time);
     return sample ? toWeatherSnapshot(sample) : 'none';
@@ -364,31 +352,7 @@ export default function ScheduleView({
           </span>
         </section>
 
-        {/* 미리보기 모드 배너 */}
-        {demo && (
-          <div
-            role="status"
-            data-testid="schedule-demo-banner"
-            className="flex flex-col sm:flex-row sm:items-center gap-2.5 sm:gap-3 rounded-2xl border border-amber-400/50 bg-amber-400/[0.10] px-3.5 py-3"
-          >
-            <span className="self-start sm:self-auto inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-gradient-to-r from-[#F3DA96] via-[#E5B84B] to-[#C49637] text-slate-950 text-xs font-extrabold whitespace-nowrap shadow-[0_0_14px_rgba(229,184,75,0.22)]">
-              예시 일정·날씨 미리보기 (실제 2027 일정 아님)
-            </span>
-            <p className="flex-1 text-xs text-amber-100 leading-snug">
-              아래 일정과 날씨 칩은 화면 확인용 <strong className="font-bold text-amber-50">예시</strong>입니다. 실제 2027 일정이 공지되면 자동으로 교체됩니다.
-            </p>
-            <button
-              type="button"
-              onClick={() => onChangeDemo(false)}
-              data-testid="schedule-demo-exit"
-              className="self-start sm:self-auto inline-flex items-center justify-center h-10 px-3 rounded-xl bg-white/[0.06] border border-line hover:bg-white/[0.12] text-xs font-bold text-slate-100 whitespace-nowrap transition-colors shrink-0"
-            >
-              대기 화면으로 돌아가기
-            </button>
-          </div>
-        )}
-
-        {loading && !demo ? (
+        {loading ? (
           <section className="bg-card border border-line/70 rounded-2xl px-4 py-10 text-center">
             <p className="text-sm text-ink-2" role="status">2027 경기일정을 불러오는 중...</p>
           </section>
@@ -406,19 +370,6 @@ export default function ScheduleView({
             </h2>
             <p className="text-xs sm:text-sm text-ink-2 max-w-md mx-auto leading-relaxed">
               2027 공식 경기일정이 공지되면 매주 월요일 아침 자동으로 업데이트됩니다. 일정이 등록되기 전까지는 이 화면에 실제 경기가 표시되지 않습니다.
-            </p>
-            <div className="pt-2 flex flex-col sm:flex-row items-center justify-center gap-2">
-              <button
-                type="button"
-                onClick={() => onChangeDemo(true)}
-                data-testid="schedule-demo-cta"
-                className="inline-flex items-center justify-center h-11 px-5 rounded-xl bg-gold hover:brightness-105 text-sm font-extrabold text-slate-950 shadow-[0_2px_14px_rgba(229,184,75,0.25)] transition-colors whitespace-nowrap"
-              >
-                임시 데이터로 UI 미리보기 →
-              </button>
-            </div>
-            <p className="text-[11px] text-ink-3 pt-1">
-              미리보기는 예시 팀·예시 일정·예시 날씨로 화면만 확인하는 모드이며 실제 2027 일정이 아닙니다.
             </p>
           </section>
         ) : (
@@ -594,7 +545,7 @@ export default function ScheduleView({
         <section className="bg-card/60 border border-line/60 rounded-2xl px-3.5 py-3 text-[11px] text-ink-3 leading-relaxed">
           <p className="flex flex-wrap items-center gap-x-2 gap-y-1">
             <span>매주 월요일 아침 자동 점검으로 2027 공식 일정을 반영합니다. 구장·시간이 변경되면 공식 공지가 기준이며, 날씨는 Open-Meteo 16일 예보 기준입니다.</span>
-            {!demo && updatedLabel && (
+            {updatedLabel && (
               <span className="text-ink-3 whitespace-nowrap">· 최근 반영 {updatedLabel}</span>
             )}
           </p>

@@ -66,10 +66,9 @@ function readUrlState(): {
   b: string | null;
   team: string | null;
   year: string | null;
-  demo: boolean;
 } {
   if (typeof window === 'undefined')
-    return { view: 'leaderboard', player: null, type: null, a: null, b: null, team: null, year: null, demo: false };
+    return { view: 'leaderboard', player: null, type: null, a: null, b: null, team: null, year: null };
   const params = new URLSearchParams(window.location.search);
   const rawView = params.get('view') as AppView | null;
   const view = rawView && VALID_VIEWS.has(rawView) ? rawView : 'leaderboard';
@@ -82,9 +81,7 @@ function readUrlState(): {
     a: params.get('a'),
     b: params.get('b'),
     team: params.get('team'),
-    year: params.get('year'),
-    // 경기일정 미리보기 모드 (?view=schedule&demo=1) — 실제 2027 일정이 아닌 예시 화면
-    demo: view === 'schedule' && params.get('demo') === '1'
+    year: params.get('year')
   };
 }
 
@@ -97,14 +94,12 @@ function writeUrlState(
     b?: string | null;
     team?: string | null;
     year?: string | null;
-    demo?: boolean | null;
   },
   mode: 'push' | 'replace' = 'push'
 ) {
   if (typeof window === 'undefined') return;
   const params = new URLSearchParams();
   if (next.view !== 'leaderboard') params.set('view', next.view);
-  if (next.view === 'schedule' && next.demo) params.set('demo', '1');
   if (next.view === 'profile' && next.player) {
     params.set('player', next.player);
     if (next.type === 'PITCHER') params.set('type', 'PITCHER');
@@ -292,7 +287,6 @@ export function useWonjuPage() {
   const initialUrl = useRef(readUrlState());
   const urlHydratedRef = useRef({ player: false, compare: false });
   const [activeView, setActiveViewState] = useState<AppView>(initialUrl.current.view);
-  const [scheduleDemo, setScheduleDemoState] = useState<boolean>(initialUrl.current.demo);
   const [viewMode, setViewMode] = useState<'table' | 'cards'>('table');
   const [tableDetailMode, setTableDetailMode] = useState<'basic' | 'full' | 'saber'>('basic');
   const [showGlossary, setShowGlossary] = useState(false);
@@ -502,7 +496,6 @@ export function useWonjuPage() {
     const onPopState = () => {
       const next = readUrlState();
       setActiveViewState(next.view);
-      setScheduleDemoState(next.demo);
       setSelectedPlayerIdState(next.player || '');
       if (next.type) setProfileTypeState(next.type);
       setComparePlayerAState(next.a || '');
@@ -516,7 +509,6 @@ export function useWonjuPage() {
 
   const setActiveView = (nextView: AppView) => {
     setActiveViewState(nextView);
-    if (nextView === 'schedule') setScheduleDemoState(false);
     if (nextView === 'profile') {
       setSelectedPlayerIdState('');
       writeUrlState({ view: 'profile', player: null }, 'push');
@@ -545,15 +537,8 @@ export function useWonjuPage() {
 
   // 경기일정(A안) — 홈 카드·헤더의 '일정' 버튼에서 호출 (LeaderboardView 는 memo 라 안정 콜백 유지)
   const openScheduleView = useCallback(() => {
-    setScheduleDemoState(false);
     setActiveViewState('schedule');
-    writeUrlState({ view: 'schedule', demo: false }, 'push');
-  }, []);
-
-  const setScheduleDemo = useCallback((next: boolean) => {
-    setScheduleDemoState(next);
-    setActiveViewState('schedule');
-    writeUrlState({ view: 'schedule', demo: next }, 'push');
+    writeUrlState({ view: 'schedule' }, 'push');
   }, []);
 
   const setProfileType = (nextType: 'BATTER' | 'PITCHER') => {
@@ -1205,8 +1190,6 @@ export function useWonjuPage() {
     seasonSpanLabel,
     activeView,
     setActiveView,
-    scheduleDemo,
-    setScheduleDemo,
     openScheduleView,
     viewMode,
     setViewMode,

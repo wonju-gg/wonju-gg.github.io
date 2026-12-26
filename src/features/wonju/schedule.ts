@@ -1,9 +1,8 @@
 // ============================================================================
-// 2027 경기일정 — 데이터 타입 · 미리보기(예시) 일정
+// 2027 경기일정 — 데이터 타입 · 정규화 · 그룹핑
 //   · 실제 데이터: public/data/games/schedule_upcoming.json (월요일 08:30 배치가 갱신)
 //   · 구장은 태장 1~4구장만 사용한다 (우산구장 등 다른 구장은 데이터·화면 모두 제외)
 //   · 리그 표기는 '북원' / '영서'만 사용한다 (2부·3부 표기 없음)
-//   · 미리보기 모드(?view=schedule&demo=1)의 일정은 실제 2027 일정이 아닌 예시다.
 // ============================================================================
 
 export type ScheduleLeague = 'bukwon' | 'yeongseo';
@@ -214,119 +213,4 @@ export function saveMyTeam(team: string): void {
     // 사파리 시크릿 모드 등 저장이 막힌 환경에서는 조용히 무시
   }
 }
-
-// ── 미리보기(예시) 일정 — 실제 2027 일정 아님 ──────────────────────────────
-
-export const DEMO_SCHEDULE_GAMES: ScheduleGame[] = [
-  {
-    id: 'demo-2027-03-13-01',
-    league: 'yeongseo',
-    date: '2027-03-13',
-    dayLabel: '토',
-    time: '09:00',
-    stadium: '태장3구장',
-    home: '원주다저스',
-    away: '명성S',
-    status: 'scheduled'
-  },
-  {
-    id: 'demo-2027-03-13-02',
-    league: 'yeongseo',
-    date: '2027-03-13',
-    dayLabel: '토',
-    time: '11:00',
-    stadium: '태장4구장',
-    home: '원야회S',
-    away: 'ROTC 다이아몬즈',
-    status: 'scheduled'
-  },
-  {
-    id: 'demo-2027-03-13-03',
-    league: 'yeongseo',
-    date: '2027-03-13',
-    dayLabel: '토',
-    time: '13:00',
-    stadium: '태장1구장',
-    home: '스트라이크',
-    away: '원주다저스',
-    status: 'scheduled'
-  },
-  {
-    id: 'demo-2027-03-14-01',
-    league: 'bukwon',
-    date: '2027-03-14',
-    dayLabel: '일',
-    time: '09:00',
-    stadium: '태장3구장',
-    home: 'WOLVES',
-    away: '명성',
-    status: 'scheduled'
-  },
-  {
-    id: 'demo-2027-03-14-02',
-    league: 'bukwon',
-    date: '2027-03-14',
-    dayLabel: '일',
-    time: '11:00',
-    stadium: '태장2구장',
-    home: '노블레스',
-    away: '청춘야구단A',
-    status: 'scheduled'
-  },
-  {
-    id: 'demo-2027-03-14-03',
-    league: 'bukwon',
-    date: '2027-03-14',
-    dayLabel: '일',
-    time: '13:00',
-    stadium: '태장4구장',
-    home: 'SexyGuys',
-    away: '명성',
-    status: 'scheduled'
-  },
-  {
-    id: 'demo-2027-03-20-01',
-    league: 'yeongseo',
-    date: '2027-03-20',
-    dayLabel: '토',
-    time: '09:00',
-    stadium: '태장2구장',
-    home: '명성S',
-    away: '원야회S',
-    status: 'scheduled'
-  },
-  {
-    id: 'demo-2027-03-20-02',
-    league: 'yeongseo',
-    date: '2027-03-20',
-    dayLabel: '토',
-    time: '11:00',
-    stadium: '태장3구장',
-    home: 'ROTC 다이아몬즈',
-    away: '스트라이크',
-    status: 'scheduled'
-  },
-  {
-    id: 'demo-2027-03-21-01',
-    league: 'bukwon',
-    date: '2027-03-21',
-    dayLabel: '일',
-    time: '09:00',
-    stadium: '태장4구장',
-    home: 'WOLVES',
-    away: '노블레스',
-    status: 'scheduled'
-  },
-  {
-    id: 'demo-2027-03-21-02',
-    league: 'bukwon',
-    date: '2027-03-21',
-    dayLabel: '일',
-    time: '11:00',
-    stadium: '태장1구장',
-    home: '청춘야구단A',
-    away: 'SexyGuys',
-    status: 'scheduled'
-  }
-];
 

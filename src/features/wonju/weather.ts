@@ -4,7 +4,6 @@
 //   · sessionStorage 30분 캐시로 중복 호출을 막고, 4초 타임아웃 · 실패 시 조용히 무시(콘솔 에러 0건)
 //   · 경기 날짜·시작 시각(YYYY-MM-DD, HH:MM)에 가장 가까운 시간대 예보를 사용
 //   · WMO weather_code → 한글/이모지, 강수 확률 60% 이상 또는 비/눈 코드면 '우천 주의' 강조
-//   · 미리보기 모드(?view=schedule&demo=1)의 예시 경기에는 예시 날씨를 따로 붙인다
 // ============================================================================
 
 export const TAEJANG_WEATHER_URL =
@@ -269,31 +268,4 @@ export function formatWeatherChip(w: WeatherSnapshot): string {
 /** 예: '오늘 태장동 ☀️ 맑음 -10°C · 강수 0%' */
 export function formatCurrentWeatherLine(w: WeatherSnapshot): string {
   return `오늘 태장동 ${w.emoji} ${w.label} ${formatTemp(w.temp)} · 강수 ${w.precipProb}%`;
-}
-
-// ── 미리보기 모드(?view=schedule&demo=1) 전용 예시 날씨 ────────────────────
-// 2027년 3월 예시 경기는 Open-Meteo 16일 예보 범위 밖이므로 화면 확인용 예시 값을 붙인다.
-
-export interface DemoWeatherValue {
-  temp: number;
-  precipProb: number;
-  code: number;
-}
-
-export const DEMO_GAME_WEATHER: Record<string, DemoWeatherValue> = {
-  'demo-2027-03-13-01': { temp: 12, precipProb: 10, code: 0 }, // ☀️ 맑음
-  'demo-2027-03-13-02': { temp: 14, precipProb: 20, code: 2 }, // ⛅ 구름
-  'demo-2027-03-13-03': { temp: 11, precipProb: 30, code: 3 }, // ☁️ 흐림
-  'demo-2027-03-14-01': { temp: 12, precipProb: 10, code: 0 }, // ☀️ 맑음 (WOLVES)
-  'demo-2027-03-14-02': { temp: 14, precipProb: 20, code: 2 }, // ⛅ 구름
-  'demo-2027-03-14-03': { temp: 9, precipProb: 70, code: 61 }, // 🌧️ 비 · 우천 주의
-  'demo-2027-03-20-01': { temp: 1, precipProb: 80, code: 71 }, // 🌨️ 눈 · 눈 주의
-  'demo-2027-03-20-02': { temp: 15, precipProb: 0, code: 0 }, // ☀️ 맑음
-  'demo-2027-03-21-01': { temp: 16, precipProb: 20, code: 2 }, // ⛅ 구름 (WOLVES)
-  'demo-2027-03-21-02': { temp: 17, precipProb: 30, code: 2 } // ⛅ 구름
-};
-
-export function demoWeatherSnapshot(gameId: string): WeatherSnapshot | null {
-  const value = DEMO_GAME_WEATHER[gameId];
-  return value ? toWeatherSnapshot(value) : null;
 }

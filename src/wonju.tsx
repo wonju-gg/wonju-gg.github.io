@@ -38,8 +38,6 @@ export default function App() {
     latestSeason,
     activeView,
     setActiveView,
-    scheduleDemo,
-    setScheduleDemo,
     openScheduleView,
     viewMode,
     setViewMode,
@@ -191,7 +189,7 @@ export default function App() {
       <ErrorBoundary key={activeView} resetKey={activeView} inline>
         <Suspense fallback={<ViewFallback view={activeView} />}>
         {activeView === 'schedule' ? (
-          <ScheduleView demo={scheduleDemo} onChangeDemo={setScheduleDemo} />
+          <ScheduleView />
         ) : activeView === 'records' ? (
           <RecordsView
             batters={batters}

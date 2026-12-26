@@ -245,15 +245,17 @@ export default function RecordsView({
       <PageHero
         title="역대 기록실"
         subtitle="연도별 순위 · 역대 1위 · 통산 기록 — 이름을 누르면 선수 도감으로 이동합니다."
+        subtitleMobile="연도별 순위 · 역대 1위 · 통산 기록"
         hideChildrenOnMobile
+        compactOnMobile
       >
         <Pill tone="brand">원주시 사회인야구</Pill>
         <Pill>2008~2026</Pill>
       </PageHero>
 
-      <main className="flex-1 max-w-[1500px] w-full mx-auto px-3 py-4 sm:px-4 sm:py-6 space-y-4">
+      <main className="flex-1 max-w-[1500px] w-full mx-auto px-3 py-2.5 sm:px-4 sm:py-6 space-y-2.5 sm:space-y-4">
         {/* 기록실 서브 탭: 기록실 보드 / 명예의 전당 */}
-        <div className="grid grid-cols-2 gap-1.5 bg-card p-1.5 rounded-xl border border-line/70" role="tablist" aria-label="기록실 구분">
+        <div className="grid grid-cols-2 gap-1.5 bg-card p-1 sm:p-1.5 rounded-xl border border-line/70" role="tablist" aria-label="기록실 구분">
           <button
             type="button"
             role="tab"

@@ -135,15 +135,29 @@ export default function MonthlyMvpCard({ openPlayerProfile, basisDate }: Monthly
       }, 0)
     : 0;
 
+  // 접힌 헤더 표기: 개막 전에는 미래 연도처럼 보이지 않게 `월간 MVP (2027년 3월 개막 예정)`으로 명확히
+  const waitingTitle = (
+    <>
+      월간 MVP{' '}
+      <span className="text-[12.5px] sm:text-sm font-semibold text-ink-2">
+        ({minSeason}년 3월 개막 예정)
+      </span>
+    </>
+  );
+
   return (
     <AccordionSection
       id="monthly-mvp-home"
-      ariaLabel={`${minSeason} 월간 MVP`}
+      ariaLabel={waiting ? `월간 MVP (${minSeason}년 3월 개막 예정)` : `${minSeason} 월간 MVP`}
       testId="monthly-mvp-card"
       title={
-        <>
-          <span className="font-mono">{minSeason}</span> 월간 MVP
-        </>
+        waiting ? (
+          waitingTitle
+        ) : (
+          <>
+            <span className="font-mono">{minSeason}</span> 월간 MVP
+          </>
+        )
       }
       icon={
         <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-gold/30 bg-gold/10 text-base leading-none shadow-[0_0_14px_rgba(229,184,75,0.18)]">
@@ -153,10 +167,8 @@ export default function MonthlyMvpCard({ openPlayerProfile, basisDate }: Monthly
       summary={
         waiting ? (
           <>
-            <span className="sm:hidden">{minSeason}년 3월 개막부터 자동 선정</span>
-            <span className="hidden sm:inline">
-              {minSeason}년 3월 개막부터 자동 선정 (북원·영서 타자/투수)
-            </span>
+            <span className="sm:hidden">개막 후 매월 자동 선정 (북원·영서)</span>
+            <span className="hidden sm:inline">개막 후 매월 자동 선정 (북원·영서 타자/투수)</span>
           </>
         ) : (
           <>

@@ -363,7 +363,7 @@ function MobileRecordList({
 
   return (
     <div className="sm:hidden" data-mobile-records>
-      <div className="grid grid-cols-[34px_minmax(0,1fr)_auto] items-center gap-2 rounded-t-xl bg-card-2/70 px-2 py-2 text-xs font-semibold text-ink-3">
+      <div className="grid grid-cols-[34px_minmax(0,1fr)_auto] items-center gap-2 rounded-t-xl bg-card-2/70 px-2 py-1 text-xs font-semibold text-ink-3">
         <span className="text-center">{leadCol.key === 'year' ? '연도' : '순위'}</span>
         <span>선수 · 소속</span>
         <span className="text-right">{shortLabel(primaryCol)}</span>
@@ -380,7 +380,7 @@ function MobileRecordList({
                 {...rowActivateProps(() => onOpen(row.player.id), `${row.player.name} 선수 도감 열기`)}
                 data-mobile-row
                 data-rank={row.rank}
-                className="grid w-full grid-cols-[34px_minmax(0,1fr)_auto] items-center gap-2 px-1.5 py-3 cursor-pointer hover:bg-white/[0.04] focus-visible:bg-white/[0.06] focus-visible:outline focus-visible:outline-1 focus-visible:outline-gold transition-colors"
+                className="grid w-full grid-cols-[34px_minmax(0,1fr)_auto] items-center gap-2 px-1.5 py-2.5 cursor-pointer hover:bg-white/[0.04] focus-visible:bg-white/[0.06] focus-visible:outline focus-visible:outline-1 focus-visible:outline-gold transition-colors"
               >
                 <span className="text-center">
                   {leadCol.key === 'year' ? (
@@ -390,15 +390,16 @@ function MobileRecordList({
                   )}
                 </span>
                 <div className="min-w-0">
-                  <div className="flex items-center gap-1.5">
-                    <span className="truncate text-[15px] font-semibold leading-tight text-white">{row.player.name}</span>
+                  {/* 모바일 압축(2026-12-26): 이름과 소속을 한 줄에 두어 1~3위가 첫 화면에 들어오게 한다 */}
+                  <div className="flex items-baseline gap-1.5 min-w-0">
+                    <span className="shrink-0 max-w-[72%] truncate text-[15px] font-semibold leading-tight text-white">{row.player.name}</span>
+                    <span className="min-w-0 flex-1 truncate text-xs leading-snug text-ink-2" title={teamLine}>
+                      {teamLine}
+                    </span>
                     {row.ties > 0 && <span className="shrink-0 text-[11px] text-ink-3">외 {row.ties}명</span>}
                   </div>
-                  <div className="truncate text-xs leading-snug text-ink-2" title={teamLine}>
-                    {teamLine}
-                  </div>
                   {secondaryCols.length > 0 && (
-                    <div className="mt-1 flex flex-wrap items-center gap-x-2 text-[11px] leading-tight text-ink-3 tabular-nums">
+                    <div className="mt-0.5 flex flex-wrap items-center gap-x-2 text-[11px] leading-tight text-ink-3 tabular-nums">
                       {secondaryCols.map((c) => (
                         <span key={c.key} className="whitespace-nowrap">
                           <span className="text-ink-3/80">{shortLabel(c)}</span> {c.render(row)}

@@ -1,4 +1,5 @@
-import { ArrowLeft, Camera, Check, Link2, Search, Swords } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { ArrowLeft, Camera, Check, ChevronDown, Link2, Search, Swords } from 'lucide-react';
 import type { GeneratedShareCard } from '../../shareCard';
 import { computeArchetype, formatRate } from '../../domain';
 import { PlayerSearchSelect } from '../Shared';
@@ -25,7 +26,12 @@ export type ProfileToolbarProps = {
   openCompareWithPlayer: (p: any) => void;
 };
 
-/** 도감 상단 툴바: 랭킹/도감 검색 · 타자·투수 전환 · 1:1 비교 · 카드 캡처 · 2026 결산 · 링크 복사 · 선수 검색 전환 */
+/**
+ * 도감 상단 액션 툴바 (2026-12-26 슬림화):
+ *  · 핵심 1줄 — [1:1 비교] [내 카드 저장] [더보기 ▾]
+ *  · 나머지(랭킹 목록 · 도감 검색 · 타자/투수 기록 전환 · 2026 결산 보기 · 링크 복사 · 선수 검색)는
+ *    `더보기` 토글로 접어 모바일·PC 모두 첫 화면을 차지하지 않게 한다.
+ */
 export function ProfileToolbar({
   allPlayers,
   selectedPlayer,
@@ -47,117 +53,154 @@ export function ProfileToolbar({
   setSelectedPlayerId,
   openCompareWithPlayer
 }: ProfileToolbarProps) {
-  return (
-    <>
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-              <div className="flex items-center gap-2 flex-wrap">
-                <button
-                  onClick={() => setActiveView('leaderboard')}
-                  className="inline-flex items-center gap-1.5 h-11 px-4 rounded-xl bg-white/[0.04] hover:bg-white/[0.09] border border-line text-sm font-semibold text-slate-200 transition-colors"
-                >
-                  <ArrowLeft className="w-3.5 h-3.5" />
-                  랭킹 목록
-                </button>
-                <button
-                  onClick={() => setSelectedPlayerId('')}
-                  className="inline-flex items-center gap-1.5 h-11 px-4 rounded-xl bg-white/[0.04] hover:bg-white/[0.09] border border-line text-sm font-semibold text-ink-2 hover:text-white transition-colors"
-                >
-                  <Search className="w-3.5 h-3.5" />
-                  도감 검색
-                </button>
-                {hasBatterProfile && hasPitcherProfile && (
-                  <div className="inline-flex bg-card-2/70 border border-line/70 p-1 rounded-xl">
-                    {(['BATTER', 'PITCHER'] as const).map((role) => (
-                      <button
-                        key={role}
-                        onClick={() => setProfileType(role)}
-                        className={`h-9 px-3 rounded-lg text-xs font-semibold transition-colors ${
-                          (selectedPlayer.type || profileType) === role
-                            ? 'bg-slate-100 text-slate-900 shadow-sm'
-                            : 'text-ink-2 hover:text-white'
-                        }`}
-                      >
-                        {role === 'BATTER' ? '타자 기록' : '투수 기록'}
-                      </button>
-                    ))}
-                  </div>
-                )}
-                <button
-                  onClick={() => openCompareWithPlayer(selectedPlayer)}
-                  className="inline-flex items-center gap-1.5 h-11 px-4 rounded-xl bg-white/[0.05] hover:bg-white/[0.1] border border-line text-sm font-semibold text-slate-100 transition-colors"
-                >
-                  <Swords className="w-3.5 h-3.5" />
-                  1:1 비교
-                </button>
-                <button
-                  onClick={async () => {
-                    const { renderProfileShareCard } = await import('../../shareCard');
-                    const s = profileData.activeStats;
-                    const arch = computeArchetype(selectedPlayer.type, s);
-                    const card = renderProfileShareCard({
-                      name: selectedPlayer.name,
-                      backNumber: selectedPlayer.backNumber,
-                      type: selectedPlayer.type,
-                      periodLabel: profilePeriod === 'ALL' ? '원주 리그 통산' : `${profilePeriod} 시즌`,
-                      team: selectedPlayer.seasons[0]?.team || '소속 미상',
-                      league: selectedPlayer.seasons[0]?.league || '원주 리그',
-                      tier: profileData.tier,
-                      wScore: profileData.tierScore,
-                      scout2080: profileData.scout2080,
-                      archetype: arch.label,
-                      badges: playerBadges.map((b) => b.label),
-                      milestonesSummary: milestones?.summaryText || null,
-                      metrics:
-                        selectedPlayer.type === 'BATTER'
-                          ? [
-                              { label: '타율 (AVG)', value: formatRate(s.avg) },
-                              { label: '출루+장타 (OPS)', value: s.ops.toFixed(3) },
-                              { label: '안타 / 타석', value: `${s.h}/${s.pa}` },
-                              { label: '홈런 / 타점', value: `${s.hr}HR·${s.rbi}` }
-                            ]
-                          : [
-                              { label: `평균자책(${eraBasis}회)`, value: s.era.toFixed(2) },
-                              { label: 'WHIP', value: s.whip.toFixed(2) },
-                              { label: '소화 이닝', value: `${s.ipDisplay}이닝` },
-                              { label: '탈삼진 / 승', value: `${s.so}K·${s.w}승` }
-                            ]
-                    });
-                    if (card) onPreviewCard(card);
-                  }}
-                  className="inline-flex items-center gap-1.5 h-11 px-4 rounded-xl bg-gold/10 hover:bg-gold/20 border border-gold/30 text-sm font-semibold text-gold-soft transition-colors"
-                >
-                  <Camera className="w-4 h-4 text-gold" />
-                  내 카드 저장
-                </button>
-                {hasWrapped && (
-                  <button
-                    onClick={onOpenWrapped}
-                    className="inline-flex items-center gap-1.5 h-11 px-4 rounded-xl bg-gold/15 hover:bg-gold/25 border border-gold/40 text-sm font-bold text-gold-soft transition-colors"
-                  >
-                    <span className="text-sm leading-none" aria-hidden="true">🎁</span>
-                    <span>2026 결산 보기</span>
-                  </button>
-                )}
-                <button
-                  onClick={onCopy}
-                  className="inline-flex items-center gap-1.5 h-11 px-4 rounded-xl bg-white/[0.04] hover:bg-white/[0.09] border border-line text-sm font-semibold text-slate-200 transition-colors"
-                >
-                  {copied ? <Check className="w-3.5 h-3.5 text-emerald-400" /> : <Link2 className="w-3.5 h-3.5 text-brand-soft" />}
-                  {copied ? '복사됨!' : '링크 복사'}
-                </button>
-              </div>
+  const [moreOpen, setMoreOpen] = useState(false);
+  // 다른 선수로 이동하면 접힌 상태로 시작
+  useEffect(() => {
+    setMoreOpen(false);
+  }, [selectedPlayer.id]);
 
-              <div className="w-full sm:w-72">
-                <PlayerSearchSelect
-                  players={allPlayers}
-                  selectedId={selectedPlayer.id}
-                  onSelect={(id, type) => {
-                    setSelectedPlayerId(id, type);
-                  }}
-                  placeholder="다른 선수 검색 전환..."
-                />
-              </div>
+  const moreId = 'profile-toolbar-more';
+
+  return (
+    <div className="space-y-2">
+      {/* 핵심 1줄 — 라이벌/1:1 비교 · 내 카드 저장 · 더보기 */}
+      <div className="flex items-center gap-2">
+        <button
+          type="button"
+          onClick={() => openCompareWithPlayer(selectedPlayer)}
+          className="inline-flex flex-1 sm:flex-none items-center justify-center gap-1.5 h-11 min-w-0 px-3 sm:px-5 rounded-xl bg-white/[0.05] hover:bg-white/[0.1] border border-line text-sm font-semibold text-slate-100 transition-colors whitespace-nowrap"
+        >
+          <Swords className="w-3.5 h-3.5 shrink-0" />
+          1:1 비교
+        </button>
+        <button
+          type="button"
+          onClick={async () => {
+            const { renderProfileShareCard } = await import('../../shareCard');
+            const s = profileData.activeStats;
+            const arch = computeArchetype(selectedPlayer.type, s);
+            const card = renderProfileShareCard({
+              name: selectedPlayer.name,
+              backNumber: selectedPlayer.backNumber,
+              type: selectedPlayer.type,
+              periodLabel: profilePeriod === 'ALL' ? '원주 리그 통산' : `${profilePeriod} 시즌`,
+              team: selectedPlayer.seasons[0]?.team || '소속 미상',
+              league: selectedPlayer.seasons[0]?.league || '원주 리그',
+              tier: profileData.tier,
+              wScore: profileData.tierScore,
+              scout2080: profileData.scout2080,
+              archetype: arch.label,
+              badges: playerBadges.map((b) => b.label),
+              milestonesSummary: milestones?.summaryText || null,
+              metrics:
+                selectedPlayer.type === 'BATTER'
+                  ? [
+                      { label: '타율 (AVG)', value: formatRate(s.avg) },
+                      { label: '출루+장타 (OPS)', value: s.ops.toFixed(3) },
+                      { label: '안타 / 타석', value: `${s.h}/${s.pa}` },
+                      { label: '홈런 / 타점', value: `${s.hr}HR·${s.rbi}` }
+                    ]
+                  : [
+                      { label: `평균자책(${eraBasis}회)`, value: s.era.toFixed(2) },
+                      { label: 'WHIP', value: s.whip.toFixed(2) },
+                      { label: '소화 이닝', value: `${s.ipDisplay}이닝` },
+                      { label: '탈삼진 / 승', value: `${s.so}K·${s.w}승` }
+                    ]
+            });
+            if (card) onPreviewCard(card);
+          }}
+          className="inline-flex flex-1 sm:flex-none items-center justify-center gap-1.5 h-11 min-w-0 px-3 sm:px-5 rounded-xl bg-gold/10 hover:bg-gold/20 border border-gold/30 text-sm font-semibold text-gold-soft transition-colors whitespace-nowrap"
+        >
+          <Camera className="w-4 h-4 text-gold shrink-0" />
+          내 카드 저장
+        </button>
+        <button
+          type="button"
+          data-testid="profile-toolbar-more-toggle"
+          aria-expanded={moreOpen}
+          aria-controls={moreId}
+          onClick={() => setMoreOpen((v) => !v)}
+          className="inline-flex shrink-0 items-center justify-center gap-1 h-11 px-3 rounded-xl bg-white/[0.04] hover:bg-white/[0.09] border border-line text-sm font-semibold text-ink-2 hover:text-white transition-colors whitespace-nowrap"
+        >
+          {moreOpen ? '접기' : '더보기'}
+          <ChevronDown
+            className={`w-4 h-4 shrink-0 transition-transform duration-200 ${moreOpen ? 'rotate-180' : ''}`}
+            aria-hidden="true"
+          />
+        </button>
+      </div>
+
+      {/* 더보기 — 나머지 액션은 필요할 때만 펼친다 */}
+      {moreOpen && (
+        <div
+          id={moreId}
+          data-testid="profile-toolbar-more"
+          className="flex flex-wrap items-center gap-2 rounded-xl border border-line/70 bg-card-2/40 p-2"
+        >
+          <button
+            type="button"
+            onClick={() => setActiveView('leaderboard')}
+            className="inline-flex items-center gap-1.5 h-11 px-4 rounded-xl bg-white/[0.04] hover:bg-white/[0.09] border border-line text-sm font-semibold text-slate-200 transition-colors"
+          >
+            <ArrowLeft className="w-3.5 h-3.5" />
+            랭킹 목록
+          </button>
+          <button
+            type="button"
+            onClick={() => setSelectedPlayerId('')}
+            className="inline-flex items-center gap-1.5 h-11 px-4 rounded-xl bg-white/[0.04] hover:bg-white/[0.09] border border-line text-sm font-semibold text-ink-2 hover:text-white transition-colors"
+          >
+            <Search className="w-3.5 h-3.5" />
+            도감 검색
+          </button>
+          {hasBatterProfile && hasPitcherProfile && (
+            <div className="inline-flex bg-card-2/70 border border-line/70 p-1 rounded-xl">
+              {(['BATTER', 'PITCHER'] as const).map((role) => (
+                <button
+                  key={role}
+                  type="button"
+                  onClick={() => setProfileType(role)}
+                  className={`h-9 px-3 rounded-lg text-xs font-semibold transition-colors ${
+                    (selectedPlayer.type || profileType) === role
+                      ? 'bg-slate-100 text-slate-900 shadow-sm'
+                      : 'text-ink-2 hover:text-white'
+                  }`}
+                >
+                  {role === 'BATTER' ? '타자 기록' : '투수 기록'}
+                </button>
+              ))}
             </div>
-    </>
+          )}
+          {hasWrapped && (
+            <button
+              type="button"
+              onClick={onOpenWrapped}
+              className="inline-flex items-center gap-1.5 h-11 px-4 rounded-xl bg-gold/15 hover:bg-gold/25 border border-gold/40 text-sm font-bold text-gold-soft transition-colors"
+            >
+              <span className="text-sm leading-none" aria-hidden="true">🎁</span>
+              <span>2026 결산 보기</span>
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={onCopy}
+            className="inline-flex items-center gap-1.5 h-11 px-4 rounded-xl bg-white/[0.04] hover:bg-white/[0.09] border border-line text-sm font-semibold text-slate-200 transition-colors"
+          >
+            {copied ? <Check className="w-3.5 h-3.5 text-emerald-400" /> : <Link2 className="w-3.5 h-3.5 text-brand-soft" />}
+            {copied ? '복사됨!' : '링크 복사'}
+          </button>
+          <div className="w-full sm:ml-auto sm:w-72">
+            <PlayerSearchSelect
+              players={allPlayers}
+              selectedId={selectedPlayer.id}
+              onSelect={(id, type) => {
+                setSelectedPlayerId(id, type);
+              }}
+              placeholder="다른 선수 검색 전환..."
+            />
+          </div>
+        </div>
+      )}
+    </div>
   );
 }

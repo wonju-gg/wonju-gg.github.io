@@ -225,7 +225,8 @@ export function AppHeader({
             <Trophy className="w-5 h-5 text-slate-950" />
           </button>
 
-          <div className="relative flex-1" ref={searchRef}>
+          {/* PC에서 검색창이 1140px까지 늘어나던 문제 → 최대 520px 로 제한(나머지는 우측 버튼 쪽 여백) */}
+          <div className="relative flex-1 max-w-[520px]" ref={searchRef}>
             <Search className="w-4 h-4 sm:w-4.5 sm:h-4.5 text-ink-3 absolute left-3.5 sm:left-4 top-1/2 -translate-y-1/2 pointer-events-none" />
             <input
               ref={searchInputRef}
@@ -434,7 +435,7 @@ export function AppHeader({
             )}
           </div>
 
-          <div className="hidden sm:flex items-center gap-2 shrink-0">
+          <div className="hidden sm:flex items-center gap-2 shrink-0 sm:ml-auto">
             <button
               onClick={onOpenTierGuide}
               className="inline-flex h-11 items-center gap-1.5 px-4 rounded-xl bg-white/[0.05] border border-line hover:bg-white/[0.1] hover:border-white/20 text-sm font-semibold text-slate-100 transition-colors"
@@ -575,21 +576,38 @@ export function MobileBottomNav({
 export function PageHero({
   title,
   subtitle,
+  subtitleMobile,
   children,
-  hideChildrenOnMobile = false
+  hideChildrenOnMobile = false,
+  compactOnMobile = false
 }: {
   title: string;
   subtitle: string;
+  /** 모바일(<640px)에서만 쓰는 짧은 부제(1줄) — 생략하면 subtitle 그대로 */
+  subtitleMobile?: string;
   children?: ReactNode;
   /** 모바일(<640px)에서 하단 배지를 숨겨 히어로를 더 슬림하게 (예: 팀 전력) */
   hideChildrenOnMobile?: boolean;
+  /** 모바일(<640px)에서 상하 여백을 더 조여 히어로 높이를 줄인다 (기록실 첫 화면 순위 노출용) */
+  compactOnMobile?: boolean;
 }) {
   return (
     <section className="hero-banner border-b border-line/70">
       {/* 모바일 히어로 슬림화 (2026-12-24): 상하 여백·제목·부제를 컴팩트하게 줄여 첫 화면에 핵심 지표가 더 빨리 올라온다 */}
-      <div className="max-w-[1500px] mx-auto px-4 pt-4 pb-4 sm:pt-14 sm:pb-16">
+      <div
+        className={`max-w-[1500px] mx-auto px-4 sm:pt-14 sm:pb-16 ${
+          compactOnMobile ? 'pt-2 pb-2' : 'pt-4 pb-4'
+        }`}
+      >
         <h1 className="text-[21px] sm:text-[32px] font-bold text-white tracking-tight leading-tight">{title}</h1>
-        <p className="mt-1.5 text-xs sm:text-[15px] sm:mt-2.5 text-ink-2 max-w-xl leading-snug sm:leading-relaxed">{subtitle}</p>
+        {subtitleMobile ? (
+          <>
+            <p className="sm:hidden mt-1 text-xs text-ink-2 leading-snug">{subtitleMobile}</p>
+            <p className="hidden sm:block mt-2.5 text-[15px] text-ink-2 max-w-xl leading-relaxed">{subtitle}</p>
+          </>
+        ) : (
+          <p className="mt-1.5 text-xs sm:text-[15px] sm:mt-2.5 text-ink-2 max-w-xl leading-snug sm:leading-relaxed">{subtitle}</p>
+        )}
         {children && (
           <div className={`${hideChildrenOnMobile ? 'hidden sm:flex' : 'flex'} mt-2.5 sm:mt-4 flex-wrap items-center gap-2`}>
             {children}
@@ -766,8 +784,8 @@ export function TopListCard({
                   <PlayerAvatar player={row.player} />
                   <div className="flex-1 min-w-0">
                     <div className="flex items-center gap-1.5 min-w-0">
-                      <span className="text-sm font-semibold text-white shrink-0 max-w-[104px] truncate">{row.player.name}</span>
-                      {row.note && <span className="text-[11px] text-ink-3 min-w-0 truncate">{row.note}</span>}
+                      <span className="min-w-0 max-w-full truncate text-sm font-semibold text-white sm:max-w-[104px]">{row.player.name}</span>
+                      {row.note && <span className="hidden sm:inline shrink-0 text-[11px] text-ink-3 truncate">{row.note}</span>}
                     </div>
                     <div className="mt-0.5 flex items-center min-w-0">
                       <TeamBadge team={row.team} />

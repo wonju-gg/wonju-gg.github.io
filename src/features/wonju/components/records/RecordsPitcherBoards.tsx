@@ -44,8 +44,8 @@ export function RecordsPitcherBoards({
               {autoSwitchedNote}
             </p>
           )}
-          <section className="bg-card rounded-2xl p-4 sm:p-5 min-w-0 scroll-mt-3 sm:scroll-mt-[64px]" data-records-card>
-            <div className="flex items-center justify-between gap-2 mb-3">
+          <section className="bg-card rounded-2xl p-3 sm:p-5 min-w-0 scroll-mt-3 sm:scroll-mt-[64px]" data-records-card>
+            <div className="flex items-center justify-between gap-2 mb-2 sm:mb-3">
               <h2 className="text-[17px] sm:text-lg font-bold text-white tracking-tight">
                 {year}년 {meta.league}
               </h2>
@@ -96,8 +96,8 @@ export function RecordsPitcherBoards({
       )}
 
       {mode === 'leaders' && (
-        <section className="bg-card rounded-2xl p-4 sm:p-5 scroll-mt-3 sm:scroll-mt-[64px]" data-records-card>
-          <div className="flex items-center justify-between gap-2 mb-3">
+        <section className="bg-card rounded-2xl p-3 sm:p-5 scroll-mt-3 sm:scroll-mt-[64px]" data-records-card>
+          <div className="flex items-center justify-between gap-2 mb-2 sm:mb-3">
             <h2 className="text-[17px] sm:text-lg font-bold text-white tracking-tight">
               {meta.league} 역대 연도별 {pitcherCategory.label} 1위
             </h2>
@@ -117,8 +117,8 @@ export function RecordsPitcherBoards({
       )}
 
       {mode === 'career' && (
-        <section className="bg-card rounded-2xl p-4 sm:p-5 scroll-mt-3 sm:scroll-mt-[64px]" data-records-card>
-          <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
+        <section className="bg-card rounded-2xl p-3 sm:p-5 scroll-mt-3 sm:scroll-mt-[64px]" data-records-card>
+          <div className="flex flex-wrap items-center justify-between gap-2 mb-2 sm:mb-3">
             <h2 className="text-[17px] sm:text-lg font-bold text-white tracking-tight">
               {meta.league} 원주 리그 통산 {pitcherCategory.label} 순위
             </h2>

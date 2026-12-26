@@ -226,8 +226,10 @@ function LeaderboardView({
   onOpenSchedule,
   basisDate
 }: LeaderboardViewProps) {
-  const [batterTopTab, setBatterTopTab] = useState<'북원' | '영서'>('북원');
-  const [pitcherTopTab, setPitcherTopTab] = useState<'북원' | '영서'>('북원');
+  // TOP 4 카드 리그 — 하단 필터바 리그(leagueFilter: 북원리그/영서리그)와 하나의 상태를 공유한다.
+  // 2026-12-26: 필터를 영서로 바꿔도 TOP 4 가 북원에 남던 문제 수정 (카드 탭 ↔ 필터 바 양방향 동기화)
+  const topLeague: '북원' | '영서' = leagueFilter === '영서리그' ? '영서' : '북원';
+  const changeTopLeague = (id: string) => setLeagueFilter(id === '영서' ? '영서리그' : '북원리그');
   const [milestoneTab, setMilestoneTab] = useState<'북원' | '영서'>('북원');
   const [milestoneOpen, setMilestoneOpen] = useState(false);
   const [mobileFiltersOpen, setMobileFiltersOpen] = useState(false);
@@ -286,9 +288,12 @@ function LeaderboardView({
     { id: '영서', label: '영서 (3부)' }
   ];
 
-  const topBatterRows = dashboardTop4?.batters?.[batterTopTab] ?? topHighlights.topBatters.slice(0, 4);
-  const topPitcherRows = dashboardTop4?.pitchers?.[pitcherTopTab] ?? topHighlights.topPitchers.slice(0, 4);
+  const topBatterRows = dashboardTop4?.batters?.[topLeague] ?? topHighlights.topBatters.slice(0, 4);
+  const topPitcherRows = dashboardTop4?.pitchers?.[topLeague] ?? topHighlights.topPitchers.slice(0, 4);
   const topSeasonLabel = dashboardTop4?.season || '2026';
+  // 타이틀에 선택 리그를 명확히 표시 (예: `2026 영서 타자 TOP 4`)
+  const batterTopTitle = `${topSeasonLabel} ${topLeague} 타자 TOP 4`;
+  const pitcherTopTitle = `${topSeasonLabel} ${topLeague} 투수 TOP 4`;
 
   const batterBadgeTip =
     'W-Score(티어 점수)는 타자의 경우 EB-wOBA(출루·장타·선구안 종합), 투수의 경우 FIP7·ERA7·WHIP·이닝을 연도·리그 평균에 맞춰 0~100점으로 바꾼 값입니다. 50점이 평균입니다.';
@@ -558,26 +563,26 @@ function LeaderboardView({
               {isLgViewport ? (
                 <>
                   <TopListCard
-                    title={`${topSeasonLabel} 타자 TOP 4`}
+                    title={batterTopTitle}
                     badge="W-Score · 공식규정"
                     badgeTip={batterBadgeTip}
                     valueLabel="티어 · W-Score"
                     tabs={topTabs}
-                    activeTab={batterTopTab}
-                    onTabChange={(id) => setBatterTopTab(id as '북원' | '영서')}
+                    activeTab={topLeague}
+                    onTabChange={changeTopLeague}
                     onOpen={openPlayerProfile}
                     rows={batterTopRows}
                   />
 
                   {pitchers.length > 0 && (
                     <TopListCard
-                      title={`${topSeasonLabel} 투수 TOP 4`}
+                      title={pitcherTopTitle}
                       badge="W-Score · 공식규정"
                       badgeTip={pitcherBadgeTip}
                       valueLabel="티어 · W-Score"
                       tabs={topTabs}
-                      activeTab={pitcherTopTab}
-                      onTabChange={(id) => setPitcherTopTab(id as '북원' | '영서')}
+                      activeTab={topLeague}
+                      onTabChange={changeTopLeague}
                       onOpen={openPlayerProfile}
                       rows={pitcherTopRows}
                     />
@@ -586,9 +591,7 @@ function LeaderboardView({
               ) : (
                 <TopListCard
                   title={
-                    topKind === 'BATTER' || pitchers.length === 0
-                      ? `${topSeasonLabel} 타자 TOP 4`
-                      : `${topSeasonLabel} 투수 TOP 4`
+                    topKind === 'BATTER' || pitchers.length === 0 ? batterTopTitle : pitcherTopTitle
                   }
                   badge="W-Score · 공식규정"
                   badgeTip={topKind === 'BATTER' || pitchers.length === 0 ? batterBadgeTip : pitcherBadgeTip}
@@ -608,12 +611,8 @@ function LeaderboardView({
                     setTopKind(next);
                   }}
                   tabs={topTabs}
-                  activeTab={topKind === 'BATTER' ? batterTopTab : pitcherTopTab}
-                  onTabChange={(id) =>
-                    topKind === 'BATTER'
-                      ? setBatterTopTab(id as '북원' | '영서')
-                      : setPitcherTopTab(id as '북원' | '영서')
-                  }
+                  activeTab={topLeague}
+                  onTabChange={changeTopLeague}
                   onOpen={openPlayerProfile}
                   rows={topKind === 'BATTER' || pitchers.length === 0 ? batterTopRows : pitcherTopRows}
                 />

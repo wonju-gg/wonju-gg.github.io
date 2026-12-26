@@ -380,9 +380,9 @@ export default function GoldGloveView({ onOpenPlayer }: Props) {
                     triggerContent={
                       <span className="font-mono font-black tabular-nums text-amber-100">{season} 시즌</span>
                     }
-                    className="flex-1 min-w-0 h-11 rounded-xl bg-slate-950/80 border border-amber-300/25 px-3.5 text-sm font-bold text-white hover:border-amber-300/50"
+                    className="flex-1 min-w-0 sm:max-w-[260px] h-11 rounded-xl bg-slate-950/80 border border-amber-300/25 px-3.5 text-sm font-bold text-white hover:border-amber-300/50"
                   />
-                  <div className="inline-flex bg-slate-950/80 border border-slate-700/60 rounded-xl p-0.5 shrink-0">
+                  <div className="inline-flex bg-slate-950/80 border border-slate-700/60 rounded-xl p-0.5 shrink-0 sm:ml-auto">
                     <button
                       type="button"
                       data-testid="gg-view-ground"

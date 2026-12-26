@@ -1461,6 +1461,8 @@ def main() -> int:
         "by_pos": Counter(), "by_type": Counter(), "by_inning": Counter(),
     }
     stadium_acc: dict[str, dict[str, Any]] = {}
+    # 구장별 홈런 분류 [장외홈런, 그라운드홈런] — 태장 1~4구장 비교 보드의 '장외홈런 비율' 실측용
+    stadium_hr_acc: dict[str, list[int]] = defaultdict(lambda: [0, 0])
     field_avail: dict[str, Counter[str]] = defaultdict(Counter)
     hr_breakdown_acc: dict[tuple[str, str, str], list[int]] = defaultdict(lambda: [0, 0])
 
@@ -1871,6 +1873,9 @@ def main() -> int:
                                 error_acc["by_type"][pa["err_type"]] += 1
                             error_acc["by_inning"][str(pa["inning"])] += 1
 
+                        if pa["outcome"] == "HR" and stadium_norm and not is_forfeit_cand:
+                            stadium_hr_acc[stadium_norm][1 if "ITPHR" in pa["flags"] else 0] += 1
+
                         if pid:
                             add_spray(spray_acc[pid], yr_key, pa)
                             add_spray(spray_acc[pid], "career", pa)
@@ -2097,6 +2102,7 @@ def main() -> int:
     for sk, s in sorted(stadium_acc.items()):
         g_cnt = s["games"]
         inn_cnt = s["innings"]
+        hr_otf, hr_ground = stadium_hr_acc.get(sk, [0, 0])
         stadiums_out[sk] = {
             "stadium": s["stadium"],
             "stadium_norm": sk,
@@ -2119,6 +2125,9 @@ def main() -> int:
             "extra_pct": safe_div(s["extra"] * 100.0, g_cnt, 1),
             "unearned_pct": safe_div((s["pit_r"] - s["pit_er"]) * 100.0, s["pit_r"], 1) if s["pit_r"] > 0 else None,
             "time_buckets": dict(s["time_buckets"]),
+            "hr_otf": hr_otf,
+            "hr_ground": hr_ground,
+            "hr_otf_pct": safe_div(hr_otf * 100.0, hr_otf + hr_ground, 1) if (hr_otf + hr_ground) > 0 else None,
         }
     write_json_pair("stadiums.json", stadiums_out)
 

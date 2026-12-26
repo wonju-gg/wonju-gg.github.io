@@ -26,6 +26,7 @@ import { RecordsControls } from './records/RecordsControls';
 import { RecordsBatterBoards } from './records/RecordsBatterBoards';
 import { RecordsPitcherBoards } from './records/RecordsPitcherBoards';
 import { RecordsTeamTitlesBoard } from './records/RecordsTeamTitlesBoard';
+import { RecordsStadiumCompare } from './records/RecordsStadiumCompare';
 import { RecordsPlayoffSummary } from './records/RecordsPlayoffSummary';
 import { HallOfFamePanel } from './HallOfFamePanel';
 import { RecordsSkeleton } from './Skeleton';
@@ -317,6 +318,8 @@ export default function RecordsView({
 
         {/* 구단 수비 · 팀워크 타이틀 보드 (시즌 5관왕 스포트라이트 + 다관왕 명예의 전당 + 연도 매트릭스) */}
         <RecordsTeamTitlesBoard gameMl={gameMl} />
+        {/* 태장 1~4구장 비교 (파크 팩터) — 구장별 득점·홈런·안타·실책·콜드·장외홈런 비율 */}
+        <RecordsStadiumCompare />
         <RecordsPlayoffSummary playoffSummary={playoffSummary} onOpenPlayer={onOpenPlayer} />
           </>
         )}

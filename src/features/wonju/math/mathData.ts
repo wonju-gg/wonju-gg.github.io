@@ -359,6 +359,10 @@ export interface StadiumSummary {
   cold_pct: number | null;
   extra_pct: number | null;
   unearned_pct: number | null;
+  /** 구장별 홈런 분류 실측 (장외홈런·그라운드홈런·장외 비율 %) */
+  hr_otf?: number;
+  hr_ground?: number;
+  hr_otf_pct?: number | null;
 }
 
 export interface SprayBucket {

@@ -1196,7 +1196,12 @@ export default function GoldGloveView({ onOpenPlayer }: Props) {
                   <b className="font-extrabold text-amber-200">채점</b> — 공격(출루·장타력 + 출전 기여) + 수비(실책 억제) 합산{' '}
                   <b className="text-white">100점 만점</b>
                   <span className="block pl-3 text-[11px] text-slate-400">
-                    비중: 지명타자 100:0 · 1루·외야 70:30 · 포수·내야 60:40 · 투수 85:15
+                    {/* 모바일(<sm): 구분자 `·` 를 숨기고 두 덩어리로 쌓아, 줄 끝에 `·` 가 매달리지 않게 한다 */}
+                    <span className="flex flex-col sm:flex-row sm:flex-wrap sm:items-center gap-y-0.5 sm:gap-x-1">
+                      <span className="whitespace-nowrap">비중: 지명타자 100:0 · 1루·외야 70:30</span>
+                      <span aria-hidden="true" className="hidden sm:inline text-ink-3/60">·</span>
+                      <span className="whitespace-nowrap">포수·내야 60:40 · 투수 85:15</span>
+                    </span>
                   </span>
                 </p>
                 <p>

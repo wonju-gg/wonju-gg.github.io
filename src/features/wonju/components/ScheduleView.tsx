@@ -544,9 +544,16 @@ export default function ScheduleView() {
         {/* 하단 안내 */}
         <section className="bg-card/60 border border-line/60 rounded-2xl px-3.5 py-3 text-[11px] text-ink-3 leading-relaxed">
           <p className="flex flex-wrap items-center gap-x-2 gap-y-1">
-            <span>매주 월요일 아침 자동 점검으로 2027 공식 일정을 반영합니다. 구장·시간이 변경되면 공식 공지가 기준이며, 날씨는 Open-Meteo 16일 예보 기준입니다.</span>
+            <span>
+              매주 월요일 아침 자동 점검으로 2027 공식 일정을 반영합니다.{' '}
+              {/* `구장·시간이` 는 한 덩어리(nowrap) — 줄이 바뀌어 `구장·` 처럼 `·` 가 줄 끝에 매달리지 않는다 */}
+              <span className="whitespace-nowrap">구장·시간이</span> 변경되면 공식 공지가 기준이며, 날씨는 Open-Meteo 16일 예보 기준입니다.
+            </span>
             {updatedLabel && (
-              <span className="text-ink-3 whitespace-nowrap">· 최근 반영 {updatedLabel}</span>
+              <span className="text-ink-3 whitespace-nowrap">
+                <span aria-hidden="true" className="hidden sm:inline">· </span>
+                최근 반영 {updatedLabel}
+              </span>
             )}
           </p>
         </section>

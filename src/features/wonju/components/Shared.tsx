@@ -1,4 +1,5 @@
 import {
+  Fragment,
   useEffect,
   useLayoutEffect,
   useMemo,
@@ -362,6 +363,10 @@ export function MethodologyDetails({
 /**
  * 원주 리그 통산 범위 · 기준일 1줄 각주.
  * 긴 사설 없이 "무엇을 합산했는지(정규리그/PO)"와 "언제 기준인지"만 초슬림으로 표시한다.
+ *
+ * 구분자 `·` 줄바꿈 처리(2026-12-27):
+ *   · 모바일(<md): `·` 를 숨기고 덩어리마다 한 줄로 쌓아 — 줄 앞/줄 끝에 `·` 가 매달리지 않는다.
+ *   · md+      : 한 줄에 `·` 구분자로 이어 붙이고, 폭이 모자라면 덩어리 단위로만 줄바꿈한다.
  */
 export function OfficialBasisNote({
   scope = OFFICIAL_CAREER_SCOPE,
@@ -375,14 +380,24 @@ export function OfficialBasisNote({
   className?: string;
 }) {
   const date = formatBasisDate(basisDate);
+  const split = (s: string) => s.split('·').map((part) => part.trim()).filter(Boolean);
+  const parts = split(scope);
+  const [first, ...rest] = parts.length ? parts : [scope];
+  const tail = [...rest, ...(extra ? split(extra) : []), ...(date ? [`기준일 ${date}`] : [])];
   return (
     <p
       data-testid="official-basis-note"
       className={`rounded-lg border border-amber-300/20 bg-amber-300/[0.06] px-2.5 py-1.5 text-[11px] leading-snug text-ink-2 ${className}`}
     >
-      <strong className="font-extrabold text-amber-200">원주 리그 통산</strong> = {scope}
-      {extra ? ` · ${extra}` : ''}
-      {date ? ` · 기준일 ${date}` : ''}
+      <span className="block md:inline">
+        <strong className="font-extrabold text-amber-200">원주 리그 통산</strong> = {first}
+      </span>
+      {tail.map((part, i) => (
+        <Fragment key={i}>
+          <span aria-hidden="true" className="hidden md:inline text-ink-3/60"> · </span>
+          <span className="block md:inline">{part}</span>
+        </Fragment>
+      ))}
     </p>
   );
 }

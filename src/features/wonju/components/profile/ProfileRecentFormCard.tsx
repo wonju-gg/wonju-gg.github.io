@@ -100,7 +100,11 @@ export function ProfileRecentFormCard({
           </h2>
           <p className="mt-1 text-xs sm:text-[13px] font-semibold text-slate-200 tabular-nums">
             {summaryText}
-            <span className="ml-1.5 font-normal text-ink-3">· {detailText}</span>
+            {/* 모바일(<sm): `·` 없이 다음 줄로 내려 별도 표시 — 줄 앞에 `·` 가 매달리지 않는다 */}
+            <span className="block sm:inline sm:ml-1.5 font-normal text-ink-3">
+              <span aria-hidden="true" className="hidden sm:inline">· </span>
+              {detailText}
+            </span>
           </p>
         </div>
       </div>

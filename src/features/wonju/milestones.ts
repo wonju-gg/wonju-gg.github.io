@@ -316,7 +316,9 @@ export function computePlayerBadges({
 export function buildUpcomingMilestonesBoard(
   batters: any[],
   pitchers: any[],
-  latestYear: number
+  latestYear: number,
+  /** 현재 보고 있는 포지션(타자/투수) — 지정하면 그 포지션의 마일스톤만 모은다. */
+  onlyType?: 'BATTER' | 'PITCHER'
 ): { 북원: UpcomingMilestoneEntry[]; 영서: UpcomingMilestoneEntry[] } {
   const activeMinYear = latestYear - Math.max(0, (MILESTONE_RULES.activeCutoffSeasons || 2) - 1);
   const result: { 북원: UpcomingMilestoneEntry[]; 영서: UpcomingMilestoneEntry[] } = {
@@ -364,8 +366,8 @@ export function buildUpcomingMilestonesBoard(
     }
   };
 
-  scanPool(batters, 'BATTER');
-  scanPool(pitchers, 'PITCHER');
+  if (!onlyType || onlyType === 'BATTER') scanPool(batters, 'BATTER');
+  if (!onlyType || onlyType === 'PITCHER') scanPool(pitchers, 'PITCHER');
 
   for (const fam of ['북원', '영서'] as const) {
     result[fam].sort(

@@ -353,7 +353,7 @@ export default function App() {
       <footer className="border-t border-line/80 bg-canvas/85 mt-8 sm:mt-10">
         <div className="max-w-[1500px] mx-auto px-3 sm:px-4 py-4 space-y-2 text-[11px] text-ink-3 text-center">
           <div className="flex flex-col sm:flex-row flex-wrap items-center justify-center gap-x-1.5 gap-y-0.5">
-            <span>WONJU.GG · 북원리그 2부 · 영서리그 3부</span>
+            <span className="whitespace-nowrap">WONJU.GG · 북원리그 2부 · 영서리그 3부</span>
           </div>
           <div className="flex flex-wrap items-center justify-center gap-x-3 gap-y-2">
             {/* 모바일에서는 상단 헤더 대신 여기서 TODAY/ALL 조회수를 보여준다 */}
@@ -362,31 +362,45 @@ export default function App() {
               {lastUpdated ? `최근 업데이트 ${lastUpdated.slice(0, 10)}` : '정적 기록 엔진'}
             </span>
           </div>
-          <p className="text-[11px] text-ink-3/85 leading-relaxed text-center max-w-2xl mx-auto">
-            <span className="inline-block">원주시야구소프트볼협회 비공식 기록실</span>
-            <span className="mx-1.5 text-ink-3/60">·</span>
-            <span className="inline-block">출처: 게임원 공개 기록</span>
-            <span className="mx-1.5 text-ink-3/60">·</span>
-            <button
-              type="button"
-              onClick={openFeedbackModal}
-              data-testid="footer-feedback-link"
-              className="inline-block -mx-1 px-1 rounded-md font-bold text-brand-soft underline underline-offset-2 decoration-brand/70 hover:text-white transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gold/70"
-            >
-              기록 정정·의견 보내기
-            </button>
+          {/* 구분자 `·` 는 줄 끝에 매달리지 않도록 뒤 항목과 한 덩어리(whitespace-nowrap)로 묶는다 */}
+          <p
+            data-testid="footer-credit-line"
+            className="text-[11px] text-ink-3/85 leading-relaxed text-center max-w-2xl mx-auto"
+          >
+            <span className="inline-block whitespace-nowrap">원주시야구소프트볼협회 비공식 기록실</span>{' '}
+            <span className="inline-block whitespace-nowrap">
+              <span aria-hidden="true" className="text-ink-3/60">·</span>{' '}
+              <span>출처: 게임원 공개 기록</span>
+            </span>{' '}
+            <span className="inline-block whitespace-nowrap">
+              <span aria-hidden="true" className="text-ink-3/60">·</span>{' '}
+              <button
+                type="button"
+                onClick={openFeedbackModal}
+                data-testid="footer-feedback-link"
+                className="inline-block -mx-1 px-1 rounded-md font-bold text-brand-soft underline underline-offset-2 decoration-brand/70 hover:text-white transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gold/70"
+              >
+                기록 정정·의견 보내기
+              </button>
+            </span>
           </p>
           <p
             data-testid="footer-official-basis"
-            className="text-[11px] text-ink-3/80 leading-relaxed text-center max-w-2xl mx-auto"
+            className="text-[11px] text-ink-3/80 leading-relaxed text-center max-w-3xl mx-auto"
           >
-            <strong className="font-bold text-amber-200/85">원주 리그 통산</strong> = 원주시 정규리그 공식 시즌표 {seasonSpanLabel} (2010 제외 · 몰수 제외)
-            <span className="mx-1.5 text-ink-3/60">·</span>
-            포스트시즌(2011~2026)은 별도 표기
+            <span className="inline-block whitespace-nowrap">
+              <strong className="font-bold text-amber-200/85">원주 리그 통산</strong> = 원주시 정규리그 공식 시즌표 {seasonSpanLabel}
+            </span>{' '}
+            <span className="inline-block whitespace-nowrap">(2010 제외 · 몰수 제외)</span>{' '}
+            <span className="inline-block whitespace-nowrap">
+              <span aria-hidden="true" className="text-ink-3/60">·</span>{' '}포스트시즌(2011~2026)은 별도 표기
+            </span>
             {formatBasisDate(lastUpdated) ? (
               <>
-                <span className="mx-1.5 text-ink-3/60">·</span>
-                <span className="whitespace-nowrap">기준일 {formatBasisDate(lastUpdated)}</span>
+                {' '}
+                <span className="inline-block whitespace-nowrap">
+                  <span aria-hidden="true" className="text-ink-3/60">·</span>{' '}기준일 {formatBasisDate(lastUpdated)}
+                </span>
               </>
             ) : null}
           </p>
@@ -395,7 +409,7 @@ export default function App() {
 
       <MobileBottomNav activeView={activeView} onChangeView={setActiveView} />
       <GlossaryModal open={showGlossary} onClose={() => setShowGlossary(false)} />
-      <TierGuideModal open={showTierGuide} onClose={() => setShowTierGuide(false)} />
+      <TierGuideModal open={showTierGuide} onClose={() => setShowTierGuide(false)} position={positionTab} />
       <FeedbackFab />
     </div>
   );

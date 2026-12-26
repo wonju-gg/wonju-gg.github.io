@@ -418,31 +418,34 @@ function LeaderboardView({
       </span>
     ) : null;
 
+  // 통산 기록 달성 임박 보드는 지금 보고 있는 포지션(타자/투수)으로 맞춰 계산한다.
+  // 2026-12-27: ?pos=PITCHER 직접 접속 시에도 타자 마일스톤(안타/득점 등)이 남던 문제 수정
+  const positionLabel = positionTab === 'PITCHER' ? '투수' : '타자';
   const upcomingMilestones = useMemo(
-    () => buildUpcomingMilestonesBoard(batters, pitchers, Number(topSeasonLabel) || 2026),
-    [batters, pitchers, topSeasonLabel]
+    () => buildUpcomingMilestonesBoard(batters, pitchers, Number(topSeasonLabel) || 2026, positionTab),
+    [batters, pitchers, topSeasonLabel, positionTab]
   );
 
   // 접힌 요약 스트립 (1줄 고정)
-  //  · 모바일: "북원 6명 임박 — 나인환·강석우·장윤수 외 3명"
-  //  · PC(sm+): "북원 6명 임박 — 나인환 통산 안타 1개 남음 · 강석우 통산 안타 1개 남음 · 장윤수 통산 득점 1점 남음"
+  //  · 모바일: "북원 투수 6명 임박 — 박건우·최호진·김민범 외 3명"
+  //  · PC(sm+): "북원 투수 6명 임박 — 박건우 통산 탈삼진 4K 남음 · 최호진 통산 투구이닝 4.1이닝 남음"
   const milestoneList = upcomingMilestones[milestoneTab] ?? [];
   const milestoneTop3 = milestoneList.slice(0, 3);
   const milestoneSummary =
     milestoneList.length > 0 ? (
       <>
         <span className="sm:hidden">
-          {`${milestoneTab} ${milestoneList.length}명 임박 — ${milestoneTop3.map((m) => m.playerName).join('·')}`}
+          {`${milestoneTab} ${positionLabel} ${milestoneList.length}명 임박 — ${milestoneTop3.map((m) => m.playerName).join('·')}`}
           {milestoneList.length > 3 ? ` 외 ${milestoneList.length - 3}명` : ''}
         </span>
         <span className="hidden sm:inline">
-          {`${milestoneTab} ${milestoneList.length}명 임박 — ${milestoneTop3
+          {`${milestoneTab} ${positionLabel} ${milestoneList.length}명 임박 — ${milestoneTop3
             .map((m) => `${m.playerName} ${m.milestoneLabel} ${m.remainingDisplay} 남음`)
             .join(' · ')}`}
         </span>
       </>
     ) : (
-      `${milestoneTab} 근접 마일스톤 후보 없음`
+      `${milestoneTab} ${positionLabel} 근접 마일스톤 후보 없음`
     );
 
   const duplicateNames = useMemo(() => {
@@ -792,7 +795,9 @@ function LeaderboardView({
                 bodyClassName="px-3.5 sm:px-4 pt-3 pb-3.5 space-y-2.5"
               >
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <span className="text-[11px] text-ink-3">최근 2시즌 활동 기준 · 다음 기록까지 남은 수치</span>
+                  <span className="text-[11px] text-ink-3" data-testid="milestones-basis">
+                    최근 2시즌 활동 기준 · {positionLabel} 기록 · 다음 기록까지 남은 수치
+                  </span>
                   <div
                     className="inline-flex bg-card-2/70 border border-line/70 p-1 rounded-xl shrink-0"
                     role="tablist"
@@ -843,7 +848,7 @@ function LeaderboardView({
                     ))}
                   </div>
                 ) : (
-                  <p className="text-xs text-ink-3 py-1">현재 선택된 리그에 근접 마일스톤 후보가 없습니다.</p>
+                  <p className="text-xs text-ink-3 py-1">현재 선택된 리그에 근접한 {positionLabel} 마일스톤 후보가 없습니다.</p>
                 )}
               </AccordionSection>
             )}
@@ -1302,7 +1307,7 @@ function LeaderboardView({
                                   </span>
                                   {crownMark(player.id)}
                                   <span className="inline-flex items-center gap-1 shrink-0">
-                                    <TierBadge tier={tier} size="sm" />
+                                    <TierBadge tier={tier} size="sm" type={positionTab} />
                                     <TierChangeBadge change={tierChangeFor(player.id, tier)} />
                                   </span>
                                   {duplicateNames.has(player.name) && (
@@ -1472,7 +1477,7 @@ function LeaderboardView({
                                   </span>
                                   {crownMark(player.id)}
                                   <span className="sm:hidden inline-flex items-center gap-1 shrink-0">
-                                    <TierBadge tier={tier} size="sm" />
+                                    <TierBadge tier={tier} size="sm" type={positionTab} />
                                     <TierChangeBadge change={tierChangeFor(player.id, tier)} />
                                   </span>
                                   {duplicateNames.has(player.name) && (
@@ -1492,7 +1497,11 @@ function LeaderboardView({
                                   {era_eligible === true && <EraAwardBadge />}
                                   {stats.officialQualified && (
                                     <span
-                                      title="리그 규정(정식경기 × 2) 타석 충족"
+                                      title={
+                                        positionTab === 'PITCHER'
+                                          ? '협회 규정이닝(팀 정식경기 × 2) 및 정식경기 1/2 이상 등판 충족'
+                                          : '리그 규정(정식경기 × 2) 타석 충족'
+                                      }
                                       className="hidden sm:inline-flex text-[11px] font-bold px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-300"
                                     >
                                       규정충족
@@ -1509,7 +1518,7 @@ function LeaderboardView({
 
                               <td className="hidden sm:table-cell py-3 px-1 text-center">
                                 <div className="inline-flex flex-col items-center gap-0.5" title={`티어 점수 ${tierScore}점 · 미국 스카우팅 ${scout2080}/80`}>
-                                  <TierBadge tier={tier} size="sm" />
+                                  <TierBadge tier={tier} size="sm" type={positionTab} />
                                   <TierChangeBadge change={tierChangeFor(player.id, tier)} />
                                   {tier !== 'UNRANKED' && (
                                     <span className="text-[11px] font-mono text-ink-3 tabular-nums">{tierScore}점</span>
@@ -1726,7 +1735,7 @@ function LeaderboardView({
                               {rank}위 <span className="text-slate-600 font-normal">· 종합 스탯 {totalPower}</span>
                             </span>
                             <span className="inline-flex items-center gap-1 shrink-0">
-                              <TierBadge tier={tier} size="sm" />
+                              <TierBadge tier={tier} size="sm" type={positionTab} />
                               <TierChangeBadge change={tierChangeFor(player.id, tier)} />
                             </span>
                           </div>

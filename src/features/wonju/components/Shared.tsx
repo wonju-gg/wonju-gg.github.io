@@ -408,7 +408,16 @@ export function rowActivateProps(onActivate: () => void, ariaLabel?: string) {
 // 4. 공통 UI 컴포넌트 (배지, 정렬 헤더, 용어 모달, 고속 검색 피커)
 // ============================================================================
 
-export function TierBadge({ tier, size = 'md' }: { tier: string; size?: 'sm' | 'md' | 'lg' }) {
+export function TierBadge({
+  tier,
+  size = 'md',
+  type
+}: {
+  tier: string;
+  size?: 'sm' | 'md' | 'lg';
+  /** 현재 화면의 포지션(타자/투수) — 지정하면 툴팁 설명을 그 포지션 문구로 맞춘다. */
+  type?: 'BATTER' | 'PITCHER';
+}) {
   const sizeClass =
     size === 'lg'
       ? 'px-3 py-1 text-sm font-extrabold tracking-wide'
@@ -417,7 +426,13 @@ export function TierBadge({ tier, size = 'md' }: { tier: string; size?: 'sm' | '
       : 'px-2.5 py-0.5 text-xs font-extrabold tracking-wide';
 
   const meta = TIER_META[(tier as TierGrade) || 'UNRANKED'] || TIER_META.UNRANKED;
-  const tip = `${tier} (${meta.title}) · ${meta.desc}`;
+  const desc =
+    type === 'PITCHER'
+      ? meta.descPitcher ?? meta.desc
+      : type === 'BATTER'
+      ? meta.descBatter ?? meta.desc
+      : meta.desc;
+  const tip = `${tier} (${meta.title}) · ${desc}`;
 
   if (tier === 'S+') {
     return (
@@ -839,7 +854,16 @@ export function PlayerSearchSelect({
   );
 }
 
-export function TierGuideModal({ open, onClose }: { open: boolean; onClose: () => void }) {
+export function TierGuideModal({
+  open,
+  onClose,
+  position
+}: {
+  open: boolean;
+  onClose: () => void;
+  /** 지금 보고 있는 포지션 — 지정하면 그 포지션 설명을 먼저 보여 준다. */
+  position?: 'BATTER' | 'PITCHER';
+}) {
   const [totalGames, setTotalGames] = useState(16);
   const [forfeitGames, setForfeitGames] = useState(0);
   const panelRef = useRef<HTMLDivElement>(null);
@@ -911,6 +935,27 @@ export function TierGuideModal({ open, onClose }: { open: boolean; onClose: () =
     { key: 'pitcher', title: '투수 상세 — 정석 투수 공식', tone: 'text-emerald-300', rows: pitcherWeights }
   ];
 
+  // 지금 보는 포지션(타자/투수) 설명을 앞에 배치 — 투수 화면에서 안내를 열었을 때 타자 설명이 먼저 나오지 않게
+  const batterScoreCard = (
+    <div key="score-batter" className="bg-card rounded-lg p-3 border border-amber-400/25">
+      <p className="text-[12px] font-bold text-amber-300">타자 · 개인 타격 실력</p>
+      <p className="text-[11px] text-ink-2 leading-relaxed mt-1">
+        안타·장타·볼넷·사구로 만든 <strong className="text-white">순수 출루·장타력(EB-wOBA)</strong>만 봅니다.
+      </p>
+      <p className="text-[11px] text-ink-3 leading-relaxed mt-0.5">타점·도루 같은 팀 상황 기록은 빼요.</p>
+    </div>
+  );
+  const pitcherScoreCard = (
+    <div key="score-pitcher" className="bg-card rounded-lg p-3 border border-emerald-400/25">
+      <p className="text-[12px] font-bold text-emerald-300">투수 · 순수 투구 실력</p>
+      <p className="text-[11px] text-ink-2 leading-relaxed mt-1">
+        <strong className="text-white">수비무관 자책(FIP7) 45% · 평균자책 30% · 이닝당 주자 15% · 이닝 10%</strong>로 봅니다.
+      </p>
+      <p className="text-[11px] text-ink-3 leading-relaxed mt-0.5">승패 운은 빼요.</p>
+    </div>
+  );
+  const scoreCards = position === 'PITCHER' ? [pitcherScoreCard, batterScoreCard] : [batterScoreCard, pitcherScoreCard];
+
   return (
     <div
       className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4"
@@ -932,7 +977,10 @@ export function TierGuideModal({ open, onClose }: { open: boolean; onClose: () =
             </div>
             <div>
               <h2 id="tier-guide-modal-title" className="text-base font-bold text-white">티어 점수 &amp; 규정 안내</h2>
-              <p className="text-[11px] text-slate-400">2008~2026 원주 기록 기준 · 50점이 평균</p>
+              <p className="text-[11px] text-slate-400">
+                2008~2026 원주 기록 기준 · 50점이 평균
+                {position ? ` · 지금 보는 화면: ${position === 'PITCHER' ? '투수' : '타자'}` : ''}
+              </p>
             </div>
           </div>
           <button
@@ -951,22 +999,7 @@ export function TierGuideModal({ open, onClose }: { open: boolean; onClose: () =
               <h3 className="text-sm font-extrabold text-white">1. 점수는 어떻게 매기나요?</h3>
               <span className="text-[11px] font-bold px-2 py-0.5 rounded bg-brand/20 text-brand-soft">50점이 평균</span>
             </div>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-              <div className="bg-card rounded-lg p-3 border border-amber-400/25">
-                <p className="text-[12px] font-bold text-amber-300">타자 · 개인 타격 실력</p>
-                <p className="text-[11px] text-ink-2 leading-relaxed mt-1">
-                  안타·장타·볼넷·사구로 만든 <strong className="text-white">순수 출루·장타력(EB-wOBA)</strong>만 봅니다.
-                </p>
-                <p className="text-[11px] text-ink-3 leading-relaxed mt-0.5">타점·도루 같은 팀 상황 기록은 빼요.</p>
-              </div>
-              <div className="bg-card rounded-lg p-3 border border-emerald-400/25">
-                <p className="text-[12px] font-bold text-emerald-300">투수 · 순수 투구 실력</p>
-                <p className="text-[11px] text-ink-2 leading-relaxed mt-1">
-                  <strong className="text-white">수비무관 자책(FIP7) 45% · 평균자책 30% · 이닝당 주자 15% · 이닝 10%</strong>로 봅니다.
-                </p>
-                <p className="text-[11px] text-ink-3 leading-relaxed mt-0.5">승패 운은 빼요.</p>
-              </div>
-            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">{scoreCards}</div>
             <p className="text-[11px] text-ink-2 bg-card rounded-lg border border-line/60 px-3 py-2 leading-relaxed">
               경기가 적을수록 과대·과소평가를 막기 위해 평균 쪽으로 살짝 보정합니다.
             </p>

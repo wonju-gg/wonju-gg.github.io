@@ -62,7 +62,7 @@ function CompareVsHeader({
             >
               {bundle.player.name}
             </button>
-            <TierBadge tier={bundle.tier} size="sm" />
+            <TierBadge tier={bundle.tier} size="sm" type={compareType} />
           </div>
           <div className={`mt-1.5 flex items-center gap-1.5 flex-wrap ${right ? 'justify-end' : ''}`}>
             <TeamBadge team={bundle.team} />
@@ -538,7 +538,7 @@ export default function CompareView({
                         {compareData.a && (
                           <div className="flex items-center gap-2">
                             <span className="text-[11px] font-mono text-slate-300">종합 스탯 {compareData.a.totalPower}</span>
-                            <TierBadge tier={compareData.a.tier} size="sm" />
+                            <TierBadge tier={compareData.a.tier} size="sm" type={compareType} />
                           </div>
                         )}
                       </div>
@@ -609,7 +609,7 @@ export default function CompareView({
                         {compareData.b && (
                           <div className="flex items-center gap-2">
                             <span className="text-[11px] font-mono text-slate-300">종합 스탯 {compareData.b.totalPower}</span>
-                            <TierBadge tier={compareData.b.tier} size="sm" />
+                            <TierBadge tier={compareData.b.tier} size="sm" type={compareType} />
                           </div>
                         )}
                       </div>

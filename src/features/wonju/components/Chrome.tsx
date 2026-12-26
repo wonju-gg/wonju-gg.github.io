@@ -813,7 +813,9 @@ export function TopListCard({
                   </div>
                   <div className={`${valueColClass} shrink-0 flex flex-col items-end justify-center`}>
                     <div className="inline-flex items-center gap-1.5">
-                      {row.tier && <TierBadge tier={row.tier} size="sm" />}
+                      {row.tier && (
+                        <TierBadge tier={row.tier} size="sm" type={row.player?.type === 'PITCHER' ? 'PITCHER' : 'BATTER'} />
+                      )}
                       <span className="text-[15px] font-bold text-white tabular-nums">{row.value}</span>
                     </div>
                     {row.subValue && (
@@ -893,7 +895,7 @@ export function TopListCard({
                     <div className="rounded-xl bg-card-2/80 border border-line/70 px-3 py-3">
                       <p className="text-xs text-ink-3">티어</p>
                       <div className="mt-1.5">
-                        <TierBadge tier={previewRow.tier} size="md" />
+                        <TierBadge tier={previewRow.tier} size="md" type={p.type === 'PITCHER' ? 'PITCHER' : 'BATTER'} />
                       </div>
                     </div>
                   )}

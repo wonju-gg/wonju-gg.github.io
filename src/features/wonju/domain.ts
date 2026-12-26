@@ -712,12 +712,23 @@ export const PITCHER_SCORE_THRESHOLDS: Record<Exclude<TierGrade, 'C' | 'UNRANKED
 
 export const TIER_META: Record<
   TierGrade,
-  { title: string; badge: string; desc: string; scoutRange: string }
+  {
+    title: string;
+    badge: string;
+    desc: string;
+    /** 현재 화면이 타자일 때 툴팁 설명 (미지정 시 desc) */
+    descBatter?: string;
+    /** 현재 화면이 투수일 때 툴팁 설명 (미지정 시 desc) */
+    descPitcher?: string;
+    scoutRange: string;
+  }
 > = {
   'S+': {
     title: '챌린저 · 초월 레전드',
     badge: '상위 3%',
     desc: '원주 리그를 지배하는 압도적 에이스·거포 등급',
+    descBatter: '원주 리그를 지배하는 압도적 거포 등급',
+    descPitcher: '원주 리그를 지배하는 압도적 에이스 등급',
     scoutRange: '75–80'
   },
   S: {
@@ -730,6 +741,8 @@ export const TIER_META: Record<
     title: '다이아 · 올스타',
     badge: '상위 18%',
     desc: '어느 팀에 가도 중심 타선·선발 에이스급',
+    descBatter: '어느 팀에 가도 중심 타선급',
+    descPitcher: '어느 팀에 가도 선발 에이스급',
     scoutRange: '63–68'
   },
   A: {
@@ -760,6 +773,8 @@ export const TIER_META: Record<
     title: '표본 수집중',
     badge: '규정 미달',
     desc: '시즌 공식 규정(정식경기×2·투수 1/2 등판) 또는 통산 기준(300타석·60이닝) 충족 후 티어가 부여됩니다',
+    descBatter: '시즌 공식 규정타석(정식경기×2) 또는 통산 300타석 충족 후 티어가 부여됩니다',
+    descPitcher: '시즌 공식 규정이닝(정식경기×2) 및 정식경기 1/2 이상 등판 또는 통산 60이닝 충족 후 티어가 부여됩니다',
     scoutRange: '—'
   }
 };

@@ -211,7 +211,7 @@ export function ProfileHeroCard({
             <h1 className="text-2xl sm:text-3xl font-bold text-white tracking-tight leading-none">
               {selectedPlayer.name}
             </h1>
-            <TierBadge tier={profileData.tier} size="lg" />
+            <TierBadge tier={profileData.tier} size="lg" type={selectedPlayer.type === "PITCHER" ? "PITCHER" : "BATTER"} />
             <TierChangeBadge change={tierChange} />
             {teams.length > 0 && (
               <button

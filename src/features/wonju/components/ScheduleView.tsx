@@ -1,27 +1,17 @@
 import { useEffect, useMemo, useState } from 'react';
+import { CalendarDays, Star } from 'lucide-react';
 import {
-  CalendarDays,
-  CalendarPlus,
-  ExternalLink,
-  MapPin,
-  Star
-} from 'lucide-react';
-import {
-  DEMO_SCHEDULE,
   DEMO_SCHEDULE_GAMES,
-  SCHEDULE_LEAGUE_META,
+  SCHEDULE_LEAGUE_LABEL,
   SCHEDULE_LEAGUE_TABS,
-  SCHEDULE_SOURCE_URL,
   SCHEDULE_STATUS_LABEL,
   collectScheduleTeams,
-  downloadScheduleIcs,
   formatScheduleDateKo,
   groupScheduleGames,
   loadMyTeam,
   pickNextGame,
   saveMyTeam,
   stadiumLabel,
-  stadiumMapUrl,
   type ScheduleGame,
   type ScheduleLeague,
   type ScheduleLeagueTab,
@@ -33,22 +23,23 @@ import { CustomSelectSheet } from './CustomSelectSheet';
 
 // ============================================================================
 // 2027 경기일정 — A안(하단 내비 5칸 유지 · 홈/헤더에서 진입하는 독립 화면)
-//   · 리그 탭 [전체 | 북원(2부) | 영서(3부)]
+//   · 리그 탭 [전체 | 북원 | 영서]
 //   · 내 팀 고정(localStorage) → '내 팀 다음 경기' 하이라이트 카드
-//   · 구장은 태장 1~4구장만 (탭 → 네이버지도 '태장야구장 N구장 원주' 검색)
-//   · 경기별 캘린더 추가(.ics · 60분 전 알림)
+//   · 구장은 태장 1~4구장만 (텍스트 배지)
 //   · 미리보기 모드(?view=schedule&demo=1)는 실제 2027 일정이 아닌 예시
 // ============================================================================
 
 function LeagueBadge({ league }: { league: ScheduleLeague }) {
-  const meta = SCHEDULE_LEAGUE_META[league];
   const cls =
     league === 'bukwon'
       ? 'bg-sky-500/15 text-sky-200 ring-1 ring-sky-400/30'
       : 'bg-emerald-500/15 text-emerald-200 ring-1 ring-emerald-400/30';
   return (
-    <span className={`inline-flex items-center px-1.5 py-0.5 rounded-md text-[11px] font-extrabold leading-none whitespace-nowrap ${cls}`}>
-      {meta.badge} · {meta.full}
+    <span
+      data-testid="schedule-league-badge"
+      className={`inline-flex items-center px-1.5 py-0.5 rounded-md text-[11px] font-extrabold leading-none whitespace-nowrap ${cls}`}
+    >
+      {SCHEDULE_LEAGUE_LABEL[league]}
     </span>
   );
 }
@@ -66,35 +57,14 @@ function StatusBadge({ game }: { game: ScheduleGame }) {
   );
 }
 
-function StadiumLink({ stadium }: { stadium: string }) {
+function StadiumBadge({ stadium }: { stadium: string }) {
   return (
-    <a
-      href={stadiumMapUrl(stadium)}
-      target="_blank"
-      rel="noopener noreferrer"
-      aria-label={`${stadiumLabel(stadium)} 네이버지도에서 길찾기`}
-      data-testid="schedule-stadium-link"
-      className="inline-flex items-center gap-1 h-10 px-2.5 rounded-xl bg-card-2 border border-line/70 hover:border-gold/50 text-xs font-bold text-slate-100 transition-colors whitespace-nowrap"
+    <span
+      data-testid="schedule-stadium-badge"
+      className="inline-flex items-center px-2.5 py-1 rounded-lg bg-card-2 border border-line/70 text-xs font-bold text-slate-100 whitespace-nowrap"
     >
-      <MapPin className="w-3.5 h-3.5 text-gold-soft shrink-0" aria-hidden="true" />
       {stadiumLabel(stadium)}
-      <ExternalLink className="w-3 h-3 text-ink-3 shrink-0" aria-hidden="true" />
-    </a>
-  );
-}
-
-function IcsButton({ game }: { game: ScheduleGame }) {
-  return (
-    <button
-      type="button"
-      onClick={() => downloadScheduleIcs(game)}
-      aria-label={`${game.home} vs ${game.away} 캘린더 추가 (.ics)`}
-      data-testid="schedule-ics-button"
-      className="inline-flex items-center gap-1 h-10 px-2.5 rounded-xl bg-gold/15 border border-gold/30 hover:bg-gold/25 text-xs font-bold text-gold-soft transition-colors whitespace-nowrap"
-    >
-      <CalendarPlus className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-      캘린더 추가 (.ics)
-    </button>
+    </span>
   );
 }
 
@@ -149,9 +119,8 @@ function GameCard({ game, myTeam }: { game: ScheduleGame; myTeam: string }) {
 
       {game.note && <p className="text-[11px] text-amber-200 leading-snug">{game.note}</p>}
 
-      <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5">
-        <StadiumLink stadium={game.stadium} />
-        <IcsButton game={game} />
+      <div className="flex items-center pt-0.5">
+        <StadiumBadge stadium={game.stadium} />
       </div>
     </article>
   );
@@ -224,7 +193,7 @@ export default function ScheduleView({
     <>
       <PageHero
         title="2027 경기일정"
-        subtitle="북원리그(2부) · 영서리그(3부) 주말 경기 일정을 한눈에 확인하세요. 경기장은 태장 1~4구장이며, 구장을 누르면 지도 길찾기로 연결됩니다."
+        subtitle="북원 · 영서 주말 경기 일정을 한눈에 확인하세요. 경기장은 태장 1~4구장입니다."
       >
         <Pill tone="brand">2027 시즌</Pill>
         <Pill>태장 1~4구장</Pill>
@@ -245,7 +214,7 @@ export default function ScheduleView({
               예시 일정 미리보기 (실제 2027 일정 아님)
             </span>
             <p className="flex-1 text-xs text-amber-100 leading-snug">
-              아래 일정은 화면 확인용 <strong className="font-bold text-amber-50">예시</strong>입니다. 실제 2027 일정이 게임원에 공지되면 자동으로 교체됩니다.
+              아래 일정은 화면 확인용 <strong className="font-bold text-amber-50">예시</strong>입니다. 실제 2027 일정이 공지되면 자동으로 교체됩니다.
             </p>
             <button
               type="button"
@@ -275,7 +244,7 @@ export default function ScheduleView({
               2027 시즌 일정 공지 대기 중
             </h2>
             <p className="text-xs sm:text-sm text-ink-2 max-w-md mx-auto leading-relaxed">
-              게임원에 2027 공식 경기일정이 올라오면 매주 월요일 아침 자동으로 업데이트됩니다. 일정이 등록되기 전까지는 이 화면에 실제 경기가 표시되지 않습니다.
+              2027 공식 경기일정이 공지되면 매주 월요일 아침 자동으로 업데이트됩니다. 일정이 등록되기 전까지는 이 화면에 실제 경기가 표시되지 않습니다.
             </p>
             <div className="pt-2 flex flex-col sm:flex-row items-center justify-center gap-2">
               <button
@@ -286,15 +255,6 @@ export default function ScheduleView({
               >
                 임시 데이터로 UI 미리보기 →
               </button>
-              <a
-                href={SCHEDULE_SOURCE_URL}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="inline-flex items-center gap-1 h-11 px-4 rounded-xl bg-white/[0.05] border border-line hover:bg-white/[0.1] text-xs font-bold text-slate-200 transition-colors whitespace-nowrap"
-              >
-                게임원 리그 페이지
-                <ExternalLink className="w-3.5 h-3.5 text-ink-3" aria-hidden="true" />
-              </a>
             </div>
             <p className="text-[11px] text-ink-3 pt-1">
               미리보기는 예시 팀·예시 일정으로 화면만 확인하는 모드이며 실제 2027 일정이 아닙니다.
@@ -405,8 +365,7 @@ export default function ScheduleView({
                           </span>
                         </div>
                         <div className="mt-2.5 flex flex-wrap items-center gap-2">
-                          <StadiumLink stadium={nextGame.stadium} />
-                          <IcsButton game={nextGame} />
+                          <StadiumBadge stadium={nextGame.stadium} />
                         </div>
                       </>
                     ) : (
@@ -449,25 +408,12 @@ export default function ScheduleView({
         )}
 
         {/* 하단 안내 */}
-        <section className="bg-card/60 border border-line/60 rounded-2xl px-3.5 py-3 space-y-1.5 text-[11px] text-ink-3 leading-relaxed">
+        <section className="bg-card/60 border border-line/60 rounded-2xl px-3.5 py-3 text-[11px] text-ink-3 leading-relaxed">
           <p className="flex flex-wrap items-center gap-x-2 gap-y-1">
-            <span className="font-bold text-ink-2">일정 원천</span>
-            <a
-              href={data?.sourceUrl || SCHEDULE_SOURCE_URL}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="inline-flex items-center gap-0.5 text-brand-soft hover:text-white underline underline-offset-2"
-            >
-              게임원 원주시야구소프트볼협회 (lig_idx=146)
-              <ExternalLink className="w-3 h-3" aria-hidden="true" />
-            </a>
+            <span>매주 월요일 아침 자동 점검으로 2027 공식 일정을 반영합니다. 구장·시간이 변경되면 공식 공지가 기준입니다.</span>
             {!demo && updatedLabel && (
-              <span className="text-ink-3">· 최근 반영 {updatedLabel}</span>
+              <span className="text-ink-3 whitespace-nowrap">· 최근 반영 {updatedLabel}</span>
             )}
-          </p>
-          <p>
-            매주 월요일 아침 자동 점검으로 2027 공식 일정을 반영합니다. 구장·시간이 변경되면 게임원 공지가 기준입니다.
-            캘린더 추가(.ics)는 경기 시작 60분 전 알림을 포함합니다.
           </p>
         </section>
       </main>

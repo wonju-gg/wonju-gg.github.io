@@ -1,0 +1,70 @@
+# WONJU.GG 변경 기록 (CHANGELOG)
+
+> **새 작업 전에는 이 파일(`docs/CHANGELOG.md`)과 `docs/ui-map.md`만 먼저 확인하고, 바뀐 화면만 `npm run check:ui`(또는 `node scripts/quick_ui_check.mjs`)로 검증한다.**
+> 무거운 전체 빌드·전수 QA는 필요할 때만 — 아래 최근 커밋 표로 관련 커밋·날짜를 먼저 찾고, 커밋할 때마다 이 표 맨 위에 새 항목을 추가한다.
+
+기준: `main` · 최근 60개 커밋 + 이번 커밋 (최신 → 과거)
+
+| 커밋 | 날짜 | 핵심 요약 |
+|---|---|---|
+| `(이번 커밋)` | 2026-12-26 | feat(mvp): add 2027+ Monthly MVP auto-builder and collapsed UI scaffold — `scripts/build_monthly_mvp.py`(평균 팀 경기 기반 유동 최소 타석·이닝, 2027+ 전용·`months: []` 대기) + `MonthlyMvpCard`(시즌 타이틀 아래 접이식 스트립) + `monthly_mvp.json` |
+| `b12a33f` | 2026-12-26 | fix(accuracy): fix K/7 vs K/9 calculation, milestone remaining text, HoF scope wording, mobile TOP4 tab sync |
+| `62a3ae9` | 2026-12-26 | fix(trust): resolve 5 reliability bugs (hof nested click, same-player compare, missing player, search Esc, career scope label) |
+| `7c90ed1` | 2026-12-26 | feat(ui): fix P1 layout defects and encapsulate records/team/home into summary strips |
+| `5fa4b8d` | 2026-12-26 | feat(records): add Taejang 1-4 stadium park factor comparison board |
+| `df96585` | 2026-12-26 | chore(schedule): remove demo preview data ahead of 2027 season |
+| `1065c2f` | 2026-12-26 | feat(schedule): integrate Open-Meteo Taejang weather and compact table layout |
+| `3467aa1` | 2026-12-26 | refactor(schedule): simplify schedule view (remove gameone link, 2부/3부, .ics, map) |
+| `fc7a84a` | 2026-12-26 | feat(schedule): add 2027 schedule view (A-plan, Taejang 1-4) with demo preview mode |
+| `9f07b61` | 2026-12-26 | feat(analytics): add private admin-only view/search analytics via Supabase |
+| `e688c6a` | 2026-12-26 | feat(feedback): add secure Supabase Auth admin-only comment view |
+| `158b842` | 2026-12-26 | feat(footer): restore feedback notice now that Supabase inbox is live |
+| `3ec9e1e` | 2026-12-26 | Update deploy.yml |
+| `a44bb04` | 2026-12-26 | Update deploy.yml |
+| `ecc5add` | 2026-12-25 | feat(gym): 💣💨 시즌 타이틀 장외홈런왕·그라운드홈런왕 분리 — 홈런왕 1개 → 2개(총 16개) · hr_breakdown 집계 |
+| `cd059be` | 2026-12-25 | feat(gym): 🏷️ 탈환·방어전 게임 문구 제거 — '시즌 타이틀'·1위·2위·초접전·전년 1위로 정통 야구 표현 통일 |
+| `86df378` | 2026-12-25 | feat(gym): 🏷️ '체육관 관장' → '타이틀' 문구 전면 교체 + 조사(으로/로) 교정 · 스코리가미 제거 |
+| `9d0db66` | 2026-12-25 | feat(gym): 👑⚡ 체육관 관장님 왕좌 배지·방어전 — 홈 슬림 카드·14개 왕좌 모달·프로필 골드 배지·랭킹 표 👑 |
+| `42b50e9` | 2026-12-25 | feat(records): 🗺️ 원주 스코리가미 — 2008~2026 정규리그 6,657경기 스코어 지도(지연 로드) |
+| `98802a2` | 2026-12-25 | feat(gg): A 묶음(A1~A7) 알짜 마감 — 문구·터치 타깃·칩 분리·시즌 상수·중복 유틸·대비 보정 |
+| `bc03aff` | 2026-12-24 | feat(gg): 골든글러브 방법론 4줄 초간단 정리 — '수상 기준 간단 보기' |
+| `4f8b75b` | 2026-12-24 | feat(ui): 티어 점수·규정 팝업 초간단 리뉴얼 + 푸터 중복 1줄 정리 |
+| `8179a90` | 2026-12-24 | feat(ui): 사설·메모 4곳 문구 다이어트 + 모바일 랭킹 핵심 지표 칩 전환 + 푸터 1줄 축약 |
+| `809b784` | 2026-12-24 | feat(ranking): 모바일 랭킹 필터바 풀폭 6줄 칼정렬 압축 + 장외홈런 무테 골드 텍스트 |
+| `abfa761` | 2026-12-24 | feat(team): 팀 전력 히어로 모바일 배지 숨김으로 39% 슬림화(135→83px) — 첫 화면에 팀 마운드 노출 |
+| `532f94e` | 2026-12-24 | feat(layout): 5탭 배치 개편(TOP4 최상단·골든글러브 3층·비교 2026 기본·팀 히어로 슬림·기록실 타이트) + 2027 즉시 노출 + 홈 히어로 제거 |
+| `c92afeb` | 2026-12-24 | feat(polish): 푸터 TODAY/ALL 가운데 정렬·중복 오타 수정 + 페이지네이션 좌우 균형 + 인기 칩 모바일 왼쪽 밀착 |
+| `811b29d` | 2026-12-24 | feat(design): 상단 로고 겹침 수정 + 샴페인 화이트 필 10% + 슬림 히어로·1위 골드 림·Savant 골드 스케일·플로팅 글래스 내비 |
+| `b473ec9` | 2026-12-24 | feat(design): 럭셔리 리뉴얼 — Pretendard Variable + 옵시디언 네이비·로얄 골드 10% 절제 + 황금비율 타이포 |
+| `81aeb6c` | 2026-12-24 | feat(polish): 전 탭 간격·정렬 마감 + 초보자 용어 HelpTip·용어가이드 확충 |
+| `90ba4fa` | 2026-12-24 | feat(team): 팀 전력·팀 타이틀·7이닝 타순 모바일 칼각 정렬 + 타순 번호 탭 이동·선택 안내 바 |
+| `38e9186` | 2026-12-24 | feat(records): 선배님 친화 UX — 포스트시즌 최신순·페이지네이션, 북원/영서 리그 탭 분리, 10명 페이지네이션, 모바일 핵심 수치 한 화면 |
+| `8126e4e` | 2026-12-24 | feat(records): 기록실 타자 순위 기본 10위 컷 + '더보기 (+N명)'/'접기' 버튼 UI 개선 |
+| `be094e4` | 2026-12-24 | feat(records): 포스트시즌 탭 '전체' 삭제 → 북원(2부)·영서(3부) 2개만, 기본 북원 선택 |
+| `7b3835a` | 2026-12-24 | feat(records): 실책 곡선 X축 명확화·타이틀 안내·팀명 2단 구조 + 포스트시즌 리그 탭 분리·가을야구 리그 배지 |
+| `9b6831f` | 2026-12-24 | fix(records): 실책별 승률 곡선 Y축 라벨(74%)·첫 점 라벨(65.9%) 겹침 수정 + 하단 안내 문구 삭제 |
+| `669afb3` | 2026-12-24 | feat: 모바일 퍼스트 P0+P1 + 보안 강화 + 로얄 골드 OG 교체, 2027 우승 확률 시뮬레이터 제거 |
+| `569f1d2` | 2026-12-24 | feat: 2027 우승 확률·예상 순위 시뮬레이터 + 원주 야구 명예의 전당(2008~2026) 구현 |
+| `91bc674` | 2026-12-24 | feat(feedback): Giscus 제거 → Supabase 익명 비공개 제보 모달(INSERT-only RLS) |
+| `23eec50` | 2026-12-24 | feat: 개선 제보 Giscus 실시간 댓글 활성화 (General 카테고리 기본값) |
+| `9618962` | 2026-12-24 | feat(tier): 타자 EB-wOBA + 투수 정석 공식(FIP7 45%·ERA7 30%·WHIP 15%·이닝 10%) 전환 |
+| `212147d` | 2026-12-24 | feat: 프로필 히어로 카드 다이어트(접이식 소속·타이틀·업적) + 키 없는 Giscus 댓글 연동 |
+| `67afd08` | 2026-12-24 | perf+feat: 프로필 2026 Savant 조건부 표시·2011~2026 통산 구분 헤더 + 홈 버벅거림 최적화 |
+| `be5ba71` | 2026-12-24 | fix(mobile): 스플릿 카드 360px 우측 잘림 제거·이모지 중복 정리·제목 말줄임 해제·개선 제보 버튼 컴팩트화 |
+| `483cbe7` | 2026-12-24 | refactor: player_splits 앞2자 샤딩(splits/*.json) · 거대 컴포넌트 3종 분리(lineup/profile/records) · tsconfig strict:true |
+| `dc2d51f` | 2026-12-24 | fix: 2010 혼입 4곳 전수 제거 + 데이터 캡슐화(core/pipeline/manifest/dataClient) |
+| `50fd7e8` | 2026-12-24 | feat: 상대 투수 확정(완투+BF·DP 체크섬 100%) 투타 상성·6PA+ H2H · 태장1~4/아침오후/이닝3구간 스플릿 · 투수 인생등판·스타일 칩 · 1:1 비교 VS 헤더·줄다리기 막대 |
+| `d93bdad` | 2026-12-24 | 🏆 그랜드 피날레: 몰수경기 필터·팀키·2010 제외·club_id 계보·포스트시즌 통합 + 수리통계 감사(wOBA/EB·경로분석·Elo·백테스트) + UI/타이포 마감 + 개선 제보 |
+| `74bbaa2` | 2026-12-23 | chore: 상단·모바일 메뉴에서 선수 도감 탭 제거 (5탭 슬림화) · 모든 선수명 프로필 이동 연결 |
+| `d7121c0` | 2026-12-23 | chore: 골든글러브 헤더 배지·전체 필터·7이닝/9이닝 토글 정리 |
+| `dc93347` | 2026-12-23 | feat: 팀 전력 필터 슬림화·연도별 리그 정확 분리 및 감독님 오더지 조작·공유 UX 개선 |
+| `d1bb5f2` | 2026-12-23 | perf: 대용량 정적 JSON(타구 분포·시즌 데이터) 샤드/연도별 분할 로딩 |
+| `41c2c6b` | 2026-12-23 | fix: 도감 튕김·자동화 3종·TOP4 팝업·인기검색어 A안·GG 2·3위·수상배지 통합 반영 |
+| `4ba3bd7` | 2026-12-23 | fix: 골든글러브 진입·전환 시 선택 포지션 초기화 (기본 미선택) |
+| `6a56e11` | 2026-12-23 | feat: 시즌별·포지션별 수리통계 골든글러브 탭 추가 |
+| `1f5be83` | 2026-12-23 | feat: 2008~2026 박스스코어 기반 칭호·업적 배지 26종 및 반응형 모달 추가 |
+| `b9434b5` | 2026-12-23 | fix: 초기 URL 프로필 진입 시 ml_insights 지연 로드 및 기준 라벨 보정 |
+| `fec6613` | 2026-12-23 | fix: 도감 기본 시즌·라벨 명확화, Wrapped/모바일 QA 5건 수정 및 ml_insights lazy 로드 |
+| `9c8a095` | 2026-12-23 | feat: 그라운드 오더지 최근성 P(start), 포지션별 EB·유의성 게이트 및 EDRS 기대실점 엔진 적용 |
+| `cace0f8` | 2026-12-23 | feat: Savant 백분위 카드 및 2026 WONJU.GG Wrapped 연말 결산 모달(PNG 저장 포함) 추가 |
+| `08c2fa2` | 2026-12-23 | feat: 박스스코어 주전 라인업 초기 배치 및 실책 최소화 자동 배정 엔진 추가 |

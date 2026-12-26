@@ -28,6 +28,7 @@ import { buildUpcomingMilestonesBoard } from '../milestones';
 import { Pill, RankNumber, TopListCard } from './Chrome';
 import { AccordionSection } from './AccordionSection';
 import GymLeadersHomeCard from './GymLeadersHomeCard';
+import MonthlyMvpCard from './MonthlyMvpCard';
 import ScheduleHomeCard from './ScheduleHomeCard';
 import { getCrownHolderIds, useGymLeaders } from '../gymLeaders';
 import { CustomSelectSheet } from './CustomSelectSheet';
@@ -673,6 +674,9 @@ function LeaderboardView({
 
             {/* 👑 시즌 타이틀 — TOP 4 바로 아래 슬림 카드 (북원/영서 · 16개 타이틀) */}
             <GymLeadersHomeCard openPlayerProfile={openPlayerProfile} />
+
+            {/* 🏅 2027+ 월간 MVP — 시즌 타이틀 바로 아래 접이식 스트립 (2027년 3월 개막 전에는 대기 상태) */}
+            <MonthlyMvpCard openPlayerProfile={openPlayerProfile} />
 
 
             {/* 현역 통산 마일스톤 달성 임박 보드 (북원 2부 / 영서 3부 분리) — 기본 접힘 요약 스트립 */}

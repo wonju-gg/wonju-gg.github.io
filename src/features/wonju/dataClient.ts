@@ -159,6 +159,11 @@ export function loadGymLeadersData<T = any>(): Promise<T | null> {
   return memo('gymLeaders', () => fetchDataJson<T>('games/gym_leaders.json'));
 }
 
+/** 2027+ 월간 MVP (games/monthly_mvp.json) — 2027년 3월 개막 전에는 months: [] 대기 상태 */
+export function loadMonthlyMvpData<T = any>(): Promise<T | null> {
+  return memo('monthlyMvp', () => fetchDataJson<T>('games/monthly_mvp.json'));
+}
+
 /** 2027 경기일정 (games/schedule_upcoming.json) — 비어 있으면 games: [] (공지 대기) */
 export function getScheduleUpcoming(): Promise<ScheduleUpcomingData | null> {
   return memo('scheduleUpcoming', () =>

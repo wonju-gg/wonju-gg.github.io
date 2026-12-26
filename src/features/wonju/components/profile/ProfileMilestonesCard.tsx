@@ -63,7 +63,7 @@ export function ProfileMilestonesCard({ milestones, mathForecasts, selectedPlaye
                             <span className="text-ink-2">
                               현재 {m.currentDisplay}{m.unit} / {m.nextTarget}{m.unit}
                             </span>
-                            <span className="font-bold text-amber-300 shrink-0">-{m.remainingDisplay}</span>
+                            <span className="font-bold text-amber-300 shrink-0">{m.remainingDisplay} 남음</span>
                           </div>
                           {hasPred && (
                             <div

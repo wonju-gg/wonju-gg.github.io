@@ -9,7 +9,7 @@ import {
   type HofPitcherLegend
 } from '../hallOfFame';
 import { HelpTip, MethodologyDetails, rowActivateProps } from './Shared';
-import { formatBasisDate } from '../basis';
+import { formatBasisDate, HALL_OF_FAME_SCOPE } from '../basis';
 
 type Props = {
   onOpenPlayer: (id: string, type?: 'BATTER' | 'PITCHER') => void;
@@ -115,13 +115,13 @@ export function HallOfFamePanel({ onOpenPlayer, basisDate }: Props) {
             <Landmark className="w-6 h-6 text-amber-300 shrink-0" />
             원주 야구 명예의 전당
           </h2>
-          <p className="mt-1.5 text-[12px] font-bold text-amber-100/90">
-            원주 공식 통산 · {meta.seasonRange[0]}~{meta.seasonRange[1]} 정규리그 기준
-            <span className="ml-1 font-medium text-ink-3">(공식 기록 없는 2010 · 몰수 제외)</span>
+          <p className="mt-1.5 text-[12px] font-bold text-amber-100/90" data-testid="hof-scope-note">
+            명예의 전당만 정규리그 {meta.seasonRange[0]}~{meta.seasonRange[1]} + 포스트시즌{' '}
+            {meta.playoffSeasons[meta.playoffSeasons.length - 1]}~{meta.playoffSeasons[0]} 합산
+            <span className="ml-1 font-medium text-ink-3">(2010 · 몰수 제외 · 일반 기록은 포스트시즌 별도)</span>
           </p>
           <p className="mt-0.5 text-[11px] text-ink-3">
-            골든글러브 2008~2026 · 포스트시즌 {meta.playoffSeasons[meta.playoffSeasons.length - 1]}~{meta.playoffSeasons[0]} 합산 ·
-            자격 통산 {meta.qualification.batterMinPa}타석 / {meta.qualification.pitcherMinOuts}아웃({meta.qualification.pitcherMinIp}이닝)
+            골든글러브 2008~2026 · 자격 통산 {meta.qualification.batterMinPa}타석 / {meta.qualification.pitcherMinOuts}아웃({meta.qualification.pitcherMinIp}이닝)
             {basisDateText ? ` · 기준일 ${basisDateText}` : ''}
           </p>
 
@@ -138,7 +138,7 @@ export function HallOfFamePanel({ onOpenPlayer, basisDate }: Props) {
                   : 'text-slate-300 hover:text-white'
               }`}
             >
-              <Crown className="w-3.5 h-3.5" /> 원주 공식 통산 레전드
+              <Crown className="w-3.5 h-3.5" /> 통산 레전드
             </button>
             <button
               type="button"
@@ -283,8 +283,9 @@ export function HallOfFamePanel({ onOpenPlayer, basisDate }: Props) {
 
       <MethodologyDetails summary="명예의 전당 산정 기준 · 방법론">
         <p>
-          <strong className="text-slate-200">기간</strong> — 2008~2026 전체 시즌 공식 시즌표 기준입니다. 공식 시즌표가 0행인 2010
-          시즌과 몰수·기권 경기는 제외했습니다. 골든글러브는 2008~2026(2010 없음), 포스트시즌은 2011~2026 기록을 모두 합산했습니다.
+          <strong className="text-slate-200">기간</strong> — {HALL_OF_FAME_SCOPE}. 공식 시즌표가 0행인 2010
+          시즌과 몰수·기권 경기는 제외했습니다. 골든글러브는 2008~2026(2010 없음), 포스트시즌은 2011~2026 기록을 모두 합산해
+          명예 지수·누적 가치에 반영했습니다(일반 프로필·랭킹의 '원주 공식 통산'은 정규리그 기준이며 포스트시즌은 별도).
         </p>
         <p>
           <strong className="text-slate-200">자격</strong> — 타자 통산 {meta.qualification.batterMinPa}타석 이상(

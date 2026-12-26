@@ -76,7 +76,7 @@ export function ProfileCareerTrend({ selectedPlayer, profileData, eraBasis, basi
                       ))}
                     </div>
                     <p className="text-[11px] text-ink-2 tabular-nums leading-relaxed">
-                      피안타 {profileData.careerStats.h} · 피홈런 {profileData.careerStats.hr} · 사구 {profileData.careerStats.hbp} · 홀드 {profileData.careerStats.hld} · 7이닝 삼진 {profileData.careerStats.k9Safe == null ? '—' : profileData.careerStats.k9Safe.toFixed(1)}
+                      피안타 {profileData.careerStats.h} · 피홈런 {profileData.careerStats.hr} · 사구 {profileData.careerStats.hbp} · 홀드 {profileData.careerStats.hld} · 7이닝 삼진 {profileData.careerStats.k7 == null ? '—' : profileData.careerStats.k7.toFixed(2)}
                     </p>
                   </>
                 )}

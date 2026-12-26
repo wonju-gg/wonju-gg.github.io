@@ -232,7 +232,11 @@ function LeaderboardView({
   const [mobileStatGroup, setMobileStatGroup] = useState<MobileStatGroup>('core');
   // 모바일(<1024px) TOP 4 — [타자 TOP 4 | 투수 TOP 4] 탭 1장으로 통합 (PC는 기존 2열 유지)
   const isLgViewport = useMediaQuery('(min-width: 1024px)');
-  const [topKind, setTopKind] = useState<'BATTER' | 'PITCHER'>('BATTER');
+  // 하단 필터바 타자/투수(positionTab)와 같은 값을 써서 모바일 TOP 4 탭이 어긋나지 않게 한다
+  const [topKind, setTopKind] = useState<'BATTER' | 'PITCHER'>(positionTab);
+  useEffect(() => {
+    setTopKind(positionTab);
+  }, [positionTab]);
   // 랭킹 표 — 내부 68vh 스크롤 제거(자연 스크롤)에 따라 페이지 이동 시 표 시작점으로 올라간다
   const tableSectionRef = useRef<HTMLElement | null>(null);
   const narrowSearch = useNarrowSearchPlaceholder();
@@ -317,7 +321,7 @@ function LeaderboardView({
 
   // 접힌 요약 스트립 (1줄 고정)
   //  · 모바일: "북원 6명 임박 — 나인환·강석우·장윤수 외 3명"
-  //  · PC(sm+): "북원 6명 임박 — 나인환 통산 안타 -1개 · 강석우 통산 안타 -1개 · 장윤수 통산 득점 -1점"
+  //  · PC(sm+): "북원 6명 임박 — 나인환 통산 안타 1개 남음 · 강석우 통산 안타 1개 남음 · 장윤수 통산 득점 1점 남음"
   const milestoneList = upcomingMilestones[milestoneTab] ?? [];
   const milestoneTop3 = milestoneList.slice(0, 3);
   const milestoneSummary =
@@ -329,7 +333,7 @@ function LeaderboardView({
         </span>
         <span className="hidden sm:inline">
           {`${milestoneTab} ${milestoneList.length}명 임박 — ${milestoneTop3
-            .map((m) => `${m.playerName} ${m.milestoneLabel} -${m.remainingDisplay}`)
+            .map((m) => `${m.playerName} ${m.milestoneLabel} ${m.remainingDisplay} 남음`)
             .join(' · ')}`}
         </span>
       </>
@@ -584,7 +588,11 @@ function LeaderboardView({
                       : undefined
                   }
                   activeKind={topKind}
-                  onKindChange={(id) => setTopKind(id as 'BATTER' | 'PITCHER')}
+                  onKindChange={(id) => {
+                    const next = id as 'BATTER' | 'PITCHER';
+                    if (next !== positionTab) handlePositionTabChange(next);
+                    setTopKind(next);
+                  }}
                   tabs={topTabs}
                   activeTab={topKind === 'BATTER' ? batterTopTab : pitcherTopTab}
                   onTabChange={(id) =>
@@ -723,7 +731,7 @@ function LeaderboardView({
                         </div>
                         <div className="text-right shrink-0">
                           <span className="inline-block px-2 py-0.5 rounded-md bg-amber-400/15 border border-amber-400/35 text-[11px] font-mono font-black text-amber-300 tabular-nums">
-                            -{m.remainingDisplay}
+                            {m.remainingDisplay} 남음
                           </span>
                           <p className="text-[11px] font-mono text-ink-3 mt-0.5 tabular-nums">현재 {m.currentDisplay}</p>
                         </div>

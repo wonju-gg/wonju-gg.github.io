@@ -13,6 +13,13 @@ export const OFFICIAL_CAREER_LABEL = '원주 공식 통산';
 /** 기본 집계 범위 (2010 시즌은 공식 시즌표에 없어 제외, 몰수·기권 경기도 제외) */
 export const OFFICIAL_CAREER_SCOPE = '정규리그 2008~2026 · 2010 제외 · 몰수 제외';
 
+/**
+ * 명예의 전당 한정 범위.
+ * 일반 프로필·랭킹의 '원주 공식 통산'은 정규리그만(포스트시즌 별도)이지만,
+ * 명예의 전당은 정규리그 + 포스트시즌(2011~2026)을 합산해 순위를 매긴다.
+ */
+export const HALL_OF_FAME_SCOPE = '정규리그 2008~2026 + 포스트시즌 2011~2026 합산 (명예의 전당만 · 일반 기록은 포스트시즌 별도)';
+
 /** ISO 시각 → KST 'YYYY. MM. DD.' (포맷 불가 시 null) */
 export function formatBasisDate(iso: string | null | undefined): string | null {
   if (!iso) return null;

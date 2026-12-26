@@ -126,7 +126,7 @@ export function ProfileSeasonTable({ selectedPlayer, profileData, eraBasis }: Pr
                             <td className="py-3 px-2.5 text-right text-amber-200 font-bold">{s.so}</td>
                             <td className="py-3 px-3 text-right text-brand-soft font-bold">{s.computed.eraSafe == null ? '—' : s.computed.eraSafe.toFixed(2)}</td>
                             <td className="py-3 px-3 text-right text-slate-300">{s.computed.whipSafe == null ? '—' : s.computed.whipSafe.toFixed(2)}</td>
-                            <td className="py-3 px-3 text-right text-slate-300">{s.computed.k9Safe == null ? '—' : s.computed.k9Safe.toFixed(1)}</td>
+                            <td className="py-3 px-3 text-right text-slate-300">{s.computed.k7 == null ? '—' : s.computed.k7.toFixed(2)}</td>
                             <td className="py-3 px-2.5 text-right text-ink-2">{s.computed.npTotal == null ? '—' : s.computed.npTotal}</td>
                             <td className="py-3 px-2.5 text-right text-amber-300">{s.computed.fip == null ? '—' : s.computed.fip.toFixed(2)}</td>
                             <td className="py-3 px-2.5 text-right text-cyan-300">{s.computed.eraMinus == null ? '—' : Math.round(s.computed.eraMinus)}</td>
@@ -190,7 +190,7 @@ export function ProfileSeasonTable({ selectedPlayer, profileData, eraBasis }: Pr
                           <td className="py-3.5 px-2.5 text-right text-amber-300">{profileData.careerStats.so}</td>
                           <td className="py-3.5 px-3 text-right text-brand-soft font-black">{profileData.careerStats.eraSafe == null ? '—' : profileData.careerStats.eraSafe.toFixed(2)}</td>
                           <td className="py-3.5 px-3 text-right text-white">{profileData.careerStats.whipSafe == null ? '—' : profileData.careerStats.whipSafe.toFixed(2)}</td>
-                          <td className="py-3.5 px-3 text-right text-white">{profileData.careerStats.k9Safe == null ? '—' : profileData.careerStats.k9Safe.toFixed(1)}</td>
+                          <td className="py-3.5 px-3 text-right text-white">{profileData.careerStats.k7 == null ? '—' : profileData.careerStats.k7.toFixed(2)}</td>
                           <td className="py-3.5 px-2.5 text-right text-slate-200">{profileData.careerStats.npTotal == null ? '—' : profileData.careerStats.npTotal}</td>
                           <td className="py-3.5 px-2.5 text-right text-amber-300">{profileData.careerStats.fip == null ? '—' : profileData.careerStats.fip.toFixed(2)}</td>
                           <td className="py-3.5 px-2.5 text-right text-cyan-300">{profileData.careerStats.eraMinus == null ? '—' : Math.round(profileData.careerStats.eraMinus)}</td>

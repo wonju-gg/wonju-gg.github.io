@@ -163,7 +163,7 @@ export function WinExpectancySection({
                         <div className="shrink-0 font-mono text-right">
                           <span className="text-amber-300 font-bold">{cb.score}</span>
                           <span className="text-rose-300 ml-1.5">
-                            {cb.worstSpot} -{cb.worstDeficit}점 극복
+                            {cb.worstSpot} {cb.worstDeficit}점차 극복
                           </span>
                         </div>
                       </div>

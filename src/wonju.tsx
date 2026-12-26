@@ -4,7 +4,7 @@ import { useWonjuPage } from './features/wonju/useWonjuPage';
 import { AppHeader, DailyHitsBadge, MobileBottomNav } from './features/wonju/components/Chrome';
 import { GlossaryModal, TierGuideModal } from './features/wonju/components/Shared';
 import ErrorBoundary from './features/wonju/components/ErrorBoundary';
-import FeedbackFab from './features/wonju/components/FeedbackModal';
+import FeedbackFab, { openFeedbackModal } from './features/wonju/components/FeedbackModal';
 import { ViewSkeleton } from './features/wonju/components/Skeleton';
 
 const LeaderboardView = lazy(() => import('./features/wonju/components/LeaderboardView'));
@@ -344,8 +344,18 @@ export default function App() {
               {lastUpdated ? `최근 업데이트 ${lastUpdated.slice(0, 10)}` : '정적 기록 엔진'}
             </span>
           </div>
-          <p className="text-[10px] text-ink-3/85 leading-relaxed text-center max-w-2xl mx-auto">
-            원주시야구소프트볼협회 비공식 기록실 · 원천: 게임원 공개 기록 · 정정 요청은 제보함
+          <p className="text-[11px] text-ink-3/85 leading-relaxed text-center max-w-2xl mx-auto">
+            <span className="inline-block">원주시야구소프트볼협회 비공식 기록실</span>
+            <span className="mx-1.5 text-ink-3/60">·</span>
+            <span className="inline-block">출처: 게임원 공개 기록</span>
+            <button
+              type="button"
+              onClick={openFeedbackModal}
+              data-testid="footer-feedback-link"
+              className="inline-block -mx-1 px-1 rounded-md font-bold text-brand-soft underline underline-offset-2 decoration-brand/70 hover:text-white transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gold/70"
+            >
+              정정·개선 요청은 제보함
+            </button>
           </p>
         </div>
       </footer>

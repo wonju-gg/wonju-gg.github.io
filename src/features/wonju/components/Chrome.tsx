@@ -627,7 +627,10 @@ export function TopListCard({
   onOpen,
   tabs,
   activeTab,
-  onTabChange
+  onTabChange,
+  kindTabs,
+  activeKind,
+  onKindChange
 }: {
   title: string;
   badge?: string;
@@ -638,6 +641,10 @@ export function TopListCard({
   tabs?: { id: string; label: string }[];
   activeTab?: string;
   onTabChange?: (id: any) => void;
+  /** 모바일 통합 카드용 — 타자 TOP 4 | 투수 TOP 4 전환 탭 */
+  kindTabs?: { id: string; label: string }[];
+  activeKind?: string;
+  onKindChange?: (id: string) => void;
 }) {
   // TOP 카드에서 선수를 탭하면 바로 페이지를 이탈하지 않고 제자리 요약 팝업을 먼저 띄운다.
   const [previewIndex, setPreviewIndex] = useState<number | null>(null);
@@ -655,7 +662,7 @@ export function TopListCard({
           <h2 className="text-base sm:text-[17px] font-bold text-white tracking-tight whitespace-nowrap">{title}</h2>
           <div className="flex items-center gap-1 shrink-0">
             {badge && (
-              <span className="[&>span]:h-5 [&>span]:px-2 [&>span]:text-[11px]">
+              <span className="[&>span]:h-5 [&>span]:px-2 [&>span]:text-[12px]">
                 <Pill tone="brand">{badge}</Pill>
               </span>
             )}
@@ -663,8 +670,31 @@ export function TopListCard({
           </div>
         </div>
 
+        {kindTabs && kindTabs.length > 0 && onKindChange && (
+          <div
+            role="tablist"
+            aria-label="타자·투수 TOP 4 선택"
+            className={`mt-3 grid ${kindTabs.length === 2 ? 'grid-cols-2' : 'grid-cols-3'} bg-card-2/70 border border-line/70 p-1 rounded-xl gap-1`}
+          >
+            {kindTabs.map((t) => (
+              <button
+                key={t.id}
+                type="button"
+                role="tab"
+                aria-selected={activeKind === t.id}
+                onClick={() => onKindChange(t.id)}
+                className={`h-11 px-2 rounded-lg text-sm font-semibold whitespace-nowrap transition-colors ${
+                  activeKind === t.id ? 'bg-slate-100 text-slate-900 shadow-sm' : 'text-ink-2 hover:text-white'
+                }`}
+              >
+                {t.label}
+              </button>
+            ))}
+          </div>
+        )}
+
         {tabs && tabs.length > 0 && onTabChange && (
-          <div className={`mt-3 grid ${tabs.length === 2 ? 'grid-cols-2' : 'grid-cols-3'} bg-card-2/70 border border-line/70 p-1 rounded-xl gap-1`}>
+          <div className={`${kindTabs ? 'mt-2' : 'mt-3'} grid ${tabs.length === 2 ? 'grid-cols-2' : 'grid-cols-3'} bg-card-2/70 border border-line/70 p-1 rounded-xl gap-1`}>
             {tabs.map((t) => (
               <button
                 key={t.id}

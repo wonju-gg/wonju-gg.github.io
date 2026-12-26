@@ -265,7 +265,7 @@ export function formatWeatherChip(w: WeatherSnapshot): string {
   return w.riskLabel ? `${base} ${w.riskLabel}` : base;
 }
 
-/** 예: '오늘 태장동 ☀️ 맑음 -10°C · 강수 0%' */
+/** 예: '오늘 태장동 맑음 · -10°C · 강수 0%' — 왼쪽 아이콘(CloudSun)과 이모지가 겹치지 않게 요약 줄에는 이모지를 넣지 않는다 */
 export function formatCurrentWeatherLine(w: WeatherSnapshot): string {
-  return `오늘 태장동 ${w.emoji} ${w.label} ${formatTemp(w.temp)} · 강수 ${w.precipProb}%`;
+  return `오늘 태장동 ${w.label} · ${formatTemp(w.temp)} · 강수 ${w.precipProb}%`;
 }

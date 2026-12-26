@@ -27,6 +27,7 @@ import {
   type GoldGloveLeagueId
 } from '../goldGlove';
 import GoldGloveField from './GoldGloveField';
+import { CustomSelectSheet } from './CustomSelectSheet';
 import { getGoldGlove } from '../dataClient';
 import { FALLBACK_LATEST_SEASON, getLatestSeason } from '../season';
 import { HelpTip, MethodologyDetails, TeamBadge } from './Shared';
@@ -338,35 +339,27 @@ export default function GoldGloveView({ onOpenPlayer }: Props) {
               </div>
             </section>
 
-            {/* 2) 시즌별 수상자 — 시즌 연도 + 그라운드/표 토글 (컴팩트 1줄) */}
+            {/* 2) 시즌별 수상자 — 시즌 연도(드롭다운 1칸) + 그라운드/포지션 표 토글 */}
             {mode === 'season' && (
               <>
                 <div className="flex items-center gap-2">
-                  <div className="flex-1 min-w-0 flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5 -mx-1 px-1">
-                    {years.map((y) => {
-                      const hasData = Boolean(league.seasons[y]);
-                      const active = season === y;
-                      return (
-                        <button
-                          key={y}
-                          type="button"
-                          data-testid={`gg-season-${y}`}
-                          onClick={() => setSeason(y)}
-                          title={hasData ? `${y}시즌 ${league.name}` : `${y}시즌 ${league.name} 기록 없음`}
-                          className={`shrink-0 min-h-[40px] px-2.5 rounded-lg text-xs font-mono font-bold tabular-nums transition-colors ${
-                            active
-                              ? 'bg-gradient-to-b from-amber-200 to-amber-400 text-slate-950 shadow'
-                              : hasData
-                              ? 'bg-slate-900/80 text-slate-300 border border-slate-700/60 hover:text-white hover:border-amber-300/40'
-                              : 'bg-slate-900/40 text-slate-600 border border-slate-800/60'
-                          }`}
-                        >
-                          {y}
-                        </button>
-                      );
-                    })}
-                  </div>
-                  <div className="inline-flex bg-slate-950/80 border border-slate-700/60 rounded-lg p-0.5 shrink-0">
+                  {/* 가로 연도 칩 스트립(390px에서 2023 잘림 · 1440에서도 2008 잘림) → 고대비 딥 네이비 드롭다운 1칸 */}
+                  <CustomSelectSheet
+                    value={season}
+                    onChange={(v) => setSeason(v)}
+                    ariaLabel="골든글러브 시즌 연도 선택"
+                    sheetTitle="시즌 연도 선택"
+                    testId="gg-season-select"
+                    options={years.map((y) => ({
+                      value: y,
+                      label: league.seasons[y] ? `${y} 시즌 · ${league.name}` : `${y} 시즌 · 기록 없음`
+                    }))}
+                    triggerContent={
+                      <span className="font-mono font-black tabular-nums text-amber-100">{season} 시즌</span>
+                    }
+                    className="flex-1 min-w-0 h-11 rounded-xl bg-slate-950/80 border border-amber-300/25 px-3.5 text-sm font-bold text-white hover:border-amber-300/50"
+                  />
+                  <div className="inline-flex bg-slate-950/80 border border-slate-700/60 rounded-xl p-0.5 shrink-0">
                     <button
                       type="button"
                       data-testid="gg-view-ground"

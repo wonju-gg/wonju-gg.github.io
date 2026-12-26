@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { MapPin } from 'lucide-react';
 import { loadStadiums, type StadiumSummary } from '../../math/mathData';
+import { AccordionSection } from '../AccordionSection';
 
 /** 비교 대상은 태장 1~4구장만 — 우산·민사고·옛 구장 표기는 절대 섞지 않는다 */
 const STADIUM_KEYS = [
@@ -51,10 +52,11 @@ function leaderOf(rows: { key: string; value: number | null }[]): string | null 
 
 const fmtSigned = (v: number) => `${v > 0 ? '+' : ''}${v.toFixed(1)}%`;
 
-/** 역대 기록실 — 태장 1~4구장 비교 (파크 팩터) 보드 */
+/** 역대 기록실 — 태장 1~4구장 비교 (파크 팩터) 보드 — 기본 접힘 요약 스트립 */
 export function RecordsStadiumCompare() {
   const [stadiums, setStadiums] = useState<Record<string, StadiumSummary> | null>(null);
   const [loaded, setLoaded] = useState(false);
+  const [stadiumOpen, setStadiumOpen] = useState(false);
 
   useEffect(() => {
     let alive = true;
@@ -176,20 +178,25 @@ export function RecordsStadiumCompare() {
 
   if (loaded && rows.length === 0) return null;
 
+  // 접혀 있어도 4구장 파크 팩터가 한눈에: "PF 98·99·105·97 · 3구장 타자 친화"
+  const topStadium = rows.find((r) => r.isTop)?.label.replace('태장 ', '') || '';
+  const pfSummary = !loaded
+    ? '구장별 기록을 불러오는 중...'
+    : rows.length > 0
+      ? `PF ${rows.map((r) => (r.pf != null ? Math.round(r.pf) : '—')).join('·')}${topStadium ? ` · ${topStadium} 타자 친화` : ''}`
+      : '';
+
   return (
-    <section
-      className="bg-card border border-line/70 rounded-2xl p-3.5 sm:p-5 space-y-3"
-      aria-label="태장 1~4구장 비교 (파크 팩터)"
+    <AccordionSection
+      title="태장 1~4구장 비교 (파크 팩터)"
+      icon={<MapPin className="w-4 h-4 text-amber-300" />}
+      summary={pfSummary}
+      open={stadiumOpen}
+      onOpenChange={setStadiumOpen}
+      ariaLabel="태장 1~4구장 비교 (파크 팩터)"
+      testId="stadium-compare"
     >
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-1">
-        <div className="flex items-center gap-2 min-w-0">
-          <MapPin className="w-4 h-4 text-amber-300 shrink-0" />
-          <h2 className="text-base sm:text-lg font-bold text-white tracking-tight whitespace-nowrap">
-            태장 1~4구장 비교 <span className="text-ink-3 font-semibold">(파크 팩터)</span>
-          </h2>
-        </div>
-        <span className="text-[11px] sm:text-xs text-ink-3">파크 팩터 100 = 4구장 평균 · 높을수록 타자에게 유리</span>
-      </div>
+      <p className="pb-3 text-[11px] sm:text-xs text-ink-3">파크 팩터 100 = 4구장 평균 · 높을수록 타자에게 유리</p>
 
       {!loaded ? (
         <div className="h-40 rounded-xl border border-line/60 bg-canvas/60 flex items-center justify-center text-xs text-ink-3">
@@ -212,7 +219,8 @@ export function RecordsStadiumCompare() {
                     {r.label}
                   </h3>
 
-                  <div className="flex flex-wrap gap-1 min-h-[22px] items-start content-start">
+                  {/* 배지 영역 높이 고정 — 배지 0·1·2개 구장이 섞여도 파크 팩터 박스 top 이 칼같이 맞는다 */}
+                  <div className="flex flex-wrap gap-1 min-h-[50px] sm:min-h-[24px] items-start content-start">
                     {r.badges.map((b) => (
                       <span
                         key={b.text}
@@ -299,11 +307,11 @@ export function RecordsStadiumCompare() {
             })}
           </div>
 
-          <p className="text-[11px] text-ink-3 leading-snug">
+          <p className="pt-3 text-[11px] text-ink-3 leading-snug">
             태장 1~4구장 기준 · 2010·몰수 경기 제외 · 파크 팩터는 4구장 평균 7이닝 득점 = 100
           </p>
         </>
       )}
-    </section>
+    </AccordionSection>
   );
 }

@@ -16,7 +16,11 @@ import { trackTeamView } from '../analytics';
 import { PageHero, Pill } from './Chrome';
 import { TeamSkeleton } from './Skeleton';
 import { DivisionChip, HelpTip, MethodologyDetails, TierBadge, rowActivateProps } from './Shared';
+import { AccordionSection } from './AccordionSection';
 import { LineupOptimizerPanel } from './LineupOptimizerPanel';
+
+/** 로스터 기본 표시 인원 — 나머지는 「더보기」로 펼친다 (중첩 스크롤 제거) */
+const ROSTER_PREVIEW = 10;
 
 type TeamSubTab = 'roster' | 'lineup';
 
@@ -67,6 +71,8 @@ export default function TeamView({
   );
   const [teamSort, setTeamSort] = useState<'elo' | 'ops' | 'era' | 'highTier'>('elo');
   const [teamSubTab, setTeamSubTab] = useState<TeamSubTab>('roster');
+  const [showAllBatters, setShowAllBatters] = useState(false);
+  const [showAllPitchers, setShowAllPitchers] = useState(false);
   const [gameMl, setGameMl] = useState<GameMlInsightsData | null>(null);
   const [lineage, setLineage] = useState<any | null>(null);
   const [officialRanks, setOfficialRanks] = useState<any | null>(null);
@@ -144,6 +150,12 @@ export default function TeamView({
     if (!activeTeam) return;
     trackTeamView(activeTeam, activeTeamLeague || undefined);
   }, [activeTeam, activeTeamLeague]);
+
+  // 팀·연도를 바꾸면 로스터 「더보기」 상태를 다시 접는다
+  useEffect(() => {
+    setShowAllBatters(false);
+    setShowAllPitchers(false);
+  }, [activeTeam, activeYear]);
 
   const resolveTeamPower = (teamName: string) => {
     const base = gameMl?.teamPower?.[teamName] || null;
@@ -674,6 +686,14 @@ export default function TeamView({
                 sub: string;
               }[];
 
+              // 접힌 1줄 요약 — 각 블록의 핵심만
+              const strengthsSummary = `${strengths[0]?.title ?? '강점'}${Math.min(2, strengths.length) > 1 ? ` 외 ${Math.min(2, strengths.length) - 1}개` : ''}`;
+              const remediesSummary = `${remedies[0]?.title ?? '보완점'}${Math.min(2, remedies.length) > 1 ? ` 외 ${Math.min(2, remedies.length) - 1}개` : ''}`;
+              const specialistsSummary = `${specialists
+                .slice(0, 2)
+                .map((sp) => `${sp.role} ${sp.player.name}`)
+                .join(' · ')}${specialists.length > 2 ? ` 외 ${specialists.length - 2}명` : ''}`;
+
               return (
                 <section className="bg-card border border-line rounded-2xl p-4 sm:p-5 space-y-4">
                   <div className="flex flex-wrap items-center justify-between gap-2">
@@ -774,8 +794,23 @@ export default function TeamView({
                     const de = myDef.entry;
                     const lgZero = gameMl?.errorAnalytics?.leagueCurve?.find((c) => c.key === '0');
                     const lgThree = gameMl?.errorAnalytics?.leagueCurve?.find((c) => c.key === '3+');
+                    const defSummary =
+                      [
+                        de ? `경기당 실책 ${de.ePerG.toFixed(2)}` : null,
+                        de?.zeroErrWinPct != null ? `무실책 승률 ${de.zeroErrWinPct.toFixed(0)}%` : null
+                      ]
+                        .filter(Boolean)
+                        .join(' · ') || myDef.titles[0] || '실책 추이 보기';
                     return (
-                      <div className="space-y-3">
+                      <AccordionSection
+                        title="수비 안정도 · 실책 승률 민감도"
+                        icon={<Shield className="w-3.5 h-3.5 text-emerald-400" />}
+                        summary={defSummary}
+                        size="sm"
+                        tone="canvas"
+                        testId="team-defense-accordion"
+                        bodyClassName="px-3 sm:px-4 pt-3 pb-3.5 space-y-3"
+                      >
                         {myDef.titles.length > 0 && (
                           <div className="space-y-1.5" data-team-award-titles>
                             <p className="text-[11px] font-bold text-amber-300">
@@ -803,19 +838,13 @@ export default function TeamView({
                         )}
 
                         {de && (
-                          <div className="bg-canvas/75 border border-line/70 rounded-xl p-3.5 space-y-2.5">
-                            <div className="flex flex-wrap items-center justify-between gap-2">
-                              <div className="flex items-center gap-1.5 text-xs font-extrabold text-white">
-                                <Shield className="w-3.5 h-3.5 text-emerald-400" />
-                                <span>수비 안정도 · 실책 승률 민감도</span>
-                              </div>
-                              {lgZero && lgThree && (
-                                <span className="text-[11px] text-ink-3">
-                                  원주 평균: 무실책 승률 <strong className="text-emerald-300">{lgZero.winPct}%</strong> vs 3실책+{' '}
-                                  <strong className="text-rose-300">{lgThree.winPct}%</strong>
-                                </span>
-                              )}
-                            </div>
+                          <div className="space-y-2.5">
+                            {lgZero && lgThree && (
+                              <p className="text-[11px] text-ink-3">
+                                원주 평균: 무실책 승률 <strong className="text-emerald-300">{lgZero.winPct}%</strong> vs 3실책+{' '}
+                                <strong className="text-rose-300">{lgThree.winPct}%</strong>
+                              </p>
+                            )}
 
                             <div className="grid grid-cols-2 sm:grid-cols-5 gap-2 text-center">
                               <div className="bg-card-2 rounded-lg p-2">
@@ -872,23 +901,28 @@ export default function TeamView({
                             )}
                           </div>
                         )}
-                      </div>
+                      </AccordionSection>
                     );
                   })()}
 
                   {(() => {
                     const myRel = resolveTeamReliance(summary.team);
                     if (!myRel) return null;
+                    const relSummary =
+                      [myRel.balanceTag, `균형도 ${myRel.entropyPct.toFixed(1)}%`, myRel.topCore?.[0] ? myRel.topCore[0].name : null]
+                        .filter(Boolean)
+                        .join(' · ');
                     return (
-                      <div className="bg-canvas/75 border border-line/70 rounded-xl p-3.5 space-y-2.5">
+                      <AccordionSection
+                        title={`${activeYear} 핵심 전력 기여 · 타선 분산도`}
+                        icon={<Sparkles className="w-3.5 h-3.5 text-brand-soft" />}
+                        summary={relSummary}
+                        size="sm"
+                        tone="canvas"
+                        testId="team-reliance-accordion"
+                        bodyClassName="px-3 sm:px-4 pt-3 pb-3.5 space-y-2.5"
+                      >
                         <div className="flex flex-wrap items-center justify-between gap-2">
-                          <div className="flex items-center gap-2">
-                            <Sparkles className="w-3.5 h-3.5 text-brand-soft" />
-                            <h4 className="text-xs font-extrabold text-white">{activeYear} 핵심 전력 기여 · 타선 분산도</h4>
-                            <span className="px-2 py-0.5 rounded-md bg-brand/15 border border-brand/35 text-[11px] font-bold text-brand-soft">
-                              {myRel.balanceTag}
-                            </span>
-                          </div>
                           <span className="inline-flex items-center gap-1 text-[11px] font-mono text-ink-2 tabular-nums">
                             타선 분산 균형도 <strong className="text-white">{myRel.entropyPct.toFixed(1)}%</strong> ({myRel.g}경기)
                             <HelpTip
@@ -920,27 +954,30 @@ export default function TeamView({
                             </button>
                           ))}
                         </div>
-                      </div>
+                        {gameMl?.teamReliance && (
+                          <MethodologyDetails>
+                            <p>
+                              • 타선 분산 균형도: {activeYear} 시즌 정규 타순의 타석 비중을 Shannon 정규화 엔트로피(0~100%)로 나타냈습니다.
+                              100%에 가까울수록 전 타선이 균등하게 타석을 가집니다.
+                            </p>
+                            <p>
+                              • 합류 시 7이닝 기여: 해당 선수가 합류할 때 팀 7이닝 기대 득점이 얼마나 늘어나는지 마르코프 체인으로 계산한 값입니다.
+                            </p>
+                          </MethodologyDetails>
+                        )}
+                      </AccordionSection>
                     );
                   })()}
 
-                  {gameMl?.teamReliance && (
-                    <MethodologyDetails>
-                      <p>
-                        • 타선 분산 균형도: {activeYear} 시즌 정규 타순의 타석 비중을 Shannon 정규화 엔트로피(0~100%)로 나타냈습니다.
-                        100%에 가까울수록 전 타선이 귤등하게 타석을 가집니다.
-                      </p>
-                      <p>
-                        • 합류 시 7이닝 기여: 해당 선수가 합류할 때 팀 7이닝 기대 득점이 얼마나 늘어나는지 마르코프 체인으로 계산한 값입니다.
-                      </p>
-                    </MethodologyDetails>
-                  )}
-
-                  <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                    <div className="bg-emerald-500/5 border border-emerald-500/25 rounded-xl p-3.5 space-y-2">
-                      <div className="text-xs font-extrabold text-emerald-300 flex items-center gap-1.5">
-                        <Zap className="w-3.5 h-3.5" /> 팀 강점 포인트
-                      </div>
+                  <div className="space-y-2">
+                    <AccordionSection
+                      title="팀 강점 포인트"
+                      icon={<Zap className="w-3.5 h-3.5 text-emerald-300" />}
+                      summary={strengthsSummary}
+                      size="sm"
+                      tone="canvas"
+                      testId="team-strengths-accordion"
+                    >
                       <ul className="space-y-1.5">
                         {strengths.slice(0, 2).map((s) => (
                           <li key={s.title} className="text-xs">
@@ -949,12 +986,16 @@ export default function TeamView({
                           </li>
                         ))}
                       </ul>
-                    </div>
+                    </AccordionSection>
 
-                    <div className="bg-amber-500/5 border border-amber-500/25 rounded-xl p-3.5 space-y-2">
-                      <div className="text-xs font-extrabold text-amber-300 flex items-center gap-1.5">
-                        <Shield className="w-3.5 h-3.5" /> 보완 · 전술 권장점
-                      </div>
+                    <AccordionSection
+                      title="보완 · 전술 권장점"
+                      icon={<Shield className="w-3.5 h-3.5 text-amber-300" />}
+                      summary={remediesSummary}
+                      size="sm"
+                      tone="canvas"
+                      testId="team-remedies-accordion"
+                    >
                       <ul className="space-y-1.5">
                         {remedies.slice(0, 2).map((r) => (
                           <li key={r.title} className="text-xs">
@@ -963,26 +1004,35 @@ export default function TeamView({
                           </li>
                         ))}
                       </ul>
-                    </div>
-                  </div>
+                    </AccordionSection>
 
-                  {specialists.length > 0 && (
-                    <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5">
-                      {specialists.map((sp) => (
-                        <button
-                          key={sp.role}
-                          type="button"
-                          onClick={() => onOpenPlayer(sp.player.id, sp.type)}
-                          className="text-left bg-canvas/80 hover:bg-card-2 border border-line rounded-xl p-3 transition-colors cursor-pointer"
-                        >
-                          <div className="text-[11px] font-bold text-sky-300">{sp.role}</div>
-                          <div className="text-sm font-black text-white truncate mt-0.5">{sp.player.name}</div>
-                          <div className="text-xs font-mono font-bold text-amber-300 tabular-nums mt-1">{sp.metric}</div>
-                          <div className="text-[11px] text-ink-3 font-mono">{sp.sub}</div>
-                        </button>
-                      ))}
-                    </div>
-                  )}
+                    {specialists.length > 0 && (
+                      <AccordionSection
+                        title="스페셜리스트"
+                        icon={<Users className="w-3.5 h-3.5 text-sky-300" />}
+                        summary={specialistsSummary}
+                        size="sm"
+                        tone="canvas"
+                        testId="team-specialists-accordion"
+                      >
+                        <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5">
+                          {specialists.map((sp) => (
+                            <button
+                              key={sp.role}
+                              type="button"
+                              onClick={() => onOpenPlayer(sp.player.id, sp.type)}
+                              className="text-left bg-card-2 hover:bg-white/[0.06] border border-line/70 rounded-xl p-3 transition-colors cursor-pointer"
+                            >
+                              <div className="text-[11px] font-bold text-sky-300">{sp.role}</div>
+                              <div className="text-sm font-black text-white truncate mt-0.5">{sp.player.name}</div>
+                              <div className="text-xs font-mono font-bold text-amber-300 tabular-nums mt-1">{sp.metric}</div>
+                              <div className="text-[11px] text-ink-3 font-mono">{sp.sub}</div>
+                            </button>
+                          ))}
+                        </div>
+                      </AccordionSection>
+                    )}
+                  </div>
                 </section>
               );
             })()}
@@ -994,7 +1044,7 @@ export default function TeamView({
                   <h3 className="text-sm font-bold text-white">소속 타자 로스터 <span className="text-[11px] font-normal text-ink-3">· 티어순</span></h3>
                   <span className="text-xs text-ink-3">{summary.batterRoster.length}명</span>
                 </div>
-                <div className="overflow-x-auto max-h-[540px]">
+                <div className="overflow-x-auto">
                   <table className="w-full text-left border-collapse text-xs sm:text-sm tabular-nums">
                     <thead className="sticky top-0 z-20 bg-card-2 border-b border-line text-[11px] text-ink-2 whitespace-nowrap">
                       <tr>
@@ -1012,7 +1062,7 @@ export default function TeamView({
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-canvas">
-                      {summary.batterRoster.map((r) => (
+                      {(showAllBatters ? summary.batterRoster : summary.batterRoster.slice(0, ROSTER_PREVIEW)).map((r) => (
                         <tr
                           key={r.player.id}
                           {...rowActivateProps(() => onOpenPlayer(r.player.id, 'BATTER'), `${r.player.name} 선수 도감 열기`)}
@@ -1031,6 +1081,19 @@ export default function TeamView({
                     </tbody>
                   </table>
                 </div>
+                {summary.batterRoster.length > ROSTER_PREVIEW && (
+                  <button
+                    type="button"
+                    data-testid="team-batter-roster-more"
+                    aria-expanded={showAllBatters}
+                    onClick={() => setShowAllBatters((v) => !v)}
+                    className="w-full h-11 border-t border-line/70 text-xs font-bold text-brand-soft hover:text-white hover:bg-white/[0.04] transition-colors"
+                  >
+                    {showAllBatters
+                      ? '접기'
+                      : `더보기 (+${summary.batterRoster.length - ROSTER_PREVIEW}명)`}
+                  </button>
+                )}
               </div>
 
               <div className="bg-card rounded-xl overflow-hidden min-w-0">
@@ -1038,7 +1101,7 @@ export default function TeamView({
                   <h3 className="text-sm font-bold text-white">소속 투수 로스터 <span className="text-[11px] font-normal text-ink-3">· 티어순</span></h3>
                   <span className="text-xs text-ink-3">{summary.pitcherRoster.length}명</span>
                 </div>
-                <div className="overflow-x-auto max-h-[540px]">
+                <div className="overflow-x-auto">
                   <table className="w-full text-left border-collapse text-xs sm:text-sm tabular-nums">
                     <thead className="sticky top-0 z-20 bg-card-2 border-b border-line text-[11px] text-ink-2 whitespace-nowrap">
                       <tr>
@@ -1061,7 +1124,7 @@ export default function TeamView({
                           <td colSpan={6} className="py-10 text-center text-xs text-ink-3">등판 투수 기록이 없습니다.</td>
                         </tr>
                       ) : (
-                        summary.pitcherRoster.map((r) => (
+                        (showAllPitchers ? summary.pitcherRoster : summary.pitcherRoster.slice(0, ROSTER_PREVIEW)).map((r) => (
                           <tr
                             key={r.player.id}
                             {...rowActivateProps(() => onOpenPlayer(r.player.id, 'PITCHER'), `${r.player.name} 선수 도감 열기`)}
@@ -1083,6 +1146,19 @@ export default function TeamView({
                     </tbody>
                   </table>
                 </div>
+                {summary.pitcherRoster.length > ROSTER_PREVIEW && (
+                  <button
+                    type="button"
+                    data-testid="team-pitcher-roster-more"
+                    aria-expanded={showAllPitchers}
+                    onClick={() => setShowAllPitchers((v) => !v)}
+                    className="w-full h-11 border-t border-line/70 text-xs font-bold text-brand-soft hover:text-white hover:bg-white/[0.04] transition-colors"
+                  >
+                    {showAllPitchers
+                      ? '접기'
+                      : `더보기 (+${summary.pitcherRoster.length - ROSTER_PREVIEW}명)`}
+                  </button>
+                )}
               </div>
             </section>
 

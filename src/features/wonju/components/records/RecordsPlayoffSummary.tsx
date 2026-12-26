@@ -1,5 +1,7 @@
 import { useRef, useState } from 'react';
+import { Trophy } from 'lucide-react';
 import { rowActivateProps } from '../Shared';
+import { AccordionSection } from '../AccordionSection';
 import { RecordPagination } from './recordColumns';
 
 const PO_PAGE_SIZE = 8;
@@ -55,10 +57,11 @@ function statLeagues(row: any, statKey: string): string[] {
   return Array.isArray(row?.lg) ? row.lg.map(String) : [];
 }
 
-/** 가을야구(포스트시즌): 북원/영서 탭 · 역대 우승·준우승(최신순·페이지네이션) · 통산 홈런/탈삼진 순위(리그 표기) */
+/** 가을야구(포스트시즌): 북원/영서 탭 · 역대 우승·준우승(최신순·페이지네이션) · 통산 홈런/탈삼진 순위 — 기본 접힘 요약 스트립 */
 export function RecordsPlayoffSummary({ playoffSummary, onOpenPlayer }: RecordsPlayoffSummaryProps) {
   const [poLeague, setPoLeague] = useState<PlayoffLeagues>('북원');
   const [poPage, setPoPage] = useState(1);
+  const [poOpen, setPoOpen] = useState(false);
   const sectionRef = useRef<HTMLElement>(null);
   if (!playoffSummary) return null;
 
@@ -82,6 +85,12 @@ export function RecordsPlayoffSummary({ playoffSummary, onOpenPlayer }: RecordsP
   const pageChampions = champions.slice(poStart, poStart + PO_PAGE_SIZE);
   const games = leagueData?.games;
 
+  // 접힌 요약: "2026 우승 원주크레인스 · 가을야구 결승 16회" (값은 데이터에서 동적)
+  const latestChampion = champions[0];
+  const playoffSummaryLine = latestChampion
+    ? `${latestChampion.season} 우승 ${latestChampion.champion} · 가을야구 결승 ${champions.length}회`
+    : `${poLeague} 가을야구 결승 ${champions.length}회`;
+
   const changePoLeague = (next: PlayoffLeagues) => {
     setPoLeague(next);
     setPoPage(1);
@@ -97,16 +106,22 @@ export function RecordsPlayoffSummary({ playoffSummary, onOpenPlayer }: RecordsP
   };
 
   return (
-    <>
-      <section
-        ref={sectionRef}
-        className="bg-card border border-line/70 rounded-2xl p-4 sm:p-5 space-y-3 scroll-mt-3 sm:scroll-mt-[64px]"
-      >
+    <AccordionSection
+      title="포스트시즌(가을야구)"
+      icon={<Trophy className="w-4 h-4 text-amber-300" />}
+      summary={playoffSummaryLine}
+      open={poOpen}
+      onOpenChange={setPoOpen}
+      ariaLabel="포스트시즌(가을야구)"
+      testId="playoff-summary"
+      sectionRef={sectionRef}
+      className="scroll-mt-3 sm:scroll-mt-[64px]"
+      bodyClassName="px-3.5 sm:px-5 pt-3.5 pb-4 sm:pb-5 space-y-3"
+    >
         <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
           <div className="flex flex-wrap items-center gap-2">
-            <h2 className="text-base sm:text-lg font-bold text-white tracking-tight">🏆 포스트시즌(가을야구)</h2>
             <div
-              className="inline-flex items-center rounded-lg bg-card-2 p-0.5 border border-line/60"
+              className="inline-flex items-center rounded-xl bg-card-2 p-1 border border-line/60"
               role="tablist"
               aria-label="포스트시즌 리그 구분"
             >
@@ -117,7 +132,7 @@ export function RecordsPlayoffSummary({ playoffSummary, onOpenPlayer }: RecordsP
                   role="tab"
                   aria-selected={poLeague === t.key}
                   onClick={() => changePoLeague(t.key)}
-                  className={`min-h-[40px] px-3 rounded-md text-[11px] font-bold transition-colors ${
+                  className={`min-h-[36px] px-3 rounded-lg text-xs font-bold transition-colors ${
                     poLeague === t.key ? 'bg-slate-100 text-slate-900 shadow-sm' : 'text-ink-3 hover:text-white'
                   }`}
                 >
@@ -267,7 +282,6 @@ export function RecordsPlayoffSummary({ playoffSummary, onOpenPlayer }: RecordsP
             </p>
           </div>
         </div>
-      </section>
-    </>
+    </AccordionSection>
   );
 }

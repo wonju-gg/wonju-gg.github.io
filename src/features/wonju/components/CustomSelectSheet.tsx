@@ -31,6 +31,10 @@ type CustomSelectSheetProps = {
   triggerContent?: ReactNode;
   hideChevron?: boolean;
   placeholder?: string;
+  /** 트리거 버튼에 붙는 data-testid (QA·자동 점검용) */
+  testId?: string;
+  /** 트리거 버튼에 붙는 data-* 속성 (예: 시트 종류 구분) */
+  triggerDataKind?: string;
 };
 
 function useIsDesktop() {
@@ -72,7 +76,9 @@ export function CustomSelectSheet({
   iconOnly = false,
   triggerContent,
   hideChevron = false,
-  placeholder = '선택'
+  placeholder = '선택',
+  testId,
+  triggerDataKind
 }: CustomSelectSheetProps) {
   const isDesktop = useIsDesktop();
   const [open, setOpen] = useState(false);
@@ -211,6 +217,8 @@ export function CustomSelectSheet({
         aria-haspopup="listbox"
         aria-expanded={open}
         aria-label={ariaLabel}
+        data-testid={testId}
+        data-select-kind={triggerDataKind}
         title={title}
         onClick={(e) => {
           e.stopPropagation();

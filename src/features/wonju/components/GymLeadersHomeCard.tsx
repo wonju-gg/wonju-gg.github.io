@@ -7,6 +7,7 @@ import {
   useGymLeaders,
   type GymLeagueId
 } from '../gymLeaders';
+import { AccordionSection } from './AccordionSection';
 
 const GymLeadersModal = lazy(() => import('./GymLeadersModal'));
 
@@ -20,13 +21,15 @@ export type GymLeadersHomeCardProps = {
 };
 
 /**
- * 랭킹 홈 TOP 4 아래 슬림 카드 — 👑 시즌 타이틀.
- * 북원/영서 전환 + 가장 치열한 매치업 4개 미리보기 + 전체 16개 타이틀 모달(GymLeadersModal).
+ * 랭킹 홈 TOP 4 아래 — 👑 시즌 타이틀.
+ * 기본은 접힘 요약 스트립(AccordionSection): "16개 부문 1위 · 가장 치열한 매치업 TOP 4".
+ * 펼치면 북원/영서 전환 + 가장 치열한 매치업 4개 미리보기 + 전체 16개 타이틀 모달(GymLeadersModal) 버튼.
  */
 export default function GymLeadersHomeCard({ openPlayerProfile }: GymLeadersHomeCardProps) {
   const { data } = useGymLeaders();
   const [league, setLeague] = useState<GymLeagueId>('bukwon');
   const [modalOpen, setModalOpen] = useState(false);
+  const [cardOpen, setCardOpen] = useState(false);
 
   if (!data) return null;
 
@@ -37,35 +40,31 @@ export default function GymLeadersHomeCard({ openPlayerProfile }: GymLeadersHome
   const leagueInfo = data.leagues?.[league];
 
   return (
-    <section
-      id="gym-leaders-home"
-      aria-label="시즌 타이틀"
-      className="relative overflow-hidden rounded-2xl border border-gold/25 bg-card p-3.5 sm:p-4"
-    >
-      <div
-        aria-hidden
-        className="pointer-events-none absolute -right-10 -top-16 h-32 w-32 rounded-full bg-gold/10 blur-2xl"
-      />
-      <div className="relative">
-        <div className="flex items-center gap-2 min-w-0">
+    <>
+      <AccordionSection
+        id="gym-leaders-home"
+        ariaLabel="시즌 타이틀"
+        testId="gym-leaders-home"
+        title={
+          <>
+            <span className="font-mono">{season}</span> 시즌 타이틀
+          </>
+        }
+        icon={
           <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-gold/30 bg-gold/10 text-base leading-none shadow-[0_0_14px_rgba(229,184,75,0.18)]">
             👑
           </span>
-          <div className="min-w-0">
-            <h2 className="truncate text-[15px] font-black tracking-tight text-white sm:text-base">
-              <span className="font-mono">{season}</span> 시즌 타이틀
-            </h2>
-            <p className="truncate text-[11px] leading-tight text-ink-3">
-              북원·영서 {totalGyms}개 부문 현재 1위
-            </p>
-          </div>
-        </div>
-
+        }
+        summary={`${totalGyms}개 부문 1위 · 초접전 매치업 TOP 4`}
+        open={cardOpen}
+        onOpenChange={setCardOpen}
+        bodyClassName="px-3.5 sm:px-4 pt-3 pb-3.5 space-y-2"
+      >
         {/* 리그 전환 */}
         <div
           role="tablist"
           aria-label="타이틀 리그 선택"
-          className="mt-2.5 grid grid-cols-2 gap-1 rounded-xl border border-line/70 bg-card-2/70 p-1"
+          className="grid grid-cols-2 gap-1 rounded-xl border border-line/70 bg-card-2/70 p-1"
         >
           {LEAGUE_TABS.map((t) => {
             const active = league === t.id;
@@ -88,14 +87,14 @@ export default function GymLeadersHomeCard({ openPlayerProfile }: GymLeadersHome
           })}
         </div>
 
-        <p className="mt-2 flex items-center gap-1.5 text-[11px] text-ink-3">
+        <p className="flex items-center gap-1.5 text-[11px] text-ink-3">
           <span className="font-extrabold text-gold-soft">{leagueInfo?.label || league}</span>
           <span>·</span>
           <span>가장 치열한 매치업 TOP 4</span>
         </p>
 
         {/* 상위 4개 매치업 미리보기 */}
-        <ul className="mt-1.5 grid grid-cols-1 gap-1.5 sm:grid-cols-2">
+        <ul className="grid grid-cols-1 gap-1.5 sm:grid-cols-2">
           {matchups.map((g) => (
             <li
               key={g.gymId}
@@ -156,11 +155,11 @@ export default function GymLeadersHomeCard({ openPlayerProfile }: GymLeadersHome
         <button
           type="button"
           onClick={() => setModalOpen(true)}
-          className="mt-2.5 flex h-11 w-full items-center justify-center gap-1.5 rounded-xl border border-gold/30 bg-gold/10 text-[13px] font-extrabold text-gold-soft transition-colors hover:bg-gold/15 focus-visible:outline focus-visible:outline-1 focus-visible:outline-gold"
+          className="flex h-11 w-full items-center justify-center gap-1.5 rounded-xl border border-gold/30 bg-gold/10 text-[13px] font-extrabold text-gold-soft transition-colors hover:bg-gold/15 focus-visible:outline focus-visible:outline-1 focus-visible:outline-gold"
         >
           전체 {totalGyms}개 타이틀 보기 <span aria-hidden>→</span>
         </button>
-      </div>
+      </AccordionSection>
 
       {modalOpen && (
         <Suspense fallback={null}>
@@ -173,6 +172,6 @@ export default function GymLeadersHomeCard({ openPlayerProfile }: GymLeadersHome
           />
         </Suspense>
       )}
-    </section>
+    </>
   );
 }

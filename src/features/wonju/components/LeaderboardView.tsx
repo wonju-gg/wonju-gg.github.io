@@ -26,6 +26,7 @@ import {
 } from '../domain';
 import { buildUpcomingMilestonesBoard } from '../milestones';
 import { Pill, RankNumber, TopListCard } from './Chrome';
+import { AccordionSection } from './AccordionSection';
 import GymLeadersHomeCard from './GymLeadersHomeCard';
 import ScheduleHomeCard from './ScheduleHomeCard';
 import { getCrownHolderIds, useGymLeaders } from '../gymLeaders';
@@ -41,6 +42,25 @@ import {
   getLeagueDivisionBadge,
   rowActivateProps
 } from './Shared';
+
+/** 화면 폭 미디어쿼리 — 모바일 통합 TOP 4 카드 vs PC 2열 카드 분기 */
+function useMediaQuery(query: string) {
+  const [matches, setMatches] = useState(() =>
+    typeof window === 'undefined' ? true : window.matchMedia(query).matches
+  );
+  useEffect(() => {
+    const mq = window.matchMedia(query);
+    const onChange = () => setMatches(mq.matches);
+    onChange();
+    if (typeof mq.addEventListener === 'function') mq.addEventListener('change', onChange);
+    else mq.addListener(onChange);
+    return () => {
+      if (typeof mq.removeEventListener === 'function') mq.removeEventListener('change', onChange);
+      else mq.removeListener(onChange);
+    };
+  }, [query]);
+  return matches;
+}
 
 export type LeaderboardViewProps = {
   batters: any[];
@@ -143,7 +163,7 @@ function MobileStatTh({
         <span className={`text-[10px] font-bold ${tip ? 'border-b border-dotted border-slate-600' : ''}`}>
           {label}
         </span>
-        <HelpTip text={tip} label={`${label} 지표 설명`} buttonClassName="-m-2 w-7 h-7" dotClassName="w-3 h-3 text-[8px]" />
+        <HelpTip text={tip} label={`${label} 지표 설명`} buttonClassName="-m-2 w-7 h-7" dotClassName="w-4 h-4 text-[10px]" />
         {isActive ? (
           sortConfig.dir === 'desc' ? (
             <ChevronDown className="w-2 h-2 text-brand-soft shrink-0" />
@@ -202,9 +222,15 @@ function LeaderboardView({
   const [batterTopTab, setBatterTopTab] = useState<'북원' | '영서'>('북원');
   const [pitcherTopTab, setPitcherTopTab] = useState<'북원' | '영서'>('북원');
   const [milestoneTab, setMilestoneTab] = useState<'북원' | '영서'>('북원');
+  const [milestoneOpen, setMilestoneOpen] = useState(false);
   const [mobileFiltersOpen, setMobileFiltersOpen] = useState(false);
   // 모바일 표 지표 칩 그룹 — core(핵심) / g1 / g2 (타자·투수 공통 3그룹 인덱스)
   const [mobileStatGroup, setMobileStatGroup] = useState<MobileStatGroup>('core');
+  // 모바일(<1024px) TOP 4 — [타자 TOP 4 | 투수 TOP 4] 탭 1장으로 통합 (PC는 기존 2열 유지)
+  const isLgViewport = useMediaQuery('(min-width: 1024px)');
+  const [topKind, setTopKind] = useState<'BATTER' | 'PITCHER'>('BATTER');
+  // 랭킹 표 — 내부 68vh 스크롤 제거(자연 스크롤)에 따라 페이지 이동 시 표 시작점으로 올라간다
+  const tableSectionRef = useRef<HTMLElement | null>(null);
   const narrowSearch = useNarrowSearchPlaceholder();
   const tableScrollRef = useRef<HTMLDivElement | null>(null);
   const tableScrollResetArmedRef = useRef(false);
@@ -221,6 +247,14 @@ function LeaderboardView({
     if (el && el.scrollTop !== 0) el.scrollTop = 0;
   }, [safePage, positionTab, period, leagueFilter, tierFilter, qualifiedOnly, sortConfig.key, sortConfig.dir, tableQuery, tableDetailMode]);
 
+  const prevPageRef = useRef(safePage);
+  useEffect(() => {
+    // 페이지가 바뀐 순간에만 표 섹션 맨 위로 이동한다 (필터·정렬 변경 때는 화면을 튀지 않게 그대로)
+    if (prevPageRef.current === safePage) return;
+    prevPageRef.current = safePage;
+    tableSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }, [safePage]);
+
   const activeSecondaryFilterCount =
     (tierFilter !== 'ALL' ? 1 : 0) +
     (!qualifiedOnly ? 1 : 0);
@@ -233,6 +267,27 @@ function LeaderboardView({
   const topBatterRows = dashboardTop4?.batters?.[batterTopTab] ?? topHighlights.topBatters.slice(0, 4);
   const topPitcherRows = dashboardTop4?.pitchers?.[pitcherTopTab] ?? topHighlights.topPitchers.slice(0, 4);
   const topSeasonLabel = dashboardTop4?.season || '2026';
+
+  const batterBadgeTip =
+    'W-Score(티어 점수)는 타자의 경우 EB-wOBA(출루·장타·선구안 종합), 투수의 경우 FIP7·ERA7·WHIP·이닝을 연도·리그 평균에 맞춰 0~100점으로 바꾼 값입니다. 50점이 평균입니다.';
+  const pitcherBadgeTip =
+    'W-Score(티어 점수)는 투수의 경우 FIP7(수비 무관 자책)·ERA7·WHIP·이닝 소화를 연도·리그 평균에 맞춰 0~100점으로 바꾼 값입니다. 50점이 평균이고 승패 운은 뺐습니다.';
+  const batterTopRows = topBatterRows.map((r: any) => ({
+    player: r.player,
+    team: r.team,
+    tier: r.tier,
+    value: `${(r.score100 ?? r.tierScore).toFixed(1)}점`,
+    subValue: `OPS ${r.stats.ops.toFixed(3)}`,
+    note: r.league
+  }));
+  const pitcherTopRows = topPitcherRows.map((r: any) => ({
+    player: r.player,
+    team: r.team,
+    tier: r.tier,
+    value: `${(r.score100 ?? r.tierScore).toFixed(1)}점`,
+    subValue: `ERA ${r.stats.era.toFixed(2)}`,
+    note: r.league
+  }));
 
   // 타이틀 홀더(1위) 👑 미니 마크 — 최신 시즌을 보고 있을 때만 표시한다
   const { data: gymLeadersData } = useGymLeaders();
@@ -255,6 +310,28 @@ function LeaderboardView({
     () => buildUpcomingMilestonesBoard(batters, pitchers, Number(topSeasonLabel) || 2026),
     [batters, pitchers, topSeasonLabel]
   );
+
+  // 접힌 요약 스트립 (1줄 고정)
+  //  · 모바일: "북원 6명 임박 — 나인환·강석우·장윤수 외 3명"
+  //  · PC(sm+): "북원 6명 임박 — 나인환 통산 안타 -1개 · 강석우 통산 안타 -1개 · 장윤수 통산 득점 -1점"
+  const milestoneList = upcomingMilestones[milestoneTab] ?? [];
+  const milestoneTop3 = milestoneList.slice(0, 3);
+  const milestoneSummary =
+    milestoneList.length > 0 ? (
+      <>
+        <span className="sm:hidden">
+          {`${milestoneTab} ${milestoneList.length}명 임박 — ${milestoneTop3.map((m) => m.playerName).join('·')}`}
+          {milestoneList.length > 3 ? ` 외 ${milestoneList.length - 3}명` : ''}
+        </span>
+        <span className="hidden sm:inline">
+          {`${milestoneTab} ${milestoneList.length}명 임박 — ${milestoneTop3
+            .map((m) => `${m.playerName} ${m.milestoneLabel} -${m.remainingDisplay}`)
+            .join(' · ')}`}
+        </span>
+      </>
+    ) : (
+      `${milestoneTab} 근접 마일스톤 후보 없음`
+    );
 
   const duplicateNames = useMemo(() => {
     const counts = new Map<string, number>();
@@ -446,48 +523,73 @@ function LeaderboardView({
 
   return (
           <>
-            {/* 📅 2027 경기일정 — 홈 TOP 4 바로 위 1줄 진입 카드 (A안 · 하단 내비 5칸 유지) */}
-            {onOpenSchedule && <ScheduleHomeCard onOpenSchedule={onOpenSchedule} />}
+            {/* 📅 2027 경기일정 — 모바일 전용 1줄 진입 카드 (PC(sm+)는 상단 메뉴의 '일정' 버튼으로만 — 중복 제거) */}
+            {onOpenSchedule && (
+              <div className="sm:hidden">
+                <ScheduleHomeCard onOpenSchedule={onOpenSchedule} />
+              </div>
+            )}
 
-            {/* 타자/투수 TOP 4 → 티어 분포 (열자마자 TOP 4가 첫 화면에 바로 보이도록) */}
+            {/* 타자/투수 TOP 4 → 티어 분포 (열자마자 TOP 4가 첫 화면에 바로 보이도록)
+                · PC(lg+): 타자·투수 2열 카드 그대로 / 모바일: [타자 TOP 4 | 투수 TOP 4] 탭 1장으로 통합 */}
             <section className={`grid grid-cols-1 gap-4 ${pitchers.length > 0 ? 'lg:grid-cols-3' : 'lg:grid-cols-2'}`}>
-              <TopListCard
-                title={`${topSeasonLabel} 타자 TOP 4`}
-                badge="W-Score · 공식규정"
-                badgeTip="W-Score(티어 점수)는 타자의 경우 EB-wOBA(출루·장타·선구안 종합), 투수의 경우 FIP7·ERA7·WHIP·이닝을 연도·리그 평균에 맞춰 0~100점으로 바꾼 값입니다. 50점이 평균입니다."
-                valueLabel="티어 · W-Score"
-                tabs={topTabs}
-                activeTab={batterTopTab}
-                onTabChange={(id) => setBatterTopTab(id as '북원' | '영서')}
-                onOpen={openPlayerProfile}
-                rows={topBatterRows.map((r: any) => ({
-                  player: r.player,
-                  team: r.team,
-                  tier: r.tier,
-                  value: `${(r.score100 ?? r.tierScore).toFixed(1)}점`,
-                  subValue: `OPS ${r.stats.ops.toFixed(3)}`,
-                  note: r.league
-                }))}
-              />
+              {isLgViewport ? (
+                <>
+                  <TopListCard
+                    title={`${topSeasonLabel} 타자 TOP 4`}
+                    badge="W-Score · 공식규정"
+                    badgeTip={batterBadgeTip}
+                    valueLabel="티어 · W-Score"
+                    tabs={topTabs}
+                    activeTab={batterTopTab}
+                    onTabChange={(id) => setBatterTopTab(id as '북원' | '영서')}
+                    onOpen={openPlayerProfile}
+                    rows={batterTopRows}
+                  />
 
-              {pitchers.length > 0 && (
+                  {pitchers.length > 0 && (
+                    <TopListCard
+                      title={`${topSeasonLabel} 투수 TOP 4`}
+                      badge="W-Score · 공식규정"
+                      badgeTip={pitcherBadgeTip}
+                      valueLabel="티어 · W-Score"
+                      tabs={topTabs}
+                      activeTab={pitcherTopTab}
+                      onTabChange={(id) => setPitcherTopTab(id as '북원' | '영서')}
+                      onOpen={openPlayerProfile}
+                      rows={pitcherTopRows}
+                    />
+                  )}
+                </>
+              ) : (
                 <TopListCard
-                  title={`${topSeasonLabel} 투수 TOP 4`}
+                  title={
+                    topKind === 'BATTER' || pitchers.length === 0
+                      ? `${topSeasonLabel} 타자 TOP 4`
+                      : `${topSeasonLabel} 투수 TOP 4`
+                  }
                   badge="W-Score · 공식규정"
-                  badgeTip="W-Score(티어 점수)는 투수의 경우 FIP7(수비 무관 자책)·ERA7·WHIP·이닝 소화를 연도·리그 평균에 맞춰 0~100점으로 바꾼 값입니다. 50점이 평균이고 승패 운은 뺐습니다."
+                  badgeTip={topKind === 'BATTER' || pitchers.length === 0 ? batterBadgeTip : pitcherBadgeTip}
                   valueLabel="티어 · W-Score"
+                  kindTabs={
+                    pitchers.length > 0
+                      ? [
+                          { id: 'BATTER', label: '타자 TOP 4' },
+                          { id: 'PITCHER', label: '투수 TOP 4' }
+                        ]
+                      : undefined
+                  }
+                  activeKind={topKind}
+                  onKindChange={(id) => setTopKind(id as 'BATTER' | 'PITCHER')}
                   tabs={topTabs}
-                  activeTab={pitcherTopTab}
-                  onTabChange={(id) => setPitcherTopTab(id as '북원' | '영서')}
+                  activeTab={topKind === 'BATTER' ? batterTopTab : pitcherTopTab}
+                  onTabChange={(id) =>
+                    topKind === 'BATTER'
+                      ? setBatterTopTab(id as '북원' | '영서')
+                      : setPitcherTopTab(id as '북원' | '영서')
+                  }
                   onOpen={openPlayerProfile}
-                  rows={topPitcherRows.map((r: any) => ({
-                    player: r.player,
-                    team: r.team,
-                    tier: r.tier,
-                    value: `${(r.score100 ?? r.tierScore).toFixed(1)}점`,
-                    subValue: `ERA ${r.stats.era.toFixed(2)}`,
-                    note: r.league
-                  }))}
+                  rows={topKind === 'BATTER' || pitchers.length === 0 ? batterTopRows : pitcherTopRows}
                 />
               )}
 
@@ -561,21 +663,31 @@ function LeaderboardView({
             <GymLeadersHomeCard openPlayerProfile={openPlayerProfile} />
 
 
-            {/* 현역 통산 마일스톤 달성 임박 보드 (북원 2부 / 영서 3부 분리) */}
+            {/* 현역 통산 마일스톤 달성 임박 보드 (북원 2부 / 영서 3부 분리) — 기본 접힘 요약 스트립 */}
             {(upcomingMilestones['북원'].length > 0 || upcomingMilestones['영서'].length > 0) && (
-              <section className="bg-card border border-line/70 rounded-2xl p-3.5 sm:p-4 space-y-2.5">
+              <AccordionSection
+                title="통산 기록 달성 임박"
+                icon={<Flag className="w-4 h-4 text-emerald-400" />}
+                summary={milestoneSummary}
+                open={milestoneOpen}
+                onOpenChange={setMilestoneOpen}
+                ariaLabel="통산 기록 달성 임박"
+                testId="milestones-board"
+                bodyClassName="px-3.5 sm:px-4 pt-3 pb-3.5 space-y-2.5"
+              >
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div className="flex items-center gap-2 min-w-0">
-                    <Flag className="w-4 h-4 text-emerald-400 shrink-0" />
-                    <h2 className="text-xs sm:text-sm font-extrabold text-white truncate">
-                      통산 기록 달성 임박 <span className="text-[11px] font-normal text-ink-3">(최근 2시즌 활동 기준)</span>
-                    </h2>
-                  </div>
-                  <div className="inline-flex bg-card-2/70 border border-line/70 p-1 rounded-xl shrink-0">
+                  <span className="text-[11px] text-ink-3">최근 2시즌 활동 기준 · 다음 기록까지 남은 수치</span>
+                  <div
+                    className="inline-flex bg-card-2/70 border border-line/70 p-1 rounded-xl shrink-0"
+                    role="tablist"
+                    aria-label="마일스톤 리그 선택"
+                  >
                     {topTabs.map((t) => (
                       <button
                         key={t.id}
                         type="button"
+                        role="tab"
+                        aria-selected={milestoneTab === t.id}
                         onClick={() => setMilestoneTab(t.id as '북원' | '영서')}
                         className={`h-10 px-3 rounded-lg text-xs font-semibold whitespace-nowrap transition-colors ${
                           milestoneTab === t.id ? 'bg-slate-100 text-slate-900 shadow-sm' : 'text-ink-3 hover:text-white'
@@ -617,7 +729,7 @@ function LeaderboardView({
                 ) : (
                   <p className="text-xs text-ink-3 py-1">현재 선택된 리그에 근접 마일스톤 후보가 없습니다.</p>
                 )}
-              </section>
+              </AccordionSection>
             )}
 
             {/* 필터 툴바 */}
@@ -921,7 +1033,7 @@ function LeaderboardView({
 
             {/* 표 보기 vs 카드 도감 */}
             {viewMode === 'table' ? (
-              <section className="bg-card rounded-2xl overflow-hidden">
+              <section ref={tableSectionRef} className="bg-card rounded-2xl overflow-hidden scroll-mt-2">
                 <div className="px-3 sm:px-4 py-2.5 bg-card-2/80 border-b border-line/80 flex flex-wrap items-center justify-between gap-2 text-xs text-ink-2">
                   <span className="sm:hidden">항목 칩으로 지표 전환 · 선수 탭 시 상세</span>
                   <div className="hidden sm:flex flex-wrap items-center gap-x-2 gap-y-0.5">
@@ -953,7 +1065,7 @@ function LeaderboardView({
                     <span className="hidden sm:inline text-ink-3">행 클릭 → 선수 도감 상세</span>
                     <button
                       type="button"
-                      onClick={() => tableScrollRef.current?.scrollTo({ top: 0, behavior: 'smooth' })}
+                      onClick={() => tableSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })}
                       className="text-[11px] font-semibold text-brand-soft hover:text-white transition-colors"
                       title="표 맨 위로 이동"
                     >
@@ -987,7 +1099,8 @@ function LeaderboardView({
                     })}
                   </div>
                 </div>
-                <div ref={tableScrollRef} className="overflow-auto max-h-[68vh] sm:max-h-[74vh] overscroll-x-contain">
+                {/* 내부 68vh 스크롤 제거 → 페이지 자연 스크롤. 페이지당 20명이라 "1–20명 표시" 안내와 실제 행 수가 일치한다 */}
+                <div ref={tableScrollRef} className="overflow-x-auto overscroll-x-contain">
                   {/* 모바일(sm 미만) — 칩 그룹 3열 컴팩트 표: 360/390px에 가로 스크롤 0 */}
                   <table
                     data-testid="mobile-ranking-table"

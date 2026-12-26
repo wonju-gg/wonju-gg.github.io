@@ -369,7 +369,7 @@ export default function ScheduleView() {
               2027 시즌 일정 공지 대기 중
             </h2>
             <p className="text-xs sm:text-sm text-ink-2 max-w-md mx-auto leading-relaxed">
-              2027 공식 경기일정이 공지되면 매주 월요일 아침 자동으로 업데이트됩니다. 일정이 등록되기 전까지는 이 화면에 실제 경기가 표시되지 않습니다.
+              2027 공식 경기일정이 공지되면 이 화면에 자동으로 표시됩니다. 일정이 등록되기 전까지는 실제 경기가 표시되지 않습니다.
             </p>
           </section>
         ) : (

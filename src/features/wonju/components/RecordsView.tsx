@@ -257,7 +257,7 @@ export default function RecordsView({
           <HallOfFamePanel onOpenPlayer={onOpenPlayer} />
         ) : (
           <>
-        {/* 18시즌 타고투저 · 득점 환경 연대기 */}
+        {/* 18시즌 타고투저 · 득점 환경 연대기 → 태장 1~4구장 비교(파크 팩터) 순으로 '환경' 묶음 */}
         <RecordsEnvTimeline
           envOpen={envOpen}
           onToggle={() => setEnvOpen((v) => !v)}
@@ -266,6 +266,9 @@ export default function RecordsView({
           availableYears={availableYears}
           envTimeline={envTimeline}
         />
+
+        {/* 태장 1~4구장 비교 (파크 팩터) — 구장별 득점·홈런·안타·실책·콜드·장외홈런 비율 (기본 접힘 요약 스트립) */}
+        <RecordsStadiumCompare />
 
         {/* 컨트롤 */}
         <RecordsControls
@@ -316,10 +319,9 @@ export default function RecordsView({
           />
         )}
 
-        {/* 구단 수비 · 팀워크 타이틀 보드 (시즌 5관왕 스포트라이트 + 다관왕 명예의 전당 + 연도 매트릭스) */}
+        {/* 구단 수비 · 팀워크 타이틀 보드 (시즌 5관왕 스포트라이트 + 다관왕 명예의 전당 + 연도 매트릭스) — 기본 접힘 요약 스트립 */}
         <RecordsTeamTitlesBoard gameMl={gameMl} />
-        {/* 태장 1~4구장 비교 (파크 팩터) — 구장별 득점·홈런·안타·실책·콜드·장외홈런 비율 */}
-        <RecordsStadiumCompare />
+        {/* 포스트시즌(가을야구) — 기본 접힘 요약 스트립 */}
         <RecordsPlayoffSummary playoffSummary={playoffSummary} onOpenPlayer={onOpenPlayer} />
           </>
         )}

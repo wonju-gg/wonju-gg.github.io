@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { ChevronDown, Shield, Trophy } from 'lucide-react';
 import type { RecordFamily } from '../../records';
 import { rowActivateProps } from '../Shared';
+import { AccordionSection } from '../AccordionSection';
 import type { GameMlInsightsData } from '../../math/mathData';
 import { FAMILY_META } from './recordsMeta';
 
@@ -9,12 +10,13 @@ export type RecordsTeamTitlesBoardProps = {
   gameMl: GameMlInsightsData | null;
 };
 
-/** 구단 수비 · 팀워크 타이틀 보드: 시즌 5관왕 스포트라이트 + 다관왕 명예의 전당 + 연도 매트릭스 */
+/** 구단 수비 · 팀워크 타이틀 보드: 시즌 5관왕 스포트라이트 + 다관왕 명예의 전당 + 연도 매트릭스 — 기본 접힘 요약 스트립 */
 export function RecordsTeamTitlesBoard({ gameMl }: RecordsTeamTitlesBoardProps) {
   const [titleFamily, setTitleFamily] = useState<RecordFamily>('북원');
   const [titleShowAll, setTitleShowAll] = useState(false);
   const [titleSeason, setTitleSeason] = useState<number | null>(null);
   const [titleFilterTeam, setTitleFilterTeam] = useState<string | null>(null);
+  const [boardOpen, setBoardOpen] = useState(false);
 
   if (!gameMl?.errorAnalytics?.teamTitlesHall || gameMl.errorAnalytics.teamTitlesHall.length === 0) return null;
 
@@ -117,6 +119,34 @@ export function RecordsTeamTitlesBoard({ gameMl }: RecordsTeamTitlesBoardProps) 
               ? (curveZero.winPct - curveThreePlus.winPct).toFixed(1)
               : null;
 
+          // 접힌 요약 스트립 (1줄 고정 — 높이 일관)
+          //  · 모바일: "2026 수비왕 · 무실책 65.9% vs 3실책+ 34.6%"
+          //  · PC(sm+): "2026 짠물 수비왕 명성 야구단 · 무실책 승률 65.9% vs 3실책+ 34.6%"
+          const defenseChampion = seasonItems.find((item) => item.award === '짠물 수비왕');
+          const curveText =
+            curveZero && curveThreePlus
+              ? `무실책 ${curveZero.winPct}% vs 3실책+ ${curveThreePlus.winPct}%`
+              : null;
+          const boardSummary = (
+            <>
+              <span className="sm:hidden">
+                {[`${activeSeason} 수비왕`, curveText].filter(Boolean).join(' · ')}
+              </span>
+              <span className="hidden sm:inline">
+                {[
+                  defenseChampion
+                    ? `${activeSeason} 짠물 수비왕 ${defenseChampion.team}`
+                    : `${activeSeason} ${divKey} 5대 구단 타이틀`,
+                  curveZero && curveThreePlus
+                    ? `무실책 승률 ${curveZero.winPct}% vs 3실책+ ${curveThreePlus.winPct}%`
+                    : null
+                ]
+                  .filter(Boolean)
+                  .join(' · ')}
+              </span>
+            </>
+          );
+
           const toggleTeamFilter = (teamName: string) => {
             setTitleFilterTeam((prev) => {
               const next = prev === teamName ? null : teamName;
@@ -131,25 +161,36 @@ export function RecordsTeamTitlesBoard({ gameMl }: RecordsTeamTitlesBoardProps) 
           };
 
           return (
-            <section className="bg-card border border-line/70 rounded-2xl p-4 sm:p-5 space-y-4">
-              {/* 헤더 + 리그 전환 */}
+            <AccordionSection
+              title="구단 수비 · 팀워크 타이틀 보드"
+              icon={<Trophy className="w-4 h-4 text-amber-400" />}
+              summary={boardSummary}
+              open={boardOpen}
+              onOpenChange={setBoardOpen}
+              ariaLabel="구단 수비 · 팀워크 타이틀 보드"
+              testId="team-titles-board"
+              bodyClassName="px-3.5 sm:px-5 pt-3.5 pb-4 sm:pb-5 space-y-4"
+            >
+              {/* 리그 전환 + 실책 승률 민감도 */}
               <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
                 <div className="flex flex-wrap items-center gap-2">
-                  <Trophy className="w-4 h-4 text-amber-400 shrink-0" />
-                  <h2 className="text-base sm:text-lg font-bold text-white tracking-tight">
-                    구단 수비 · 팀워크 타이틀 보드
-                  </h2>
-                  <div className="inline-flex items-center rounded-lg bg-card-2 p-0.5 border border-line/60">
+                  <div
+                    className="inline-flex items-center rounded-xl bg-card-2 p-1 border border-line/60"
+                    role="tablist"
+                    aria-label="타이틀 보드 리그 선택"
+                  >
                     {(['북원', '영서'] as const).map((lg) => (
                       <button
                         key={lg}
                         type="button"
+                        role="tab"
+                        aria-selected={divKey === lg}
                         onClick={() => {
                           setTitleFamily(lg);
                           setTitleFilterTeam(null);
                           setTitleSeason(null);
                         }}
-                        className={`px-2.5 py-0.5 rounded-md text-[11px] font-bold transition-colors ${
+                        className={`min-h-[36px] px-3 rounded-lg text-xs font-bold transition-colors ${
                           divKey === lg
                             ? 'bg-slate-100 text-slate-900 shadow-sm'
                             : 'text-ink-3 hover:text-white'
@@ -272,7 +313,7 @@ export function RecordsTeamTitlesBoard({ gameMl }: RecordsTeamTitlesBoardProps) 
                         key={t.key}
                         type="button"
                         onClick={() => toggleTeamFilter(t.key)}
-                        className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-bold border transition-all ${
+                        className={`inline-flex items-center gap-1.5 min-h-[36px] px-3 py-1.5 rounded-full text-xs font-bold border transition-all ${
                           active
                             ? 'bg-amber-400/20 border-amber-400 text-amber-200 ring-1 ring-amber-400/40'
                             : 'bg-card-2/80 border-line/60 text-ink-2 hover:border-white/30 hover:text-white'
@@ -291,7 +332,7 @@ export function RecordsTeamTitlesBoard({ gameMl }: RecordsTeamTitlesBoardProps) 
                     <button
                       type="button"
                       onClick={() => setTitleFilterTeam(null)}
-                      className="inline-flex items-center gap-1 px-2 py-1 rounded-full text-[11px] font-semibold bg-white/10 text-ink-2 hover:text-white transition-colors"
+                      className="inline-flex items-center gap-1 min-h-[36px] px-3 py-1.5 rounded-full text-xs font-semibold bg-white/10 text-ink-2 hover:text-white transition-colors"
                     >
                       선택 해제 × ({activeFilterWins.length}건)
                     </button>
@@ -301,7 +342,7 @@ export function RecordsTeamTitlesBoard({ gameMl }: RecordsTeamTitlesBoardProps) 
 
               {/* 5대 수비 타이틀 뜻 — 접이식 안내 */}
               <details className="group rounded-lg border border-line/60 bg-card-2/50 px-3 py-2">
-                <summary className="cursor-pointer list-none [&::-webkit-details-marker]:hidden flex items-center justify-between gap-2 text-[11px] font-bold text-ink-2">
+                <summary className="cursor-pointer list-none [&::-webkit-details-marker]:hidden flex items-center justify-between gap-2 min-h-[36px] text-xs font-bold text-ink-2">
                   <span>🛡️ 5대 수비 타이틀은 무슨 뜻일까요? — 기준 보기</span>
                   <ChevronDown className="w-3.5 h-3.5 text-ink-3 shrink-0 transition-transform group-open:rotate-180" />
                 </summary>
@@ -332,7 +373,7 @@ export function RecordsTeamTitlesBoard({ gameMl }: RecordsTeamTitlesBoardProps) 
                           key={yr}
                           type="button"
                           onClick={() => setTitleSeason(yr)}
-                          className={`relative px-2.5 py-1 rounded-lg text-xs font-mono font-bold shrink-0 transition-colors ${
+                          className={`relative inline-flex items-center justify-center min-h-[36px] px-3 py-1.5 rounded-lg text-xs font-mono font-bold shrink-0 transition-colors ${
                             isSel
                               ? 'bg-slate-100 text-slate-900 shadow-sm'
                               : hasTeamWin
@@ -404,7 +445,7 @@ export function RecordsTeamTitlesBoard({ gameMl }: RecordsTeamTitlesBoardProps) 
                   <button
                     type="button"
                     onClick={() => setTitleShowAll((v) => !v)}
-                    className="w-full h-9 rounded-lg bg-card-2 hover:bg-white/10 text-xs font-bold text-ink-2 hover:text-white inline-flex items-center justify-center gap-1.5 transition-colors"
+                    className="w-full h-11 rounded-lg bg-card-2 hover:bg-white/10 text-xs font-bold text-ink-2 hover:text-white inline-flex items-center justify-center gap-1.5 transition-colors"
                   >
                     <ChevronDown className={`w-3.5 h-3.5 transition-transform ${titleShowAll ? 'rotate-180' : ''}`} />
                     {titleShowAll
@@ -549,6 +590,6 @@ export function RecordsTeamTitlesBoard({ gameMl }: RecordsTeamTitlesBoardProps) 
                   )}
                 </div>
               )}
-            </section>
+            </AccordionSection>
           );
 }

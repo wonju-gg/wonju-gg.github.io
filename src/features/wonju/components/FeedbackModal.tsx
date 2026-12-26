@@ -387,28 +387,60 @@ function AnalyticsRankRows({
   );
 }
 
+/** 다른 곳(푸터 「제보함」 등)에서 제보 모달을 열 때 쓰는 window 이벤트 이름 */
+export const FEEDBACK_OPEN_EVENT = "wonju:open-feedback";
+
+/** 제보 모달 열기 요청 — FeedbackFab 이 열린다 */
+export function openFeedbackModal() {
+  if (typeof window === "undefined") return;
+  window.dispatchEvent(new Event(FEEDBACK_OPEN_EVENT));
+}
+
 export default function FeedbackFab() {
   const [open, setOpen] = useState(false);
-  // 스크롤 중에는 플로팅 버튼을 잠시 숨겨 본문·버튼을 가리지 않게 한다 (위로 스크롤하거나 멈추면 다시 표시)
-  const [fabHidden, setFabHidden] = useState(false);
+  // 모바일(<640px): 첫 화면(스크롤 120px 미만)에서는 FAB 를 숨겨 기록실·홈·골든글러브·팀전력의 첫 화면 요소를 가리지 않는다.
+  // 120px 이상 내린 뒤에도 스크롤 다운 중에는 숨기고, 위로 스크롤해 멈추면 다시 보인다. PC(sm+)에서는 항상 표시.
+  const [fabHidden, setFabHidden] = useState(() => {
+    if (typeof window === 'undefined') return false;
+    return window.matchMedia('(max-width: 639px)').matches && window.scrollY < 120;
+  });
   useEffect(() => {
     let lastY = window.scrollY;
     let idleTimer: number | undefined;
+    const isMobile = () => window.matchMedia('(max-width: 639px)').matches;
     const onScroll = () => {
       const y = window.scrollY;
       const diff = y - lastY;
+      if (!isMobile()) {
+        lastY = y;
+        setFabHidden(false);
+        return;
+      }
+      if (y < 120) {
+        lastY = y;
+        setFabHidden(true);
+        return;
+      }
       if (Math.abs(diff) < 8) return;
       lastY = y;
       const atBottom =
         y + window.innerHeight >= document.documentElement.scrollHeight - 24;
-      setFabHidden(diff > 0 && y > 80 && !atBottom);
-      if (idleTimer) window.clearTimeout(idleTimer);
-      if (diff < 0)
-        idleTimer = window.setTimeout(() => setFabHidden(false), 500);
+      if (diff > 0) {
+        setFabHidden(!atBottom);
+      } else {
+        if (idleTimer) window.clearTimeout(idleTimer);
+        idleTimer = window.setTimeout(() => setFabHidden(false), 400);
+      }
+    };
+    const onResize = () => {
+      if (!isMobile()) setFabHidden(false);
+      else if (window.scrollY < 120) setFabHidden(true);
     };
     window.addEventListener("scroll", onScroll, { passive: true });
+    window.addEventListener("resize", onResize);
     return () => {
       window.removeEventListener("scroll", onScroll);
+      window.removeEventListener("resize", onResize);
       if (idleTimer) window.clearTimeout(idleTimer);
     };
   }, []);
@@ -814,6 +846,14 @@ export default function FeedbackFab() {
     setConfirmId(null);
     setDeleteError(null);
   };
+
+  // 푸터의 「제보함」 등 어디서든 같은 제보 모달을 열 수 있게(window 이벤트)
+  useEffect(() => {
+    const onRequestOpen = () => openModal();
+    window.addEventListener(FEEDBACK_OPEN_EVENT, onRequestOpen);
+    return () => window.removeEventListener(FEEDBACK_OPEN_EVENT, onRequestOpen);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const submit = async () => {
     if (submitting) return;

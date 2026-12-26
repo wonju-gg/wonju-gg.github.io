@@ -795,7 +795,9 @@ export function useWonjuPage() {
   }, [baseRows, tierFilter, sortConfig]);
 
   // 페이지네이션
-  const pageSize = viewMode === 'cards' ? 24 : 50;
+  // 표는 페이지당 10명 — 내부 68vh 스크롤을 없앤 뒤 "총 N명 · 1–10명 표시" 안내와 실제 렌더 행 수를 일치시키고,
+  // 모바일 한 화면 흐름(스크롤 높이)을 줄인다. (카드 도감은 24장 색인 유지)
+  const pageSize = viewMode === 'cards' ? 24 : 10;
   const totalPages = Math.max(1, Math.ceil(leaderboardRows.length / pageSize));
   const safePage = Math.min(page, totalPages);
   const pagedRows = useMemo(

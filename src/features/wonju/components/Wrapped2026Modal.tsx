@@ -284,6 +284,7 @@ export function Wrapped2026Modal({
         team: entry.team,
         league: entry.league,
         seasonLabel: '2026 시즌',
+        scopeLabel: '2026 시즌 (정규리그 기준)',
         headline: headline || '2026 시즌 결산',
         chips,
         blocks,
@@ -418,7 +419,7 @@ export function Wrapped2026Modal({
               </div>
 
               <p className="relative mt-3 text-[11px] text-slate-400">
-                {isBatter ? '공식 시즌 기록 기준 · 몰수·기권 제외' : '공식 시즌 기록 기준 · 몰수·기권 제외'} · 옆으로 넘겨 4장 보기
+                기록 범위 · 2026 시즌 (정규리그 기준 · 몰수·기권 제외) · 옆으로 넘겨 4장 보기
               </p>
             </div>
           )}

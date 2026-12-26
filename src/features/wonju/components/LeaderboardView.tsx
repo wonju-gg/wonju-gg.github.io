@@ -144,6 +144,65 @@ type MobileStatCol = {
   render: (row: any) => ReactNode;
 };
 
+/** 현재 정렬 기준 열의 표시 이름 — 표 위 `정렬: {열 이름}` 1줄에 쓴다. */
+function sortLabelFor(key: string, positionTab: 'BATTER' | 'PITCHER', eraBasis: number): string {
+  const labels: Record<string, string> = {
+    name: '선수 이름',
+    tier: '티어 점수 (W-Score)',
+    g: '경기',
+    pa: '타석',
+    ab: '타수',
+    h: positionTab === 'PITCHER' ? '피안타' : '안타',
+    d2: '2루타',
+    d3: '3루타',
+    hr: positionTab === 'PITCHER' ? '피홈런' : '홈런',
+    hrOtf: '장외홈런',
+    hrG: 'G홈런',
+    rbi: '타점',
+    r: positionTab === 'PITCHER' ? '실점' : '득점',
+    sb: '도루',
+    bb: '볼넷',
+    hbp: '사구',
+    so: '탈삼진',
+    tb: '총루타',
+    avg: '타율',
+    obp: '출루율',
+    slg: '장타율',
+    ops: '출루+장타 (OPS)',
+    isop: '순장타율 (IsoP)',
+    babip: '인플레이 타율 (BABIP)',
+    woba: '가중출루율 (wOBA)',
+    wrcPlus: '조정득점창출력 (wRC+)',
+    bbk: '볼삼비 (BB/K)',
+    w: '승',
+    l: '패',
+    sv: '세이브',
+    hld: '홀드',
+    outs: '이닝',
+    bfTotal: '상대타자 (BF)',
+    npTotal: '투구수 (NP)',
+    er: '자책',
+    wpTotal: '폭투',
+    baa: '피안타율 (BAA)',
+    eraSafe: `평균자책 (${eraBasis}회) · ERA`,
+    whipSafe: '이닝당 주자 (WHIP)',
+    k7: '7이닝 삼진 (K/7)',
+    k9Safe: '9이닝 삼진 (K/9)',
+    bb9Safe: '볼넷/9 (BB/9)',
+    fip: 'FIP (참고)',
+    eraMinus: 'ERA− (참고)',
+    kPctMinusBbPct: '삼진−볼넷% (K%−BB%)',
+    kbbSafe: '삼진/볼넷 (K/BB)',
+    pPerIp: '이닝당 투구수 (P/IP)',
+    pPerBf: '타자당 투구수 (P/BF)',
+    oba: '피출루율 (OBA)',
+    babipAgainst: '인플레이 피안타율 (피BABIP)',
+    unearnedRatio: '비자책 비율 (비자책%)',
+    wpPerBasis: `${eraBasis}이닝당 폭투 (WP/${eraBasis})`
+  };
+  return labels[key] || key;
+}
+
 /** 모바일(sm 미만) 컴팩트 통계 헤더 — 정렬 클릭 + HelpTip ? 를 좁은 3열에도 살린다 */
 function MobileStatTh({
   label,
@@ -163,8 +222,9 @@ function MobileStatTh({
     <th
       {...rowActivateProps(() => onSort(sortKey), `${label} 정렬 · ${tip}`)}
       title={tip}
+      aria-sort={isActive ? (sortConfig.dir === 'desc' ? 'descending' : 'ascending') : 'none'}
       className={`px-0.5 py-2 cursor-pointer select-none whitespace-nowrap text-right transition-colors ${
-        isActive ? 'text-white bg-brand/10' : 'text-slate-300'
+        isActive ? 'text-white bg-gold/10 shadow-[inset_0_-2px_0_0_#e5b84b]' : 'text-slate-300'
       }`}
     >
       <div className="inline-flex items-center justify-end gap-0.5">
@@ -174,9 +234,9 @@ function MobileStatTh({
         <HelpTip text={tip} label={`${label} 지표 설명`} buttonClassName="-m-2 w-7 h-7" dotClassName="w-4 h-4 text-[10px]" />
         {isActive ? (
           sortConfig.dir === 'desc' ? (
-            <ChevronDown className="w-2 h-2 text-brand-soft shrink-0" />
+            <ChevronDown className="w-2 h-2 text-gold shrink-0" />
           ) : (
-            <ChevronUp className="w-2 h-2 text-brand-soft shrink-0" />
+            <ChevronUp className="w-2 h-2 text-gold shrink-0" />
           )
         ) : (
           <ArrowUpDown className="w-2 h-2 text-slate-600 shrink-0" />
@@ -1096,12 +1156,22 @@ function LeaderboardView({
             {/* 표 보기 vs 카드 도감 */}
             {viewMode === 'table' ? (
               <section ref={tableSectionRef} className="bg-card rounded-2xl overflow-hidden scroll-mt-2">
+                {/* 현재 정렬 기준 1줄 — 활성 열 헤더(골드 밑줄)와 함께 어떤 지표로 줄 세우는지 명확히 보여준다 */}
+                <div className="px-3 sm:px-4 py-1.5 bg-gold/[0.07] border-b border-line/70 flex items-center justify-between gap-2 text-[11px] sm:text-xs">
+                  <span data-testid="sort-indicator" className="font-bold text-gold-soft whitespace-nowrap">
+                    정렬: {sortLabelFor(sortConfig.key, positionTab, eraBasis)} ·{' '}
+                    {sortConfig.dir === 'asc' ? '낮은 순 ↑' : '높은 순 ↓'}
+                  </span>
+                  <span className="hidden sm:inline text-ink-3 truncate">열 머리글을 누르면 그 지표로 정렬</span>
+                </div>
                 <div className="px-3 sm:px-4 py-2.5 bg-card-2/80 border-b border-line/80 flex flex-wrap items-center justify-between gap-2 text-xs text-ink-2">
                   <span className="sm:hidden">항목 칩으로 지표 전환 · 선수 탭 시 상세</span>
                   <div className="hidden sm:flex flex-wrap items-center gap-x-2 gap-y-0.5">
                     <span>
                       {tableDetailMode === 'basic'
-                        ? '기본 핵심 지표만 표시 중입니다. 2루타·3루타·득점·볼넷·도루 등은 [상세]에서 볼 수 있습니다.'
+                        ? positionTab === 'BATTER'
+                          ? '기본 핵심 지표만 표시 중입니다. 2루타·3루타·득점·볼넷·도루 등은 [상세]에서 볼 수 있습니다.'
+                          : '기본 핵심 지표만 표시 중입니다. 볼넷·피안타·FIP·ERA− 등은 [상세]에서 볼 수 있습니다.'
                         : tableDetailMode === 'saber' && positionTab === 'BATTER'
                         ? '세이버 지표 보기입니다. 가중출루율·조정득점창출력은 리그 기록 기반 추정치이며 연도·리그 평균으로 보정했습니다.'
                         : tableOverflow

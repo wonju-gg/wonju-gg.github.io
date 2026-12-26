@@ -585,10 +585,11 @@ export function StatTh({
     <th
       {...rowActivateProps(() => onSort(sortKey), tip ? `${label} 정렬 · ${tip}` : `${label} 정렬`)}
       title={tip}
+      aria-sort={isActive ? (sortConfig.dir === 'desc' ? 'descending' : 'ascending') : 'none'}
       className={`py-2 px-2 sm:py-2.5 cursor-pointer hover:text-white transition-colors select-none whitespace-nowrap ${alignCls} ${
         dense ? 'sm:px-1 sm:py-2' : 'sm:px-2.5'
       } ${
-        isActive ? 'text-white bg-brand/10' : 'text-slate-300'
+        isActive ? 'text-white bg-gold/10 shadow-[inset_0_-2px_0_0_#e5b84b]' : 'text-slate-300'
       } ${className}`}
     >
       <div className={`inline-flex items-center ${dense ? 'gap-0' : 'gap-1'} ${flexAlign}`}>
@@ -603,9 +604,9 @@ export function StatTh({
           ))}
         {isActive ? (
           sortConfig.dir === 'desc' ? (
-            <ChevronDown className="w-3.5 h-3.5 text-brand-soft" />
+            <ChevronDown className="w-3.5 h-3.5 text-gold" />
           ) : (
-            <ChevronUp className="w-3.5 h-3.5 text-brand-soft" />
+            <ChevronUp className="w-3.5 h-3.5 text-gold" />
           )
         ) : dense ? null : (
           <ArrowUpDown className="w-2.5 h-2.5 text-slate-600" />

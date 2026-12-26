@@ -34,6 +34,8 @@ export type GeneratedShareCard = {
   subtitle: string;
   width: number;
   height: number;
+  /** 카드 하단에 1줄로 적히는 기록 범위 — 예: "원주 리그 통산 (정규리그 기준)" · "2026 시즌 (정규리그 기준)" */
+  scopeLabel?: string;
 };
 
 export type ShareCardPayload = {
@@ -50,6 +52,8 @@ export type ShareCardPayload = {
   metrics: { label: string; value: string }[];
   milestonesSummary?: string | null;
   badges?: string[];
+  /** 기록 범위 1줄 — 통산이면 "원주 리그 통산 (정규리그 기준)", 시즌이면 "2026 시즌 (정규리그 기준)" */
+  scopeLabel?: string;
 };
 
 export type WrappedShareCardPayload = {
@@ -65,6 +69,8 @@ export type WrappedShareCardPayload = {
   timeSplitTag: string;
   tools: { label: string; pct: number | null; raw: string }[];
   highlights: string[];
+  /** 기록 범위 1줄 — 예: "2026 시즌 (정규리그 기준)" */
+  scopeLabel?: string;
 };
 
 export type MatchupPreviewCardPayload = {
@@ -215,7 +221,14 @@ function drawDivisionLabel(league: string): string {
   return league || '원주 리그';
 }
 
-function drawFooter(ctx: CanvasRenderingContext2D, W: number, H: number, leftNote: string) {
+function drawFooter(ctx: CanvasRenderingContext2D, W: number, H: number, leftNote: string, scopeLine?: string) {
+  // 기록 범위 1줄 — 저장·캡처 PNG 하단에 통산/시즌 범위를 작게 명시한다.
+  if (scopeLine) {
+    ctx.fillStyle = '#7dd3fc';
+    ctx.font = '700 11px sans-serif';
+    ctx.textAlign = 'left';
+    ctx.fillText(fitText(ctx, `기록 범위 · ${scopeLine}`, W - 88), 44, H - 53);
+  }
   ctx.fillStyle = '#64748b';
   ctx.font = '600 12px sans-serif';
   ctx.textAlign = 'left';
@@ -349,7 +362,10 @@ export function renderProfileShareCard(payload: ShareCardPayload): GeneratedShar
     ctx.fillText(fitText(ctx, `다음 마일스톤 · ${payload.milestonesSummary}`, W - 124), 62, 444);
   }
 
-  drawFooter(ctx, W, H, 'WBSA 2008~2026 원주시 사회인야구 · 원주 전용 W-Score 100 기준');
+  const scopeLabel =
+    payload.scopeLabel ||
+    (payload.periodLabel.includes('통산') ? '원주 리그 통산 (정규리그 기준)' : `${payload.periodLabel} (정규리그 기준)`);
+  drawFooter(ctx, W, H, 'WBSA 2008~2026 원주시 사회인야구 · 원주 전용 W-Score 100 기준', scopeLabel);
 
   return {
     dataUrl: canvas.toDataURL('image/png'),
@@ -358,6 +374,7 @@ export function renderProfileShareCard(payload: ShareCardPayload): GeneratedShar
     subtitle: `${payload.team} · ${payload.periodLabel}`,
     width: W,
     height: H,
+    scopeLabel,
   };
 }
 
@@ -541,7 +558,8 @@ export function renderWrapped2026ShareCard(payload: WrappedShareCardPayload): Ge
     hx += tw + 8;
   });
 
-  drawFooter(ctx, W, H, '2026 시즌 공식 기록(몰수·기권 제외) + 박스스코어 · 리그 내 백분위 0~99');
+  const scopeLabel = payload.scopeLabel || `${payload.seasonLabel} (정규리그 기준)`;
+  drawFooter(ctx, W, H, '2026 시즌 공식 기록(몰수·기권 제외) + 박스스코어 · 리그 내 백분위 0~99', scopeLabel);
 
   return {
     dataUrl: canvas.toDataURL('image/png'),
@@ -550,6 +568,7 @@ export function renderWrapped2026ShareCard(payload: WrappedShareCardPayload): Ge
     subtitle: `${payload.team} · ${payload.seasonLabel}`,
     width: W,
     height: H,
+    scopeLabel,
   };
 }
 

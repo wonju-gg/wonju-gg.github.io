@@ -7,6 +7,131 @@
  * · replaceState 로만 갱신해 히스토리를 더럽히지 않고, 다른 키(페이지 상태 포함)는 그대로 보존한다.
  */
 
+/**
+ * 앱이 인식하는 URL 쿼리 키 전체 — 페이지 상태(useWonjuPage.ts) + 화면 안 로컬 상태
+ * (기록실 rtab/rleague/rpos/rmode/ryear · 골든글러브 gleague/gmode/gyear/gview · 팀 전력 ttab).
+ * 목록에 없는 키(예: ?period=9999)는 잘못된 파라미터로 보고 URL 에서 조용히 제거한다.
+ */
+export const APP_QUERY_KEYS = [
+  'view',
+  'player',
+  'type',
+  'a',
+  'b',
+  'team',
+  'year',
+  'season',
+  'league',
+  'pos',
+  'tier',
+  'mode',
+  'detail',
+  'qual',
+  'sort',
+  'dir',
+  'tab',
+  'pperiod',
+  'cseason',
+  'rtab',
+  'rleague',
+  'rpos',
+  'rmode',
+  'ryear',
+  'gleague',
+  'gmode',
+  'gyear',
+  'gview',
+  'ttab'
+] as const;
+
+const APP_QUERY_KEY_SET: ReadonlySet<string> = new Set(APP_QUERY_KEYS);
+
+export function isKnownQueryKey(key: string): boolean {
+  return APP_QUERY_KEY_SET.has(key);
+}
+
+/** 시즌 쿼리 값(ALL 또는 4자리 연도)인지 — 2000~2100 밖(예: 9999)은 잘못된 값으로 본다. */
+export function isValidSeasonValue(value: string | null | undefined): value is string {
+  if (!value) return false;
+  if (value === 'ALL') return true;
+  if (!/^\d{4}$/.test(value)) return false;
+  const year = Number(value);
+  return year >= 2000 && year <= 2100;
+}
+
+/** 랭킹 홈에서 정렬할 수 있는 지표 키 — 이 밖의 ?sort= 값(예: INVALID)은 기본 정렬로 조용히 되돌린다. */
+const BATTER_SORT_KEYS: ReadonlySet<string> = new Set([
+  'name',
+  'tier',
+  'g',
+  'pa',
+  'ab',
+  'h',
+  'd2',
+  'd3',
+  'hr',
+  'hrOtf',
+  'hrG',
+  'rbi',
+  'r',
+  'sb',
+  'bb',
+  'hbp',
+  'so',
+  'tb',
+  'avg',
+  'obp',
+  'slg',
+  'ops',
+  'isop',
+  'babip',
+  'woba',
+  'wrcPlus',
+  'bbk'
+]);
+
+const PITCHER_SORT_KEYS: ReadonlySet<string> = new Set([
+  'name',
+  'tier',
+  'g',
+  'w',
+  'l',
+  'sv',
+  'hld',
+  'outs',
+  'bfTotal',
+  'npTotal',
+  'h',
+  'hr',
+  'r',
+  'er',
+  'bb',
+  'hbp',
+  'so',
+  'wpTotal',
+  'baa',
+  'eraSafe',
+  'whipSafe',
+  'k7',
+  'k9Safe',
+  'bb9Safe',
+  'fip',
+  'eraMinus',
+  'kPctMinusBbPct',
+  'kbbSafe',
+  'pPerIp',
+  'pPerBf',
+  'oba',
+  'babipAgainst',
+  'unearnedRatio',
+  'wpPerBasis'
+]);
+
+export function isValidSortKey(key: string | null | undefined, pos: 'BATTER' | 'PITCHER'): key is string {
+  if (!key) return false;
+  return (pos === 'PITCHER' ? PITCHER_SORT_KEYS : BATTER_SORT_KEYS).has(key);
+}
+
 export function readQueryParam(key: string): string | null {
   if (typeof window === 'undefined') return null;
   try {

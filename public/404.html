@@ -1,0 +1,174 @@
+<!doctype html>
+<html lang="ko">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <meta name="theme-color" content="#0B1120" />
+    <meta name="referrer" content="no-referrer" />
+    <meta name="robots" content="noindex" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'self'; script-src 'none'; style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com https://cdn.jsdelivr.net data:; img-src 'self' data:; object-src 'none'; base-uri 'self'; form-action 'none';"
+    />
+    <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin />
+    <link
+      rel="stylesheet"
+      href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css"
+      crossorigin="anonymous"
+    />
+    <link rel="icon" href="/favicon.ico" sizes="any" />
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <title>404 · 페이지를 찾을 수 없습니다 · WONJU.GG</title>
+    <style>
+      :root {
+        color-scheme: dark;
+        --canvas: #0b1120;
+        --card: #121a2b;
+        --card-2: #182235;
+        --line: rgba(255, 255, 255, 0.09);
+        --ink: #f8fafc;
+        --ink-2: #cbd5e1;
+        --ink-3: #94a3b8;
+        --gold: #e5b84b;
+        --gold-soft: #f1d58c;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      html,
+      body {
+        margin: 0;
+        min-height: 100%;
+      }
+      body {
+        min-height: 100vh;
+        min-height: 100dvh;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        padding: 24px 18px calc(24px + env(safe-area-inset-bottom));
+        background:
+          radial-gradient(ellipse 70% 50% at 50% 0%, rgba(46, 70, 104, 0.42), transparent 70%),
+          radial-gradient(ellipse 50% 40% at 85% 100%, rgba(229, 184, 75, 0.08), transparent 70%),
+          var(--canvas);
+        color: var(--ink);
+        font-family:
+          'Pretendard Variable', Pretendard, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto,
+          'Noto Sans KR', 'Apple SD Gothic Neo', 'Malgun Gothic', sans-serif;
+        font-size: 15px;
+        line-height: 1.6;
+        letter-spacing: -0.01em;
+        word-break: keep-all;
+        -webkit-font-smoothing: antialiased;
+        -moz-osx-font-smoothing: grayscale;
+      }
+      main {
+        width: 100%;
+        max-width: 460px;
+        background: linear-gradient(180deg, rgba(24, 34, 53, 0.92), rgba(18, 26, 43, 0.96));
+        border: 1px solid var(--line);
+        border-radius: 24px;
+        box-shadow:
+          0 24px 60px rgba(0, 0, 0, 0.45),
+          inset 0 1px 0 rgba(255, 255, 255, 0.05);
+        padding: 34px 26px 30px;
+        text-align: center;
+      }
+      .brand {
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+        font-size: 12px;
+        font-weight: 800;
+        letter-spacing: 0.18em;
+        color: var(--gold-soft);
+      }
+      .brand-dot {
+        width: 7px;
+        height: 7px;
+        border-radius: 999px;
+        background: var(--gold);
+        box-shadow: 0 0 12px rgba(229, 184, 75, 0.75);
+      }
+      .code {
+        margin: 14px 0 6px;
+        font-size: clamp(72px, 24vw, 96px);
+        font-weight: 900;
+        line-height: 1;
+        letter-spacing: -0.04em;
+        background: linear-gradient(180deg, #fbf6e7 0%, var(--gold-soft) 46%, var(--gold) 100%);
+        -webkit-background-clip: text;
+        background-clip: text;
+        color: transparent;
+        filter: drop-shadow(0 8px 22px rgba(229, 184, 75, 0.16));
+      }
+      h1 {
+        margin: 0;
+        font-size: 19px;
+        font-weight: 800;
+        letter-spacing: -0.02em;
+        color: var(--ink);
+      }
+      p {
+        margin: 10px auto 0;
+        max-width: 320px;
+        font-size: 13.5px;
+        color: var(--ink-2);
+      }
+      .home-btn {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 8px;
+        width: 100%;
+        min-height: 50px;
+        margin-top: 24px;
+        padding: 0 20px;
+        border-radius: 14px;
+        background: linear-gradient(180deg, var(--gold-soft), var(--gold));
+        color: #0b1120;
+        font-size: 15px;
+        font-weight: 800;
+        text-decoration: none;
+        box-shadow: 0 10px 24px rgba(229, 184, 75, 0.22);
+        transition:
+          transform 0.15s ease,
+          filter 0.15s ease;
+      }
+      .home-btn:hover {
+        filter: brightness(1.06);
+      }
+      .home-btn:active {
+        transform: translateY(1px);
+      }
+      .home-btn:focus-visible {
+        outline: 2px solid var(--gold-soft);
+        outline-offset: 3px;
+      }
+      .foot {
+        margin-top: 18px;
+        font-size: 11px;
+        color: var(--ink-3);
+      }
+      .foot span {
+        color: var(--gold-soft);
+        font-weight: 700;
+      }
+      @media (min-width: 640px) {
+        main {
+          padding: 40px 34px 34px;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <div class="brand"><span class="brand-dot" aria-hidden="true"></span>WONJU.GG</div>
+      <div class="code" aria-hidden="true">404</div>
+      <h1>페이지를 찾을 수 없습니다</h1>
+      <p>주소가 바뀌었거나 없는 페이지입니다.<br />홈에서 원주시 사회인야구 기록을 다시 찾아보세요.</p>
+      <a class="home-btn" href="https://wonju-gg.github.io/">홈으로 돌아가기</a>
+      <div class="foot">원주시 사회인야구 기록실 · <span>북원리그 2부</span> · <span>영서리그 3부</span></div>
+    </main>
+  </body>
+</html>

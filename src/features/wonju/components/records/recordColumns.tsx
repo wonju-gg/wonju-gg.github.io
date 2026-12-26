@@ -77,9 +77,9 @@ export function buildColumns(
             className: 'w-24',
             render: (r) => (
               <div className="flex flex-col items-start gap-1">
-                <span className="text-sm font-bold text-white tabular-nums">{r.year}</span>
+                <span className="text-sm font-bold text-white tabular-nums whitespace-nowrap">{r.year}</span>
                 {showCompetition && r.competition.replace(/^\d{4}\s*/, '') !== `${r.family}리그` && (
-                  <span className="text-[11px] text-ink-3 leading-none">{r.competition}</span>
+                  <span className="text-[11px] text-ink-3 leading-none whitespace-nowrap">{r.competition}</span>
                 )}
               </div>
             )
@@ -220,8 +220,8 @@ export function buildPitcherColumns(mode: Mode, category: PitcherRecordCategory,
           className: 'w-20',
           render: (r) => (
             <div className="leading-tight">
-              <span className="text-sm font-semibold text-white tabular-nums">{r.year}</span>
-              <span className="block text-[11px] text-ink-3 truncate max-w-[84px]">{r.competition}</span>
+              <span className="text-sm font-semibold text-white tabular-nums whitespace-nowrap">{r.year}</span>
+              <span className="block text-[11px] text-ink-3 truncate max-w-[84px] whitespace-nowrap">{r.competition}</span>
             </div>
           )
         }
@@ -363,8 +363,12 @@ function MobileRecordList({
 
   return (
     <div className="sm:hidden" data-mobile-records>
-      <div className="grid grid-cols-[34px_minmax(0,1fr)_auto] items-center gap-2 rounded-t-xl bg-card-2/70 px-2 py-1 text-xs font-semibold text-ink-3">
-        <span className="text-center">{leadCol.key === 'year' ? '연도' : '순위'}</span>
+      <div
+        className={`grid ${
+          leadCol.key === 'year' ? 'grid-cols-[42px_minmax(0,1fr)_auto]' : 'grid-cols-[34px_minmax(0,1fr)_auto]'
+        } items-center gap-2 rounded-t-xl bg-card-2/70 px-2 py-1 text-xs font-semibold text-ink-3`}
+      >
+        <span className="text-center whitespace-nowrap">{leadCol.key === 'year' ? '연도' : '순위'}</span>
         <span>선수 · 소속</span>
         <span className="text-right">{shortLabel(primaryCol)}</span>
       </div>
@@ -380,11 +384,13 @@ function MobileRecordList({
                 {...rowActivateProps(() => onOpen(row.player.id), `${row.player.name} 선수 도감 열기`)}
                 data-mobile-row
                 data-rank={row.rank}
-                className="grid w-full grid-cols-[34px_minmax(0,1fr)_auto] items-center gap-2 px-1.5 py-2.5 cursor-pointer hover:bg-white/[0.04] focus-visible:bg-white/[0.06] focus-visible:outline focus-visible:outline-1 focus-visible:outline-gold transition-colors"
+                className={`grid w-full ${
+                  leadCol.key === 'year' ? 'grid-cols-[42px_minmax(0,1fr)_auto]' : 'grid-cols-[34px_minmax(0,1fr)_auto]'
+                } items-center gap-2 px-1.5 py-2.5 cursor-pointer hover:bg-white/[0.04] focus-visible:bg-white/[0.06] focus-visible:outline focus-visible:outline-1 focus-visible:outline-gold transition-colors`}
               >
-                <span className="text-center">
+                <span className="text-center whitespace-nowrap">
                   {leadCol.key === 'year' ? (
-                    <span className="font-mono text-[15px] font-bold text-white tabular-nums">{row.year}</span>
+                    <span className="font-mono text-[15px] font-bold text-white tabular-nums whitespace-nowrap">{row.year}</span>
                   ) : (
                     leadCol.render(row)
                   )}

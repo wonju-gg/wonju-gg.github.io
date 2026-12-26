@@ -366,6 +366,7 @@ export default function App() {
             <span className="inline-block">원주시야구소프트볼협회 비공식 기록실</span>
             <span className="mx-1.5 text-ink-3/60">·</span>
             <span className="inline-block">출처: 게임원 공개 기록</span>
+            <span className="mx-1.5 text-ink-3/60">·</span>
             <button
               type="button"
               onClick={openFeedbackModal}
@@ -385,7 +386,7 @@ export default function App() {
             {formatBasisDate(lastUpdated) ? (
               <>
                 <span className="mx-1.5 text-ink-3/60">·</span>
-                기준일 {formatBasisDate(lastUpdated)}
+                <span className="whitespace-nowrap">기준일 {formatBasisDate(lastUpdated)}</span>
               </>
             ) : null}
           </p>

@@ -21,6 +21,7 @@ import {
 } from './domain';
 import { LEAGUE_FILTER_OPTIONS } from './constants';
 import { getLatestSeason } from './season';
+import { isKnownQueryKey, isValidSeasonValue, isValidSortKey } from './urlParams';
 import { setAnalyticsView, trackPlayerView, trackSearch, trackTabView } from './analytics';
 import { useWonjuData } from './useWonjuData';
 import {
@@ -137,12 +138,55 @@ type UrlSnapshot = {
 };
 
 function isValidSeasonParam(value: string | null | undefined): value is string {
-  return Boolean(value && (value === 'ALL' || /^\d{4}$/.test(value)));
+  return isValidSeasonValue(value);
 }
 
 function defaultSortFor(pos: LeaderboardPos): { key: string; dir: 'asc' | 'desc' } {
   // 랭킹 홈 기본 정렬 (타자 OPS 내림차순 · 투수 ERA 오름차순)
   return pos === 'PITCHER' ? { key: 'eraSafe', dir: 'asc' } : { key: 'ops', dir: 'desc' };
+}
+
+/** 값이 낮을수록 좋은 지표 — ?sort= 만 있고 ?dir= 이 없을 때도 올바른 방향으로 정렬한다. */
+function isLowerBetterKey(key: string, pos: LeaderboardPos): boolean {
+  if (
+    key === 'era' ||
+    key === 'eraSafe' ||
+    key === 'whip' ||
+    key === 'whipSafe' ||
+    key === 'bb9' ||
+    key === 'bb9Safe' ||
+    key === 'name'
+  ) {
+    return true;
+  }
+  return (
+    pos === 'PITCHER' &&
+    [
+      'l',
+      'er',
+      'r',
+      'h',
+      'hr',
+      'bb',
+      'hbp',
+      'wp',
+      'wpTotal',
+      'wpPerBasis',
+      'fip',
+      'eraMinus',
+      'pPerIp',
+      'pPerBf',
+      'oba',
+      'baa',
+      'pBabip',
+      'babipAgainst',
+      'unearnedRatio'
+    ].includes(key)
+  );
+}
+
+function defaultDirForKey(key: string, pos: LeaderboardPos): 'asc' | 'desc' {
+  return isLowerBetterKey(key, pos) ? 'asc' : 'desc';
 }
 
 function readUrlState(): UrlState {
@@ -181,8 +225,9 @@ function readUrlState(): UrlState {
   const detail = rawDetail === 'basic' || rawDetail === 'full' || rawDetail === 'saber' ? rawDetail : null;
   const rawQual = params.get('qual');
   const qual = rawQual === '0' ? false : rawQual === '1' ? true : null;
+  // 정렬 키는 현재 포지션(타자/투수)에서 실제로 쓰는 지표만 허용 — ?sort=INVALID 는 기본 정렬로 되돌린다
   const rawSort = params.get('sort');
-  const sort = rawSort && /^[a-zA-Z0-9_]{1,24}$/.test(rawSort) ? rawSort : null;
+  const sort = isValidSortKey(rawSort, pos || 'BATTER') ? rawSort : null;
   const rawDir = params.get('dir');
   const dir = rawDir === 'asc' || rawDir === 'desc' ? rawDir : null;
   const rawTab = params.get('tab');
@@ -255,6 +300,11 @@ function applyUrlSnapshot(snapshot: UrlSnapshot, latestSeason: string, mode: 'pu
   if (snapshot.view === 'team') {
     if (snapshot.team) params.set('team', snapshot.team);
     if (snapshot.year) params.set('year', snapshot.year);
+  }
+
+  // 앱이 모르는 잘못된 파라미터(예: ?period=9999)는 남기지 않고 조용히 제거한다.
+  for (const key of Array.from(params.keys())) {
+    if (!isKnownQueryKey(key)) params.delete(key);
   }
 
   const qs = params.toString();
@@ -497,7 +547,10 @@ export function useWonjuPage() {
 
   const [sortConfig, setSortConfig] = useState(() => {
     const s = initialUrl.current.sort;
-    if (s) return { key: s, dir: initialUrl.current.dir || 'desc' };
+    if (s) {
+      const pos = initialUrl.current.pos || 'BATTER';
+      return { key: s, dir: initialUrl.current.dir || defaultDirForKey(s, pos) };
+    }
     return defaultSortFor(initialUrl.current.pos || 'BATTER');
   });
   const [showTierInfo, setShowTierInfo] = useState(false);
@@ -593,11 +646,16 @@ export function useWonjuPage() {
     };
   }, [activeView, dataStatus, ensurePlayerYearsLoaded, selectedPlayerId]);
 
-  // URL ?year= 등으로 들어온 연도가 데이터셋에 없으면 빈 값으로 되돌려 항상 최신 시즌을 따르게 한다
+  // URL 로 들어온 시즌 값(?season=·year·cseason·pperiod)이 데이터셋에 없으면(예: 9999)
+  // 기본값으로 조용히 되돌린다 → URL 스냅샷 효과가 replaceState 로 주소도 정리한다.
   useEffect(() => {
-    if (dataStatus !== 'live' || !periodChoice) return;
-    if (periodChoice !== 'ALL' && !seasonOptions.includes(periodChoice)) setPeriodChoice('');
-  }, [dataStatus, periodChoice, seasonOptions]);
+    if (dataStatus !== 'live' || seasonOptions.length <= 1) return;
+    const valid = (y: string) => y === 'ALL' || seasonOptions.includes(y);
+    if (periodChoice && !valid(periodChoice)) setPeriodChoice('');
+    if (comparePeriodChoice && !valid(comparePeriodChoice)) setComparePeriodChoice(null);
+    if (teamYear && !valid(teamYear)) setTeamYearState('');
+    if (!selectedPlayerId && profilePeriod && !valid(profilePeriod)) setProfilePeriod(latestSeason);
+  }, [dataStatus, seasonOptions, periodChoice, comparePeriodChoice, teamYear, selectedPlayerId, profilePeriod, latestSeason]);
 
   useEffect(() => {
     if (dataStatus !== 'live' || allPlayers.length === 0) return;
@@ -739,7 +797,11 @@ export function useWonjuPage() {
       setViewMode(next.mode || 'table');
       setTableDetailMode(next.detail || 'basic');
       setQualifiedOnly(next.qual ?? true);
-      setSortConfig(next.sort ? { key: next.sort, dir: next.dir || 'desc' } : defaultSortFor(next.pos || 'BATTER'));
+      setSortConfig(
+        next.sort
+          ? { key: next.sort, dir: next.dir || defaultDirForKey(next.sort, next.pos || 'BATTER') }
+          : defaultSortFor(next.pos || 'BATTER')
+      );
       setProfileTabState(next.tab || 'summary');
       setComparePeriodChoice(next.cseason || null);
       if (next.pperiod) setProfilePeriod(next.pperiod);
@@ -1177,37 +1239,7 @@ export function useWonjuPage() {
       if (prev.key === key) {
         return { key, dir: prev.dir === 'desc' ? 'asc' : 'desc' };
       }
-      const lowerIsBetter =
-        key === 'era' ||
-        key === 'eraSafe' ||
-        key === 'whip' ||
-        key === 'whipSafe' ||
-        key === 'bb9' ||
-        key === 'bb9Safe' ||
-        key === 'name' ||
-        (positionTab === 'PITCHER' &&
-          [
-            'l',
-            'er',
-            'r',
-            'h',
-            'hr',
-            'bb',
-            'hbp',
-            'wp',
-            'wpTotal',
-            'wpPerBasis',
-            'fip',
-            'eraMinus',
-            'pPerIp',
-            'pPerBf',
-            'oba',
-            'baa',
-            'pBabip',
-            'babipAgainst',
-            'unearnedRatio'
-          ].includes(key));
-      return { key, dir: lowerIsBetter ? 'asc' : 'desc' };
+      return { key, dir: defaultDirForKey(key, positionTab) };
     });
   }, [positionTab]);
 
@@ -1243,6 +1275,30 @@ export function useWonjuPage() {
     [selectedPlayer, pushUrl]
   );
 
+
+  // 동적 브라우저 탭 제목 — 현재 화면(프로필은 선수명·소속팀)에 맞춰 document.title 을 갱신한다.
+  useEffect(() => {
+    let title = 'WONJU.GG · 원주시 사회인야구 기록실';
+    if (activeView === 'profile') {
+      if (selectedPlayer?.name) {
+        const team = selectedPlayer.seasons?.[0]?.team || '';
+        title = team ? `${selectedPlayer.name} (${team}) · WONJU.GG` : `${selectedPlayer.name} · WONJU.GG`;
+      } else {
+        title = '선수 도감 · WONJU.GG';
+      }
+    } else if (activeView === 'records') {
+      title = '역대 기록실 · WONJU.GG';
+    } else if (activeView === 'goldglove') {
+      title = '골든글러브 · WONJU.GG';
+    } else if (activeView === 'compare') {
+      title = '1:1 비교 · WONJU.GG';
+    } else if (activeView === 'team') {
+      title = '팀 전력 · WONJU.GG';
+    } else if (activeView === 'schedule') {
+      title = '경기일정 · WONJU.GG';
+    }
+    document.title = title;
+  }, [activeView, selectedPlayer]);
 
   // ==========================================================================
   // 조용한 방문 통계 — 관리자 전용(일반 화면에는 아무것도 표시하지 않는다)

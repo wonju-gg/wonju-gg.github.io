@@ -133,12 +133,17 @@ export function ShareCardPreviewModal({
           </button>
         </div>
 
-        <div className="bg-canvas/90 border border-line/70 rounded-xl p-2 sm:p-3 flex items-center justify-center overflow-hidden">
+        <div className="bg-canvas/90 border border-line/70 rounded-xl p-2 sm:p-3 flex flex-col items-center justify-center gap-2 overflow-hidden">
           <img
             src={card.dataUrl}
             alt={card.title}
             className="max-h-[55vh] sm:max-h-[62vh] w-auto max-w-full object-contain rounded-xl shadow-lg"
           />
+          {card.scopeLabel && (
+            <p data-testid="share-card-scope" className="text-[11px] font-semibold text-sky-200/90">
+              기록 범위 · {card.scopeLabel}
+            </p>
+          )}
         </div>
 
         {statusMsg && (

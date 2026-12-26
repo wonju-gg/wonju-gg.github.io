@@ -1037,7 +1037,7 @@ export default function FeedbackFab() {
         aria-label="기록 정정·의견 보내기"
         aria-hidden={fabHidden || undefined}
         tabIndex={fabHidden ? -1 : 0}
-        className={`fixed right-3 bottom-[calc(4.75rem+env(safe-area-inset-bottom,0px))] sm:bottom-5 sm:right-5 z-40 inline-flex items-center justify-center gap-1 sm:gap-1.5 h-10 w-10 sm:w-auto sm:h-10 sm:px-3.5 rounded-full bg-brand hover:brightness-110 text-white text-[11px] sm:text-xs font-extrabold shadow-lg shadow-black/40 border border-white/10 transition-all duration-200 ${
+        className={`sm:hidden fixed right-3 bottom-[calc(4.75rem+env(safe-area-inset-bottom,0px))] z-40 inline-flex items-center justify-center gap-1 h-10 w-10 rounded-full bg-brand hover:brightness-110 text-white text-[11px] sm:text-xs font-extrabold shadow-lg shadow-black/40 border border-white/10 transition-all duration-200 ${
           fabHidden
             ? "opacity-0 translate-y-2 pointer-events-none"
             : "opacity-100 translate-y-0"
@@ -1050,7 +1050,7 @@ export default function FeedbackFab() {
 
       {open && (
         <div
-          className="fixed inset-0 z-50 bg-black/70 flex items-end sm:items-center justify-center p-0 sm:p-4"
+          className="fixed inset-0 z-[90] bg-black/70 flex items-end sm:items-center justify-center p-0 sm:p-4"
           onClick={(e) => {
             if (e.target === e.currentTarget) closeModal();
           }}

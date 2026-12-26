@@ -512,11 +512,19 @@ export default function ProfileView({
               setEraBasis={setEraBasis}
             />
 
-            {/* 원주 리그 통산 집계 범위·기준일 1줄 각주 */}
-            <OfficialBasisNote
-              scope={`정규리그 ${seasonSpanLabel || '2008~2026'} · 2010 제외 · 몰수 제외 · 포스트시즌 별도`}
-              basisDate={basisDate}
-            />
+            {/* 집계 범위·기준일 각주 — 통산 선택 시에만 "원주 리그 통산" 배너, 시즌 선택 시엔 그 시즌 기준으로 표기 */}
+            {profilePeriod === 'ALL' ? (
+              <OfficialBasisNote
+                scope={`정규리그 ${seasonSpanLabel || '2008~2026'} · 2010 제외 · 몰수 제외 · 포스트시즌 별도`}
+                basisDate={basisDate}
+              />
+            ) : (
+              <OfficialBasisNote
+                label={`${profilePeriod} 시즌`}
+                scope={`정규리그 ${profilePeriod} · 몰수 제외 · 포스트시즌 별도`}
+                basisDate={basisDate}
+              />
+            )}
 
             {profileTab === 'summary' && (
               <>

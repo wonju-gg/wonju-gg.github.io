@@ -418,6 +418,28 @@ function LeaderboardView({
       </span>
     ) : null;
 
+  // 방어율상 배지(2026-12-27): 예전에는 era_eligible(규정이닝 + 1/2 이상 등판) 투수 전원에게 붙어
+  // 영서 투수 8명이 모두 수상자처럼 보였다. 실제 방어율상은 '요건을 채운 투수 중 평균자책 1위'이므로
+  // 현재 시즌·리그 목록에서 규정 충족(era_eligible) 투수 중 평균자책이 가장 낮은 선수(동률 포함)에게만
+  // 붙인다. 통산(ALL) 화면은 공식 시상 범위가 아니어서 배지를 달지 않는다.
+  const eraLeaderIds = useMemo(() => {
+    const ids = new Set<string>();
+    if (positionTab !== 'PITCHER' || period === 'ALL') return ids;
+    const eligible = (leaderboardRows || []).filter(
+      (r: any) => r?.era_eligible === true && r?.stats && (r.stats.outs || 0) > 0 && Number.isFinite(r.stats.era)
+    );
+    if (eligible.length === 0) return ids;
+    const bestEra = Math.min(...eligible.map((r: any) => r.stats.era));
+    for (const r of eligible) {
+      if (Math.abs(r.stats.era - bestEra) < 0.005) ids.add(r.player.id);
+    }
+    return ids;
+  }, [leaderboardRows, positionTab, period]);
+  const eraBadgeTip =
+    period === 'ALL'
+      ? undefined
+      : `${period} 시즌 규정이닝·등판 요건을 채운 투수 중 평균자책 1위 — 원주시야구소프트볼협회 방어율상(제10조 4항 ③) 기준`;
+
   // 통산 기록 달성 임박 보드는 지금 보고 있는 포지션(타자/투수)으로 맞춰 계산한다.
   // 2026-12-27: ?pos=PITCHER 직접 접속 시에도 타자 마일스톤(안타/득점 등)이 남던 문제 수정
   const positionLabel = positionTab === 'PITCHER' ? '투수' : '타자';
@@ -1151,11 +1173,20 @@ function LeaderboardView({
                 </div>
               </div>
 
-              {/* 원주 리그 통산 집계 범위·기준일 1줄 각주 */}
-              <OfficialBasisNote
-                scope={`정규리그 ${seasonSpanLabel || '2008~2026'} · 2010 제외 · 몰수 제외 · 포스트시즌 별도`}
-                basisDate={basisDate}
-              />
+              {/* 원주 리그 통산 집계 범위·기준일 각주 — 통산(ALL)을 볼 때만 "원주 리그 통산" 배너를 보여 주고,
+                  특정 시즌 화면에서는 시즌 기준(예: 2026 시즌 = 정규리그 2026 …)으로 바꿔 보여 준다 */}
+              {period === 'ALL' ? (
+                <OfficialBasisNote
+                  scope={`정규리그 ${seasonSpanLabel || '2008~2026'} · 2010 제외 · 몰수 제외 · 포스트시즌 별도`}
+                  basisDate={basisDate}
+                />
+              ) : (
+                <OfficialBasisNote
+                  label={`${period} 시즌`}
+                  scope={`정규리그 ${period} · 몰수 제외 · 포스트시즌 별도`}
+                  basisDate={basisDate}
+                />
+              )}
             </section>
 
             {/* 표 보기 vs 카드 도감 */}
@@ -1284,7 +1315,7 @@ function LeaderboardView({
                         </tr>
                       ) : (
                         pagedRows.map((row: any, idx: number) => {
-                          const { player, team, stats, tier, era_eligible } = row;
+                          const { player, team, stats, tier } = row;
                           const rank = (safePage - 1) * pageSize + idx + 1;
                           return (
                             <tr
@@ -1315,7 +1346,7 @@ function LeaderboardView({
                                       {getPlayerSpanLabel(player)}
                                     </span>
                                   )}
-                                  {era_eligible === true && <EraAwardBadge />}
+                                  {eraLeaderIds.has(player.id) && <EraAwardBadge tip={eraBadgeTip} />}
                                 </div>
                                 <div className="mt-1 flex items-center gap-1 min-w-0 overflow-hidden">
                                   <TeamBadge team={team} />
@@ -1453,7 +1484,7 @@ function LeaderboardView({
                         </tr>
                       ) : (
                         pagedRows.map((row: any, idx: number) => {
-                          const { player, team, league, leagueGroupCode, era_eligible, stats, tier, tierScore, scout2080 } = row;
+                          const { player, team, league, leagueGroupCode, stats, tier, tierScore, scout2080 } = row;
                           const rank = (safePage - 1) * pageSize + idx + 1;
                           return (
                             <tr
@@ -1494,7 +1525,7 @@ function LeaderboardView({
                                   <span className="hidden sm:inline-flex">
                                     <ArchetypeChip type={positionTab} stats={stats} />
                                   </span>
-                                  {era_eligible === true && <EraAwardBadge />}
+                                  {eraLeaderIds.has(player.id) && <EraAwardBadge tip={eraBadgeTip} />}
                                   {stats.officialQualified && (
                                     <span
                                       title={
@@ -1714,7 +1745,7 @@ function LeaderboardView({
                   </div>
                 ) : (
                   pagedRows.map((row: any, idx: number) => {
-                    const { player, team, league, leagueGroupCode, era_eligible, stats, tier, tierScore, scout2080 } = row;
+                    const { player, team, league, leagueGroupCode, stats, tier, tierScore, scout2080 } = row;
                     const rank = (safePage - 1) * pageSize + idx + 1;
                     const allBars = computePkmnStatBars(player, stats, eraBasis);
                     const miniBars = allBars.slice(0, 3);
@@ -1764,7 +1795,7 @@ function LeaderboardView({
                               </h3>
                               <div className="mt-1 flex flex-wrap items-center gap-1">
                                 <ArchetypeChip type={positionTab} stats={stats} />
-                                {era_eligible === true && <EraAwardBadge />}
+                                {eraLeaderIds.has(player.id) && <EraAwardBadge tip={eraBadgeTip} />}
                               </div>
                             </div>
                           </div>

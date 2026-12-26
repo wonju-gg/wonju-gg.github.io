@@ -274,7 +274,7 @@ export default function GoldGloveView({ onOpenPlayer }: Props) {
             {heroTitle}
           </h1>
           <p className="mt-1 text-[11px] sm:mt-2 sm:text-sm text-slate-300/90 max-w-2xl leading-snug sm:leading-relaxed">
-            협회 공식 규정 기반 · 포지션별 시즌 최우수 선수
+            자체 산정 참고치 (원주시야구소프트볼협회 공식 시상 기준 아님)
           </p>
           <div className="mt-3 hidden sm:flex flex-wrap items-center gap-1.5">
             <span className="inline-flex items-center h-6 px-2 rounded-md bg-amber-300/15 border border-amber-300/35 text-[11px] font-bold text-amber-100">

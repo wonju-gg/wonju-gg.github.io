@@ -351,6 +351,20 @@ export default function TeamView({
     [activeTeam, activeYear, batters, pitchers, batterBaselines, pitcherBaselines, eraBasis, leagueFilter]
   );
 
+  // 인원 수 보조 라벨(2026-12-27): 노블레스 2026 = 고유 24명 · 역할별 29개(타자 22 + 투수 7, 겸업 5) · 티어 산정(규정 충족) 9명.
+  // "타자 22 · 투수 7"과 티어 칩 합계 9명이 서로 다른 수처럼 보이지 않도록 의미를 한 줄로 붙인다.
+  const rosterMeta = useMemo(() => {
+    const batterIds = new Set((summary?.batterRoster || []).map((r: any) => r.player.id));
+    const pitcherIds = new Set((summary?.pitcherRoster || []).map((r: any) => r.player.id));
+    let overlap = 0;
+    for (const id of pitcherIds) if (batterIds.has(id)) overlap += 1;
+    const tiered = TIER_LIST.reduce(
+      (s, t) => s + (Number(summary?.tierDistribution?.counts?.[t]) || 0),
+      0
+    );
+    return { overlap, tiered, unique: batterIds.size + pitcherIds.size - overlap };
+  }, [summary]);
+
   return (
     <>
       <PageHero
@@ -507,7 +521,19 @@ export default function TeamView({
                     <Users className="w-4 h-4 text-brand-soft" />
                     <h2 className="text-base font-bold text-white">팀 티어 분포</h2>
                   </div>
-                  <span className="text-[11px] text-ink-3">타자 {summary.batterRoster.length} · 투수 {summary.pitcherRoster.length}</span>
+                  <span className="text-[11px] text-ink-3 flex flex-wrap items-center justify-end gap-x-1 gap-y-0.5 leading-tight">
+                    <span className="font-bold text-gold-soft whitespace-nowrap">규정 충족 {rosterMeta.tiered}명</span>
+                    <span aria-hidden="true" className="text-ink-3/50">·</span>
+                    <span className="whitespace-nowrap">
+                      타자 {summary.batterRoster.length} / 투수 {summary.pitcherRoster.length}
+                      {rosterMeta.overlap > 0 ? ` · 겸업 ${rosterMeta.overlap}` : ''}
+                    </span>
+                    <HelpTip
+                      text={`고유 선수 ${rosterMeta.unique}명 (타자 ${summary.batterRoster.length} + 투수 ${summary.pitcherRoster.length} − 겸업 ${rosterMeta.overlap}). 티어 분포는 이 중 그 시즌 규정(타석·이닝)을 채워 티어가 매겨진 ${rosterMeta.tiered}명 기준입니다.`}
+                      label="인원 수 기준 설명"
+                      align="right"
+                    />
+                  </span>
                 </div>
                 <div className="flex flex-wrap gap-1.5">
                   {TIER_LIST.map((t) => {

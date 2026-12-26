@@ -143,27 +143,34 @@ export function ProfileHeroCard({
   // 2026-12-26: 아래 4타일(OPS · 타율 · 홈런/타점/총루타 · 출루율/볼삼비)과 왼쪽 '티어 N' 칩에
   // 이미 보이는 지표는 겹치지 않게 빼고, 히어로 어디에도 없는 핵심 값만 고른다.
   // · 타자: 티어 점수 / 장타율(SLG) / 안타  · 투수: 티어 점수 / 수비무관 자책(FIP7) / 9이닝 삼진(K/9)
+  // 2026-12-27: 우측 3칸 안에서 티어 점수(주 소속 리그 공식)와 장타율·안타(전체 합산)의
+  // 집계 범위가 섞여 보이지 않도록 타일마다 기준 라벨을 붙인다 (좌측 4타일의 기준 라벨과 같은 방식).
   const isBatterHero = selectedPlayer.type === 'BATTER';
   const heroStats = profileData.activeStats || {};
   const ranked = profileData.tier !== 'UNRANKED';
-  const heroSummary: { label: string; value: string; sub: string; tone?: string }[] = isBatterHero
+  const tierScope = tierBasisLabel || '';
+  const statScope = profileBasisLabel || '';
+  const heroSummary: { label: string; value: string; sub: string; basis: string; tone?: string }[] = isBatterHero
     ? [
         {
           label: '티어 점수',
           value: ranked ? String(profileData.tierScore) : '—',
           sub: 'W-Score · 50이 평균',
+          basis: tierScope,
           tone: 'text-gold-soft'
         },
         {
           label: '장타율 (SLG)',
           value: heroStats.slg != null ? formatRate(Number(heroStats.slg)) : '—',
           sub: '총루타 ÷ 타수 · 장타력',
+          basis: statScope,
           tone: 'text-white'
         },
         {
           label: '안타',
           value: heroStats.h != null ? String(heroStats.h) : '—',
           sub: '1루타~홈런 모두 합친 안타 수',
+          basis: statScope,
           tone: 'text-white'
         }
       ]
@@ -172,18 +179,21 @@ export function ProfileHeroCard({
           label: '티어 점수',
           value: ranked ? String(profileData.tierScore) : '—',
           sub: 'W-Score · 50이 평균',
+          basis: tierScope,
           tone: 'text-gold-soft'
         },
         {
           label: `FIP (${eraBasis}이닝)`,
           value: heroStats.fip != null ? Number(heroStats.fip).toFixed(2) : '—',
           sub: '수비무관 자책 · 낮을수록 좋아요',
+          basis: statScope,
           tone: 'text-white'
         },
         {
           label: '9이닝 삼진',
           value: heroStats.k9Safe != null ? Number(heroStats.k9Safe).toFixed(1) : '—',
           sub: 'K/9 · 높을수록 좋아요',
+          basis: statScope,
           tone: 'text-white'
         }
       ];
@@ -279,7 +289,17 @@ export function ProfileHeroCard({
               key={item.label}
               className="rounded-xl bg-card-2/70 border border-line/70 px-3 py-3 min-w-0 flex flex-col justify-between gap-1"
             >
-              <p className="text-[11px] font-semibold text-ink-3 leading-none truncate">{item.label}</p>
+              <div className="flex items-baseline justify-between gap-1 min-w-0">
+                <p className="text-[11px] font-semibold text-ink-3 leading-none truncate">{item.label}</p>
+                {item.basis && (
+                  <span
+                    className="text-[10px] font-extrabold text-brand-soft whitespace-nowrap shrink-0"
+                    title={`집계 범위: ${item.basis}`}
+                  >
+                    {item.basis}
+                  </span>
+                )}
+              </div>
               <p className={`text-[28px] font-bold font-mono leading-none tracking-tight tabular-nums truncate ${item.tone || 'text-white'}`}>
                 {item.value}
               </p>

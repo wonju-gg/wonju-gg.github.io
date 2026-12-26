@@ -89,7 +89,14 @@ function TeamCombobox({
       >
         <span className="truncate">{active ? active.team : directory[0]?.team || '팀 선택'}</span>
         <span className="flex items-center gap-1.5 shrink-0">
-          {active && <span className="text-[11px] font-mono font-medium text-ink-3 tabular-nums">{active.players}명</span>}
+          {active && (
+            <span
+              className="text-[11px] font-mono font-medium text-ink-3 tabular-nums"
+              title={`고유 선수 ${active.players}명 (타자·투수 겸업은 한 명으로 셈)`}
+            >
+              {active.players}명
+            </span>
+          )}
           <ChevronDown className={`w-4 h-4 text-ink-3 transition-transform ${open ? 'rotate-180' : ''}`} />
         </span>
       </button>

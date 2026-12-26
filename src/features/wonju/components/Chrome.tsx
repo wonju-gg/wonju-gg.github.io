@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react';
-import { Award, BarChart3, BookOpen, CalendarDays, Clock, Eye, Flame, Medal, Search, Sparkles, Star, Swords, Trash2, Trophy, Users, X } from 'lucide-react';
+import { Award, BarChart3, BookOpen, CalendarDays, Clock, Eye, Flame, Medal, MessageSquarePlus, Search, Sparkles, Star, Swords, Trash2, Trophy, Users, X } from 'lucide-react';
 import { computeBatterStats, computePitcherStats, formatInnings, formatRate } from '../domain';
 import type { SearchChipItem } from '../searchSuggestions';
 import { HelpTip, TeamBadge, TierBadge, useDialogA11y } from './Shared';
@@ -97,6 +97,8 @@ type AppHeaderProps = {
   pinnedTeam?: string | null;
   recentTeams?: string[];
   onOpenTeam?: (team: string) => void;
+  /** PC(sm+) 상단 고정 메뉴의 「의견 보내기」 — 데스크톱 플로팅 버튼이 본문을 가리지 않도록 메뉴로 옮겼다 */
+  onOpenFeedback?: () => void;
 };
 
 export function AppHeader({
@@ -119,7 +121,8 @@ export function AppHeader({
   relatedSearchChips = [],
   pinnedTeam,
   recentTeams = [],
-  onOpenTeam
+  onOpenTeam,
+  onOpenFeedback
 }: AppHeaderProps) {
   const updated = formatUpdated(lastUpdated);
   const searchInputRef = useRef<HTMLInputElement>(null);
@@ -228,8 +231,10 @@ export function AppHeader({
           {/* 헤더 검색창 균형(2026-12-26): PC 에서 로고 | 검색창(최대 680px) | 우측 버튼을 3단으로 정렬.
               · sm~lg: 남는 공간의 가운데(mx-auto) · xl+: 뷰포트 정중앙에 고정(left-1/2 + translate)
               · 모바일(<640px): 기존 flex 그대로 */}
+          {/* z-index(2026-12-27): xl 의 translate 가 쌓임 맥락을 만들어 드롭다운(z-50)이 하단 내비(z-40) 뒤로 가려지던 P0 버그 수정.
+              검색 영역을 z-[80] 으로 올려 내비(z-40)보다 위, 모달(z-[90])보다는 아래에 둔다. */}
           <div
-            className="relative flex-1 max-w-[520px] sm:max-w-[680px] sm:mx-auto xl:absolute xl:left-1/2 xl:top-1/2 xl:mx-0 xl:w-[680px] xl:max-w-[calc(100%-600px)] xl:-translate-x-1/2 xl:-translate-y-1/2"
+            className="relative z-[80] flex-1 max-w-[520px] sm:max-w-[680px] sm:mx-auto xl:absolute xl:left-1/2 xl:top-1/2 xl:mx-0 xl:w-[680px] xl:max-w-[calc(100%-600px)] xl:-translate-x-1/2 xl:-translate-y-1/2"
             ref={searchRef}
           >
             <Search className="w-4 h-4 sm:w-4.5 sm:h-4.5 text-ink-3 absolute left-3.5 sm:left-4 top-1/2 -translate-y-1/2 pointer-events-none" />
@@ -248,6 +253,15 @@ export function AppHeader({
               onChange={(e) => {
                 onSearchQueryChange(e.target.value);
                 onSearchOpenChange(true);
+              }}
+              onKeyDown={(e) => {
+                // Enter → 첫 번째 검색 결과로 바로 이동 (한글 조합 중 Enter 는 무시)
+                if (e.key !== 'Enter' || e.nativeEvent.isComposing) return;
+                const first = searchResults[0];
+                if (!first) return;
+                e.preventDefault();
+                onOpenPlayer(first.id, first.type);
+                onSearchOpenChange(false);
               }}
               placeholder="선수 이름, 팀 검색..."
               className="w-full h-11 sm:h-12 bg-card-2 border border-line/80 focus:border-gold/70 focus:ring-2 focus:ring-gold/15 rounded-xl pl-10 sm:pl-11 pr-16 sm:pr-20 text-sm text-white placeholder:text-ink-3 outline-none transition-colors"
@@ -269,7 +283,7 @@ export function AppHeader({
             {searchOpen &&
               searchQuery.trim().length === 0 &&
               (pinnedTeam || recentTeams.length > 0 || recentSearches.length > 0 || featuredSearchChips.length > 0) && (
-              <div className="absolute left-0 right-0 mt-2 bg-card-2 border border-line rounded-xl shadow-2xl overflow-hidden z-50 divide-y divide-line/60">
+              <div className="absolute left-0 right-0 mt-2 bg-card-2 border border-line rounded-xl shadow-2xl overflow-hidden z-[85] divide-y divide-line/60">
                 {(pinnedTeam || recentTeams.length > 0) && onOpenTeam && (
                   <div className="p-3.5 space-y-2">
                     <span className="text-[11px] font-bold text-amber-300 inline-flex items-center gap-1.5">
@@ -380,7 +394,7 @@ export function AppHeader({
             )}
 
             {searchOpen && searchQuery.trim().length > 0 && (
-              <div className="absolute left-0 right-0 mt-2 bg-card-2 border border-line rounded-xl shadow-2xl overflow-hidden z-50">
+              <div className="absolute left-0 right-0 mt-2 bg-card-2 border border-line rounded-xl shadow-2xl overflow-hidden z-[85]">
                 {searchResults.length === 0 ? (
                   <div className="p-4 text-center text-xs text-ink-2">일치하는 선수 또는 팀이 없습니다.</div>
                 ) : (
@@ -510,13 +524,26 @@ export function AppHeader({
               </button>
             );
           })}
+          {/* PC: 플로팅 FAB 대신 상단 고정 메뉴에 「의견 보내기」를 둔다 (본문·버튼 가림 0) */}
+          {onOpenFeedback && (
+            <button
+              type="button"
+              id="header-feedback-button-desktop"
+              onClick={onOpenFeedback}
+              aria-label="기록 정정·의견 보내기"
+              className="ml-auto relative h-[50px] shrink-0 inline-flex items-center justify-center gap-1.5 px-1 text-sm font-semibold whitespace-nowrap transition-colors text-ink-3 hover:text-slate-100"
+            >
+              <MessageSquarePlus className="w-4 h-4 shrink-0 text-gold-soft" aria-hidden="true" />
+              <span>의견 보내기</span>
+            </button>
+          )}
           {/* A안: 하단 내비 5칸은 그대로, 일정은 데스크톱 상단 메뉴 오른쪽에 컴팩트 버튼으로 진입 */}
           <button
             type="button"
             id="header-schedule-button-desktop"
             onClick={() => onChangeView('schedule')}
             aria-label="2027 경기일정 보기"
-            className={`ml-auto relative h-[50px] shrink-0 inline-flex items-center justify-center gap-1.5 px-1 text-sm font-semibold whitespace-nowrap transition-colors ${
+            className={`${onOpenFeedback ? '' : 'ml-auto '}relative h-[50px] shrink-0 inline-flex items-center justify-center gap-1.5 px-1 text-sm font-semibold whitespace-nowrap transition-colors ${
               activeView === 'schedule' ? 'text-white' : 'text-ink-3 hover:text-slate-100'
             }`}
           >
@@ -847,7 +874,7 @@ export function TopListCard({
             <div
               role="presentation"
               onClick={closePreview}
-              className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4"
+              className="fixed inset-0 z-[90] bg-black/80 backdrop-blur-sm flex items-center justify-center p-4"
             >
               <div
                 ref={panelRef}

@@ -185,6 +185,7 @@ export default function App() {
         pinnedTeam={pinnedTeam}
         recentTeams={recentTeams}
         onOpenTeam={openTeamView}
+        onOpenFeedback={openFeedbackModal}
       />
 
       {/* 홈(랭킹)은 OP.GG처럼 히어로 배너 없이 바로 TOP 4부터 — 화면 낭독기용 페이지 제목만 시각적으로 숨겨 둔다 */}

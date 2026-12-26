@@ -818,10 +818,12 @@ export function useWonjuPage() {
       return;
     }
     if (nextView === 'compare') {
-      setComparePeriodChoice(null);
+      // 비교 기간 기본값을 지금 보고 있던 시즌(통산 포함)과 맞춘다 — 랭킹에서 2025를 보다가 비교로 넘어오면 2025 기준.
+      const nextPeriod = period === 'ALL' ? 'ALL' : period && period !== latestSeason ? period : null;
+      setComparePeriodChoice(nextPeriod);
       setComparePlayerAState('');
       setComparePlayerBState('');
-      pushUrl({ view: 'compare', a: '', b: '', cseason: '' });
+      pushUrl({ view: 'compare', a: '', b: '', cseason: nextPeriod || '' });
       return;
     }
     pushUrl({ view: nextView });
@@ -1562,11 +1564,19 @@ export function useWonjuPage() {
   // ==========================================================================
   const compareData = useMemo(() => {
     if (activeView !== 'compare') return { pool: [], a: null, b: null, aId: '', bId: '' };
-    const pool = compareType === 'BATTER' ? allBatters : allPitchers;
+    const allPool = compareType === 'BATTER' ? allBatters : allPitchers;
     const loadedPool = compareType === 'BATTER' ? batters : pitchers;
     const pA = comparePlayerA ? loadedPool.find((p) => p.id === comparePlayerA) || null : null;
     const pB = comparePlayerB ? loadedPool.find((p) => p.id === comparePlayerB) || null : null;
-    if (pool.length === 0) return { pool, a: null, b: null, aId: comparePlayerA, bId: comparePlayerB };
+    // 2026-12-27: 후보 목록을 선택한 비교 기간의 기록이 있는 선수로 좁힌다
+    // (2024 시즌을 골랐는데 후보가 2026 기록·2026 스탯을 보여 주던 기간 불일치 수정).
+    const pool =
+      comparePeriod === 'ALL'
+        ? allPool
+        : allPool.filter((p: any) =>
+            (p.seasons || []).some((s: any) => String(s.year) === comparePeriod)
+          );
+    if (allPool.length === 0) return { pool, a: null, b: null, aId: comparePlayerA, bId: comparePlayerB };
     const isCareer = comparePeriod === 'ALL';
     // 비교할 두 선수의 시즌(또는 선택 연도)이 전부 로드되기 전에는 부분 스탯을 보여주지 않는다
     const loadedYearSet = new Set(loadedYears.map(Number));

@@ -370,11 +370,14 @@ export function MethodologyDetails({
  */
 export function OfficialBasisNote({
   scope = OFFICIAL_CAREER_SCOPE,
+  label = '원주 리그 통산',
   extra,
   basisDate,
   className = ''
 }: {
   scope?: string;
+  /** 앞머리 기준 이름 — 기본 '원주 리그 통산'. 특정 시즌 화면에선 '2026 시즌' 처럼 바꿔 통산 배너가 섞이지 않게 한다 */
+  label?: string;
   extra?: string;
   basisDate?: string | null;
   className?: string;
@@ -390,7 +393,7 @@ export function OfficialBasisNote({
       className={`rounded-lg border border-amber-300/20 bg-amber-300/[0.06] px-2.5 py-1.5 text-[11px] leading-snug text-ink-2 ${className}`}
     >
       <span className="block md:inline">
-        <strong className="font-extrabold text-amber-200">원주 리그 통산</strong> = {first}
+        <strong className="font-extrabold text-amber-200">{label}</strong> = {first}
       </span>
       {tail.map((part, i) => (
         <Fragment key={i}>
@@ -551,10 +554,13 @@ export function TeamBadge({ team }: { team: string }) {
   );
 }
 
-export function EraAwardBadge() {
+export function EraAwardBadge({ tip }: { tip?: string } = {}) {
   return (
     <span
-      title="규정이닝 충족 및 리그 1/2 이상 등판으로 공식 방어율상 수상 자격이 있습니다"
+      title={
+        tip ||
+        '규정이닝(팀 정식경기×2) 및 리그 정식경기 1/2 이상 등판 요건을 채운 투수 중 평균자책 1위 — 원주시야구소프트볼협회 방어율상(제10조 4항 ③) 기준'
+      }
       className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-md bg-amber-400/12 text-amber-300 border border-amber-400/30 text-[11px] font-bold whitespace-nowrap"
     >
       <Award className="w-2.5 h-2.5" />
@@ -658,7 +664,7 @@ export function GlossaryModal({ open, onClose }: { open: boolean; onClose: () =>
 
   return (
     <div
-      className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4"
+      className="fixed inset-0 z-[90] bg-black/75 backdrop-blur-sm flex items-center justify-center p-4"
       onClick={onClose}
     >
       <div
@@ -740,17 +746,29 @@ export function PlayerSearchSelect({
   selectedId,
   onSelect,
   accent = 'blue',
-  placeholder = '선수 이름 또는 팀 검색...'
+  placeholder = '선수 이름 또는 팀 검색...',
+  period
 }: {
   players: any[];
   selectedId: string;
   onSelect: (id: string, type?: 'BATTER' | 'PITCHER') => void;
   accent?: 'blue' | 'rose';
   placeholder?: string;
+  /** 비교 기간('2026' | 'ALL') — 주면 그 기간 기록이 있는 선수만 후보로 보여주고 요약도 그 기간 기준으로 쓴다 */
+  period?: string;
 }) {
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState('');
   const wrapperRef = useRef<HTMLDivElement>(null);
+
+  const seasonFor = (p: any) => {
+    if (period && period !== 'ALL') {
+      return (p.seasons || []).find((s: any) => String(s.year) === period) || p.seasons?.[0] || null;
+    }
+    return p.seasons?.[0] || null;
+  };
+  const hasPeriodSeason = (p: any) =>
+    !period || period === 'ALL' ? true : (p.seasons || []).some((s: any) => String(s.year) === period);
 
   const selected = useMemo(
     () => (selectedId ? players.find((p) => p.id === selectedId) || null : null),
@@ -769,10 +787,11 @@ export function PlayerSearchSelect({
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
-    if (!q) return players.slice(0, 20);
-    return players
+    const pool = period && period !== 'ALL' ? players.filter(hasPeriodSeason) : players;
+    if (!q) return pool.slice(0, 20);
+    return pool
       .filter((p) => {
-        const team = p.seasons[0]?.team || '';
+        const team = seasonFor(p)?.team || '';
         return (
           p.name.toLowerCase().includes(q) ||
           team.toLowerCase().includes(q) ||
@@ -781,7 +800,7 @@ export function PlayerSearchSelect({
         );
       })
       .slice(0, 20);
-  }, [players, query]);
+  }, [players, query, period]);
 
   const borderFocus = accent === 'rose' ? 'focus-within:border-rose-400' : 'focus-within:border-brand';
 
@@ -798,7 +817,7 @@ export function PlayerSearchSelect({
           aria-expanded={open}
           aria-autocomplete="list"
           aria-label={placeholder}
-          value={open ? query : selected ? `${selected.name} — ${selected.seasons[0]?.team || ''}` : ''}
+          value={open ? query : selected ? `${selected.name} — ${seasonFor(selected)?.team || ''}` : ''}
           onFocus={() => {
             setOpen(true);
             setQuery('');
@@ -819,7 +838,7 @@ export function PlayerSearchSelect({
             <div className="p-4 text-center text-xs text-slate-400">검색 결과가 없습니다.</div>
           ) : (
             filtered.map((p) => {
-              const latest = p.seasons[0];
+              const latest = seasonFor(p);
               let latestSummary = '';
               // 디렉터리 항목(아직 시즌 파일을 로드하지 않은 선수)은 가짜 .000 스탯을 보여주지 않는다
               if (latest && !p._directory) {
@@ -973,7 +992,7 @@ export function TierGuideModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4"
+      className="fixed inset-0 z-[90] bg-black/75 backdrop-blur-sm flex items-center justify-center p-4"
       onClick={onClose}
     >
       <div

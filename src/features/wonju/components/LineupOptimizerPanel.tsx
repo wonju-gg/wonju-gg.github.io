@@ -623,6 +623,11 @@ export function LineupOptimizerPanel({
           roster={roster}
           absentIds={absentIds}
           lineupIds={lineupIds}
+          rosterNote={
+            activeYear !== 'ALL' && statWindow === '2yr'
+              ? `최근 2시즌 ${activeYear}·${String(Number(activeYear) - 1)} 가중 명단`
+              : undefined
+          }
           onOpenPlayer={onOpenPlayer}
           toggleAbsent={toggleAbsent}
         />

@@ -252,15 +252,37 @@ export default function CompareView({
 
   const allBatterPool = allBatters && allBatters.length > 0 ? allBatters : batters;
   const allPitcherPool = allPitchers && allPitchers.length > 0 ? allPitchers : pitchers;
+  const hasPeriodSeason = (p: any) =>
+    !comparePeriod || comparePeriod === 'ALL'
+      ? true
+      : (p.seasons || []).some((s: any) => String(s.year) === comparePeriod);
+  const periodBatterPool = useMemo(
+    () => (comparePeriod && comparePeriod !== 'ALL' ? allBatterPool.filter(hasPeriodSeason) : allBatterPool),
+    [allBatterPool, comparePeriod]
+  );
+  const periodPitcherPool = useMemo(
+    () => (comparePeriod && comparePeriod !== 'ALL' ? allPitcherPool.filter(hasPeriodSeason) : allPitcherPool),
+    [allPitcherPool, comparePeriod]
+  );
 
   // 검색 선택 목록은 디렉터리 포함 풀을 쓰고, 매치업 계산은 실제 로드된 풀에서 찾는다
   const matchBatterRow = useMemo(
-    () => allBatterPool.find((p) => p.id === matchBatterId) || batters[0] || allBatterPool[0] || null,
-    [allBatterPool, batters, matchBatterId]
+    () =>
+      allBatterPool.find((p) => p.id === matchBatterId) ||
+      periodBatterPool[0] ||
+      batters[0] ||
+      allBatterPool[0] ||
+      null,
+    [allBatterPool, periodBatterPool, batters, matchBatterId]
   );
   const matchPitcherRow = useMemo(
-    () => allPitcherPool.find((p) => p.id === matchPitcherId) || pitchers[0] || allPitcherPool[0] || null,
-    [allPitcherPool, pitchers, matchPitcherId]
+    () =>
+      allPitcherPool.find((p) => p.id === matchPitcherId) ||
+      periodPitcherPool[0] ||
+      pitchers[0] ||
+      allPitcherPool[0] ||
+      null,
+    [allPitcherPool, periodPitcherPool, pitchers, matchPitcherId]
   );
   const matchBatter = useMemo(
     () => (matchBatterRow ? batters.find((p) => p.id === matchBatterRow.id) || null : null),
@@ -441,7 +463,12 @@ export default function CompareView({
                 {/* A·B 모두 선택된 모바일에서는 각주를 패널 아래로 내려 '판정 %' 카드가 첫 화면에 들어오게 한다 */}
                 <OfficialBasisNote
                   className={bothReady ? 'hidden sm:block' : ''}
-                  scope={`정규리그 ${seasonSpanLabel || '2008~2026'} · 2010 제외 · 몰수 제외 · 포스트시즌 별도`}
+                  label={comparePeriod === 'ALL' ? '원주 리그 통산' : `${comparePeriod} 시즌`}
+                  scope={
+                    comparePeriod === 'ALL'
+                      ? `정규리그 ${seasonSpanLabel || '2008~2026'} · 2010 제외 · 몰수 제외 · 포스트시즌 별도`
+                      : `정규리그 ${comparePeriod} · 몰수 제외 · 포스트시즌 별도`
+                  }
                   basisDate={basisDate}
                 />
               </section>
@@ -466,6 +493,7 @@ export default function CompareView({
                         selectedId={matchBatterRow?.id || ''}
                         onSelect={setMatchBatterId}
                         accent="blue"
+                        period={comparePeriod}
                         placeholder="타자 이름, 등번호, 팀명 검색..."
                       />
                     </div>
@@ -487,6 +515,7 @@ export default function CompareView({
                         selectedId={matchPitcherRow?.id || ''}
                         onSelect={setMatchPitcherId}
                         accent="rose"
+                        period={comparePeriod}
                         placeholder="투수 이름, 등번호, 팀명 검색..."
                       />
                     </div>
@@ -527,6 +556,7 @@ export default function CompareView({
                           selectedId={compareData.a?.player.id || compareData.aId || ''}
                           onSelect={handlePickA}
                           accent="blue"
+                          period={comparePeriod}
                           placeholder="선수 A 이름, 등번호, 팀명 검색..."
                         />
                       </div>
@@ -547,6 +577,7 @@ export default function CompareView({
                         selectedId={compareData.a?.player.id || compareData.aId || ''}
                         onSelect={handlePickA}
                         accent="blue"
+                        period={comparePeriod}
                         placeholder="선수 A 이름, 등번호, 팀명 검색..."
                       />
                     </>
@@ -598,6 +629,7 @@ export default function CompareView({
                           selectedId={compareData.b?.player.id || compareData.bId || ''}
                           onSelect={handlePickB}
                           accent="rose"
+                          period={comparePeriod}
                           placeholder="선수 B 이름, 등번호, 팀명 검색..."
                         />
                       </div>
@@ -618,6 +650,7 @@ export default function CompareView({
                         selectedId={compareData.b?.player.id || compareData.bId || ''}
                         onSelect={handlePickB}
                         accent="rose"
+                        period={comparePeriod}
                         placeholder="선수 B 이름, 등번호, 팀명 검색..."
                       />
                     </>
@@ -690,7 +723,7 @@ export default function CompareView({
                   <section className="bg-card rounded-xl py-12 px-4 text-center">
                     <p className="text-sm font-bold text-white">선수 A와 선수 B를 모두 선택해 주세요</p>
                     <p className="mt-1.5 text-xs text-ink-2">
-                      이름을 입력하면 가장 최신 시즌 기록과 소속팀이 함께 표시되며, 기본적으로 <strong className="text-slate-200">최신 시즌</strong> 기록으로 비교합니다. 위에서 원주 리그 통산으로 바꿀 수도 있어요.
+                      이름을 입력하면 <strong className="text-slate-200">선택한 기간</strong>의 기록과 소속팀이 함께 표시되며, 선택한 기간 기록으로 비교합니다. 위에서 원주 리그 통산으로 바꿀 수도 있어요.
                     </p>
                   </section>
                 )
@@ -711,7 +744,12 @@ export default function CompareView({
               {bothReady && (
                 <div className="sm:hidden">
                   <OfficialBasisNote
-                    scope={`정규리그 ${seasonSpanLabel || '2008~2026'} · 2010 제외 · 몰수 제외 · 포스트시즌 별도`}
+                    label={comparePeriod === 'ALL' ? '원주 리그 통산' : `${comparePeriod} 시즌`}
+                    scope={
+                      comparePeriod === 'ALL'
+                        ? `정규리그 ${seasonSpanLabel || '2008~2026'} · 2010 제외 · 몰수 제외 · 포스트시즌 별도`
+                        : `정규리그 ${comparePeriod} · 몰수 제외 · 포스트시즌 별도`
+                    }
                     basisDate={basisDate}
                   />
                 </div>

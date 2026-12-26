@@ -7,10 +7,12 @@ export type LineupAttendeeListProps = {
   lineupIds: string[];
   onOpenPlayer: (id: string, type?: 'BATTER' | 'PITCHER') => void;
   toggleAbsent: (playerId: string) => void;
+  /** 명단 기준 보조 라벨 — 예: 최근 2시즌(2026·2025) 가중 명단. 팀 전력의 '타자 22명'과 수가 다른 이유를 밝힌다 */
+  rosterNote?: string;
 };
 
 /** 출전 명단 — 1탭 결석 제외 */
-export function LineupAttendeeList({ roster, absentIds, lineupIds, onOpenPlayer, toggleAbsent }: LineupAttendeeListProps) {
+export function LineupAttendeeList({ roster, absentIds, lineupIds, onOpenPlayer, toggleAbsent, rosterNote }: LineupAttendeeListProps) {
   return (
     <>
         {/* 출전 명단 — 1탭 결석 제외 */}
@@ -24,6 +26,7 @@ export function LineupAttendeeList({ roster, absentIds, lineupIds, onOpenPlayer,
             <span className="text-[11px] text-ink-3 tabular-nums">
               출전 <strong className="text-white">{Math.max(0, roster.length - absentIds.length)}</strong>명 · 불참{' '}
               <strong className="text-rose-300">{absentIds.length}</strong>명
+              {rosterNote && <span className="text-ink-3/80"> · {rosterNote}</span>}
             </span>
           </div>
           <div className="flex flex-wrap gap-1.5">

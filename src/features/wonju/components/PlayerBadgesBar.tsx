@@ -272,7 +272,7 @@ export function PlayerBadgesBar({
         <div
           role="presentation"
           onClick={() => setOpen(false)}
-          className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-5"
+          className="fixed inset-0 z-[90] bg-black/80 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-5"
         >
           <div
             ref={panelRef}

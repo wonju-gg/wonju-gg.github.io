@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
-import { ArrowLeftRight, Award, BarChart3, Check, Link2, Swords } from 'lucide-react';
+import { AlertTriangle, ArrowLeftRight, Award, BarChart3, Check, Link2, Swords } from 'lucide-react';
 import { formatInnings, formatRate } from '../domain';
-import { ArchetypeChip, PlayerSearchSelect, TeamBadge, TierBadge } from './Shared';
+import { ArchetypeChip, OfficialBasisNote, PlayerSearchSelect, TeamBadge, TierBadge } from './Shared';
 import { CustomSelectSheet } from './CustomSelectSheet';
 import { CompareSkeleton } from './Skeleton';
 import { BayesianSameRolePanel, CrossMatchupPanel } from './BayesianComparePanel';
@@ -203,6 +203,8 @@ export type CompareViewProps = {
   allBatters?: any[];
   allPitchers?: any[];
   ensurePlayerYears?: (id: string) => void | Promise<void>;
+  /** 데이터 기준일(meta.json lastUpdated) */
+  basisDate?: string | null;
 };
 
 export default function CompareView({
@@ -224,13 +226,16 @@ export default function CompareView({
   pitchers = [],
   allBatters,
   allPitchers,
-  ensurePlayerYears
+  ensurePlayerYears,
+  basisDate
 }: CompareViewProps) {
   const [copied, setCopied] = useState(false);
   const [crossMode, setCrossMode] = useState(false);
   const [matchBatterId, setMatchBatterId] = useState('');
   const [matchPitcherId, setMatchPitcherId] = useState('');
   const [traitsMap, setTraitsMap] = useState<any | null>(null);
+  // 반대편에 이미 선택된 선수를 골랐을 때의 인라인 안내 (해당 선택칸 바로 아래에 표시)
+  const [pickWarning, setPickWarning] = useState<{ side: 'A' | 'B'; message: string } | null>(null);
   // 이 화면에서 필요한 선수(비교 A·B 또는 투타 맞대결 타자·투수)의 스플릿만 ID별로 로드
   const [splitsById, setSplitsById] = useState<Record<string, PlayerSplits | null>>({});
 
@@ -303,6 +308,47 @@ export default function CompareView({
       setTimeout(() => setCopied(false), 1800);
     }
   };
+
+  // 같은 선수를 A·B 양쪽에 둘 수 없다 — URL(?a=X&b=X)로 직접 들어온 경우도 안내 배너로 알린다.
+  const samePlayer = Boolean(compareData.aId && compareData.bId && compareData.aId === compareData.bId);
+
+  const handlePickA = (id: string) => {
+    if (!id) {
+      setPickWarning(null);
+      setComparePlayerA(id);
+      return;
+    }
+    if (id === compareData.bId) {
+      setPickWarning({
+        side: 'A',
+        message: '서로 다른 선수를 선택해 주세요. 선수 B에 이미 선택된 선수는 선수 A로 고를 수 없습니다.'
+      });
+      return;
+    }
+    setPickWarning(null);
+    setComparePlayerA(id);
+  };
+
+  const handlePickB = (id: string) => {
+    if (!id) {
+      setPickWarning(null);
+      setComparePlayerB(id);
+      return;
+    }
+    if (id === compareData.aId) {
+      setPickWarning({
+        side: 'B',
+        message: '서로 다른 선수를 선택해 주세요. 선수 A에 이미 선택된 선수는 선수 B로 고를 수 없습니다.'
+      });
+      return;
+    }
+    setPickWarning(null);
+    setComparePlayerB(id);
+  };
+
+  useEffect(() => {
+    setPickWarning(null);
+  }, [compareType]);
   // 1:1 비교는 7이닝(원주 리그 공식 기준)으로 고정 — 7/9 토글 제거
   useEffect(() => {
     if (setEraBasis && eraBasis !== 7) setEraBasis(7);
@@ -365,7 +411,7 @@ export default function CompareView({
                     sheetTitle="비교 기간"
                     options={seasonOptions.map((s) => ({
                       value: s,
-                      label: s === 'ALL' ? '역대 통산' : `${s} 시즌`
+                      label: s === 'ALL' ? '원주 공식 통산' : `${s} 시즌`
                     }))}
                     className="h-11 w-full min-w-0 justify-between bg-card-2/70 border border-line rounded-xl px-3 text-sm font-semibold text-slate-100 hover:border-white/25"
                   />
@@ -378,6 +424,11 @@ export default function CompareView({
                     {copied ? '복사됨!' : '링크 복사'}
                   </button>
                 </div>
+
+                <OfficialBasisNote
+                  scope={`정규리그 ${seasonSpanLabel || '2008~2026'} · 2010 제외 · 몰수 제외 · 포스트시즌 별도`}
+                  basisDate={basisDate}
+                />
               </section>
 
               {crossMode ? (
@@ -456,10 +507,19 @@ export default function CompareView({
                   <PlayerSearchSelect
                     players={compareData.pool}
                     selectedId={compareData.a?.player.id || compareData.aId || ''}
-                    onSelect={setComparePlayerA}
+                    onSelect={handlePickA}
                     accent="blue"
                     placeholder="선수 A 이름, 등번호, 팀명 검색..."
                   />
+                  {pickWarning?.side === 'A' && (
+                    <p
+                      role="alert"
+                      data-testid="compare-pick-warning"
+                      className="rounded-lg border border-rose-400/35 bg-rose-500/10 px-2.5 py-2 text-xs font-bold text-rose-200 leading-snug"
+                    >
+                      {pickWarning.message}
+                    </p>
+                  )}
                   {compareData.a ? (
                     <div className="flex items-center justify-between pt-1 flex-wrap gap-2">
                       <div className="flex items-center gap-1.5">
@@ -493,10 +553,19 @@ export default function CompareView({
                   <PlayerSearchSelect
                     players={compareData.pool}
                     selectedId={compareData.b?.player.id || compareData.bId || ''}
-                    onSelect={setComparePlayerB}
+                    onSelect={handlePickB}
                     accent="rose"
                     placeholder="선수 B 이름, 등번호, 팀명 검색..."
                   />
+                  {pickWarning?.side === 'B' && (
+                    <p
+                      role="alert"
+                      data-testid="compare-pick-warning"
+                      className="rounded-lg border border-rose-400/35 bg-rose-500/10 px-2.5 py-2 text-xs font-bold text-rose-200 leading-snug"
+                    >
+                      {pickWarning.message}
+                    </p>
+                  )}
                   {compareData.b ? (
                     <div className="flex items-center justify-between pt-1 flex-wrap gap-2">
                       <div className="flex items-center gap-1.5">
@@ -518,7 +587,23 @@ export default function CompareView({
                 </div>
               </section>
 
-              {compareData.a && compareData.b && (
+              {samePlayer && (
+                <section
+                  role="alert"
+                  data-testid="compare-same-player-notice"
+                  className="bg-rose-500/10 border border-rose-400/40 rounded-2xl px-4 py-3.5 flex items-start gap-2.5 text-xs sm:text-sm text-rose-100"
+                >
+                  <AlertTriangle className="w-4 h-4 sm:w-5 sm:h-5 text-rose-300 shrink-0 mt-0.5" aria-hidden="true" />
+                  <div className="min-w-0 space-y-1">
+                    <p className="font-extrabold text-rose-200">서로 다른 선수를 선택해 주세요.</p>
+                    <p className="text-ink-2 leading-relaxed break-keep">
+                      선수 A와 선수 B에 같은 선수가 선택되어 있어 비교를 표시하지 않습니다. 한쪽 선수를 다른 선수로 바꿔 주세요.
+                    </p>
+                  </div>
+                </section>
+              )}
+
+              {!samePlayer && compareData.a && compareData.b && (
                 <CompareVsHeader
                   a={compareData.a}
                   b={compareData.b}
@@ -531,14 +616,14 @@ export default function CompareView({
                 />
               )}
 
-              {!compareData.a || !compareData.b ? (
+              {samePlayer ? null : !compareData.a || !compareData.b ? (
                 (compareData.aId && !compareData.a) || (compareData.bId && !compareData.b) ? (
                   <CompareSkeleton label="선수 시즌 기록을 불러오는 중..." />
                 ) : (
                   <section className="bg-card rounded-xl py-12 px-4 text-center">
                     <p className="text-sm font-bold text-white">선수 A와 선수 B를 모두 선택해 주세요</p>
                     <p className="mt-1.5 text-xs text-ink-2">
-                      이름을 입력하면 가장 최신 시즌 기록과 소속팀이 함께 표시되며, 기본적으로 <strong className="text-slate-200">최신 시즌</strong> 기록으로 비교합니다. 위에서 역대 통산으로 바꿀 수도 있어요.
+                      이름을 입력하면 가장 최신 시즌 기록과 소속팀이 함께 표시되며, 기본적으로 <strong className="text-slate-200">최신 시즌</strong> 기록으로 비교합니다. 위에서 원주 공식 통산으로 바꿀 수도 있어요.
                     </p>
                   </section>
                 )
@@ -598,7 +683,7 @@ export default function CompareView({
                     {compareData.a.player.name}
                   </button>
                   <span className="text-ink-2">
-                    항목별 우위 비교 ({comparePeriod === 'ALL' ? '통산' : `${comparePeriod} 시즌`})
+                    항목별 우위 비교 ({comparePeriod === 'ALL' ? '원주 공식 통산' : `${comparePeriod} 시즌`})
                   </span>
                   <button
                     type="button"
@@ -623,7 +708,7 @@ export default function CompareView({
                       <div className="flex flex-wrap items-center justify-between gap-1">
                         <span className="font-extrabold text-emerald-300">⚔️ 상대 투수 확정 경기 기준 상성 보너스</span>
                         <span className="text-ink-3 leading-relaxed">
-                          {compareType === 'BATTER' ? '투수' : '타자'} 확정 경기(완투 + 투수교체 BF 100% 일치) · 불일치 제외 · 2011~2026 통산
+                          {compareType === 'BATTER' ? '투수' : '타자'} 확정 경기(완투 + 투수교체 BF 100% 일치) · 불일치 제외 · 2011~2026 원주 공식 통산(정규리그)
                         </span>
                       </div>
                       <p className="font-mono text-slate-100 tabular-nums leading-relaxed">

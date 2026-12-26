@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState, type ReactNode, type RefObject } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react';
 import { Award, BarChart3, BookOpen, CalendarDays, Clock, Eye, Flame, Medal, Search, Sparkles, Star, Swords, Trash2, Trophy, Users, X } from 'lucide-react';
 import { computeBatterStats, computePitcherStats, formatInnings, formatRate } from '../domain';
 import type { SearchChipItem } from '../searchSuggestions';
@@ -122,6 +122,26 @@ export function AppHeader({
   onOpenTeam
 }: AppHeaderProps) {
   const updated = formatUpdated(lastUpdated);
+  const searchInputRef = useRef<HTMLInputElement>(null);
+  const suppressSearchOpenRef = useRef(false);
+
+  // 검색 패널(드롭다운)이 열려 있을 때 Escape 로 즉시 닫고 검색창으로 포커스를 돌려준다.
+  // (다른 모달의 Escape 닫기와 키보드 동작을 맞춘다 — Esc 후 포커스 복귀가 다시 패널을 열지 않도록 1회 억제)
+  useEffect(() => {
+    if (!searchOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return;
+      e.preventDefault();
+      onSearchOpenChange(false);
+      const input = searchInputRef.current;
+      if (input && document.activeElement !== input) {
+        suppressSearchOpenRef.current = true;
+        input.focus({ preventScroll: true });
+      }
+    };
+    document.addEventListener('keydown', onKeyDown);
+    return () => document.removeEventListener('keydown', onKeyDown);
+  }, [searchOpen, onSearchOpenChange]);
 
   const searchResultRows = useMemo(
     () =>
@@ -208,9 +228,17 @@ export function AppHeader({
           <div className="relative flex-1" ref={searchRef}>
             <Search className="w-4 h-4 sm:w-4.5 sm:h-4.5 text-ink-3 absolute left-3.5 sm:left-4 top-1/2 -translate-y-1/2 pointer-events-none" />
             <input
+              ref={searchInputRef}
               type="text"
               value={searchQuery}
-              onFocus={() => onSearchOpenChange(true)}
+              onFocus={() => {
+                if (suppressSearchOpenRef.current) {
+                  suppressSearchOpenRef.current = false;
+                  return;
+                }
+                onSearchOpenChange(true);
+              }}
+              onClick={() => onSearchOpenChange(true)}
               onChange={(e) => {
                 onSearchQueryChange(e.target.value);
                 onSearchOpenChange(true);

@@ -9,9 +9,12 @@ import {
   type HofPitcherLegend
 } from '../hallOfFame';
 import { HelpTip, MethodologyDetails, rowActivateProps } from './Shared';
+import { formatBasisDate } from '../basis';
 
 type Props = {
   onOpenPlayer: (id: string, type?: 'BATTER' | 'PITCHER') => void;
+  /** 데이터 기준일(meta.json lastUpdated) */
+  basisDate?: string | null;
 };
 
 type MainTab = 'legends' | 'clubs';
@@ -30,7 +33,7 @@ function formatSigned(value: number | null | undefined, digits = 1): string {
   return value > 0 ? `+${fixed}` : fixed;
 }
 
-export function HallOfFamePanel({ onOpenPlayer }: Props) {
+export function HallOfFamePanel({ onOpenPlayer, basisDate }: Props) {
   const [data, setData] = useState<HallOfFameData | null>(null);
   const [status, setStatus] = useState<'loading' | 'ready' | 'error'>('loading');
   const [tab, setTab] = useState<MainTab>('legends');
@@ -94,6 +97,7 @@ export function HallOfFamePanel({ onOpenPlayer }: Props) {
   }
 
   const meta = data.meta;
+  const basisDateText = formatBasisDate(basisDate);
   const clubList = clubsByGroup[clubGroup];
   const legends = legendKind === 'batters' ? data.legends.batters : data.legends.pitchers;
 
@@ -112,12 +116,13 @@ export function HallOfFamePanel({ onOpenPlayer }: Props) {
             원주 야구 명예의 전당
           </h2>
           <p className="mt-1.5 text-[12px] font-bold text-amber-100/90">
-            2008~2026 전체 시즌 기준
+            원주 공식 통산 · {meta.seasonRange[0]}~{meta.seasonRange[1]} 정규리그 기준
             <span className="ml-1 font-medium text-ink-3">(공식 기록 없는 2010 · 몰수 제외)</span>
           </p>
           <p className="mt-0.5 text-[11px] text-ink-3">
             골든글러브 2008~2026 · 포스트시즌 {meta.playoffSeasons[meta.playoffSeasons.length - 1]}~{meta.playoffSeasons[0]} 합산 ·
             자격 통산 {meta.qualification.batterMinPa}타석 / {meta.qualification.pitcherMinOuts}아웃({meta.qualification.pitcherMinIp}이닝)
+            {basisDateText ? ` · 기준일 ${basisDateText}` : ''}
           </p>
 
           {/* 서브 탭: 통산 레전드 / 구단별 프랜차이즈 스타 */}
@@ -133,7 +138,7 @@ export function HallOfFamePanel({ onOpenPlayer }: Props) {
                   : 'text-slate-300 hover:text-white'
               }`}
             >
-              <Crown className="w-3.5 h-3.5" /> 통산 레전드
+              <Crown className="w-3.5 h-3.5" /> 원주 공식 통산 레전드
             </button>
             <button
               type="button"
@@ -337,13 +342,18 @@ function BatterLegendCard({
   const open = () => onOpenPlayer(b.playerId, 'BATTER');
   return (
     <li
-      {...rowActivateProps(open, `${b.name} 선수 도감 보기`)}
-      className={`rounded-xl border p-3 sm:p-3.5 transition-colors cursor-pointer ${
+      className={`rounded-xl border p-3 sm:p-3.5 transition-colors ${
         isTop3
           ? 'border-amber-300/40 bg-gradient-to-br from-[#17203c] via-[#141b31] to-[#12172a] hover:border-amber-300/70'
           : 'border-line bg-card hover:border-amber-300/40'
       }`}
     >
+      {/* 프로필 이동 영역과 '수상 내역' <details> 를 형제로 분리 — 중첩 인터랙티브 요소 제거 */}
+      <div
+        {...rowActivateProps(open, `${b.name} 선수 도감 보기`)}
+        data-testid="hof-legend-open"
+        className="cursor-pointer rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-300/70"
+      >
       <div className="flex items-center gap-2.5">
         <span
           className={`inline-flex items-center justify-center shrink-0 w-8 h-8 rounded-lg text-sm font-black tabular-nums ${
@@ -387,9 +397,10 @@ function BatterLegendCard({
         가을야구(2011~2026): {b.po.g}경기 {b.po.pa}타석 · 타율 {formatRate3(b.po.avg)} · OPS{' '}
         {b.po.ops == null ? '—' : b.po.ops.toFixed(3)} · {b.po.hr}홈런 {b.po.rbi}타점
       </p>
+      </div>
 
       {(b.gg.length > 0 || b.titles.length > 0) && (
-        <details className="mt-1.5 text-[10px] text-ink-2">
+        <details data-testid="hof-awards-details" className="mt-1.5 text-[10px] text-ink-2">
           <summary className="cursor-pointer select-none list-none inline-flex items-center gap-1 font-bold text-amber-200/80 hover:text-amber-200">
             <Medal className="w-3 h-3" /> 수상 내역 — 골든글러브 {b.ggCount}회 · 타이틀 {b.titleCount}회
           </summary>
@@ -426,13 +437,18 @@ function PitcherLegendCard({
   const open = () => onOpenPlayer(p.playerId, 'PITCHER');
   return (
     <li
-      {...rowActivateProps(open, `${p.name} 선수 도감 보기`)}
-      className={`rounded-xl border p-3 sm:p-3.5 transition-colors cursor-pointer ${
+      className={`rounded-xl border p-3 sm:p-3.5 transition-colors ${
         isTop3
           ? 'border-amber-300/40 bg-gradient-to-br from-[#17203c] via-[#141b31] to-[#12172a] hover:border-amber-300/70'
           : 'border-line bg-card hover:border-amber-300/40'
       }`}
     >
+      {/* 프로필 이동 영역과 '수상 내역' <details> 를 형제로 분리 — 중첩 인터랙티브 요소 제거 */}
+      <div
+        {...rowActivateProps(open, `${p.name} 선수 도감 보기`)}
+        data-testid="hof-legend-open"
+        className="cursor-pointer rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-300/70"
+      >
       <div className="flex items-center gap-2.5">
         <span
           className={`inline-flex items-center justify-center shrink-0 w-8 h-8 rounded-lg text-sm font-black tabular-nums ${
@@ -476,9 +492,10 @@ function PitcherLegendCard({
         가을야구(2011~2026): {p.po.g}경기 {p.po.ip}이닝 · ERA {p.po.era7 == null ? '—' : p.po.era7.toFixed(2)} · {p.po.so}K ·{' '}
         {p.po.w}승 {p.po.l}패 {p.po.sv}세이브
       </p>
+      </div>
 
       {(p.gg.length > 0 || p.titles.length > 0) && (
-        <details className="mt-1.5 text-[10px] text-ink-2">
+        <details data-testid="hof-awards-details" className="mt-1.5 text-[10px] text-ink-2">
           <summary className="cursor-pointer select-none list-none inline-flex items-center gap-1 font-bold text-amber-200/80 hover:text-amber-200">
             <Medal className="w-3 h-3" /> 수상 내역 — 골든글러브 {p.ggCount}회 · 타이틀 {p.titleCount}회
           </summary>

@@ -3,6 +3,7 @@ import { Trophy } from 'lucide-react';
 import { useWonjuPage } from './features/wonju/useWonjuPage';
 import { AppHeader, DailyHitsBadge, MobileBottomNav } from './features/wonju/components/Chrome';
 import { GlossaryModal, TierGuideModal } from './features/wonju/components/Shared';
+import { formatBasisDate } from './features/wonju/basis';
 import ErrorBoundary from './features/wonju/components/ErrorBoundary';
 import FeedbackFab, { openFeedbackModal } from './features/wonju/components/FeedbackModal';
 import { ViewSkeleton } from './features/wonju/components/Skeleton';
@@ -110,7 +111,9 @@ export default function App() {
     openTeamView,
     handleSort,
     selectedPlayer,
+    selectedPlayerId,
     selectedPlayerLoading,
+    playerNotFound,
     playerYearsReady,
     getPlayerDirectoryInfo,
     profileType,
@@ -182,7 +185,7 @@ export default function App() {
 
       {/* 홈(랭킹)은 OP.GG처럼 히어로 배너 없이 바로 TOP 4부터 — 화면 낭독기용 페이지 제목만 시각적으로 숨겨 둔다 */}
       {activeView === 'leaderboard' && (
-        <h1 className="sr-only">원주시 사회인야구 티어 랭킹{period === 'ALL' ? ' — 역대 통산' : ` — ${period} 시즌`}</h1>
+        <h1 className="sr-only">원주시 사회인야구 티어 랭킹{period === 'ALL' ? ' — 원주 공식 통산' : ` — ${period} 시즌`}</h1>
       )}
 
       {/* 뷰 단위 ErrorBoundary: 청크/렌더 오류가 나도 상단·하단 nav 는 살아 있게 격리 */}
@@ -204,6 +207,7 @@ export default function App() {
             archiveLoading={archiveLoading}
             ensureYears={ensureYearsLoaded}
             ensureAllYears={ensureArchiveLoaded}
+            basisDate={lastUpdated}
           />
         ) : activeView === 'goldglove' ? (
           <GoldGloveView onOpenPlayer={openPlayerProfile} />
@@ -268,6 +272,7 @@ export default function App() {
                 setPage={setPage}
                 openPlayerProfile={openPlayerProfile}
                 onOpenSchedule={openScheduleView}
+                basisDate={lastUpdated}
               />
             )}
 
@@ -299,6 +304,10 @@ export default function App() {
                 selectedPlayerLoading={selectedPlayerLoading}
                 isPlayerYearsComplete={playerYearsReady}
                 playerDirectoryInfo={getPlayerDirectoryInfo}
+                playerNotFound={playerNotFound}
+                lookupPlayerId={selectedPlayerId || undefined}
+                basisDate={lastUpdated}
+                seasonSpanLabel={seasonSpanLabel}
               />
             )}
 
@@ -325,6 +334,7 @@ export default function App() {
                 ensurePlayerYears={(id: string) => {
                   void ensurePlayerYearsLoaded(id);
                 }}
+                basisDate={lastUpdated}
               />
             )}
           </main>
@@ -356,6 +366,20 @@ export default function App() {
             >
               정정·개선 요청은 제보함
             </button>
+          </p>
+          <p
+            data-testid="footer-official-basis"
+            className="text-[11px] text-ink-3/80 leading-relaxed text-center max-w-2xl mx-auto"
+          >
+            <strong className="font-bold text-amber-200/85">원주 공식 통산</strong> = 원주시 정규리그 공식 시즌표 {seasonSpanLabel} (2010 제외 · 몰수 제외)
+            <span className="mx-1.5 text-ink-3/60">·</span>
+            포스트시즌(2011~2026)은 별도 표기
+            {formatBasisDate(lastUpdated) ? (
+              <>
+                <span className="mx-1.5 text-ink-3/60">·</span>
+                기준일 {formatBasisDate(lastUpdated)}
+              </>
+            ) : null}
           </p>
         </div>
       </footer>

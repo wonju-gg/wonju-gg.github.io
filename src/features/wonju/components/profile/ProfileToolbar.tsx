@@ -98,7 +98,7 @@ export function ProfileToolbar({
                       name: selectedPlayer.name,
                       backNumber: selectedPlayer.backNumber,
                       type: selectedPlayer.type,
-                      periodLabel: profilePeriod === 'ALL' ? '역대 통산' : `${profilePeriod} 시즌`,
+                      periodLabel: profilePeriod === 'ALL' ? '원주 공식 통산' : `${profilePeriod} 시즌`,
                       team: selectedPlayer.seasons[0]?.team || '소속 미상',
                       league: selectedPlayer.seasons[0]?.league || '원주 리그',
                       tier: profileData.tier,

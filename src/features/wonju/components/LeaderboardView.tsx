@@ -36,6 +36,7 @@ import {
   DivisionChip,
   EraAwardBadge,
   HelpTip,
+  OfficialBasisNote,
   StatTh,
   TeamBadge,
   TierBadge,
@@ -109,6 +110,8 @@ export type LeaderboardViewProps = {
   openPlayerProfile: (id: string, type?: 'BATTER' | 'PITCHER') => void;
   /** 2027 경기일정(A안) 화면 열기 — 홈 1줄 진입 카드 */
   onOpenSchedule?: () => void;
+  /** 데이터 기준일(meta.json lastUpdated) */
+  basisDate?: string | null;
 };
 
 /** 검색창이 '세부 필터' 버튼과 한 줄을 나눠 쓰는 좁은 모바일(≤389px)에서만 짧은 안내문을 쓴다.
@@ -217,7 +220,8 @@ function LeaderboardView({
   totalPages,
   setPage,
   openPlayerProfile,
-  onOpenSchedule
+  onOpenSchedule,
+  basisDate
 }: LeaderboardViewProps) {
   const [batterTopTab, setBatterTopTab] = useState<'북원' | '영서'>('북원');
   const [pitcherTopTab, setPitcherTopTab] = useState<'북원' | '영서'>('북원');
@@ -604,7 +608,7 @@ function LeaderboardView({
                     />
                   </div>
                   <Pill tone={leagueFilter === '영서리그' ? 'emerald' : leagueFilter === '북원리그' ? 'brand' : 'neutral'}>
-                    {period === 'ALL' ? '통산' : `${period} 시즌`} ·{' '}
+                    {period === 'ALL' ? '원주 공식 통산' : `${period} 시즌`} ·{' '}
                     {leagueFilter === '영서리그' ? '영서 3부' : leagueFilter === '북원리그' ? '북원 2부' : '전체 리그'}
                   </Pill>
                 </div>
@@ -666,12 +670,12 @@ function LeaderboardView({
             {/* 현역 통산 마일스톤 달성 임박 보드 (북원 2부 / 영서 3부 분리) — 기본 접힘 요약 스트립 */}
             {(upcomingMilestones['북원'].length > 0 || upcomingMilestones['영서'].length > 0) && (
               <AccordionSection
-                title="통산 기록 달성 임박"
+                title="원주 공식 통산 기록 달성 임박"
                 icon={<Flag className="w-4 h-4 text-emerald-400" />}
                 summary={milestoneSummary}
                 open={milestoneOpen}
                 onOpenChange={setMilestoneOpen}
-                ariaLabel="통산 기록 달성 임박"
+                ariaLabel="원주 공식 통산 기록 달성 임박"
                 testId="milestones-board"
                 bodyClassName="px-3.5 sm:px-4 pt-3 pb-3.5 space-y-2.5"
               >
@@ -799,14 +803,14 @@ function LeaderboardView({
                         <button
                           type="button"
                           onClick={() => setPeriod('ALL')}
-                          title={seasonSpanLabel ? `역대 통산 (${seasonSpanLabel})` : '역대 통산'}
-                          className={`h-11 px-3.5 rounded-lg text-sm font-semibold transition-all whitespace-nowrap ${
+                          title={seasonSpanLabel ? `원주 공식 통산 (${seasonSpanLabel})` : '원주 공식 통산'}
+                          className={`h-11 px-3 sm:px-3.5 rounded-lg text-sm font-semibold transition-all whitespace-nowrap ${
                             period === 'ALL'
                               ? 'bg-slate-100 text-slate-900 shadow-sm'
                               : 'text-ink-2 hover:text-white hover:bg-white/[0.06]'
                           }`}
                         >
-                          통산
+                          원주 공식 통산
                         </button>
                         <span className="h-5 w-px bg-white/10 mx-0.5" aria-hidden="true" />
                         <button
@@ -986,8 +990,8 @@ function LeaderboardView({
                     <span className="text-xs text-slate-200 font-semibold">
                       {period === 'ALL'
                         ? positionTab === 'BATTER'
-                          ? '통산 300타석+만'
-                          : '통산 60이닝+만'
+                          ? '원주 공식 통산 300타석+만'
+                          : '원주 공식 통산 60이닝+만'
                         : positionTab === 'BATTER'
                           ? '규정 타석 충족만'
                           : '규정 이닝·등판만'}
@@ -1029,6 +1033,12 @@ function LeaderboardView({
                   </button>
                 </div>
               </div>
+
+              {/* 원주 공식 통산 집계 범위·기준일 1줄 각주 */}
+              <OfficialBasisNote
+                scope={`정규리그 ${seasonSpanLabel || '2008~2026'} · 2010 제외 · 몰수 제외 · 포스트시즌 별도`}
+                basisDate={basisDate}
+              />
             </section>
 
             {/* 표 보기 vs 카드 도감 */}

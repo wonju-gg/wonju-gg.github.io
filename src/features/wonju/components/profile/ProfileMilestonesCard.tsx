@@ -21,7 +21,7 @@ export function ProfileMilestonesCard({ milestones, mathForecasts, selectedPlaye
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div className="flex items-center gap-2">
                       <Flag className="w-4 h-4 text-emerald-400 shrink-0" />
-                      <h2 className="text-sm font-extrabold text-white">통산 마일스톤 카운트다운</h2>
+                      <h2 className="text-sm font-extrabold text-white">원주 공식 통산 마일스톤 카운트다운</h2>
                     </div>
                     <div className="flex flex-wrap items-center gap-2 text-[11px]">
                       {milestones.achievedCount > 0 && (
@@ -40,7 +40,7 @@ export function ProfileMilestonesCard({ milestones, mathForecasts, selectedPlaye
                           원주 활동 유지율 5년차 {kmSurv['5']}% · 10년차 {kmSurv['10'] ?? '—'}%
                         </span>
                       )}
-                      <span className="text-ink-3">2008~2026 통산 누적 기준</span>
+                      <span className="text-ink-3">원주 공식 통산 · 2008~2026 정규리그 기준</span>
                     </div>
                   </div>
 

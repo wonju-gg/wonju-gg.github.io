@@ -571,6 +571,7 @@ export function useWonjuPage() {
   };
 
   const setComparePlayerA = (id: string) => {
+    if (id && id === comparePlayerB) return; // 서로 다른 선수만 비교할 수 있다 (같은 선수 선택 무시)
     setComparePlayerAState(id);
     if (activeView === 'compare') {
       writeUrlState({ view: 'compare', a: id, b: comparePlayerB }, 'replace');
@@ -578,6 +579,7 @@ export function useWonjuPage() {
   };
 
   const setComparePlayerB = (id: string) => {
+    if (id && id === comparePlayerA) return; // 서로 다른 선수만 비교할 수 있다
     setComparePlayerBState(id);
     if (activeView === 'compare') {
       writeUrlState({ view: 'compare', a: comparePlayerA, b: id }, 'replace');
@@ -692,11 +694,11 @@ export function useWonjuPage() {
     const pool = player.type === 'BATTER' ? batters : pitchers;
     setCompareType(player.type);
     setComparePlayerAState(player.id);
-    const opponent = pool.find((p) => p.id !== player.id) || player;
-    setComparePlayerBState(opponent.id);
+    const opponent = pool.find((p) => p.id !== player.id) || null;
+    setComparePlayerBState(opponent ? opponent.id : '');
     setComparePeriodChoice(null);
     setActiveViewState('compare');
-    writeUrlState({ view: 'compare', a: player.id, b: opponent.id }, 'push');
+    writeUrlState({ view: 'compare', a: player.id, b: opponent ? opponent.id : null }, 'push');
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
@@ -1058,6 +1060,29 @@ export function useWonjuPage() {
     !selectedPlayerYearsReady &&
     !playerResolveDone;
 
+  // 존재하지 않는 선수 주소(?view=profile&player=없는ID) 판별 —
+  // 데이터/디렉터리 로드가 끝난 뒤에도 그 ID를 어디에서도 찾을 수 없을 때만 true (로딩 중 오판 금지)
+  const playerNotFound = useMemo(
+    () =>
+      activeView === 'profile' &&
+      Boolean(selectedPlayerId) &&
+      !selectedPlayer &&
+      !selectedPlayerLoading &&
+      playerResolveDone &&
+      (archiveLoaded || playersIndexLoaded) &&
+      !hasKnownPlayer(selectedPlayerId),
+    [
+      activeView,
+      selectedPlayerId,
+      selectedPlayer,
+      selectedPlayerLoading,
+      playerResolveDone,
+      archiveLoaded,
+      playersIndexLoaded,
+      hasKnownPlayer
+    ]
+  );
+
   // 선수가 바뀌면 해당 선수의 최신 보유 시즌을 기본값으로 맞춘다(수동 기간 선택은 유지).
   useEffect(() => {
     if (!selectedPlayer) return;
@@ -1260,7 +1285,9 @@ export function useWonjuPage() {
     dashboardTop4,
     handleSort,
     selectedPlayer,
+    selectedPlayerId,
     selectedPlayerLoading,
+    playerNotFound,
     playerYearsReady,
     getPlayerDirectoryInfo,
     profileType,

@@ -19,6 +19,7 @@ import {
   type RecordFamily
 } from '../records';
 import { PageHero, Pill } from './Chrome';
+import { OfficialBasisNote } from './Shared';
 import { FAMILY_META, type Mode } from './records/recordsMeta';
 import { buildEnvTimeline } from './records/envTimeline';
 import { RecordsEnvTimeline } from './records/RecordsEnvTimeline';
@@ -49,7 +50,8 @@ export default function RecordsView({
   archiveLoaded,
   archiveLoading,
   ensureYears,
-  ensureAllYears
+  ensureAllYears,
+  basisDate
 }: {
   batters: any[];
   pitchers: any[];
@@ -64,6 +66,8 @@ export default function RecordsView({
   archiveLoading?: boolean;
   ensureYears?: (years: number[]) => Promise<void> | void;
   ensureAllYears?: () => Promise<void> | void;
+  /** 데이터 기준일(meta.json lastUpdated) */
+  basisDate?: string | null;
 }) {
   const allYearsLoaded = archiveLoaded ?? true;
   const loadedYearSet = useMemo(() => new Set((loadedYears || []).map(Number)), [loadedYears]);
@@ -218,7 +222,7 @@ export default function RecordsView({
     <>
       <PageHero
         title="역대 기록실"
-        subtitle="연도별 순위, 역대 1위, 통산 기록을 북원리그(2부)와 영서리그(3부)로 나눠 확인하세요. 행을 누르면 선수 도감으로 이동합니다. 명예의 전당에서 2008~2026 통산 레전드와 구단별 프랜차이즈 스타도 만날 수 있습니다."
+        subtitle="연도별 순위, 역대 1위, 통산 기록을 북원리그(2부)와 영서리그(3부)로 나눠 확인하세요. 행을 누르면 선수 도감으로 이동합니다. 명예의 전당에서 2008~2026 원주 공식 통산 레전드와 구단별 프랜차이즈 스타도 만날 수 있습니다."
       >
         <Pill tone="brand">원주시 사회인야구</Pill>
         <Pill>2008~2026</Pill>
@@ -254,9 +258,14 @@ export default function RecordsView({
         </div>
 
         {recordsTab === 'hof' ? (
-          <HallOfFamePanel onOpenPlayer={onOpenPlayer} />
+          <HallOfFamePanel onOpenPlayer={onOpenPlayer} basisDate={basisDate} />
         ) : (
           <>
+        {/* 원주 공식 통산 집계 범위·기준일 1줄 각주 */}
+        <OfficialBasisNote
+          scope="정규리그 2008~2026 · 2010 제외 · 몰수 제외 · 포스트시즌은 가을야구 섹션 별도"
+          basisDate={basisDate}
+        />
         {/* 18시즌 타고투저 · 득점 환경 연대기 → 태장 1~4구장 비교(파크 팩터) 순으로 '환경' 묶음 */}
         <RecordsEnvTimeline
           envOpen={envOpen}

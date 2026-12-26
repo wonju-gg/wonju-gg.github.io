@@ -351,7 +351,7 @@ export default function TeamView({
         subtitle="팀 공격력·마운드·타순 최적화·팀 대결 한눈에."
         hideChildrenOnMobile
       >
-        <Pill tone="brand">{activeYear === 'ALL' ? '역대 통산' : `${activeYear} 시즌`}</Pill>
+        <Pill tone="brand">{activeYear === 'ALL' ? '원주 공식 통산' : `${activeYear} 시즌`}</Pill>
         {leagueFilter !== '전체 리그' && (
           <Pill tone="emerald">{leagueFilter === '북원리그' ? '북원 (2부)' : '영서 (3부)'}</Pill>
         )}

@@ -612,7 +612,7 @@ export function BatterSplitsSection({
           <Footprints className="w-4 h-4 text-brand" />
           구장 · 시간대 · 이닝 · 투타 상성 스플릿
         </h2>
-        <span className="text-[11px] font-semibold text-ink-3">{periodNote || '2011~2026 통산 기준'}</span>
+        <span className="text-[11px] font-semibold text-ink-3">{periodNote || '2011~2026 원주 공식 통산(정규리그) 기준'}</span>
       </div>
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-3 sm:gap-4">
         <BatStadiumCard stadiums={splits.stadiums} />
@@ -648,7 +648,7 @@ export function PitcherSplitsSection({
           <Award className="w-4 h-4 text-amber-400" />
           인생 등판 · 스타일 · 구장 · 투타 상성
         </h2>
-        <span className="text-[11px] font-semibold text-ink-3">{periodNote || '2011~2026 통산 기준'}</span>
+        <span className="text-[11px] font-semibold text-ink-3">{periodNote || '2011~2026 원주 공식 통산(정규리그) 기준'}</span>
       </div>
       {(splits.pitcherBest || splits.pitcherStyle) && (
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-3 sm:gap-4">

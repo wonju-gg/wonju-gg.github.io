@@ -23,7 +23,7 @@ export function ProfileSplitsBlock({ selectedPlayer, playerSplit, profilePeriod,
   );
   if (!hasBatterSplits && !hasPitcherSplits) return null;
 
-  const periodNote = profilePeriod === 'ALL' ? '2011~2026 통산 기준' : `${profilePeriod} 조회 중 · 스플릿은 2011~2026 통산 기준`;
+  const periodNote = profilePeriod === 'ALL' ? '2011~2026 원주 공식 통산(정규리그) 기준' : `${profilePeriod} 조회 중 · 스플릿은 2011~2026 원주 공식 통산(정규리그) 기준`;
 
   return (
     <>
@@ -34,11 +34,11 @@ export function ProfileSplitsBlock({ selectedPlayer, playerSplit, profilePeriod,
       >
         <span className="inline-flex flex-wrap items-center gap-x-1.5 text-xs sm:text-sm font-extrabold text-amber-200 leading-snug">
           <span aria-hidden="true">📊</span>
-          2011~2026 통산 누적
-          <span className="font-bold text-amber-100/75">(연도 필터 미적용)</span>
+          2011~2026 원주 공식 통산 누적
+          <span className="font-bold text-amber-100/75">(정규리그 · 연도 필터 미적용)</span>
         </span>
         <span className="text-[11px] sm:text-xs font-semibold text-ink-3 leading-snug">
-          {profilePeriod === 'ALL' ? '전체 시즌 합산' : `${profilePeriod} 시즌을 선택해도 아래 스플릿은 통산 기준`}
+          {profilePeriod === 'ALL' ? '정규리그 2011~2026 합산' : `${profilePeriod} 시즌을 선택해도 아래 스플릿은 2011~2026 정규리그 통산 기준`}
         </span>
       </div>
       {hasBatterSplits ? (

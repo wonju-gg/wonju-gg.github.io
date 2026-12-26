@@ -10,6 +10,7 @@ import {
 } from 'react';
 import LEAGUE_RULES from '../../../../config/league-rules.json';
 import { TIER_RULE_SUMMARY } from '../constants';
+import { OFFICIAL_CAREER_SCOPE, formatBasisDate } from '../basis';
 import {
   TIER_META,
   computeArchetype,
@@ -355,6 +356,34 @@ export function MethodologyDetails({
       </summary>
       <div className="px-3.5 pb-3 pt-2 border-t border-line/50 space-y-1.5 leading-relaxed">{children}</div>
     </details>
+  );
+}
+
+/**
+ * 원주 공식 통산 범위 · 기준일 1줄 각주.
+ * 긴 사설 없이 "무엇을 합산했는지(정규리그/PO)"와 "언제 기준인지"만 초슬림으로 표시한다.
+ */
+export function OfficialBasisNote({
+  scope = OFFICIAL_CAREER_SCOPE,
+  extra,
+  basisDate,
+  className = ''
+}: {
+  scope?: string;
+  extra?: string;
+  basisDate?: string | null;
+  className?: string;
+}) {
+  const date = formatBasisDate(basisDate);
+  return (
+    <p
+      data-testid="official-basis-note"
+      className={`rounded-lg border border-amber-300/20 bg-amber-300/[0.06] px-2.5 py-1.5 text-[11px] leading-snug text-ink-2 ${className}`}
+    >
+      <strong className="font-extrabold text-amber-200">원주 공식 통산</strong> = {scope}
+      {extra ? ` · ${extra}` : ''}
+      {date ? ` · 기준일 ${date}` : ''}
+    </p>
   );
 }
 

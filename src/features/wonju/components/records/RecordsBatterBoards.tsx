@@ -114,11 +114,11 @@ export function RecordsBatterBoards({
         <section className="bg-card rounded-2xl p-4 sm:p-5 scroll-mt-3 sm:scroll-mt-[64px]" data-records-card>
           <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
             <h2 className="text-[17px] sm:text-lg font-bold text-white tracking-tight">
-              {meta.league} 통산 {category.label} 순위
+              {meta.league} 원주 공식 통산 {category.label} 순위
             </h2>
             <div className="flex items-center gap-1.5">
               <Pill tone={meta.tone}>{meta.division}</Pill>
-              {category.isRate && <Pill>통산 {CAREER_RATE_MIN_PA}타석 이상</Pill>}
+              {category.isRate && <Pill>원주 공식 통산 {CAREER_RATE_MIN_PA}타석 이상</Pill>}
               <Pill tone="brand">{careerRows.length.toLocaleString()}명</Pill>
             </div>
           </div>

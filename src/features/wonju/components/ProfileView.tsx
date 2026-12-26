@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { ArrowLeft } from 'lucide-react';
+import { ArrowLeft, UserX } from 'lucide-react';
 import type { GeneratedShareCard } from '../shareCard';
 import { type BatterBaselines, type PitcherBaselines } from '../domain';
 import { getPlayerTitleAwards } from '../records';
@@ -7,7 +7,7 @@ import { computePlayerBadges, computePlayerMilestones } from '../milestones';
 import { loadGameMlInsights, loadMathForecasts, loadPlayersMeta, type GameMlInsightsData, type MathForecastsData, type PlayerBoxMeta, type Wrapped2026RawData } from '../math/mathData';
 import { decodeWrappedPlayer } from '../wrapped2026';
 import { TopListCard } from './Chrome';
-import { PlayerSearchSelect } from './Shared';
+import { OfficialBasisNote, PlayerSearchSelect } from './Shared';
 import { ProfileMathLabCard } from './ProfileMathLabCard';
 import { SprayChartCard } from './SprayChartCard';
 import { ShareCardPreviewModal } from './ShareCardPreviewModal';
@@ -74,6 +74,14 @@ export type ProfileViewProps = {
   selectedPlayerLoading?: boolean;
   isPlayerYearsComplete?: (id: string) => boolean;
   playerDirectoryInfo?: (id: string) => { name?: string; team?: string; latestYear?: number } | null;
+  /** 주소(?player=...)의 선수 ID를 데이터에서 찾지 못했을 때 — "선수 없음" 카드 표시 */
+  playerNotFound?: boolean;
+  /** 찾지 못한 선수 ID(안내 카드에 표시) */
+  lookupPlayerId?: string;
+  /** 데이터 기준일(meta.json lastUpdated) */
+  basisDate?: string | null;
+  /** 데이터 연도 범위 라벨 (예: 2008~2026) */
+  seasonSpanLabel?: string;
 };
 
 export default function ProfileView({
@@ -102,7 +110,11 @@ export default function ProfileView({
   pitcherBaselines,
   selectedPlayerLoading = false,
   isPlayerYearsComplete,
-  playerDirectoryInfo
+  playerDirectoryInfo,
+  playerNotFound = false,
+  lookupPlayerId,
+  basisDate,
+  seasonSpanLabel
 }: ProfileViewProps) {
   const [copied, setCopied] = useState(false);
   const [previewCard, setPreviewCard] = useState<GeneratedShareCard | null>(null);
@@ -252,7 +264,7 @@ export default function ProfileView({
   // 화면에 함께 보이는 숫자가 '리그 공식'인지 '전팀 합산'인지 '통산'인지 짧게 표기한다.
   const profileBasisLabel = useMemo(() => {
     if (!selectedPlayer) return '';
-    if (profilePeriod === 'ALL') return '통산';
+    if (profilePeriod === 'ALL') return '원주 공식 통산';
     const targetRecords = (selectedPlayer.seasons || []).filter(
       (season: any) => String(season.year) === String(profilePeriod)
     );
@@ -274,7 +286,7 @@ export default function ProfileView({
   // 티어·점수는 홈 랭킹과 동일하게 단일 시즌의 주 소속(primary) 리그 공식 기록을 기준으로 한다.
   const tierBasisLabel = useMemo(() => {
     if (!selectedPlayer) return '';
-    if (profilePeriod === 'ALL') return '통산';
+    if (profilePeriod === 'ALL') return '원주 공식 통산';
     const targetRecords = (selectedPlayer.seasons || []).filter(
       (season: any) => String(season.year) === String(profilePeriod)
     );
@@ -301,6 +313,52 @@ export default function ProfileView({
     return (
       <div className="space-y-5">
         <ProfileSkeleton label="선수 시즌 기록 불러오는 중..." />
+      </div>
+    );
+  }
+  if (playerNotFound) {
+    return (
+      <div className="space-y-5">
+        <section
+          data-testid="profile-not-found"
+          role="status"
+          className="bg-card border border-line/80 rounded-2xl px-5 py-10 sm:py-12 text-center space-y-3.5"
+        >
+          <div className="w-12 h-12 rounded-xl bg-white/[0.05] border border-line flex items-center justify-center mx-auto">
+            <UserX className="w-6 h-6 text-ink-2" aria-hidden="true" />
+          </div>
+          <h1 className="text-lg sm:text-xl font-black text-white tracking-tight">해당 선수를 찾을 수 없습니다.</h1>
+          <p className="text-xs sm:text-sm text-ink-2 leading-relaxed break-keep">
+            주소에 적힌 선수 ID
+            {lookupPlayerId ? (
+              <>
+                {' '}
+                <code className="font-mono text-slate-300 break-all">{lookupPlayerId}</code>
+              </>
+            ) : null}
+            가 원주 공식 기록에 없습니다.
+            <br className="hidden sm:inline" /> 선수 도감에서 이름·등번호·팀으로 다시 찾아보세요.
+          </p>
+          <div className="flex flex-wrap items-center justify-center gap-2 pt-1.5">
+            <button
+              type="button"
+              data-testid="profile-not-found-home"
+              onClick={() => setActiveView('leaderboard')}
+              className="inline-flex items-center justify-center gap-1.5 h-11 px-4 rounded-xl bg-gold hover:brightness-105 text-sm font-bold text-slate-950 transition cursor-pointer"
+            >
+              <ArrowLeft className="w-4 h-4" aria-hidden="true" />
+              랭킹 홈으로 돌아가기
+            </button>
+            <button
+              type="button"
+              data-testid="profile-not-found-search"
+              onClick={() => setSelectedPlayerId('')}
+              className="inline-flex items-center justify-center gap-1.5 h-11 px-4 rounded-xl bg-white/[0.06] border border-line hover:bg-white/[0.1] text-sm font-semibold text-slate-200 hover:text-white transition-colors cursor-pointer"
+            >
+              선수 도감에서 검색
+            </button>
+          </div>
+        </section>
       </div>
     );
   }
@@ -402,6 +460,12 @@ export default function ProfileView({
               setEraBasis={setEraBasis}
             />
 
+            {/* 원주 공식 통산 집계 범위·기준일 1줄 각주 */}
+            <OfficialBasisNote
+              scope={`정규리그 ${seasonSpanLabel || '2008~2026'} · 2010 제외 · 몰수 제외 · 포스트시즌 별도`}
+              basisDate={basisDate}
+            />
+
             {profileTab === 'summary' && (
               <>
                 <ProfileHeroCard
@@ -426,7 +490,7 @@ export default function ProfileView({
                 {/* Savant 백분위 + 공식 시즌 검증 지표 (요약 탭) — 최신 시즌을 선택했을 때만 표시 */}
                 {wrappedEntry && profilePeriod === (latestSeason || FALLBACK_LATEST_SEASON) && <SavantPercentileCard entry={wrappedEntry} />}
 
-                <ProfileCareerTrend selectedPlayer={selectedPlayer} profileData={profileData} eraBasis={eraBasis} />
+                <ProfileCareerTrend selectedPlayer={selectedPlayer} profileData={profileData} eraBasis={eraBasis} basisDate={basisDate} />
 
                 <ProfileSplitsBlock
                   selectedPlayer={selectedPlayer}

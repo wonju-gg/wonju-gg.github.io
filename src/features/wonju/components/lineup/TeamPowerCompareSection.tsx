@@ -152,7 +152,7 @@ export function TeamPowerCompareSection({
                       : null;
 
                     const card = renderMatchupPreviewCard({
-                      seasonLabel: activeYear === 'ALL' ? '역대 통산' : `${activeYear} 시즌`,
+                      seasonLabel: activeYear === 'ALL' ? '원주 공식 통산' : `${activeYear} 시즌`,
                       teamA: myBoardRow.team,
                       leagueA: myBoardRow.league || summary?.league || '원주 리그',
                       teamB: oppBoardRow.team,

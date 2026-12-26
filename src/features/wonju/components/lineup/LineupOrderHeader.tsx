@@ -136,10 +136,10 @@ export function LineupOrderHeader({
                 const card = renderLineupShareCard({
                   team: summary?.team || '팀 미상',
                   league: summary?.league || '원주 리그',
-                  seasonLabel: activeYear === 'ALL' ? '역대 통산' : `${activeYear} 시즌`,
+                  seasonLabel: activeYear === 'ALL' ? '원주 공식 통산' : `${activeYear} 시즌`,
                   statWindowLabel:
                     activeYear === 'ALL' || statWindow === '1yr'
-                      ? `${activeYear === 'ALL' ? '통산' : activeYear} 기록 기준`
+                      ? `${activeYear === 'ALL' ? '원주 공식 통산' : activeYear} 기록 기준`
                       : `${activeYear}+${Number(activeYear) - 1} 가중`,
                   slotCount,
                   baselineRuns: result?.baselineRuns ?? null,

@@ -438,7 +438,9 @@ export default function CompareView({
                   </button>
                 </div>
 
+                {/* A·B 모두 선택된 모바일에서는 각주를 패널 아래로 내려 '판정 %' 카드가 첫 화면에 들어오게 한다 */}
                 <OfficialBasisNote
+                  className={bothReady ? 'hidden sm:block' : ''}
                   scope={`정규리그 ${seasonSpanLabel || '2008~2026'} · 2010 제외 · 몰수 제외 · 포스트시즌 별도`}
                   basisDate={basisDate}
                 />
@@ -510,26 +512,45 @@ export default function CompareView({
                 <div
                   className={
                     bothReady
-                      ? 'bg-card border border-line rounded-xl px-2.5 py-2 space-y-1.5'
+                      ? 'bg-card border border-line rounded-xl px-2.5 py-1.5 space-y-1.5'
                       : 'bg-card border border-line rounded-2xl p-4 sm:p-5 space-y-3'
                   }
                 >
-                  <div className="flex items-center justify-between">
-                    <span className="text-xs font-black text-brand-soft">선수 A</span>
-                    {compareData.a && !bothReady && (
-                      <div className="flex items-center gap-2">
-                        <span className="text-[11px] font-mono text-slate-300">종합 스탯 {compareData.a.totalPower}</span>
-                        <TierBadge tier={compareData.a.tier} size="sm" />
+                  {bothReady ? (
+                    // A·B 모두 선택된 뒤에는 라벨을 왼쪽에 인라인으로 눕혀 세로 높이를 줄인다
+                    // → 판정 % 카드가 모바일 첫 화면 안에 들어오게
+                    <div className="flex items-center gap-2">
+                      <span className="text-xs font-black text-brand-soft shrink-0">선수 A</span>
+                      <div className="flex-1 min-w-0">
+                        <PlayerSearchSelect
+                          players={compareData.pool}
+                          selectedId={compareData.a?.player.id || compareData.aId || ''}
+                          onSelect={handlePickA}
+                          accent="blue"
+                          placeholder="선수 A 이름, 등번호, 팀명 검색..."
+                        />
                       </div>
-                    )}
-                  </div>
-                  <PlayerSearchSelect
-                    players={compareData.pool}
-                    selectedId={compareData.a?.player.id || compareData.aId || ''}
-                    onSelect={handlePickA}
-                    accent="blue"
-                    placeholder="선수 A 이름, 등번호, 팀명 검색..."
-                  />
+                    </div>
+                  ) : (
+                    <>
+                      <div className="flex items-center justify-between">
+                        <span className="text-xs font-black text-brand-soft">선수 A</span>
+                        {compareData.a && (
+                          <div className="flex items-center gap-2">
+                            <span className="text-[11px] font-mono text-slate-300">종합 스탯 {compareData.a.totalPower}</span>
+                            <TierBadge tier={compareData.a.tier} size="sm" />
+                          </div>
+                        )}
+                      </div>
+                      <PlayerSearchSelect
+                        players={compareData.pool}
+                        selectedId={compareData.a?.player.id || compareData.aId || ''}
+                        onSelect={handlePickA}
+                        accent="blue"
+                        placeholder="선수 A 이름, 등번호, 팀명 검색..."
+                      />
+                    </>
+                  )}
                   {pickWarning?.side === 'A' && (
                     <p
                       role="alert"
@@ -564,26 +585,43 @@ export default function CompareView({
                 <div
                   className={
                     bothReady
-                      ? 'md:order-2 bg-card border border-line rounded-xl px-2.5 py-2 space-y-1.5'
+                      ? 'md:order-2 bg-card border border-line rounded-xl px-2.5 py-1.5 space-y-1.5'
                       : 'md:order-2 bg-card border border-line rounded-2xl p-4 sm:p-5 space-y-3'
                   }
                 >
-                  <div className="flex items-center justify-between">
-                    <span className="text-xs font-black text-rose-400">선수 B</span>
-                    {compareData.b && !bothReady && (
-                      <div className="flex items-center gap-2">
-                        <span className="text-[11px] font-mono text-slate-300">종합 스탯 {compareData.b.totalPower}</span>
-                        <TierBadge tier={compareData.b.tier} size="sm" />
+                  {bothReady ? (
+                    <div className="flex items-center gap-2">
+                      <span className="text-xs font-black text-rose-400 shrink-0">선수 B</span>
+                      <div className="flex-1 min-w-0">
+                        <PlayerSearchSelect
+                          players={compareData.pool}
+                          selectedId={compareData.b?.player.id || compareData.bId || ''}
+                          onSelect={handlePickB}
+                          accent="rose"
+                          placeholder="선수 B 이름, 등번호, 팀명 검색..."
+                        />
                       </div>
-                    )}
-                  </div>
-                  <PlayerSearchSelect
-                    players={compareData.pool}
-                    selectedId={compareData.b?.player.id || compareData.bId || ''}
-                    onSelect={handlePickB}
-                    accent="rose"
-                    placeholder="선수 B 이름, 등번호, 팀명 검색..."
-                  />
+                    </div>
+                  ) : (
+                    <>
+                      <div className="flex items-center justify-between">
+                        <span className="text-xs font-black text-rose-400">선수 B</span>
+                        {compareData.b && (
+                          <div className="flex items-center gap-2">
+                            <span className="text-[11px] font-mono text-slate-300">종합 스탯 {compareData.b.totalPower}</span>
+                            <TierBadge tier={compareData.b.tier} size="sm" />
+                          </div>
+                        )}
+                      </div>
+                      <PlayerSearchSelect
+                        players={compareData.pool}
+                        selectedId={compareData.b?.player.id || compareData.bId || ''}
+                        onSelect={handlePickB}
+                        accent="rose"
+                        placeholder="선수 B 이름, 등번호, 팀명 검색..."
+                      />
+                    </>
+                  )}
                   {pickWarning?.side === 'B' && (
                     <p
                       role="alert"
@@ -669,6 +707,15 @@ export default function CompareView({
                 mlInsights={mlInsights}
                 onOpenPlayer={openPlayerProfile}
               />
+
+              {bothReady && (
+                <div className="sm:hidden">
+                  <OfficialBasisNote
+                    scope={`정규리그 ${seasonSpanLabel || '2008~2026'} · 2010 제외 · 몰수 제외 · 포스트시즌 별도`}
+                    basisDate={basisDate}
+                  />
+                </div>
+              )}
 
               {(() => {
                 const lgA = compareData.a.player.seasons[0]?.league || '';

@@ -493,13 +493,20 @@ export function BayesianSameRolePanel({
       : analysis.cmp.bfTone === 'moderate'
       ? 'bg-amber-500/20 text-amber-300 border-amber-400/40'
       : 'bg-slate-700/60 text-slate-300 border-line';
+  // 판정 요약의 '근거 1줄' — BF 단계(근거 강함 / 보통 / 미미)를 쉬운 말로 한 줄 설명
+  const bfSentence =
+    analysis.cmp.bfTone === 'strong'
+      ? '차이가 우연일 가능성이 낮아요'
+      : analysis.cmp.bfTone === 'moderate'
+      ? '차이가 있을 가능성이 더 커요'
+      : '표본이 적어 우연일 수 있어요';
 
   const ticks = [0, 0.25, 0.5, 0.75, 1].map((t) => analysis.minX + t * (analysis.maxX - analysis.minX));
 
   return (
-    <section className="bg-card border border-line/70 rounded-2xl p-4 sm:p-6 space-y-5">
-      {/* Header + Controls */}
-      <div className="flex flex-wrap items-center justify-between gap-2.5 border-b border-line/70 pb-3">
+    <section className="bg-card border border-line/70 rounded-2xl p-4 sm:p-6 space-y-3 sm:space-y-5">
+      {/* Header — 제목만 (지표 선택·BF·결투 카드 컨트롤은 판정 요약 아래로 이동) */}
+      <div className="flex items-center gap-2 min-w-0 border-b border-line/70 pb-2 sm:pb-3">
         <div className="flex items-center gap-2 min-w-0">
           <div className="w-9 h-9 rounded-lg bg-white/[0.05] border border-line flex items-center justify-center shrink-0">
             <Sparkles className="w-4 h-4 text-gold-soft" />
@@ -513,199 +520,16 @@ export function BayesianSameRolePanel({
                 align="left"
               />
             </h2>
-            <p className="text-[11px] text-ink-3">
-              확률 기반 비교 · 사실상 동급으로 보는 허용 범위 {analysis.ropeLabel}
-            </p>
+            <p className="text-[11px] text-ink-3">확률 기반 비교 · 동급 허용 범위 {analysis.ropeLabel}</p>
           </div>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-2">
-          {compareType === 'BATTER' ? (
-            <div className="inline-flex bg-canvas p-1 rounded-lg">
-              {([
-                ['obp', '출루율'],
-                ['avg', '타율'],
-                ['woba', 'wOBA'],
-                ['ops', 'OPS'],
-              ] as const).map(([k, lbl]) => (
-                <button
-                  key={k}
-                  onClick={() => setBatterMetric(k)}
-                  className={`px-2.5 py-1 rounded-md text-xs font-bold whitespace-nowrap transition-colors ${
-                    batterMetric === k ? 'bg-slate-100 text-slate-900 shadow-sm' : 'text-ink-2 hover:text-white'
-                  }`}
-                >
-                  {lbl}
-                </button>
-              ))}
-            </div>
-          ) : (
-            <div className="inline-flex bg-canvas p-1 rounded-lg">
-              {([
-                ['era', 'ERA(7회)'],
-                ['fip', 'FIP(7회)'],
-                ['whip', 'WHIP'],
-              ] as const).map(([k, lbl]) => (
-                <button
-                  key={k}
-                  onClick={() => setPitcherMetric(k)}
-                  className={`px-2.5 py-1 rounded-md text-xs font-bold whitespace-nowrap transition-colors ${
-                    pitcherMetric === k ? 'bg-slate-100 text-slate-900 shadow-sm' : 'text-ink-2 hover:text-white'
-                  }`}
-                >
-                  {lbl}
-                </button>
-              ))}
-            </div>
-          )}
-
-          {analysis.diffStrata && (
-            <label className="inline-flex items-center gap-1.5 bg-canvas px-2.5 py-1.5 rounded-lg cursor-pointer select-none border border-line/70">
-              <input
-                type="checkbox"
-                checked={applyL4}
-                onChange={(e) => setApplyL4(e.target.checked)}
-                className="accent-brand w-3.5 h-3.5"
-              />
-              <span className="text-[11px] font-bold text-slate-200 whitespace-nowrap">타 리그 L4 환산</span>
-            </label>
-          )}
-
-          <span
-            className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-extrabold border whitespace-nowrap ${bfToneCls}`}
-          >
-            BF: {analysis.cmp.bfLabel}
-            <HelpTip
-              text="베이즈 팩터(BF)는 두 선수의 차이가 우연이 아니라는 증거의 강도입니다. 10 이상 '근거 강함', 3 이상 '근거 보통', 그 미만 '표본 부족/차이 미미'로 해석합니다."
-              label="베이즈 팩터 설명"
-              align="right"
-            />
-          </span>
-
-          <button
-            type="button"
-            onClick={async () => {
-              const { renderDuelShareCard } = await import('../shareCard');
-              const sA = pickSeasonForPeriod(playerA?.seasons, period);
-              const sB = pickSeasonForPeriod(playerB?.seasons, period);
-              const subMetrics =
-                compareType === 'BATTER'
-                  ? [
-                      {
-                        label: '타율 (AVG)',
-                        a: formatRate(statsA.avg),
-                        b: formatRate(statsB.avg),
-                        winner: (statsA.avg > statsB.avg ? 'A' : statsB.avg > statsA.avg ? 'B' : 'TIE') as 'A' | 'B' | 'TIE',
-                      },
-                      {
-                        label: '출루율 (OBP)',
-                        a: formatRate(statsA.obp),
-                        b: formatRate(statsB.obp),
-                        winner: (statsA.obp > statsB.obp ? 'A' : statsB.obp > statsA.obp ? 'B' : 'TIE') as 'A' | 'B' | 'TIE',
-                      },
-                      {
-                        label: '장타율 (SLG)',
-                        a: formatRate(statsA.slg),
-                        b: formatRate(statsB.slg),
-                        winner: (statsA.slg > statsB.slg ? 'A' : statsB.slg > statsA.slg ? 'B' : 'TIE') as 'A' | 'B' | 'TIE',
-                      },
-                      {
-                        label: 'OPS',
-                        a: statsA.ops.toFixed(3),
-                        b: statsB.ops.toFixed(3),
-                        winner: (statsA.ops > statsB.ops ? 'A' : statsB.ops > statsA.ops ? 'B' : 'TIE') as 'A' | 'B' | 'TIE',
-                      },
-                    ]
-                  : [
-                      {
-                        label: `ERA (${eraBasis}회)`,
-                        a: statsA.eraSafe != null ? statsA.eraSafe.toFixed(2) : '—',
-                        b: statsB.eraSafe != null ? statsB.eraSafe.toFixed(2) : '—',
-                        winner:
-                          statsA.eraSafe != null && statsB.eraSafe != null
-                            ? statsA.eraSafe < statsB.eraSafe
-                              ? ('A' as const)
-                              : statsB.eraSafe < statsA.eraSafe
-                                ? ('B' as const)
-                                : ('TIE' as const)
-                            : ('TIE' as const),
-                      },
-                      {
-                        label: 'WHIP',
-                        a: statsA.whipSafe != null ? statsA.whipSafe.toFixed(2) : '—',
-                        b: statsB.whipSafe != null ? statsB.whipSafe.toFixed(2) : '—',
-                        winner:
-                          statsA.whipSafe != null && statsB.whipSafe != null
-                            ? statsA.whipSafe < statsB.whipSafe
-                              ? ('A' as const)
-                              : statsB.whipSafe < statsA.whipSafe
-                                ? ('B' as const)
-                                : ('TIE' as const)
-                            : ('TIE' as const),
-                      },
-                      {
-                        label: '9이닝 탈삼진',
-                        a: statsA.k9Safe != null ? statsA.k9Safe.toFixed(1) : '—',
-                        b: statsB.k9Safe != null ? statsB.k9Safe.toFixed(1) : '—',
-                        winner:
-                          statsA.k9Safe != null && statsB.k9Safe != null
-                            ? statsA.k9Safe > statsB.k9Safe
-                              ? ('A' as const)
-                              : statsB.k9Safe > statsA.k9Safe
-                                ? ('B' as const)
-                                : ('TIE' as const)
-                            : ('TIE' as const),
-                      },
-                      {
-                        label: 'FIP (참고)',
-                        a: statsA.fip != null ? statsA.fip.toFixed(2) : '—',
-                        b: statsB.fip != null ? statsB.fip.toFixed(2) : '—',
-                        winner:
-                          statsA.fip != null && statsB.fip != null
-                            ? statsA.fip < statsB.fip
-                              ? ('A' as const)
-                              : statsB.fip < statsA.fip
-                                ? ('B' as const)
-                                : ('TIE' as const)
-                            : ('TIE' as const),
-                      },
-                    ];
-
-              const card = renderDuelShareCard({
-                mode: 'SAME_ROLE',
-                role: compareType,
-                periodLabel: period === 'ALL' ? '원주 리그 통산' : `${period} 시즌`,
-                metricLabel: analysis.label,
-                nameA: playerA.name,
-                teamA: sA?.team || '소속 미상',
-                leagueA: sA?.league || '원주 리그',
-                tierA: '',
-                valA: analysis.formatVal(analysis.meanA),
-                sampleA: `${analysis.nA}${analysis.unit}`,
-                nameB: playerB.name,
-                teamB: sB?.team || '소속 미상',
-                leagueB: sB?.league || '원주 리그',
-                tierB: '',
-                valB: analysis.formatVal(analysis.meanB),
-                sampleB: `${analysis.nB}${analysis.unit}`,
-                pAGtB: analysis.cmp.pAWin,
-                pRope: analysis.cmp.pTie,
-                pBGtA: analysis.cmp.pBWin,
-                bfLabel: `BF: ${analysis.cmp.bfLabel}`,
-                subMetrics,
-              });
-              if (card) setPreviewCard(card);
-            }}
-            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-amber-400/15 hover:bg-amber-400/25 border border-amber-400/35 text-[11px] font-bold text-amber-200 whitespace-nowrap transition-colors"
-          >
-            <Camera className="w-3 h-3 text-amber-300" />
-            결투 카드
-          </button>
         </div>
       </div>
 
-      {/* ① 상단 판정 바: ROPE 3색 막대 */}
-      <div className="space-y-2">
+      {/* ① 판정 요약 — 차트 바로 위. 모바일(390)·PC(1440) 첫 화면에 '누구 우세 XX%'가 즉시 보이게 최상단에 배치 */}
+      <div
+        data-testid="compare-verdict"
+        className="rounded-xl sm:border sm:border-line/70 sm:bg-canvas/70 sm:px-4 sm:py-3 space-y-1.5 sm:space-y-2"
+      >
         <div className="flex flex-wrap items-center justify-between gap-2 text-xs font-bold">
           <span className="text-brand-soft">
             {onOpenPlayer ? (
@@ -742,7 +566,7 @@ export function BayesianSameRolePanel({
           </span>
         </div>
 
-        <div className="h-4 w-full rounded-full overflow-hidden flex bg-canvas border border-line/70">
+        <div className="h-3.5 sm:h-4 w-full rounded-full overflow-hidden flex bg-canvas border border-line/70">
           {pAPct > 0 && (
             <div
               className="h-full bg-gradient-to-r from-brand to-sky-400 transition-all duration-500"
@@ -762,10 +586,198 @@ export function BayesianSameRolePanel({
             />
           )}
         </div>
+        <p data-testid="compare-verdict-basis" className="text-[11px] text-ink-2 leading-snug">
+          근거: {bfSentence} · {analysis.label} 기준
+        </p>
+      </div>
+
+      {/* 지표 선택 · L4 환산 · BF · 결투 카드 — 판정 요약 바로 아래, 차트 위 */}
+      <div className="flex flex-wrap items-center gap-2">
+        {compareType === 'BATTER' ? (
+          <div className="inline-flex bg-canvas p-1 rounded-lg">
+            {([
+              ['obp', '출루율'],
+              ['avg', '타율'],
+              ['woba', 'wOBA'],
+              ['ops', 'OPS'],
+            ] as const).map(([k, lbl]) => (
+              <button
+                key={k}
+                onClick={() => setBatterMetric(k)}
+                className={`px-2.5 py-1 rounded-md text-xs font-bold whitespace-nowrap transition-colors ${
+                  batterMetric === k ? 'bg-slate-100 text-slate-900 shadow-sm' : 'text-ink-2 hover:text-white'
+                }`}
+              >
+                {lbl}
+              </button>
+            ))}
+          </div>
+        ) : (
+          <div className="inline-flex bg-canvas p-1 rounded-lg">
+            {([
+              ['era', 'ERA(7회)'],
+              ['fip', 'FIP(7회)'],
+              ['whip', 'WHIP'],
+            ] as const).map(([k, lbl]) => (
+              <button
+                key={k}
+                onClick={() => setPitcherMetric(k)}
+                className={`px-2.5 py-1 rounded-md text-xs font-bold whitespace-nowrap transition-colors ${
+                  pitcherMetric === k ? 'bg-slate-100 text-slate-900 shadow-sm' : 'text-ink-2 hover:text-white'
+                }`}
+              >
+                {lbl}
+              </button>
+            ))}
+          </div>
+        )}
+
+        {analysis.diffStrata && (
+          <label className="inline-flex items-center gap-1.5 bg-canvas px-2.5 py-1.5 rounded-lg cursor-pointer select-none border border-line/70">
+            <input
+              type="checkbox"
+              checked={applyL4}
+              onChange={(e) => setApplyL4(e.target.checked)}
+              className="accent-brand w-3.5 h-3.5"
+            />
+            <span className="text-[11px] font-bold text-slate-200 whitespace-nowrap">타 리그 L4 환산</span>
+          </label>
+        )}
+
+        <span
+          className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-extrabold border whitespace-nowrap ${bfToneCls}`}
+        >
+          BF: {analysis.cmp.bfLabel}
+          <HelpTip
+            text="베이즈 팩터(BF)는 두 선수의 차이가 우연이 아니라는 증거의 강도입니다. 10 이상 '근거 강함', 3 이상 '근거 보통', 그 미만 '표본 부족/차이 미미'로 해석합니다."
+            label="베이즈 팩터 설명"
+            align="right"
+          />
+        </span>
+
+        <button
+          type="button"
+          onClick={async () => {
+            const { renderDuelShareCard } = await import('../shareCard');
+            const sA = pickSeasonForPeriod(playerA?.seasons, period);
+            const sB = pickSeasonForPeriod(playerB?.seasons, period);
+            const subMetrics =
+              compareType === 'BATTER'
+                ? [
+                    {
+                      label: '타율 (AVG)',
+                      a: formatRate(statsA.avg),
+                      b: formatRate(statsB.avg),
+                      winner: (statsA.avg > statsB.avg ? 'A' : statsB.avg > statsA.avg ? 'B' : 'TIE') as 'A' | 'B' | 'TIE',
+                    },
+                    {
+                      label: '출루율 (OBP)',
+                      a: formatRate(statsA.obp),
+                      b: formatRate(statsB.obp),
+                      winner: (statsA.obp > statsB.obp ? 'A' : statsB.obp > statsA.obp ? 'B' : 'TIE') as 'A' | 'B' | 'TIE',
+                    },
+                    {
+                      label: '장타율 (SLG)',
+                      a: formatRate(statsA.slg),
+                      b: formatRate(statsB.slg),
+                      winner: (statsA.slg > statsB.slg ? 'A' : statsB.slg > statsA.slg ? 'B' : 'TIE') as 'A' | 'B' | 'TIE',
+                    },
+                    {
+                      label: 'OPS',
+                      a: statsA.ops.toFixed(3),
+                      b: statsB.ops.toFixed(3),
+                      winner: (statsA.ops > statsB.ops ? 'A' : statsB.ops > statsA.ops ? 'B' : 'TIE') as 'A' | 'B' | 'TIE',
+                    },
+                  ]
+                : [
+                    {
+                      label: `ERA (${eraBasis}회)`,
+                      a: statsA.eraSafe != null ? statsA.eraSafe.toFixed(2) : '—',
+                      b: statsB.eraSafe != null ? statsB.eraSafe.toFixed(2) : '—',
+                      winner:
+                        statsA.eraSafe != null && statsB.eraSafe != null
+                          ? statsA.eraSafe < statsB.eraSafe
+                            ? ('A' as const)
+                            : statsB.eraSafe < statsA.eraSafe
+                              ? ('B' as const)
+                              : ('TIE' as const)
+                          : ('TIE' as const),
+                    },
+                    {
+                      label: 'WHIP',
+                      a: statsA.whipSafe != null ? statsA.whipSafe.toFixed(2) : '—',
+                      b: statsB.whipSafe != null ? statsB.whipSafe.toFixed(2) : '—',
+                      winner:
+                        statsA.whipSafe != null && statsB.whipSafe != null
+                          ? statsA.whipSafe < statsB.whipSafe
+                            ? ('A' as const)
+                            : statsB.whipSafe < statsA.whipSafe
+                              ? ('B' as const)
+                              : ('TIE' as const)
+                          : ('TIE' as const),
+                    },
+                    {
+                      label: '9이닝 탈삼진',
+                      a: statsA.k9Safe != null ? statsA.k9Safe.toFixed(1) : '—',
+                      b: statsB.k9Safe != null ? statsB.k9Safe.toFixed(1) : '—',
+                      winner:
+                        statsA.k9Safe != null && statsB.k9Safe != null
+                          ? statsA.k9Safe > statsB.k9Safe
+                            ? ('A' as const)
+                            : statsB.k9Safe > statsA.k9Safe
+                              ? ('B' as const)
+                              : ('TIE' as const)
+                          : ('TIE' as const),
+                    },
+                    {
+                      label: 'FIP (참고)',
+                      a: statsA.fip != null ? statsA.fip.toFixed(2) : '—',
+                      b: statsB.fip != null ? statsB.fip.toFixed(2) : '—',
+                      winner:
+                        statsA.fip != null && statsB.fip != null
+                          ? statsA.fip < statsB.fip
+                            ? ('A' as const)
+                            : statsB.fip < statsA.fip
+                              ? ('B' as const)
+                              : ('TIE' as const)
+                          : ('TIE' as const),
+                    },
+                  ];
+
+            const card = renderDuelShareCard({
+              mode: 'SAME_ROLE',
+              role: compareType,
+              periodLabel: period === 'ALL' ? '원주 리그 통산' : `${period} 시즌`,
+              metricLabel: analysis.label,
+              nameA: playerA.name,
+              teamA: sA?.team || '소속 미상',
+              leagueA: sA?.league || '원주 리그',
+              tierA: '',
+              valA: analysis.formatVal(analysis.meanA),
+              sampleA: `${analysis.nA}${analysis.unit}`,
+              nameB: playerB.name,
+              teamB: sB?.team || '소속 미상',
+              leagueB: sB?.league || '원주 리그',
+              tierB: '',
+              valB: analysis.formatVal(analysis.meanB),
+              sampleB: `${analysis.nB}${analysis.unit}`,
+              pAGtB: analysis.cmp.pAWin,
+              pRope: analysis.cmp.pTie,
+              pBGtA: analysis.cmp.pBWin,
+              bfLabel: `BF: ${analysis.cmp.bfLabel}`,
+              subMetrics,
+            });
+            if (card) setPreviewCard(card);
+          }}
+          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-amber-400/15 hover:bg-amber-400/25 border border-amber-400/35 text-[11px] font-bold text-amber-200 whitespace-nowrap transition-colors"
+        >
+          <Camera className="w-3 h-3 text-amber-300" />
+          결투 카드
+        </button>
       </div>
 
       {/* ② 중앙 분포 겹침 그래프 (SVG Area) */}
-      <div className="bg-canvas/80 border border-line/70 rounded-xl p-3 sm:p-4 space-y-2">
+      <div data-testid="compare-dist-chart" className="bg-canvas/80 border border-line/70 rounded-xl p-3 sm:p-4 space-y-2">
         <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-ink-2">
           <span className="font-bold text-slate-200">
             예상 성적 분포 — {analysis.label}

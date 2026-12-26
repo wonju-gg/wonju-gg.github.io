@@ -260,6 +260,25 @@ function LeaderboardView({
   const narrowSearch = useNarrowSearchPlaceholder();
   const tableScrollRef = useRef<HTMLDivElement | null>(null);
   const tableScrollResetArmedRef = useRef(false);
+  // PC 가로 스크롤 안내문은 실제로 표가 넘칠 때만 표시한다 (1440px 상세 표는 0px → 안내문 미노출)
+  const [tableOverflow, setTableOverflow] = useState(false);
+
+  useEffect(() => {
+    const el = tableScrollRef.current;
+    if (!el) return;
+    const measure = () => {
+      const next = el.scrollWidth > el.clientWidth + 1;
+      setTableOverflow((prev) => (prev === next ? prev : next));
+    };
+    measure();
+    const ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(measure) : null;
+    ro?.observe(el);
+    window.addEventListener('resize', measure);
+    return () => {
+      ro?.disconnect();
+      window.removeEventListener('resize', measure);
+    };
+  }, [safePage, positionTab, period, leagueFilter, tierFilter, qualifiedOnly, sortConfig.key, sortConfig.dir, tableQuery, tableDetailMode, viewMode, eraBasis]);
 
   useEffect(() => {
     // 마운트 직후에는 표가 항상 맨 위(scrollTop 0)이고, 이 시점에 scrollTop 을 "읽기만 해도"
@@ -1085,7 +1104,9 @@ function LeaderboardView({
                         ? '기본 핵심 지표만 표시 중입니다. 2루타·3루타·득점·볼넷·도루 등은 [상세]에서 볼 수 있습니다.'
                         : tableDetailMode === 'saber' && positionTab === 'BATTER'
                         ? '세이버 지표 보기입니다. 가중출루율·조정득점창출력은 리그 기록 기반 추정치이며 연도·리그 평균으로 보정했습니다.'
-                        : '전체 세부 한글 기록을 표시 중입니다. 좌우로 스크롤해 확인하세요.'}
+                        : tableOverflow
+                        ? '전체 세부 한글 기록을 표시 중입니다. 좌우로 스크롤해 확인하세요.'
+                        : '전체 세부 한글 기록을 표시 중입니다.'}
                     </span>
                     {period === 'ALL' && positionTab === 'BATTER' && (
                       <span className="text-ink-3">

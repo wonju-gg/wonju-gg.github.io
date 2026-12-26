@@ -140,7 +140,9 @@ export function ProfileHeroCard({
   const scoreTip = `${tierDesc} · 티어 점수(W-Score) ${profileData.tierScore}점 · 스카우팅 ${profileData.scout2080}/80 · 표본 반영률(신뢰도) ${profileData.reliability}% · 티어 기준 ${tierBasisLabel}`;
 
   // PC(lg+) 히어로 우측 핵심 요약 미니 3칸 — 이미 계산된 값만 그대로 출력한다 (계산식 변경 0).
-  // · 타자: 티어 점수 / OPS / 홈런  · 투수: 티어 점수 / ERA · 탈삼진
+  // 2026-12-26: 아래 4타일(OPS · 타율 · 홈런/타점/총루타 · 출루율/볼삼비)과 왼쪽 '티어 N' 칩에
+  // 이미 보이는 지표는 겹치지 않게 빼고, 히어로 어디에도 없는 핵심 값만 고른다.
+  // · 타자: 티어 점수 / 장타율(SLG) / 안타  · 투수: 티어 점수 / 수비무관 자책(FIP7) / 9이닝 삼진(K/9)
   const isBatterHero = selectedPlayer.type === 'BATTER';
   const heroStats = profileData.activeStats || {};
   const ranked = profileData.tier !== 'UNRANKED';
@@ -153,15 +155,15 @@ export function ProfileHeroCard({
           tone: 'text-gold-soft'
         },
         {
-          label: 'OPS',
-          value: heroStats.ops != null ? Number(heroStats.ops).toFixed(3) : '—',
-          sub: '출루율 + 장타율',
+          label: '장타율 (SLG)',
+          value: heroStats.slg != null ? formatRate(Number(heroStats.slg)) : '—',
+          sub: '총루타 ÷ 타수 · 장타력',
           tone: 'text-white'
         },
         {
-          label: '홈런',
-          value: heroStats.hr != null ? String(heroStats.hr) : '—',
-          sub: `타점 ${heroStats.rbi ?? 0} · 총루타 ${heroStats.tb ?? 0}`,
+          label: '안타',
+          value: heroStats.h != null ? String(heroStats.h) : '—',
+          sub: '1루타~홈런 모두 합친 안타 수',
           tone: 'text-white'
         }
       ]
@@ -173,15 +175,15 @@ export function ProfileHeroCard({
           tone: 'text-gold-soft'
         },
         {
-          label: `ERA (${eraBasis}이닝)`,
-          value: heroStats.era != null ? Number(heroStats.era).toFixed(2) : '—',
-          sub: '자책점 기준',
+          label: `FIP (${eraBasis}이닝)`,
+          value: heroStats.fip != null ? Number(heroStats.fip).toFixed(2) : '—',
+          sub: '수비무관 자책 · 낮을수록 좋아요',
           tone: 'text-white'
         },
         {
-          label: '탈삼진',
-          value: heroStats.so != null ? String(heroStats.so) : '—',
-          sub: heroStats.ipDisplay ? `이닝 ${heroStats.ipDisplay}` : `승-패-세 ${heroStats.w ?? 0}-${heroStats.l ?? 0}-${heroStats.sv ?? 0}`,
+          label: '9이닝 삼진',
+          value: heroStats.k9Safe != null ? Number(heroStats.k9Safe).toFixed(1) : '—',
+          sub: 'K/9 · 높을수록 좋아요',
           tone: 'text-white'
         }
       ];
@@ -266,21 +268,22 @@ export function ProfileHeroCard({
           )}
         </div>
 
-        {/* PC(lg+) 히어로 우측 절반 — 핵심 요약 미니 3칸 (기존 값만 그대로 표시 · 모바일은 숨김) */}
+        {/* PC(lg+) 히어로 우측 절반 — 핵심 요약 미니 3칸 (기존 값만 그대로 표시 · 모바일은 숨김)
+            flex-1 + max-w 로 늘려 가운데 빈 공간을 줄이고, 카드 안은 justify-between 으로 위·가운데·아래를 균형 배치 */}
         <div
           data-testid="profile-hero-summary"
-          className="hidden lg:grid lg:grid-cols-3 gap-2 xl:gap-3 shrink-0 self-stretch w-[330px] xl:w-[420px]"
+          className="hidden lg:grid lg:grid-cols-3 gap-2 xl:gap-3 lg:flex-1 lg:max-w-[min(660px,calc(100%_-_528px))] min-w-0 self-stretch"
         >
           {heroSummary.map((item) => (
             <div
               key={item.label}
-              className="rounded-xl bg-card-2/70 border border-line/70 px-3 py-3 min-w-0 flex flex-col justify-center"
+              className="rounded-xl bg-card-2/70 border border-line/70 px-3 py-3 min-w-0 flex flex-col justify-between gap-1"
             >
               <p className="text-[11px] font-semibold text-ink-3 leading-none truncate">{item.label}</p>
-              <p className={`mt-2 text-[28px] font-bold font-mono leading-none tracking-tight tabular-nums truncate ${item.tone || 'text-white'}`}>
+              <p className={`text-[28px] font-bold font-mono leading-none tracking-tight tabular-nums truncate ${item.tone || 'text-white'}`}>
                 {item.value}
               </p>
-              <p className="mt-1.5 text-[10px] text-ink-3 leading-tight truncate">{item.sub}</p>
+              <p className="text-[10px] text-ink-3 leading-tight truncate">{item.sub}</p>
             </div>
           ))}
         </div>

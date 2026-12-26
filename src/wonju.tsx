@@ -13,6 +13,7 @@ const GoldGloveView = lazy(() => import('./features/wonju/components/GoldGloveVi
 const TeamView = lazy(() => import('./features/wonju/components/TeamView'));
 const ProfileView = lazy(() => import('./features/wonju/components/ProfileView'));
 const CompareView = lazy(() => import('./features/wonju/components/CompareView'));
+const ScheduleView = lazy(() => import('./features/wonju/components/ScheduleView'));
 
 function ViewFallback({ view }: { view: string }) {
   return <ViewSkeleton variant={view} />;
@@ -37,6 +38,9 @@ export default function App() {
     latestSeason,
     activeView,
     setActiveView,
+    scheduleDemo,
+    setScheduleDemo,
+    openScheduleView,
     viewMode,
     setViewMode,
     tableDetailMode,
@@ -186,7 +190,9 @@ export default function App() {
       {/* 뷰 단위 ErrorBoundary: 청크/렌더 오류가 나도 상단·하단 nav 는 살아 있게 격리 */}
       <ErrorBoundary key={activeView} resetKey={activeView} inline>
         <Suspense fallback={<ViewFallback view={activeView} />}>
-        {activeView === 'records' ? (
+        {activeView === 'schedule' ? (
+          <ScheduleView demo={scheduleDemo} onChangeDemo={setScheduleDemo} />
+        ) : activeView === 'records' ? (
           <RecordsView
             batters={batters}
             pitchers={pitchers}
@@ -263,6 +269,7 @@ export default function App() {
                 totalPages={totalPages}
                 setPage={setPage}
                 openPlayerProfile={openPlayerProfile}
+                onOpenSchedule={openScheduleView}
               />
             )}
 

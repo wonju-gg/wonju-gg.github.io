@@ -1190,7 +1190,95 @@ def check_gym_leaders() -> None:
         )
 
 
+# ---------------------------------------------------------------------------
+# 2027 경기일정 (games/schedule_upcoming.json)
+#   · 공개 전 초기 상태(games: [])도 정상 통과한다.
+#   · 구장은 태장 1~4구장만 허용 — 우산구장 등 다른 구장은 즉시 실패.
+# ---------------------------------------------------------------------------
+SCHEDULE_SEASON = 2027
+SCHEDULE_STADIUMS = ("태장1구장", "태장2구장", "태장3구장", "태장4구장")
+SCHEDULE_LEAGUES = ("bukwon", "yeongseo")
+SCHEDULE_STATUSES = ("scheduled", "canceled", "done")
+
+
+def check_schedule_upcoming() -> None:
+    label = "games/schedule_upcoming.json"
+    data = load_json(GAMES / "schedule_upcoming.json", label)
+    if data is None:
+        return
+    if not isinstance(data, dict):
+        fail(f"[{label}] 최상위가 객체가 아닙니다")
+        return
+    if data.get("season") != SCHEDULE_SEASON:
+        fail(f"[{label}] season 이 {SCHEDULE_SEASON} 이 아닙니다: {data.get('season')!r}")
+    if "updatedAt" not in data:
+        fail(f"[{label}] updatedAt 키가 없습니다")
+    elif data.get("updatedAt") is not None and not isinstance(data.get("updatedAt"), str):
+        fail(f"[{label}] updatedAt 은 null 또는 ISO 문자열이어야 합니다")
+    source_url = data.get("sourceUrl")
+    if not isinstance(source_url, str) or "gameone.kr" not in source_url:
+        fail(f"[{label}] sourceUrl 이 게임원 주소가 아닙니다: {source_url!r}")
+    games = data.get("games")
+    if not isinstance(games, list):
+        fail(f"[{label}] games 가 배열이 아닙니다")
+        return
+
+    if "우산" in json.dumps(data, ensure_ascii=False):
+        fail(f"[{label}] '우산' 구장 관련 내용이 포함되어 있습니다 — 태장 1~4구장만 허용")
+
+    seen_ids: set[str] = set()
+    prev_key: tuple[str, str] | None = None
+    for idx, g in enumerate(games):
+        where = f"[{label}] games[{idx}]"
+        if not isinstance(g, dict):
+            fail(f"{where} 객체가 아닙니다")
+            continue
+        gid = g.get("id")
+        if not isinstance(gid, str) or not gid:
+            fail(f"{where} id 가 비어 있습니다")
+        elif gid in seen_ids:
+            fail(f"{where} id 가 중복입니다: {gid}")
+        else:
+            seen_ids.add(gid)
+        if g.get("league") not in SCHEDULE_LEAGUES:
+            fail(f"{where} league 가 올바르지 않습니다: {g.get('league')!r}")
+        date = g.get("date")
+        if not isinstance(date, str) or not re.match(rf"^{SCHEDULE_SEASON}-\d{{2}}-\d{{2}}$", date):
+            fail(f"{where} date 가 {SCHEDULE_SEASON}-MM-DD 형식이 아닙니다: {date!r}")
+        day = g.get("dayLabel")
+        if day not in ("토", "일"):
+            fail(f"{where} dayLabel 이 토/일 이 아닙니다: {day!r}")
+        time_str = g.get("time")
+        if not isinstance(time_str, str) or not re.match(r"^\d{2}:\d{2}$", time_str):
+            fail(f"{where} time 이 HH:MM 형식이 아닙니다: {time_str!r}")
+        stadium = g.get("stadium")
+        if stadium not in SCHEDULE_STADIUMS:
+            fail(f"{where} stadium 이 태장 1~4구장이 아닙니다: {stadium!r}")
+        for team_key in ("home", "away"):
+            team = g.get(team_key)
+            if not isinstance(team, str) or not team.strip():
+                fail(f"{where} {team_key} 팀명이 비어 있습니다")
+        if g.get("status") not in SCHEDULE_STATUSES:
+            fail(f"{where} status 가 올바르지 않습니다: {g.get('status')!r}")
+        if "note" in g and g["note"] is not None and not isinstance(g.get("note"), str):
+            fail(f"{where} note 는 문자열이어야 합니다")
+        if isinstance(date, str) and isinstance(time_str, str):
+            key = (date, time_str)
+            if prev_key is not None and key < prev_key:
+                fail(f"{where} 경기가 날짜·시간 순으로 정렬되어 있지 않습니다")
+            prev_key = key
+
+    if not any(e.startswith(f"[{label}]") for e in errors):
+        if games:
+            checked.append(
+                f"{label}: {SCHEDULE_SEASON} 일정 {len(games)}경기 · 태장 1~4구장 전용 · 스키마 OK"
+            )
+        else:
+            checked.append(f"{label}: {SCHEDULE_SEASON} 일정 공지 대기(0경기) · 스키마 OK")
+
+
 def main() -> int:
+    check_schedule_upcoming()
     check_gold_glove()
     check_player_badges()
     check_lineup_defense()

@@ -21,6 +21,7 @@ import {
 import { loadPlayerSplit, type PlayerSplits } from './playerSplits';
 import { loadGoldGlove, type GoldGloveData } from './goldGlove';
 import { loadPlayerBadges, type PlayerBadgesRawData } from './badges';
+import { normalizeScheduleData, type ScheduleUpcomingData } from './schedule';
 
 /** public/data/manifest.json — scripts/pipeline.py --manifest 산출 */
 export interface DataManifestFile {
@@ -156,5 +157,15 @@ export function getPlayerTraitsMap(): Promise<PlayerTraitsMapData | null> {
 /** 시즌 타이틀(1위·2위 배지) (games/gym_leaders.json) — 홈 카드·프로필·랭킹 표에서 지연 로드 */
 export function loadGymLeadersData<T = any>(): Promise<T | null> {
   return memo('gymLeaders', () => fetchDataJson<T>('games/gym_leaders.json'));
+}
+
+/** 2027 경기일정 (games/schedule_upcoming.json) — 비어 있으면 games: [] (공지 대기) */
+export function getScheduleUpcoming(): Promise<ScheduleUpcomingData | null> {
+  return memo('scheduleUpcoming', () =>
+    fetchDataJson<unknown>('games/schedule_upcoming.json').then((raw) => {
+      if (raw == null) return null;
+      return normalizeScheduleData(raw);
+    })
+  );
 }
 

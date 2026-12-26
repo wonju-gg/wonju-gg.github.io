@@ -27,6 +27,7 @@ import {
 import { buildUpcomingMilestonesBoard } from '../milestones';
 import { Pill, RankNumber, TopListCard } from './Chrome';
 import GymLeadersHomeCard from './GymLeadersHomeCard';
+import ScheduleHomeCard from './ScheduleHomeCard';
 import { getCrownHolderIds, useGymLeaders } from '../gymLeaders';
 import { CustomSelectSheet } from './CustomSelectSheet';
 import {
@@ -86,6 +87,8 @@ export type LeaderboardViewProps = {
   totalPages: number;
   setPage: (v: any) => void;
   openPlayerProfile: (id: string, type?: 'BATTER' | 'PITCHER') => void;
+  /** 2027 경기일정(A안) 화면 열기 — 홈 1줄 진입 카드 */
+  onOpenSchedule?: () => void;
 };
 
 /** 검색창이 '세부 필터' 버튼과 한 줄을 나눠 쓰는 좁은 모바일(≤389px)에서만 짧은 안내문을 쓴다.
@@ -193,7 +196,8 @@ function LeaderboardView({
   safePage,
   totalPages,
   setPage,
-  openPlayerProfile
+  openPlayerProfile,
+  onOpenSchedule
 }: LeaderboardViewProps) {
   const [batterTopTab, setBatterTopTab] = useState<'북원' | '영서'>('북원');
   const [pitcherTopTab, setPitcherTopTab] = useState<'북원' | '영서'>('북원');
@@ -442,6 +446,9 @@ function LeaderboardView({
 
   return (
           <>
+            {/* 📅 2027 경기일정 — 홈 TOP 4 바로 위 1줄 진입 카드 (A안 · 하단 내비 5칸 유지) */}
+            {onOpenSchedule && <ScheduleHomeCard onOpenSchedule={onOpenSchedule} />}
+
             {/* 타자/투수 TOP 4 → 티어 분포 (열자마자 TOP 4가 첫 화면에 바로 보이도록) */}
             <section className={`grid grid-cols-1 gap-4 ${pitchers.length > 0 ? 'lg:grid-cols-3' : 'lg:grid-cols-2'}`}>
               <TopListCard

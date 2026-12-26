@@ -1,5 +1,5 @@
 import { useMemo, useRef, useState, type ReactNode, type RefObject } from 'react';
-import { Award, BarChart3, BookOpen, Clock, Eye, Flame, Medal, Search, Sparkles, Star, Swords, Trash2, Trophy, Users, X } from 'lucide-react';
+import { Award, BarChart3, BookOpen, CalendarDays, Clock, Eye, Flame, Medal, Search, Sparkles, Star, Swords, Trash2, Trophy, Users, X } from 'lucide-react';
 import { computeBatterStats, computePitcherStats, formatInnings, formatRate } from '../domain';
 import type { SearchChipItem } from '../searchSuggestions';
 import { HelpTip, TeamBadge, TierBadge, useDialogA11y } from './Shared';
@@ -9,7 +9,8 @@ import { HelpTip, TeamBadge, TierBadge, useDialogA11y } from './Shared';
 // OP.GG 포켓몬 챔피언스의 레이아웃 문법을 참고해 WONJU.GG 용으로 재구성
 // ============================================================================
 
-export type AppView = 'leaderboard' | 'records' | 'goldglove' | 'team' | 'profile' | 'compare';
+// 'schedule' 은 하단 내비 5칸(NAV_TABS)에 넣지 않는 독립 화면(A안) — 헤더·홈 카드로만 진입한다
+export type AppView = 'leaderboard' | 'records' | 'goldglove' | 'team' | 'profile' | 'compare' | 'schedule';
 
 const NAV_TABS: { id: AppView; label: string; shortLabel: string; icon: typeof BarChart3; emoji?: string }[] = [
   { id: 'leaderboard', label: '티어 랭킹', shortLabel: '랭킹', icon: BarChart3 },
@@ -159,10 +160,21 @@ export function AppHeader({
               북원 2부 · 영서 3부
             </span>
           </div>
-          <div className="flex items-center gap-2 sm:gap-3 shrink-0 text-ink-3">
+          <div className="flex items-center gap-1.5 sm:gap-3 shrink-0 text-ink-3">
             {updated && <span className="hidden sm:inline tabular-nums">데이터 기준 {updated}</span>}
             {/* 모바일(<640px)에서는 헤더 폭이 부족해 로고와 겹치므로 숨기고 푸터에 표시한다 */}
             <DailyHitsBadge className="hidden sm:inline-flex" />
+            <button
+              id="header-schedule-button"
+              onClick={() => onChangeView('schedule')}
+              aria-label="2027 경기일정 보기"
+              className={`sm:hidden inline-flex items-center gap-1 min-h-[40px] px-1.5 transition-colors whitespace-nowrap ${
+                activeView === 'schedule' ? 'text-gold' : 'text-slate-200 hover:text-white'
+              }`}
+            >
+              <CalendarDays className="w-3.5 h-3.5 text-gold-soft" aria-hidden="true" />
+              일정
+            </button>
             <button
               onClick={onOpenTierGuide}
               className="sm:hidden inline-flex items-center gap-1 min-h-[40px] px-1.5 text-slate-200 hover:text-white transition-colors whitespace-nowrap"
@@ -463,6 +475,22 @@ export function AppHeader({
               </button>
             );
           })}
+          {/* A안: 하단 내비 5칸은 그대로, 일정은 데스크톱 상단 메뉴 오른쪽에 컴팩트 버튼으로 진입 */}
+          <button
+            type="button"
+            id="header-schedule-button-desktop"
+            onClick={() => onChangeView('schedule')}
+            aria-label="2027 경기일정 보기"
+            className={`ml-auto relative h-[50px] shrink-0 inline-flex items-center justify-center gap-1.5 px-1 text-sm font-semibold whitespace-nowrap transition-colors ${
+              activeView === 'schedule' ? 'text-white' : 'text-ink-3 hover:text-slate-100'
+            }`}
+          >
+            <CalendarDays className={`w-4 h-4 shrink-0 ${activeView === 'schedule' ? 'text-gold' : 'text-gold-soft'}`} aria-hidden="true" />
+            <span>일정</span>
+            {activeView === 'schedule' && (
+              <span className="absolute left-0 right-0 bottom-0 h-[2px] bg-gold rounded-t-full" />
+            )}
+          </button>
         </div>
       </nav>
     </>

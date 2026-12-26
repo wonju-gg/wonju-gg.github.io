@@ -86,6 +86,7 @@ export const ANALYTICS_TAB_LABELS: Record<string, string> = {
   goldglove: "골든글러브",
   team: "팀 전력",
   compare: "1:1 비교",
+  schedule: "경기일정",
 };
 
 // ── 공통 유틸 ──────────────────────────────────────────────────────────────

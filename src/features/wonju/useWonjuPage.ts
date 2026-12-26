@@ -1099,12 +1099,16 @@ export function useWonjuPage() {
     };
   }, [activeView, selectedPlayerId, batters, pitchers, getPlayerBundle, period]);
 
-  // 2026 현 시즌 기준 대시보드 TOP 4 (북원/영서 리그 분리 · 규정 충족자 중 리그 내 Z-score + 소표본 보정 100점 순)
+  // 대시보드 TOP 4 (북원/영서 리그 분리 · 규정 충족자 중 리그 내 Z-score + 소표본 보정 100점 순)
+  // 2026-12-26: 하단 필터에서 고른 시즌(2008~2026)과 상단 TOP 4 제목·데이터를 동기화한다.
+  // 통산(ALL)을 고르면 TOP 4는 최신 시즌(latestSeason) 기준으로 유지하고, 화면에서 그 사실을 명시한다.
   const dashboardTop4 = useMemo(() => {
-    const targetYear = latestSeason;
+    const isCareerSelection = period === 'ALL';
+    const targetYear = isCareerSelection ? latestSeason : period || latestSeason;
     if (activeView !== 'leaderboard') {
       return {
         season: targetYear,
+        isCareerSelection,
         batters: { 북원: [], 영서: [] },
         pitchers: { 북원: [], 영서: [] }
       };
@@ -1156,6 +1160,7 @@ export function useWonjuPage() {
 
     return {
       season: targetYear,
+      isCareerSelection,
       batters: {
         북원: buildBatters('북원'),
         영서: buildBatters('영서')
@@ -1165,7 +1170,7 @@ export function useWonjuPage() {
         영서: buildPitchers('영서')
       }
     };
-  }, [activeView, batters, pitchers, getPlayerBundle, latestSeason, eraBasis]);
+  }, [activeView, batters, pitchers, getPlayerBundle, latestSeason, period, eraBasis]);
 
   const handleSort = useCallback((key: string) => {
     setSortConfig((prev) => {

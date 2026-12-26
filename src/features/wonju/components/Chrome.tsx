@@ -216,7 +216,7 @@ export function AppHeader({
       {/* 2단: 로고 + 검색 (+ 인기 검색어 A안: 검색창 아래 상시 1줄 칩) */}
       <div className="bg-card/80 border-b border-line/70">
         <div className="max-w-[1500px] mx-auto px-3 sm:px-4 py-2.5 sm:py-3">
-          <div className="flex items-center gap-2.5 sm:gap-3">
+          <div className="relative flex items-center gap-2.5 sm:gap-3">
           <button
             onClick={() => onChangeView('leaderboard')}
             aria-label="WONJU.GG 홈"
@@ -225,8 +225,13 @@ export function AppHeader({
             <Trophy className="w-5 h-5 text-slate-950" />
           </button>
 
-          {/* PC에서 검색창이 1140px까지 늘어나던 문제 → 최대 520px 로 제한(나머지는 우측 버튼 쪽 여백) */}
-          <div className="relative flex-1 max-w-[520px]" ref={searchRef}>
+          {/* 헤더 검색창 균형(2026-12-26): PC 에서 로고 | 검색창(최대 680px) | 우측 버튼을 3단으로 정렬.
+              · sm~lg: 남는 공간의 가운데(mx-auto) · xl+: 뷰포트 정중앙에 고정(left-1/2 + translate)
+              · 모바일(<640px): 기존 flex 그대로 */}
+          <div
+            className="relative flex-1 max-w-[520px] sm:max-w-[680px] sm:mx-auto xl:absolute xl:left-1/2 xl:top-1/2 xl:mx-0 xl:w-[680px] xl:max-w-[calc(100%-600px)] xl:-translate-x-1/2 xl:-translate-y-1/2"
+            ref={searchRef}
+          >
             <Search className="w-4 h-4 sm:w-4.5 sm:h-4.5 text-ink-3 absolute left-3.5 sm:left-4 top-1/2 -translate-y-1/2 pointer-events-none" />
             <input
               ref={searchInputRef}
@@ -459,7 +464,7 @@ export function AppHeader({
             <div
               data-testid="featured-search-chips"
               aria-label="인기 검색어"
-              className="mt-1.5 sm:mt-2 pl-0 sm:pl-[56px] flex items-center gap-1.5 min-h-[36px] overflow-x-auto no-scrollbar whitespace-nowrap"
+              className="mt-1.5 sm:mt-2 pl-0 sm:pl-[56px] xl:justify-center xl:pl-0 flex items-center gap-1.5 min-h-[36px] overflow-x-auto no-scrollbar whitespace-nowrap"
             >
               <span className="inline-flex items-center gap-1 shrink-0 text-[11px] font-bold text-gold whitespace-nowrap">
                 <Flame className="w-3 h-3" aria-hidden="true" />
@@ -579,7 +584,8 @@ export function PageHero({
   subtitleMobile,
   children,
   hideChildrenOnMobile = false,
-  compactOnMobile = false
+  compactOnMobile = false,
+  compactOnDesktop = false
 }: {
   title: string;
   subtitle: string;
@@ -590,14 +596,16 @@ export function PageHero({
   hideChildrenOnMobile?: boolean;
   /** 모바일(<640px)에서 상하 여백을 더 조여 히어로 높이를 줄인다 (기록실 첫 화면 순위 노출용) */
   compactOnMobile?: boolean;
+  /** PC(sm+)에서도 상하 여백을 슬림하게 (기록실 등 콘텐츠가 더 빨리 보이게) */
+  compactOnDesktop?: boolean;
 }) {
   return (
     <section className="hero-banner border-b border-line/70">
       {/* 모바일 히어로 슬림화 (2026-12-24): 상하 여백·제목·부제를 컴팩트하게 줄여 첫 화면에 핵심 지표가 더 빨리 올라온다 */}
       <div
-        className={`max-w-[1500px] mx-auto px-4 sm:pt-14 sm:pb-16 ${
-          compactOnMobile ? 'pt-2 pb-2' : 'pt-4 pb-4'
-        }`}
+        className={`max-w-[1500px] mx-auto px-4 ${
+          compactOnDesktop ? 'sm:pt-5 sm:pb-6' : 'sm:pt-14 sm:pb-16'
+        } ${compactOnMobile ? 'pt-2 pb-2' : 'pt-4 pb-4'}`}
       >
         <h1 className="text-[21px] sm:text-[32px] font-bold text-white tracking-tight leading-tight">{title}</h1>
         {subtitleMobile ? (
@@ -677,7 +685,8 @@ export function TopListCard({
   onTabChange,
   kindTabs,
   activeKind,
-  onKindChange
+  onKindChange,
+  note
 }: {
   title: string;
   badge?: string;
@@ -692,6 +701,8 @@ export function TopListCard({
   kindTabs?: { id: string; label: string }[];
   activeKind?: string;
   onKindChange?: (id: string) => void;
+  /** 제목 아래 1줄 보조 안내 (예: 통산 보기 선택 중 · TOP 4는 최신 시즌 기준) */
+  note?: string;
 }) {
   // TOP 카드에서 선수를 탭하면 바로 페이지를 이탈하지 않고 제자리 요약 팝업을 먼저 띄운다.
   const [previewIndex, setPreviewIndex] = useState<number | null>(null);
@@ -716,6 +727,15 @@ export function TopListCard({
             {badgeTip && <HelpTip text={badgeTip} label={`${badge || '기준'} 설명`} align="right" />}
           </div>
         </div>
+
+        {note && (
+          <p
+            data-testid="top4-career-note"
+            className="mt-1.5 text-[11px] font-semibold leading-snug text-gold-soft/90"
+          >
+            {note}
+          </p>
+        )}
 
         {kindTabs && kindTabs.length > 0 && onKindChange && (
           <div

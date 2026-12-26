@@ -561,7 +561,8 @@ export function StatTh({
   sortConfig,
   onSort,
   align = 'right',
-  className = ''
+  className = '',
+  dense = false
 }: {
   label: string;
   sub?: string;
@@ -571,6 +572,8 @@ export function StatTh({
   onSort: (key: string) => void;
   align?: 'left' | 'center' | 'right';
   className?: string;
+  /** PC 넓은 표(상세·세이버)용 촘촘 모드 — 셀 좌우 여백·도움말·정렬 화살표를 줄여 1440px 가로 스크롤을 없앤다 */
+  dense?: boolean;
 }) {
   const alignCls =
     align === 'center' ? 'text-center' : align === 'left' ? 'text-left' : 'text-right';
@@ -582,22 +585,29 @@ export function StatTh({
     <th
       {...rowActivateProps(() => onSort(sortKey), tip ? `${label} 정렬 · ${tip}` : `${label} 정렬`)}
       title={tip}
-      className={`py-2 px-2 sm:py-2.5 sm:px-2.5 cursor-pointer hover:text-white transition-colors select-none whitespace-nowrap ${alignCls} ${
+      className={`py-2 px-2 sm:py-2.5 cursor-pointer hover:text-white transition-colors select-none whitespace-nowrap ${alignCls} ${
+        dense ? 'sm:px-1 sm:py-2' : 'sm:px-2.5'
+      } ${
         isActive ? 'text-white bg-brand/10' : 'text-slate-300'
       } ${className}`}
     >
-      <div className={`inline-flex items-center gap-1 ${flexAlign}`}>
+      <div className={`inline-flex items-center ${dense ? 'gap-0' : 'gap-1'} ${flexAlign}`}>
         <span className={`text-[11px] font-bold ${tip ? 'border-b border-dotted border-slate-600' : ''}`}>
           {label}
         </span>
-        {tip && <HelpTip text={tip} label={`${label} 지표 설명`} />}
+        {tip &&
+          (dense ? (
+            <HelpTip text={tip} label={`${label} 지표 설명`} buttonClassName="w-5 h-5 -m-1" dotClassName="w-3 h-3 text-[9px]" />
+          ) : (
+            <HelpTip text={tip} label={`${label} 지표 설명`} />
+          ))}
         {isActive ? (
           sortConfig.dir === 'desc' ? (
             <ChevronDown className="w-3.5 h-3.5 text-brand-soft" />
           ) : (
             <ChevronUp className="w-3.5 h-3.5 text-brand-soft" />
           )
-        ) : (
+        ) : dense ? null : (
           <ArrowUpDown className="w-2.5 h-2.5 text-slate-600" />
         )}
       </div>

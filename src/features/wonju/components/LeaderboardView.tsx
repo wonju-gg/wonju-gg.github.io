@@ -101,6 +101,8 @@ export type LeaderboardViewProps = {
   topHighlights: { topBatters: any[]; topPitchers: any[] };
   dashboardTop4?: {
     season: string;
+    /** 하단 필터가 통산(ALL) — 이때 TOP 4 는 최신 시즌 기준으로 유지된다 */
+    isCareerSelection?: boolean;
     batters: Record<'북원' | '영서', any[]>;
     pitchers: Record<'북원' | '영서', any[]>;
   };
@@ -291,9 +293,13 @@ function LeaderboardView({
   const topBatterRows = dashboardTop4?.batters?.[topLeague] ?? topHighlights.topBatters.slice(0, 4);
   const topPitcherRows = dashboardTop4?.pitchers?.[topLeague] ?? topHighlights.topPitchers.slice(0, 4);
   const topSeasonLabel = dashboardTop4?.season || '2026';
-  // 타이틀에 선택 리그를 명확히 표시 (예: `2026 영서 타자 TOP 4`)
+  // 타이틀에 선택 리그와 선택 시즌을 명확히 표시 (예: `2025 영서 타자 TOP 4`)
+  // · 통산(ALL) 조회 중에는 TOP 4 가 최신 시즌 기준임을 카드 안에 1줄로 명시한다
   const batterTopTitle = `${topSeasonLabel} ${topLeague} 타자 TOP 4`;
   const pitcherTopTitle = `${topSeasonLabel} ${topLeague} 투수 TOP 4`;
+  const top4CareerNote = dashboardTop4?.isCareerSelection
+    ? `통산 보기 선택 중 · TOP 4는 ${topSeasonLabel} 시즌 기준`
+    : undefined;
 
   const batterBadgeTip =
     'W-Score(티어 점수)는 타자의 경우 EB-wOBA(출루·장타·선구안 종합), 투수의 경우 FIP7·ERA7·WHIP·이닝을 연도·리그 평균에 맞춰 0~100점으로 바꾼 값입니다. 50점이 평균입니다.';
@@ -572,6 +578,7 @@ function LeaderboardView({
                     onTabChange={changeTopLeague}
                     onOpen={openPlayerProfile}
                     rows={batterTopRows}
+                    note={top4CareerNote}
                   />
 
                   {pitchers.length > 0 && (
@@ -585,6 +592,7 @@ function LeaderboardView({
                       onTabChange={changeTopLeague}
                       onOpen={openPlayerProfile}
                       rows={pitcherTopRows}
+                      note={top4CareerNote}
                     />
                   )}
                 </>
@@ -596,6 +604,7 @@ function LeaderboardView({
                   badge="W-Score · 공식규정"
                   badgeTip={topKind === 'BATTER' || pitchers.length === 0 ? batterBadgeTip : pitcherBadgeTip}
                   valueLabel="티어 · W-Score"
+                  note={top4CareerNote}
                   kindTabs={
                     pitchers.length > 0
                       ? [
@@ -1232,108 +1241,108 @@ function LeaderboardView({
                     <thead className="sticky top-0 z-20 bg-card-2 shadow-[0_2px_10px_rgba(0,0,0,0.45)]">
                       <tr className="bg-card-2 border-b border-line">
                         <th className="sticky-col left-0 py-2 sm:py-2.5 px-1 text-center text-[11px] font-bold text-ink-2 w-[38px] min-w-[38px] sm:w-[52px] sm:min-w-[52px]">순위</th>
-                        <StatTh label="선수 · 팀" sortKey="name" sortConfig={sortConfig} onSort={handleSort} align="left" className="sticky-col sticky-col-edge left-[38px] sm:left-[52px] w-[140px] min-w-[140px] max-w-[156px] sm:w-auto sm:min-w-[220px] sm:max-w-none" />
-                        <StatTh label="티어" sortKey="tier" sortConfig={sortConfig} onSort={handleSort} align="center" className="hidden sm:table-cell w-20" />
-                        <StatTh label="경기" sub="G" tip="출전한 총 경기 수" sortKey="g" sortConfig={sortConfig} onSort={handleSort} />
+                        <StatTh label="선수 · 팀" sortKey="name" sortConfig={sortConfig} onSort={handleSort} align="left" className="sticky-col sticky-col-edge left-[38px] sm:left-[52px] w-[140px] min-w-[140px] max-w-[156px] sm:w-auto sm:min-w-[196px] sm:max-w-none" dense />
+                        <StatTh label="티어" sortKey="tier" sortConfig={sortConfig} onSort={handleSort} align="center" className="hidden sm:table-cell w-12" dense />
+                        <StatTh label="경기" sub="G" tip="출전한 총 경기 수" sortKey="g" sortConfig={sortConfig} onSort={handleSort} dense />
 
                         {positionTab === 'BATTER' ? (
                           tableDetailMode === 'basic' ? (
                             <>
-                              <StatTh label="타석" sub="PA" tip="타격하러 들어선 모든 횟수 (볼넷·사구 포함)" sortKey="pa" sortConfig={sortConfig} onSort={handleSort} />
-                              <StatTh label="안타" sub="H" tip="1루타~홈런을 모두 합친 안타 수" sortKey="h" sortConfig={sortConfig} onSort={handleSort} />
-                              <StatTh label="홈런" sub="HR" tip="장외홈런 + G홈런 합산 총 홈런 수" sortKey="hr" sortConfig={sortConfig} onSort={handleSort} />
-                              <StatTh label="타점" sub="RBI" tip="내 타격으로 주자가 득점한 수" sortKey="rbi" sortConfig={sortConfig} onSort={handleSort} />
-                              <StatTh label="타율" sub="AVG" tip="타수 대비 안타 비율 (.300 = 3할)" sortKey="avg" sortConfig={sortConfig} onSort={handleSort} />
-                              <StatTh label="출루율" sub="OBP" tip="안타·볼넷·사구로 살아 나간 비율" sortKey="obp" sortConfig={sortConfig} onSort={handleSort} />
-                              <StatTh label="장타율" sub="SLG" tip="타수당 평균 진루한 베이스 수" sortKey="slg" sortConfig={sortConfig} onSort={handleSort} />
-                              <StatTh label="출루+장타" sub="OPS" tip="출루율 + 장타율! 타자의 종합 공격력 지표" sortKey="ops" sortConfig={sortConfig} onSort={handleSort} className="min-w-[130px] px-4" />
+                              <StatTh label="타석" sub="PA" tip="타격하러 들어선 모든 횟수 (볼넷·사구 포함)" sortKey="pa" sortConfig={sortConfig} onSort={handleSort} dense />
+                              <StatTh label="안타" sub="H" tip="1루타~홈런을 모두 합친 안타 수" sortKey="h" sortConfig={sortConfig} onSort={handleSort} dense />
+                              <StatTh label="홈런" sub="HR" tip="장외홈런 + G홈런 합산 총 홈런 수" sortKey="hr" sortConfig={sortConfig} onSort={handleSort} dense />
+                              <StatTh label="타점" sub="RBI" tip="내 타격으로 주자가 득점한 수" sortKey="rbi" sortConfig={sortConfig} onSort={handleSort} dense />
+                              <StatTh label="타율" sub="AVG" tip="타수 대비 안타 비율 (.300 = 3할)" sortKey="avg" sortConfig={sortConfig} onSort={handleSort} dense />
+                              <StatTh label="출루율" sub="OBP" tip="안타·볼넷·사구로 살아 나간 비율" sortKey="obp" sortConfig={sortConfig} onSort={handleSort} dense />
+                              <StatTh label="장타율" sub="SLG" tip="타수당 평균 진루한 베이스 수" sortKey="slg" sortConfig={sortConfig} onSort={handleSort} dense />
+                              <StatTh label="출루+장타" sub="OPS" tip="출루율 + 장타율! 타자의 종합 공격력 지표" sortKey="ops" sortConfig={sortConfig} onSort={handleSort} className="min-w-[130px] px-4" dense />
                             </>
                           ) : tableDetailMode === 'saber' ? (
                             <>
-                              <StatTh label="타석" sub="PA" tip="타격하러 들어선 모든 횟수" sortKey="pa" sortConfig={sortConfig} onSort={handleSort} />
-                              <StatTh label="타율" sub="AVG" tip="타수 대비 안타 비율" sortKey="avg" sortConfig={sortConfig} onSort={handleSort} />
-                              <StatTh label="출루율" sub="OBP" tip="살아 나간 비율" sortKey="obp" sortConfig={sortConfig} onSort={handleSort} />
-                              <StatTh label="장타율" sub="SLG" tip="장타력 지표" sortKey="slg" sortConfig={sortConfig} onSort={handleSort} />
-                              <StatTh label="출루+장타" sub="OPS" tip="출루율 + 장타율" sortKey="ops" sortConfig={sortConfig} onSort={handleSort} />
-                              <StatTh label="순장타율" sub="IsoP" tip="장타율 − 타율. 안타가 얼마나 멀리 갔는지(순수 장타력)" sortKey="isop" sortConfig={sortConfig} onSort={handleSort} />
-                              <StatTh label="인플레이 타율" sub="BABIP" tip="홈런·삼진 제외, 인플레이된 타구가 안타가 된 비율. 높으면 운이 좋았을 수 있음" sortKey="babip" sortConfig={sortConfig} onSort={handleSort} />
-                              <StatTh label="가중출루율(추정)" sub="wOBA" tip="안타 종류·볼넷에 가중치를 둔 출루 지표. 리그 기록 기반 추정치" sortKey="woba" sortConfig={sortConfig} onSort={handleSort} />
-                              <StatTh label="조정득점창출력(추정)" sub="wRC+" tip="연도·리그 평균 대비 득점 생산력. 100 = 평균. 리그 기록 기반 추정치" sortKey="wrcPlus" sortConfig={sortConfig} onSort={handleSort} className="min-w-[110px]" />
-                              <StatTh label="볼삼비" sub="BB/K" tip="삼진 1개당 볼넷 수" sortKey="bbk" sortConfig={sortConfig} onSort={handleSort} />
+                              <StatTh label="타석" sub="PA" tip="타격하러 들어선 모든 횟수" sortKey="pa" sortConfig={sortConfig} onSort={handleSort} dense />
+                              <StatTh label="타율" sub="AVG" tip="타수 대비 안타 비율" sortKey="avg" sortConfig={sortConfig} onSort={handleSort} dense />
+                              <StatTh label="출루율" sub="OBP" tip="살아 나간 비율" sortKey="obp" sortConfig={sortConfig} onSort={handleSort} dense />
+                              <StatTh label="장타율" sub="SLG" tip="장타력 지표" sortKey="slg" sortConfig={sortConfig} onSort={handleSort} dense />
+                              <StatTh label="출루+장타" sub="OPS" tip="출루율 + 장타율" sortKey="ops" sortConfig={sortConfig} onSort={handleSort} dense />
+                              <StatTh label="순장타율" sub="IsoP" tip="장타율 − 타율. 안타가 얼마나 멀리 갔는지(순수 장타력)" sortKey="isop" sortConfig={sortConfig} onSort={handleSort} dense />
+                              <StatTh label="인플레이 타율" sub="BABIP" tip="홈런·삼진 제외, 인플레이된 타구가 안타가 된 비율. 높으면 운이 좋았을 수 있음" sortKey="babip" sortConfig={sortConfig} onSort={handleSort} dense />
+                              <StatTh label="가중출루율(추정)" sub="wOBA" tip="안타 종류·볼넷에 가중치를 둔 출루 지표. 리그 기록 기반 추정치" sortKey="woba" sortConfig={sortConfig} onSort={handleSort} dense />
+                              <StatTh label="조정득점창출력(추정)" sub="wRC+" tip="연도·리그 평균 대비 득점 생산력. 100 = 평균. 리그 기록 기반 추정치" sortKey="wrcPlus" sortConfig={sortConfig} onSort={handleSort} className="min-w-[110px]" dense />
+                              <StatTh label="볼삼비" sub="BB/K" tip="삼진 1개당 볼넷 수" sortKey="bbk" sortConfig={sortConfig} onSort={handleSort} dense />
                             </>
                           ) : (
                             <>
-                              <StatTh label="타수" sub="AB" tip="볼넷·사구·희생을 뺀 실제 타격 횟수" sortKey="ab" sortConfig={sortConfig} onSort={handleSort} />
-                              <StatTh label="안타" sub="H" tip="모든 안타 합계" sortKey="h" sortConfig={sortConfig} onSort={handleSort} />
-                              <StatTh label="2루타" sub="2B" tip="2루까지 진루한 안타" sortKey="d2" sortConfig={sortConfig} onSort={handleSort} />
-                              <StatTh label="3루타" sub="3B" tip="3루까지 진루한 안타" sortKey="d3" sortConfig={sortConfig} onSort={handleSort} />
-                              <StatTh label="통합홈런" sub="HR" tip="장외홈런 + G홈런 합계" sortKey="hr" sortConfig={sortConfig} onSort={handleSort} />
-                              <StatTh label="장외홈런" sub="OTF" tip="담장을 넘긴 장외홈런 (스코어북 실측 연도 구분)" sortKey="hrOtf" sortConfig={sortConfig} onSort={handleSort} />
-                              <StatTh label="G홈런" sub="ITPHR" tip="그라운드 홈런 (스코어북 G홈·4G 실측 연도 구분)" sortKey="hrG" sortConfig={sortConfig} onSort={handleSort} />
-                              <StatTh label="타점" sub="RBI" tip="내 타격으로 들어온 점수" sortKey="rbi" sortConfig={sortConfig} onSort={handleSort} />
-                              <StatTh label="득점" sub="R" tip="내가 직접 홈을 밟은 점수" sortKey="r" sortConfig={sortConfig} onSort={handleSort} />
-                              <StatTh label="도루" sub="SB" tip="도루 성공 수" sortKey="sb" sortConfig={sortConfig} onSort={handleSort} />
-                              <StatTh label="볼넷" sub="BB" tip="볼 4개로 1루 진출" sortKey="bb" sortConfig={sortConfig} onSort={handleSort} />
-                              <StatTh label="사구" sub="HBP" tip="몸에 맞는 공으로 진출" sortKey="hbp" sortConfig={sortConfig} onSort={handleSort} />
-                              <StatTh label="삼진" sub="SO" tip="삼진 아웃 수" sortKey="so" sortConfig={sortConfig} onSort={handleSort} />
-                              <StatTh label="타율" sub="AVG" tip="타수 대비 안타 비율" sortKey="avg" sortConfig={sortConfig} onSort={handleSort} />
-                              <StatTh label="출루율" sub="OBP" tip="살아 나간 비율" sortKey="obp" sortConfig={sortConfig} onSort={handleSort} />
-                              <StatTh label="장타율" sub="SLG" tip="장타력 지표" sortKey="slg" sortConfig={sortConfig} onSort={handleSort} />
-                              <StatTh label="출루+장타" sub="OPS" tip="출루율 + 장타율" sortKey="ops" sortConfig={sortConfig} onSort={handleSort} className="min-w-[100px] px-3" />
-                              <StatTh label="타석" sub="PA" tip="타격하러 들어선 모든 횟수" sortKey="pa" sortConfig={sortConfig} onSort={handleSort} />
-                              <StatTh label="총루타" sub="TB" tip="1루=1, 2루=2, 3루=3, 홈런=4 합산 루타" sortKey="tb" sortConfig={sortConfig} onSort={handleSort} />
-                              <StatTh label="볼삼비" sub="BB/K" tip="삼진 1개당 볼넷 수" sortKey="bbk" sortConfig={sortConfig} onSort={handleSort} />
+                              <StatTh label="타수" sub="AB" tip="볼넷·사구·희생을 뺀 실제 타격 횟수" sortKey="ab" sortConfig={sortConfig} onSort={handleSort} dense />
+                              <StatTh label="안타" sub="H" tip="모든 안타 합계" sortKey="h" sortConfig={sortConfig} onSort={handleSort} dense />
+                              <StatTh label="2루타" sub="2B" tip="2루까지 진루한 안타" sortKey="d2" sortConfig={sortConfig} onSort={handleSort} dense />
+                              <StatTh label="3루타" sub="3B" tip="3루까지 진루한 안타" sortKey="d3" sortConfig={sortConfig} onSort={handleSort} dense />
+                              <StatTh label="통합홈런" sub="HR" tip="장외홈런 + G홈런 합계" sortKey="hr" sortConfig={sortConfig} onSort={handleSort} dense />
+                              <StatTh label="장외홈런" sub="OTF" tip="담장을 넘긴 장외홈런 (스코어북 실측 연도 구분)" sortKey="hrOtf" sortConfig={sortConfig} onSort={handleSort} dense />
+                              <StatTh label="G홈런" sub="ITPHR" tip="그라운드 홈런 (스코어북 G홈·4G 실측 연도 구분)" sortKey="hrG" sortConfig={sortConfig} onSort={handleSort} dense />
+                              <StatTh label="타점" sub="RBI" tip="내 타격으로 들어온 점수" sortKey="rbi" sortConfig={sortConfig} onSort={handleSort} dense />
+                              <StatTh label="득점" sub="R" tip="내가 직접 홈을 밟은 점수" sortKey="r" sortConfig={sortConfig} onSort={handleSort} dense />
+                              <StatTh label="도루" sub="SB" tip="도루 성공 수" sortKey="sb" sortConfig={sortConfig} onSort={handleSort} dense />
+                              <StatTh label="볼넷" sub="BB" tip="볼 4개로 1루 진출" sortKey="bb" sortConfig={sortConfig} onSort={handleSort} dense />
+                              <StatTh label="사구" sub="HBP" tip="몸에 맞는 공으로 진출" sortKey="hbp" sortConfig={sortConfig} onSort={handleSort} dense />
+                              <StatTh label="삼진" sub="SO" tip="삼진 아웃 수" sortKey="so" sortConfig={sortConfig} onSort={handleSort} dense />
+                              <StatTh label="타율" sub="AVG" tip="타수 대비 안타 비율" sortKey="avg" sortConfig={sortConfig} onSort={handleSort} dense />
+                              <StatTh label="출루율" sub="OBP" tip="살아 나간 비율" sortKey="obp" sortConfig={sortConfig} onSort={handleSort} dense />
+                              <StatTh label="장타율" sub="SLG" tip="장타력 지표" sortKey="slg" sortConfig={sortConfig} onSort={handleSort} dense />
+                              <StatTh label="출루+장타" sub="OPS" tip="출루율 + 장타율" sortKey="ops" sortConfig={sortConfig} onSort={handleSort} className="min-w-[100px] px-3" dense />
+                              <StatTh label="타석" sub="PA" tip="타격하러 들어선 모든 횟수" sortKey="pa" sortConfig={sortConfig} onSort={handleSort} dense />
+                              <StatTh label="총루타" sub="TB" tip="1루=1, 2루=2, 3루=3, 홈런=4 합산 루타" sortKey="tb" sortConfig={sortConfig} onSort={handleSort} dense />
+                              <StatTh label="볼삼비" sub="BB/K" tip="삼진 1개당 볼넷 수" sortKey="bbk" sortConfig={sortConfig} onSort={handleSort} dense />
                             </>
                           )
                         ) : tableDetailMode === 'basic' ? (
                           <>
-                            <StatTh label="승-패-세" sub="W-L-SV" tip="승리 - 패배 - 세이브" sortKey="w" sortConfig={sortConfig} onSort={handleSort} align="center" />
-                            <StatTh label="이닝" sub="IP" tip="던진 이닝 수 (.1=1/3, .2=2/3)" sortKey="outs" sortConfig={sortConfig} onSort={handleSort} />
-                            <StatTh label="탈삼진" sub="SO" tip="삼진으로 잡은 아웃 수" sortKey="so" sortConfig={sortConfig} onSort={handleSort} />
-                            <StatTh label={`평균자책(${eraBasis}회)`} sub="ERA" tip={`${eraBasis}이닝 기준 평균 내주는 자책점 (낮을수록 우수)`} sortKey="eraSafe" sortConfig={sortConfig} onSort={handleSort} className="min-w-[135px] px-4" />
-                            <StatTh label="이닝당 주자" sub="WHIP" tip="1이닝당 안타+볼넷 허용 수 (낮을수록 안정적)" sortKey="whipSafe" sortConfig={sortConfig} onSort={handleSort} />
-                            <StatTh label="7이닝 삼진" sub="K/7" tip="원주 7이닝 환산 탈삼진 수" sortKey="k7" sortConfig={sortConfig} onSort={handleSort} />
-                            <StatTh label="9이닝 삼진" sub="K/9" tip="9이닝 환산 탈삼진 수" sortKey="k9Safe" sortConfig={sortConfig} onSort={handleSort} />
+                            <StatTh label="승-패-세" sub="W-L-SV" tip="승리 - 패배 - 세이브" sortKey="w" sortConfig={sortConfig} onSort={handleSort} align="center" dense />
+                            <StatTh label="이닝" sub="IP" tip="던진 이닝 수 (.1=1/3, .2=2/3)" sortKey="outs" sortConfig={sortConfig} onSort={handleSort} dense />
+                            <StatTh label="탈삼진" sub="SO" tip="삼진으로 잡은 아웃 수" sortKey="so" sortConfig={sortConfig} onSort={handleSort} dense />
+                            <StatTh label={`평균자책(${eraBasis}회)`} sub="ERA" tip={`${eraBasis}이닝 기준 평균 내주는 자책점 (낮을수록 우수)`} sortKey="eraSafe" sortConfig={sortConfig} onSort={handleSort} className="min-w-[135px] px-4" dense />
+                            <StatTh label="이닝당 주자" sub="WHIP" tip="1이닝당 안타+볼넷 허용 수 (낮을수록 안정적)" sortKey="whipSafe" sortConfig={sortConfig} onSort={handleSort} dense />
+                            <StatTh label="7이닝 삼진" sub="K/7" tip="원주 7이닝 환산 탈삼진 수" sortKey="k7" sortConfig={sortConfig} onSort={handleSort} dense />
+                            <StatTh label="9이닝 삼진" sub="K/9" tip="9이닝 환산 탈삼진 수" sortKey="k9Safe" sortConfig={sortConfig} onSort={handleSort} dense />
                           </>
                         ) : tableDetailMode === 'saber' ? (
                           <>
-                            <StatTh label="이닝" sub="IP" tip="던진 이닝 수" sortKey="outs" sortConfig={sortConfig} onSort={handleSort} />
-                            <StatTh label={`평균자책(${eraBasis}회)`} sub="ERA" tip={`${eraBasis}이닝 기준 자책점`} sortKey="eraSafe" sortConfig={sortConfig} onSort={handleSort} />
-                            <StatTh label="FIP(참고)" sub="FIP" tip="홈런·볼넷·사구·탈삼진 기반 참고 지표 (MLB 상수·리그 평균 ERA 보정, 안타·장타 허용 미반영)" sortKey="fip" sortConfig={sortConfig} onSort={handleSort} />
-                            <StatTh label="ERA−(참고)" sub="ERA−" tip="연도·리그 평균(100) 대비 실점 비율. 낮을수록 우수 (통산은 이닝 가중 기대자책 기준)" sortKey="eraMinus" sortConfig={sortConfig} onSort={handleSort} />
-                            <StatTh label="삼진−볼넷%" sub="K%−BB%" tip="상대 타자 대비 탈삼진율에서 볼넷율을 뺀 지표" sortKey="kPctMinusBbPct" sortConfig={sortConfig} onSort={handleSort} />
-                            <StatTh label="삼진/볼넷" sub="K/BB" tip="볼넷 1개당 탈삼진 수 (볼넷 0이면 —)" sortKey="kbbSafe" sortConfig={sortConfig} onSort={handleSort} />
-                            <StatTh label="이닝당 투구수" sub="P/IP" tip="1이닝당 평균 투구 수 (투구수 미기록 시 —)" sortKey="pPerIp" sortConfig={sortConfig} onSort={handleSort} />
-                            <StatTh label="타자당 투구수" sub="P/BF" tip="상대 타자 1명당 평균 투구 수" sortKey="pPerBf" sortConfig={sortConfig} onSort={handleSort} />
-                            <StatTh label="피출루율" sub="OBA" tip="피안타·볼넷·사구 허용 비율 (원천 희비 미포함 시 희비 미반영 근사)" sortKey="oba" sortConfig={sortConfig} onSort={handleSort} />
-                            <StatTh label="피안타율" sub="BAA" tip="피타수 대비 피안타 비율" sortKey="baa" sortConfig={sortConfig} onSort={handleSort} />
-                            <StatTh label="인플레이 피안타율" sub="피BABIP" tip="홈런·삼진 제외 인플레이 타구가 안타로 연결된 비율 (희비 미포함 시 희비 미반영)" sortKey="babipAgainst" sortConfig={sortConfig} onSort={handleSort} />
-                            <StatTh label="비자책 비율" sub="비자책%" tip="총 실점 중 자책점을 제외한 비율 (실점 0이면 —)" sortKey="unearnedRatio" sortConfig={sortConfig} onSort={handleSort} />
-                            <StatTh label={`${eraBasis}이닝당 폭투`} sub={`WP/${eraBasis}`} tip={`${eraBasis}이닝 환산 폭투 수`} sortKey="wpPerBasis" sortConfig={sortConfig} onSort={handleSort} />
+                            <StatTh label="이닝" sub="IP" tip="던진 이닝 수" sortKey="outs" sortConfig={sortConfig} onSort={handleSort} dense />
+                            <StatTh label={`평균자책(${eraBasis}회)`} sub="ERA" tip={`${eraBasis}이닝 기준 자책점`} sortKey="eraSafe" sortConfig={sortConfig} onSort={handleSort} dense />
+                            <StatTh label="FIP(참고)" sub="FIP" tip="홈런·볼넷·사구·탈삼진 기반 참고 지표 (MLB 상수·리그 평균 ERA 보정, 안타·장타 허용 미반영)" sortKey="fip" sortConfig={sortConfig} onSort={handleSort} dense />
+                            <StatTh label="ERA−(참고)" sub="ERA−" tip="연도·리그 평균(100) 대비 실점 비율. 낮을수록 우수 (통산은 이닝 가중 기대자책 기준)" sortKey="eraMinus" sortConfig={sortConfig} onSort={handleSort} dense />
+                            <StatTh label="삼진−볼넷%" sub="K%−BB%" tip="상대 타자 대비 탈삼진율에서 볼넷율을 뺀 지표" sortKey="kPctMinusBbPct" sortConfig={sortConfig} onSort={handleSort} dense />
+                            <StatTh label="삼진/볼넷" sub="K/BB" tip="볼넷 1개당 탈삼진 수 (볼넷 0이면 —)" sortKey="kbbSafe" sortConfig={sortConfig} onSort={handleSort} dense />
+                            <StatTh label="이닝당 투구수" sub="P/IP" tip="1이닝당 평균 투구 수 (투구수 미기록 시 —)" sortKey="pPerIp" sortConfig={sortConfig} onSort={handleSort} dense />
+                            <StatTh label="타자당 투구수" sub="P/BF" tip="상대 타자 1명당 평균 투구 수" sortKey="pPerBf" sortConfig={sortConfig} onSort={handleSort} dense />
+                            <StatTh label="피출루율" sub="OBA" tip="피안타·볼넷·사구 허용 비율 (원천 희비 미포함 시 희비 미반영 근사)" sortKey="oba" sortConfig={sortConfig} onSort={handleSort} dense />
+                            <StatTh label="피안타율" sub="BAA" tip="피타수 대비 피안타 비율" sortKey="baa" sortConfig={sortConfig} onSort={handleSort} dense />
+                            <StatTh label="인플레이 피안타율" sub="피BABIP" tip="홈런·삼진 제외 인플레이 타구가 안타로 연결된 비율 (희비 미포함 시 희비 미반영)" sortKey="babipAgainst" sortConfig={sortConfig} onSort={handleSort} dense />
+                            <StatTh label="비자책 비율" sub="비자책%" tip="총 실점 중 자책점을 제외한 비율 (실점 0이면 —)" sortKey="unearnedRatio" sortConfig={sortConfig} onSort={handleSort} dense />
+                            <StatTh label={`${eraBasis}이닝당 폭투`} sub={`WP/${eraBasis}`} tip={`${eraBasis}이닝 환산 폭투 수`} sortKey="wpPerBasis" sortConfig={sortConfig} onSort={handleSort} dense />
                           </>
                         ) : (
                           <>
-                            <StatTh label="승" sub="W" tip="승리 횟수" sortKey="w" sortConfig={sortConfig} onSort={handleSort} />
-                            <StatTh label="패" sub="L" tip="패배 횟수" sortKey="l" sortConfig={sortConfig} onSort={handleSort} />
-                            <StatTh label="세이브" sub="SV" tip="경기 마무리 성공" sortKey="sv" sortConfig={sortConfig} onSort={handleSort} />
-                            <StatTh label="홀드" sub="HLD" tip="리드를 지키고 마운드 인계" sortKey="hld" sortConfig={sortConfig} onSort={handleSort} />
-                            <StatTh label="이닝" sub="IP" tip="던진 이닝 수" sortKey="outs" sortConfig={sortConfig} onSort={handleSort} />
-                            <StatTh label="상대타자" sub="BF" tip="상대한 총 타자 수" sortKey="bfTotal" sortConfig={sortConfig} onSort={handleSort} />
-                            <StatTh label="투구수" sub="NP" tip="던진 총 투구 수" sortKey="npTotal" sortConfig={sortConfig} onSort={handleSort} />
-                            <StatTh label="피안타" sub="H" tip="허용한 안타 수" sortKey="h" sortConfig={sortConfig} onSort={handleSort} />
-                            <StatTh label="피홈런" sub="HR" tip="허용한 홈런 수" sortKey="hr" sortConfig={sortConfig} onSort={handleSort} />
-                            <StatTh label="실점" sub="R" tip="실책 포함 총 실점" sortKey="r" sortConfig={sortConfig} onSort={handleSort} />
-                            <StatTh label="자책" sub="ER" tip="투수 책임 실점" sortKey="er" sortConfig={sortConfig} onSort={handleSort} />
-                            <StatTh label="볼넷" sub="BB" tip="허용한 볼넷 수" sortKey="bb" sortConfig={sortConfig} onSort={handleSort} />
-                            <StatTh label="사구" sub="HBP" tip="몸에 맞는 공 허용 수" sortKey="hbp" sortConfig={sortConfig} onSort={handleSort} />
-                            <StatTh label="탈삼진" sub="SO" tip="삼진 아웃 수" sortKey="so" sortConfig={sortConfig} onSort={handleSort} />
-                            <StatTh label="폭투" sub="WP" tip="포수가 잡지 못한 공" sortKey="wpTotal" sortConfig={sortConfig} onSort={handleSort} />
-                            <StatTh label="피안타율" sub="BAA" tip="피타수 대비 피안타 비율" sortKey="baa" sortConfig={sortConfig} onSort={handleSort} />
-                            <StatTh label={`평균자책(${eraBasis}회)`} sub="ERA" tip={`${eraBasis}이닝 기준 평균자책점`} sortKey="eraSafe" sortConfig={sortConfig} onSort={handleSort} className="min-w-[120px] px-3" />
-                            <StatTh label="이닝당 주자" sub="WHIP" tip="1이닝당 안타+볼넷 허용 수" sortKey="whipSafe" sortConfig={sortConfig} onSort={handleSort} />
-                            <StatTh label="7이닝 삼진" sub="K/7" tip="7이닝 환산 탈삼진" sortKey="k7" sortConfig={sortConfig} onSort={handleSort} />
-                            <StatTh label="9이닝 삼진" sub="K/9" tip="9이닝 환산 탈삼진" sortKey="k9Safe" sortConfig={sortConfig} onSort={handleSort} />
-                            <StatTh label="9이닝 볼넷" sub="BB/9" tip="9이닝 환산 볼넷 (낮을수록 제구 우수)" sortKey="bb9Safe" sortConfig={sortConfig} onSort={handleSort} />
+                            <StatTh label="승" sub="W" tip="승리 횟수" sortKey="w" sortConfig={sortConfig} onSort={handleSort} dense />
+                            <StatTh label="패" sub="L" tip="패배 횟수" sortKey="l" sortConfig={sortConfig} onSort={handleSort} dense />
+                            <StatTh label="세이브" sub="SV" tip="경기 마무리 성공" sortKey="sv" sortConfig={sortConfig} onSort={handleSort} dense />
+                            <StatTh label="홀드" sub="HLD" tip="리드를 지키고 마운드 인계" sortKey="hld" sortConfig={sortConfig} onSort={handleSort} dense />
+                            <StatTh label="이닝" sub="IP" tip="던진 이닝 수" sortKey="outs" sortConfig={sortConfig} onSort={handleSort} dense />
+                            <StatTh label="상대타자" sub="BF" tip="상대한 총 타자 수" sortKey="bfTotal" sortConfig={sortConfig} onSort={handleSort} dense />
+                            <StatTh label="투구수" sub="NP" tip="던진 총 투구 수" sortKey="npTotal" sortConfig={sortConfig} onSort={handleSort} dense />
+                            <StatTh label="피안타" sub="H" tip="허용한 안타 수" sortKey="h" sortConfig={sortConfig} onSort={handleSort} dense />
+                            <StatTh label="피홈런" sub="HR" tip="허용한 홈런 수" sortKey="hr" sortConfig={sortConfig} onSort={handleSort} dense />
+                            <StatTh label="실점" sub="R" tip="실책 포함 총 실점" sortKey="r" sortConfig={sortConfig} onSort={handleSort} dense />
+                            <StatTh label="자책" sub="ER" tip="투수 책임 실점" sortKey="er" sortConfig={sortConfig} onSort={handleSort} dense />
+                            <StatTh label="볼넷" sub="BB" tip="허용한 볼넷 수" sortKey="bb" sortConfig={sortConfig} onSort={handleSort} dense />
+                            <StatTh label="사구" sub="HBP" tip="몸에 맞는 공 허용 수" sortKey="hbp" sortConfig={sortConfig} onSort={handleSort} dense />
+                            <StatTh label="탈삼진" sub="SO" tip="삼진 아웃 수" sortKey="so" sortConfig={sortConfig} onSort={handleSort} dense />
+                            <StatTh label="폭투" sub="WP" tip="포수가 잡지 못한 공" sortKey="wpTotal" sortConfig={sortConfig} onSort={handleSort} dense />
+                            <StatTh label="피안타율" sub="BAA" tip="피타수 대비 피안타 비율" sortKey="baa" sortConfig={sortConfig} onSort={handleSort} dense />
+                            <StatTh label="평균자책" sub={`ERA · ${eraBasis}이닝`} tip={`${eraBasis}이닝 기준 평균자책점`} sortKey="eraSafe" sortConfig={sortConfig} onSort={handleSort} dense />
+                            <StatTh label="이닝당 주자" sub="WHIP" tip="1이닝당 안타+볼넷 허용 수" sortKey="whipSafe" sortConfig={sortConfig} onSort={handleSort} dense />
+                            <StatTh label="삼진/7" sub="K/7" tip="7이닝 환산 탈삼진" sortKey="k7" sortConfig={sortConfig} onSort={handleSort} dense />
+                            <StatTh label="삼진/9" sub="K/9" tip="9이닝 환산 탈삼진" sortKey="k9Safe" sortConfig={sortConfig} onSort={handleSort} dense />
+                            <StatTh label="볼넷/9" sub="BB/9" tip="9이닝 환산 볼넷 (낮을수록 제구 우수)" sortKey="bb9Safe" sortConfig={sortConfig} onSort={handleSort} dense />
                           </>
                         )}
                       </tr>
@@ -1365,7 +1374,7 @@ function LeaderboardView({
                                 <RankNumber rank={rank} />
                               </td>
 
-                              <td className="sticky-col sticky-col-edge left-[38px] sm:left-[52px] py-2.5 sm:py-3 px-2 sm:px-3 w-[140px] min-w-[140px] max-w-[156px] sm:w-auto sm:min-w-[220px] sm:max-w-none">
+                              <td className="sticky-col sticky-col-edge left-[38px] sm:left-[52px] py-2.5 sm:py-3 px-1 sm:px-2 w-[140px] min-w-[140px] max-w-[156px] sm:w-auto sm:min-w-[196px] sm:max-w-none">
                                 <div className="flex items-center gap-1 sm:gap-1.5 flex-wrap">
                                   <span className="font-bold text-white group-hover:text-brand-soft transition-colors whitespace-nowrap">
                                     {player.name}
@@ -1407,7 +1416,7 @@ function LeaderboardView({
                                 </div>
                               </td>
 
-                              <td className="hidden sm:table-cell py-3 px-2 text-center">
+                              <td className="hidden sm:table-cell py-3 px-1 text-center">
                                 <div className="inline-flex flex-col items-center gap-0.5" title={`티어 점수 ${tierScore}점 · 미국 스카우팅 ${scout2080}/80`}>
                                   <TierBadge tier={tier} size="sm" />
                                   <TierChangeBadge change={tierChangeFor(player.id, tier)} />
@@ -1417,14 +1426,14 @@ function LeaderboardView({
                                 </div>
                               </td>
 
-                              <td className="py-3 px-2.5 text-right font-mono text-ink-2 tabular-nums">{stats.g}</td>
+                              <td className="py-3 px-1 text-right font-mono text-ink-2 tabular-nums">{stats.g}</td>
 
                               {positionTab === 'BATTER' ? (
                                 tableDetailMode === 'basic' ? (
                                   <>
-                                    <td className="py-3 px-2.5 text-right font-mono text-ink-2 tabular-nums">{stats.pa}</td>
-                                    <td className="py-3 px-2.5 text-right font-mono text-slate-200 tabular-nums">{stats.h}</td>
-                                    <td className="py-3 px-2.5 text-right font-mono font-bold text-slate-200 tabular-nums">
+                                    <td className="py-3 px-1 text-right font-mono text-ink-2 tabular-nums">{stats.pa}</td>
+                                    <td className="py-3 px-1 text-right font-mono text-slate-200 tabular-nums">{stats.h}</td>
+                                    <td className="py-3 px-1 text-right font-mono font-bold text-slate-200 tabular-nums">
                                       <span>{stats.hr}</span>
                                       {/* 장외홈런이 1개 이상일 때만 무테 슬림 골드 텍스트 — 0이면 숫자만 깔끔하게 */}
                                       {(stats.hrOtf ?? 0) >= 1 && (
@@ -1433,11 +1442,11 @@ function LeaderboardView({
                                         </span>
                                       )}
                                     </td>
-                                    <td className="py-3 px-2.5 text-right font-mono text-ink-2 tabular-nums">{stats.rbi}</td>
-                                    <td className="py-3 px-2.5 text-right font-mono font-semibold text-white tabular-nums">{formatRate(stats.avg)}</td>
-                                    <td className="py-3 px-2.5 text-right font-mono text-ink-2 tabular-nums">{formatRate(stats.obp)}</td>
-                                    <td className="py-3 px-2.5 text-right font-mono text-ink-2 tabular-nums">{formatRate(stats.slg)}</td>
-                                    <td className="py-3 px-4 text-right">
+                                    <td className="py-3 px-1 text-right font-mono text-ink-2 tabular-nums">{stats.rbi}</td>
+                                    <td className="py-3 px-1 text-right font-mono font-semibold text-white tabular-nums">{formatRate(stats.avg)}</td>
+                                    <td className="py-3 px-1 text-right font-mono text-ink-2 tabular-nums">{formatRate(stats.obp)}</td>
+                                    <td className="py-3 px-1 text-right font-mono text-ink-2 tabular-nums">{formatRate(stats.slg)}</td>
+                                    <td className="py-3 px-1 text-right">
                                       <div className="flex flex-col items-end gap-1">
                                         <span className="font-mono font-bold text-slate-50 tabular-nums">{stats.ops.toFixed(3)}</span>
                                         <div className="w-20 h-1.5 bg-card-2 rounded-full overflow-hidden">
@@ -1448,51 +1457,51 @@ function LeaderboardView({
                                   </>
                                 ) : tableDetailMode === 'saber' ? (
                                   <>
-                                    <td className="py-3 px-2.5 text-right font-mono text-ink-2 tabular-nums">{stats.pa}</td>
-                                    <td className="py-3 px-2.5 text-right font-mono font-semibold text-white tabular-nums">{formatRate(stats.avg)}</td>
-                                    <td className="py-3 px-2.5 text-right font-mono text-ink-2 tabular-nums">{formatRate(stats.obp)}</td>
-                                    <td className="py-3 px-2.5 text-right font-mono text-ink-2 tabular-nums">{formatRate(stats.slg)}</td>
-                                    <td className="py-3 px-2.5 text-right font-mono font-bold text-slate-50 tabular-nums">{stats.ops.toFixed(3)}</td>
-                                    <td className="py-3 px-2.5 text-right font-mono text-slate-200 tabular-nums">{stats.isop == null ? '—' : formatRate(stats.isop)}</td>
-                                    <td className="py-3 px-2.5 text-right font-mono text-slate-200 tabular-nums">{stats.babip == null ? '—' : formatRate(stats.babip)}</td>
-                                    <td className="py-3 px-2.5 text-right font-mono text-slate-200 tabular-nums">{stats.woba == null ? '—' : formatRate(stats.woba)}</td>
-                                    <td className="py-3 px-2.5 text-right font-mono font-black text-brand-soft tabular-nums">{stats.wrcPlus == null ? '—' : Math.round(stats.wrcPlus)}</td>
-                                    <td className="py-3 px-2.5 text-right font-mono text-ink-2 tabular-nums">{stats.bbk.toFixed(2)}</td>
+                                    <td className="py-3 px-1 text-right font-mono text-ink-2 tabular-nums">{stats.pa}</td>
+                                    <td className="py-3 px-1 text-right font-mono font-semibold text-white tabular-nums">{formatRate(stats.avg)}</td>
+                                    <td className="py-3 px-1 text-right font-mono text-ink-2 tabular-nums">{formatRate(stats.obp)}</td>
+                                    <td className="py-3 px-1 text-right font-mono text-ink-2 tabular-nums">{formatRate(stats.slg)}</td>
+                                    <td className="py-3 px-1 text-right font-mono font-bold text-slate-50 tabular-nums">{stats.ops.toFixed(3)}</td>
+                                    <td className="py-3 px-1 text-right font-mono text-slate-200 tabular-nums">{stats.isop == null ? '—' : formatRate(stats.isop)}</td>
+                                    <td className="py-3 px-1 text-right font-mono text-slate-200 tabular-nums">{stats.babip == null ? '—' : formatRate(stats.babip)}</td>
+                                    <td className="py-3 px-1 text-right font-mono text-slate-200 tabular-nums">{stats.woba == null ? '—' : formatRate(stats.woba)}</td>
+                                    <td className="py-3 px-1 text-right font-mono font-black text-brand-soft tabular-nums">{stats.wrcPlus == null ? '—' : Math.round(stats.wrcPlus)}</td>
+                                    <td className="py-3 px-1 text-right font-mono text-ink-2 tabular-nums">{stats.bbk.toFixed(2)}</td>
                                   </>
                                 ) : (
                                   <>
-                                    <td className="py-3 px-2.5 text-right font-mono text-ink-3 tabular-nums">{stats.ab}</td>
-                                    <td className="py-3 px-2.5 text-right font-mono font-semibold text-slate-100 tabular-nums">{stats.h}</td>
-                                    <td className="py-3 px-2.5 text-right font-mono text-ink-2 tabular-nums">{stats.d2}</td>
-                                    <td className="py-3 px-2.5 text-right font-mono text-ink-2 tabular-nums">{stats.d3}</td>
-                                    <td className="py-3 px-2.5 text-right font-mono font-bold text-amber-200 tabular-nums">{stats.hr}</td>
-                                    <td className="py-3 px-2.5 text-right font-mono text-rose-300 tabular-nums">{stats.hrOtf == null ? '—' : stats.hrOtf}</td>
-                                    <td className="py-3 px-2.5 text-right font-mono text-teal-300 tabular-nums">{stats.hrG == null ? '—' : stats.hrG}</td>
-                                    <td className="py-3 px-2.5 text-right font-mono text-slate-200 tabular-nums">{stats.rbi}</td>
-                                    <td className="py-3 px-2.5 text-right font-mono text-ink-2 tabular-nums">{stats.r}</td>
-                                    <td className="py-3 px-2.5 text-right font-mono text-cyan-300 tabular-nums">{stats.sb}</td>
-                                    <td className="py-3 px-2.5 text-right font-mono text-emerald-300 tabular-nums">{stats.bb}</td>
-                                    <td className="py-3 px-2.5 text-right font-mono text-ink-3 tabular-nums">{stats.hbp}</td>
-                                    <td className="py-3 px-2.5 text-right font-mono text-ink-3 tabular-nums">{stats.so}</td>
-                                    <td className="py-3 px-2.5 text-right font-mono font-semibold text-white tabular-nums">{formatRate(stats.avg)}</td>
-                                    <td className="py-3 px-2.5 text-right font-mono text-ink-2 tabular-nums">{formatRate(stats.obp)}</td>
-                                    <td className="py-3 px-2.5 text-right font-mono text-ink-2 tabular-nums">{formatRate(stats.slg)}</td>
-                                    <td className="py-3 px-3 text-right font-mono font-bold text-slate-50 tabular-nums">{stats.ops.toFixed(3)}</td>
-                                    <td className="py-3 px-2.5 text-right font-mono text-ink-2 tabular-nums">{stats.pa}</td>
-                                    <td className="py-3 px-2.5 text-right font-mono text-sky-300 tabular-nums">{stats.tb}</td>
-                                    <td className="py-3 px-2.5 text-right font-mono text-ink-2 tabular-nums">{stats.bbk.toFixed(2)}</td>
+                                    <td className="py-3 px-1 text-right font-mono text-ink-3 tabular-nums">{stats.ab}</td>
+                                    <td className="py-3 px-1 text-right font-mono font-semibold text-slate-100 tabular-nums">{stats.h}</td>
+                                    <td className="py-3 px-1 text-right font-mono text-ink-2 tabular-nums">{stats.d2}</td>
+                                    <td className="py-3 px-1 text-right font-mono text-ink-2 tabular-nums">{stats.d3}</td>
+                                    <td className="py-3 px-1 text-right font-mono font-bold text-amber-200 tabular-nums">{stats.hr}</td>
+                                    <td className="py-3 px-1 text-right font-mono text-rose-300 tabular-nums">{stats.hrOtf == null ? '—' : stats.hrOtf}</td>
+                                    <td className="py-3 px-1 text-right font-mono text-teal-300 tabular-nums">{stats.hrG == null ? '—' : stats.hrG}</td>
+                                    <td className="py-3 px-1 text-right font-mono text-slate-200 tabular-nums">{stats.rbi}</td>
+                                    <td className="py-3 px-1 text-right font-mono text-ink-2 tabular-nums">{stats.r}</td>
+                                    <td className="py-3 px-1 text-right font-mono text-cyan-300 tabular-nums">{stats.sb}</td>
+                                    <td className="py-3 px-1 text-right font-mono text-emerald-300 tabular-nums">{stats.bb}</td>
+                                    <td className="py-3 px-1 text-right font-mono text-ink-3 tabular-nums">{stats.hbp}</td>
+                                    <td className="py-3 px-1 text-right font-mono text-ink-3 tabular-nums">{stats.so}</td>
+                                    <td className="py-3 px-1 text-right font-mono font-semibold text-white tabular-nums">{formatRate(stats.avg)}</td>
+                                    <td className="py-3 px-1 text-right font-mono text-ink-2 tabular-nums">{formatRate(stats.obp)}</td>
+                                    <td className="py-3 px-1 text-right font-mono text-ink-2 tabular-nums">{formatRate(stats.slg)}</td>
+                                    <td className="py-3 px-1 text-right font-mono font-bold text-slate-50 tabular-nums">{stats.ops.toFixed(3)}</td>
+                                    <td className="py-3 px-1 text-right font-mono text-ink-2 tabular-nums">{stats.pa}</td>
+                                    <td className="py-3 px-1 text-right font-mono text-sky-300 tabular-nums">{stats.tb}</td>
+                                    <td className="py-3 px-1 text-right font-mono text-ink-2 tabular-nums">{stats.bbk.toFixed(2)}</td>
                                   </>
                                 )
                               ) : tableDetailMode === 'basic' ? (
                                 <>
-                                  <td className="py-3 px-2.5 text-center font-mono whitespace-nowrap tabular-nums">
+                                  <td className="py-3 px-1 text-center font-mono whitespace-nowrap tabular-nums">
                                     <span className="text-emerald-400 font-bold">{stats.w}</span>-
                                     <span className="text-rose-400">{stats.l}</span>-
                                     <span className="text-sky-400">{stats.sv}</span>
                                   </td>
-                                  <td className="py-3 px-2.5 text-right font-mono font-semibold text-white tabular-nums">{stats.ipDisplay}</td>
-                                  <td className="py-3 px-2.5 text-right font-mono font-bold text-slate-200 tabular-nums">{stats.so}</td>
-                                  <td className="py-3 px-4 text-right">
+                                  <td className="py-3 px-1 text-right font-mono font-semibold text-white tabular-nums">{stats.ipDisplay}</td>
+                                  <td className="py-3 px-1 text-right font-mono font-bold text-slate-200 tabular-nums">{stats.so}</td>
+                                  <td className="py-3 px-1 text-right">
                                     <div className="flex flex-col items-end gap-1">
                                       <span className="font-mono font-bold text-gold-soft tabular-nums">{stats.eraSafe == null ? '—' : stats.eraSafe.toFixed(2)}</span>
                                       {stats.eraSafe != null && (
@@ -1505,49 +1514,49 @@ function LeaderboardView({
                                       )}
                                     </div>
                                   </td>
-                                  <td className="py-3 px-2.5 text-right font-mono text-slate-300 tabular-nums">{stats.whipSafe == null ? '—' : stats.whipSafe.toFixed(2)}</td>
-                                  <td className="py-3 px-2.5 text-right font-mono text-slate-300 tabular-nums">{stats.k7 == null ? '—' : stats.k7.toFixed(1)}</td>
-                                  <td className="py-3 px-2.5 text-right font-mono text-ink-2 tabular-nums">{stats.k9Safe == null ? '—' : stats.k9Safe.toFixed(1)}</td>
+                                  <td className="py-3 px-1 text-right font-mono text-slate-300 tabular-nums">{stats.whipSafe == null ? '—' : stats.whipSafe.toFixed(2)}</td>
+                                  <td className="py-3 px-1 text-right font-mono text-slate-300 tabular-nums">{stats.k7 == null ? '—' : stats.k7.toFixed(1)}</td>
+                                  <td className="py-3 px-1 text-right font-mono text-ink-2 tabular-nums">{stats.k9Safe == null ? '—' : stats.k9Safe.toFixed(1)}</td>
                                 </>
                               ) : tableDetailMode === 'saber' ? (
                                 <>
-                                  <td className="py-3 px-2.5 text-right font-mono font-semibold text-white tabular-nums">{stats.ipDisplay}</td>
-                                  <td className="py-3 px-2.5 text-right font-mono font-bold text-brand-soft tabular-nums">{stats.eraSafe == null ? '—' : stats.eraSafe.toFixed(2)}</td>
-                                  <td className="py-3 px-2.5 text-right font-mono font-bold text-amber-300 tabular-nums">{stats.fip == null ? '—' : stats.fip.toFixed(2)}</td>
-                                  <td className="py-3 px-2.5 text-right font-mono font-black text-cyan-300 tabular-nums">{stats.eraMinus == null ? '—' : Math.round(stats.eraMinus)}</td>
-                                  <td className="py-3 px-2.5 text-right font-mono text-emerald-300 tabular-nums">{stats.kPctMinusBbPct == null ? '—' : `${stats.kPctMinusBbPct >= 0 ? '+' : ''}${stats.kPctMinusBbPct.toFixed(1)}%`}</td>
-                                  <td className="py-3 px-2.5 text-right font-mono text-slate-200 tabular-nums">{stats.kbbSafe == null ? '—' : stats.kbbSafe.toFixed(2)}</td>
-                                  <td className="py-3 px-2.5 text-right font-mono text-slate-200 tabular-nums">{stats.pPerIp == null ? '—' : stats.pPerIp.toFixed(1)}</td>
-                                  <td className="py-3 px-2.5 text-right font-mono text-ink-2 tabular-nums">{stats.pPerBf == null ? '—' : stats.pPerBf.toFixed(2)}</td>
-                                  <td className="py-3 px-2.5 text-right font-mono text-slate-200 tabular-nums">{stats.oba == null ? '—' : formatRate(stats.oba)}</td>
-                                  <td className="py-3 px-2.5 text-right font-mono text-slate-200 tabular-nums">{stats.baa == null ? '—' : formatRate(stats.baa)}</td>
-                                  <td className="py-3 px-2.5 text-right font-mono text-slate-300 tabular-nums">{stats.babipAgainst == null ? '—' : formatRate(stats.babipAgainst)}</td>
-                                  <td className="py-3 px-2.5 text-right font-mono text-ink-2 tabular-nums">{stats.unearnedRatio == null ? '—' : `${(stats.unearnedRatio * 100).toFixed(1)}%`}</td>
-                                  <td className="py-3 px-2.5 text-right font-mono text-ink-2 tabular-nums">{stats.wpPerBasis == null ? '—' : stats.wpPerBasis.toFixed(2)}</td>
+                                  <td className="py-3 px-1 text-right font-mono font-semibold text-white tabular-nums">{stats.ipDisplay}</td>
+                                  <td className="py-3 px-1 text-right font-mono font-bold text-brand-soft tabular-nums">{stats.eraSafe == null ? '—' : stats.eraSafe.toFixed(2)}</td>
+                                  <td className="py-3 px-1 text-right font-mono font-bold text-amber-300 tabular-nums">{stats.fip == null ? '—' : stats.fip.toFixed(2)}</td>
+                                  <td className="py-3 px-1 text-right font-mono font-black text-cyan-300 tabular-nums">{stats.eraMinus == null ? '—' : Math.round(stats.eraMinus)}</td>
+                                  <td className="py-3 px-1 text-right font-mono text-emerald-300 tabular-nums">{stats.kPctMinusBbPct == null ? '—' : `${stats.kPctMinusBbPct >= 0 ? '+' : ''}${stats.kPctMinusBbPct.toFixed(1)}%`}</td>
+                                  <td className="py-3 px-1 text-right font-mono text-slate-200 tabular-nums">{stats.kbbSafe == null ? '—' : stats.kbbSafe.toFixed(2)}</td>
+                                  <td className="py-3 px-1 text-right font-mono text-slate-200 tabular-nums">{stats.pPerIp == null ? '—' : stats.pPerIp.toFixed(1)}</td>
+                                  <td className="py-3 px-1 text-right font-mono text-ink-2 tabular-nums">{stats.pPerBf == null ? '—' : stats.pPerBf.toFixed(2)}</td>
+                                  <td className="py-3 px-1 text-right font-mono text-slate-200 tabular-nums">{stats.oba == null ? '—' : formatRate(stats.oba)}</td>
+                                  <td className="py-3 px-1 text-right font-mono text-slate-200 tabular-nums">{stats.baa == null ? '—' : formatRate(stats.baa)}</td>
+                                  <td className="py-3 px-1 text-right font-mono text-slate-300 tabular-nums">{stats.babipAgainst == null ? '—' : formatRate(stats.babipAgainst)}</td>
+                                  <td className="py-3 px-1 text-right font-mono text-ink-2 tabular-nums">{stats.unearnedRatio == null ? '—' : `${(stats.unearnedRatio * 100).toFixed(1)}%`}</td>
+                                  <td className="py-3 px-1 text-right font-mono text-ink-2 tabular-nums">{stats.wpPerBasis == null ? '—' : stats.wpPerBasis.toFixed(2)}</td>
                                 </>
                               ) : (
                                 <>
-                                  <td className="py-3 px-2.5 text-right font-mono font-bold text-emerald-400 tabular-nums">{stats.w}</td>
-                                  <td className="py-3 px-2.5 text-right font-mono text-rose-400 tabular-nums">{stats.l}</td>
-                                  <td className="py-3 px-2.5 text-right font-mono text-sky-400 tabular-nums">{stats.sv}</td>
-                                  <td className="py-3 px-2.5 text-right font-mono text-slate-300 tabular-nums">{stats.hld}</td>
-                                  <td className="py-3 px-2.5 text-right font-mono font-semibold text-white tabular-nums">{stats.ipDisplay}</td>
-                                  <td className="py-3 px-2.5 text-right font-mono text-ink-2 tabular-nums">{stats.bfTotal == null ? '—' : stats.bfTotal}</td>
-                                  <td className="py-3 px-2.5 text-right font-mono text-ink-2 tabular-nums">{stats.npTotal == null ? '—' : stats.npTotal}</td>
-                                  <td className="py-3 px-2.5 text-right font-mono text-slate-300 tabular-nums">{stats.h}</td>
-                                  <td className="py-3 px-2.5 text-right font-mono text-ink-2 tabular-nums">{stats.hr}</td>
-                                  <td className="py-3 px-2.5 text-right font-mono text-slate-300 tabular-nums">{stats.r}</td>
-                                  <td className="py-3 px-2.5 text-right font-mono text-slate-200 tabular-nums">{stats.er}</td>
-                                  <td className="py-3 px-2.5 text-right font-mono text-slate-300 tabular-nums">{stats.bb}</td>
-                                  <td className="py-3 px-2.5 text-right font-mono text-ink-2 tabular-nums">{stats.hbp}</td>
-                                  <td className="py-3 px-2.5 text-right font-mono font-bold text-amber-200 tabular-nums">{stats.so}</td>
-                                  <td className="py-3 px-2.5 text-right font-mono text-ink-2 tabular-nums">{stats.wpTotal == null ? '—' : stats.wpTotal}</td>
-                                  <td className="py-3 px-2.5 text-right font-mono text-slate-200 tabular-nums">{stats.baa == null ? '—' : formatRate(stats.baa)}</td>
-                                  <td className="py-3 px-2.5 text-right font-mono font-black text-brand-soft tabular-nums">{stats.eraSafe == null ? '—' : stats.eraSafe.toFixed(2)}</td>
-                                  <td className="py-3 px-2.5 text-right font-mono text-slate-300 tabular-nums">{stats.whipSafe == null ? '—' : stats.whipSafe.toFixed(2)}</td>
-                                  <td className="py-3 px-2.5 text-right font-mono text-slate-300 tabular-nums">{stats.k7 == null ? '—' : stats.k7.toFixed(1)}</td>
-                                  <td className="py-3 px-2.5 text-right font-mono text-slate-300 tabular-nums">{stats.k9Safe == null ? '—' : stats.k9Safe.toFixed(1)}</td>
-                                  <td className="py-3 px-2.5 text-right font-mono text-ink-2 tabular-nums">{stats.bb9Safe == null ? '—' : stats.bb9Safe.toFixed(1)}</td>
+                                  <td className="py-3 px-1 text-right font-mono font-bold text-emerald-400 tabular-nums">{stats.w}</td>
+                                  <td className="py-3 px-1 text-right font-mono text-rose-400 tabular-nums">{stats.l}</td>
+                                  <td className="py-3 px-1 text-right font-mono text-sky-400 tabular-nums">{stats.sv}</td>
+                                  <td className="py-3 px-1 text-right font-mono text-slate-300 tabular-nums">{stats.hld}</td>
+                                  <td className="py-3 px-1 text-right font-mono font-semibold text-white tabular-nums">{stats.ipDisplay}</td>
+                                  <td className="py-3 px-1 text-right font-mono text-ink-2 tabular-nums">{stats.bfTotal == null ? '—' : stats.bfTotal}</td>
+                                  <td className="py-3 px-1 text-right font-mono text-ink-2 tabular-nums">{stats.npTotal == null ? '—' : stats.npTotal}</td>
+                                  <td className="py-3 px-1 text-right font-mono text-slate-300 tabular-nums">{stats.h}</td>
+                                  <td className="py-3 px-1 text-right font-mono text-ink-2 tabular-nums">{stats.hr}</td>
+                                  <td className="py-3 px-1 text-right font-mono text-slate-300 tabular-nums">{stats.r}</td>
+                                  <td className="py-3 px-1 text-right font-mono text-slate-200 tabular-nums">{stats.er}</td>
+                                  <td className="py-3 px-1 text-right font-mono text-slate-300 tabular-nums">{stats.bb}</td>
+                                  <td className="py-3 px-1 text-right font-mono text-ink-2 tabular-nums">{stats.hbp}</td>
+                                  <td className="py-3 px-1 text-right font-mono font-bold text-amber-200 tabular-nums">{stats.so}</td>
+                                  <td className="py-3 px-1 text-right font-mono text-ink-2 tabular-nums">{stats.wpTotal == null ? '—' : stats.wpTotal}</td>
+                                  <td className="py-3 px-1 text-right font-mono text-slate-200 tabular-nums">{stats.baa == null ? '—' : formatRate(stats.baa)}</td>
+                                  <td className="py-3 px-1 text-right font-mono font-black text-brand-soft tabular-nums">{stats.eraSafe == null ? '—' : stats.eraSafe.toFixed(2)}</td>
+                                  <td className="py-3 px-1 text-right font-mono text-slate-300 tabular-nums">{stats.whipSafe == null ? '—' : stats.whipSafe.toFixed(2)}</td>
+                                  <td className="py-3 px-1 text-right font-mono text-slate-300 tabular-nums">{stats.k7 == null ? '—' : stats.k7.toFixed(1)}</td>
+                                  <td className="py-3 px-1 text-right font-mono text-slate-300 tabular-nums">{stats.k9Safe == null ? '—' : stats.k9Safe.toFixed(1)}</td>
+                                  <td className="py-3 px-1 text-right font-mono text-ink-2 tabular-nums">{stats.bb9Safe == null ? '—' : stats.bb9Safe.toFixed(1)}</td>
                                 </>
                               )}
                             </tr>

@@ -248,6 +248,7 @@ export default function RecordsView({
         subtitleMobile="연도별 순위 · 역대 1위 · 통산 기록"
         hideChildrenOnMobile
         compactOnMobile
+        compactOnDesktop
       >
         <Pill tone="brand">원주시 사회인야구</Pill>
         <Pill>2008~2026</Pill>

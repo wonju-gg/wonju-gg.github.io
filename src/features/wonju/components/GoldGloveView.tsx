@@ -266,7 +266,7 @@ export default function GoldGloveView({ onOpenPlayer }: Props) {
         <div className="pointer-events-none absolute -top-24 left-1/2 -translate-x-1/2 w-[720px] max-w-[130%] h-64 rounded-full bg-amber-300/10 blur-3xl" />
         <div className="pointer-events-none absolute -bottom-24 left-1/2 -translate-x-1/2 w-[520px] max-w-[120%] h-48 rounded-full bg-emerald-500/10 blur-3xl" />
 
-        <div className="relative max-w-[1500px] mx-auto px-4 pt-3 pb-3 sm:pt-8 sm:pb-9">
+        <div className="relative max-w-[1500px] mx-auto px-4 pt-3 pb-3 sm:pt-4 sm:pb-5">
           <p className="text-[10px] sm:text-[11px] font-black tracking-[0.26em] text-amber-300/90">
             WONJU.GG · GOLDEN GLOVE AWARDS
           </p>

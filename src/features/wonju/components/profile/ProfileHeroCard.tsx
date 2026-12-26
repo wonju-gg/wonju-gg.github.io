@@ -139,6 +139,53 @@ export function ProfileHeroCard({
     : rawBasis.replace(" 공식", "");
   const scoreTip = `${tierDesc} · 티어 점수(W-Score) ${profileData.tierScore}점 · 스카우팅 ${profileData.scout2080}/80 · 표본 반영률(신뢰도) ${profileData.reliability}% · 티어 기준 ${tierBasisLabel}`;
 
+  // PC(lg+) 히어로 우측 핵심 요약 미니 3칸 — 이미 계산된 값만 그대로 출력한다 (계산식 변경 0).
+  // · 타자: 티어 점수 / OPS / 홈런  · 투수: 티어 점수 / ERA · 탈삼진
+  const isBatterHero = selectedPlayer.type === 'BATTER';
+  const heroStats = profileData.activeStats || {};
+  const ranked = profileData.tier !== 'UNRANKED';
+  const heroSummary: { label: string; value: string; sub: string; tone?: string }[] = isBatterHero
+    ? [
+        {
+          label: '티어 점수',
+          value: ranked ? String(profileData.tierScore) : '—',
+          sub: 'W-Score · 50이 평균',
+          tone: 'text-gold-soft'
+        },
+        {
+          label: 'OPS',
+          value: heroStats.ops != null ? Number(heroStats.ops).toFixed(3) : '—',
+          sub: '출루율 + 장타율',
+          tone: 'text-white'
+        },
+        {
+          label: '홈런',
+          value: heroStats.hr != null ? String(heroStats.hr) : '—',
+          sub: `타점 ${heroStats.rbi ?? 0} · 총루타 ${heroStats.tb ?? 0}`,
+          tone: 'text-white'
+        }
+      ]
+    : [
+        {
+          label: '티어 점수',
+          value: ranked ? String(profileData.tierScore) : '—',
+          sub: 'W-Score · 50이 평균',
+          tone: 'text-gold-soft'
+        },
+        {
+          label: `ERA (${eraBasis}이닝)`,
+          value: heroStats.era != null ? Number(heroStats.era).toFixed(2) : '—',
+          sub: '자책점 기준',
+          tone: 'text-white'
+        },
+        {
+          label: '탈삼진',
+          value: heroStats.so != null ? String(heroStats.so) : '—',
+          sub: heroStats.ipDisplay ? `이닝 ${heroStats.ipDisplay}` : `승-패-세 ${heroStats.w ?? 0}-${heroStats.l ?? 0}-${heroStats.sv ?? 0}`,
+          tone: 'text-white'
+        }
+      ];
+
   return (
     <section
       className={`dex-card-${profileData.tier} border rounded-2xl p-4 sm:p-5`}
@@ -217,6 +264,25 @@ export function ProfileHeroCard({
               </span>
             </div>
           )}
+        </div>
+
+        {/* PC(lg+) 히어로 우측 절반 — 핵심 요약 미니 3칸 (기존 값만 그대로 표시 · 모바일은 숨김) */}
+        <div
+          data-testid="profile-hero-summary"
+          className="hidden lg:grid lg:grid-cols-3 gap-2 xl:gap-3 shrink-0 self-stretch w-[330px] xl:w-[420px]"
+        >
+          {heroSummary.map((item) => (
+            <div
+              key={item.label}
+              className="rounded-xl bg-card-2/70 border border-line/70 px-3 py-3 min-w-0 flex flex-col justify-center"
+            >
+              <p className="text-[11px] font-semibold text-ink-3 leading-none truncate">{item.label}</p>
+              <p className={`mt-2 text-[28px] font-bold font-mono leading-none tracking-tight tabular-nums truncate ${item.tone || 'text-white'}`}>
+                {item.value}
+              </p>
+              <p className="mt-1.5 text-[10px] text-ink-3 leading-tight truncate">{item.sub}</p>
+            </div>
+          ))}
         </div>
       </div>
 

@@ -236,3 +236,77 @@ curl -i "$VITE_SUPABASE_URL/rest/v1/feedback?select=*" \
   또는 Table Editor에서 행 삭제.
 - **운영자만 내보내기**: Supabase Table Editor → `feedback` → Export CSV, 또는 SQL Editor에서
   `select * from public.feedback order by created_at desc;`
+
+---
+
+## 선택: 사이트 안 `🔒 관리자 전용 댓글 보기` 설정
+
+제보 모달 하단 구석의 **`🔒 관리자`** 링크를 누르면 열리는 관리자 로그인 화면으로
+사이트 안에서 바로 제보 목록을 확인(최신순 100건)하고 삭제할 수 있습니다.
+
+- 로그인은 **Supabase Auth(이메일 + 비밀번호)** 로만 하며, 비밀번호·`service_role` 키·관리자 토큰은
+  사이트 코드 어디에도 저장되지 않습니다.
+- 액세스 토큰은 브라우저 탭의 **`sessionStorage`** 에만 보관하므로 탭을 닫으면 자동으로 로그아웃되고,
+  `로그아웃` 버튼을 누르면 `/auth/v1/logout` 호출과 함께 `sessionStorage` 를 즉시 비웁니다.
+- 실제 **조회(SELECT)·삭제(DELETE) 권한**은 전적으로 아래 Supabase **RLS 정책**이 강제합니다.
+  (정책이 없으면 로그인에 성공해도 목록이 비어 보이거나
+  `"관리자 권한이 없거나 아직 관리자 RLS 정책이 적용되지 않았어요"` 안내가 표시됩니다.)
+
+### 1) 관리자 계정 만들기
+
+Supabase 대시보드 → **Authentication → Users → Add user → Create new user**
+
+- Email: `hopedad.0604@gmail.com`
+- Password: 원하는 강력한 비밀번호 (사이트 코드·문서에는 적지 않습니다)
+- **Auto Confirm User** 체크 ✅ (체크하지 않으면 이메일 확인 전까지 로그인이 거부됩니다)
+
+### 2) 관리자 전용 RLS SQL 실행
+
+**SQL Editor → New query** 에 아래 SQL 전체를 붙여넣고 **Run**.
+
+```sql
+grant select, delete on table public.feedback to authenticated;
+
+drop policy if exists "feedback_select_admin" on public.feedback;
+create policy "feedback_select_admin"
+  on public.feedback for select
+  to authenticated
+  using ((auth.jwt() ->> 'email') = 'hopedad.0604@gmail.com');
+
+drop policy if exists "feedback_delete_admin" on public.feedback;
+create policy "feedback_delete_admin"
+  on public.feedback for delete
+  to authenticated
+  using ((auth.jwt() ->> 'email') = 'hopedad.0604@gmail.com');
+```
+
+> ✅ `anon`(일반 방문자) 역할에는 여전히 INSERT 외 권한이 없습니다. 위 정책은 `authenticated` 역할
+> 중에서도 JWT 의 이메일이 운영자 계정과 정확히 같을 때만 적용됩니다.
+
+### 3) 확인
+
+```sql
+-- 정책: feedback_insert_anon / feedback_select_admin / feedback_delete_admin 3개가 나오면 정상
+select policyname, cmd, roles
+from pg_policies
+where schemaname = 'public' and tablename = 'feedback';
+
+-- 권한: authenticated 는 SELECT·DELETE 가능(true), anon 은 그대로 불가(false)
+select
+  has_table_privilege('authenticated', 'public.feedback', 'SELECT') as auth_select,   -- true
+  has_table_privilege('authenticated', 'public.feedback', 'DELETE') as auth_delete,   -- true
+  has_table_privilege('anon', 'public.feedback', 'SELECT')          as anon_select,   -- false
+  has_table_privilege('anon', 'public.feedback', 'DELETE')          as anon_delete;   -- false
+```
+
+그다음 https://wonju-gg.github.io/ 에서 오른쪽 아래 **「개선 제보」** → 모달 하단의 **`🔒 관리자`** →
+관리자 이메일·비밀번호 입력 → **로그인** → **`관리자 전용 제보함`** 에 제보가 보이면 성공입니다.
+
+### 문제가 생기면 (관리자 화면)
+
+- **`이메일 또는 비밀번호가 올바르지 않아요`**: Authentication → Users 에서 이메일·비밀번호를 확인하고,
+  `Auto Confirm User` 가 체크돼 있는지(또는 Confirm email 완료 상태인지) 확인하세요.
+- **목록이 비어 보이거나 `관리자 권한이 없거나 아직 관리자 RLS 정책이 적용되지 않았어요`**:
+  위 2) SQL 이 실행됐는지, 로그인한 계정의 이메일이 정책의 이메일과 정확히 같은지 확인하세요.
+- **`로그인이 만료됐어요`**: 탭을 닫으면 세션이 사라집니다. 다시 로그인하세요.
+- **관리자 화면을 끄고 싶을 때**: 프론트엔드(`FeedbackModal.tsx`)에서 `🔒 관리자` 링크만 제거하면 됩니다.

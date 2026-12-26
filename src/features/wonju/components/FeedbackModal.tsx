@@ -1,22 +1,31 @@
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   AlertCircle,
   CheckCircle2,
+  Loader2,
   Lock,
+  LogIn,
+  LogOut,
   MessageSquarePlus,
+  RefreshCw,
   Send,
+  ShieldCheck,
+  Trash2,
   X,
 } from "lucide-react";
 
 // ============================================================================
 // 「개선 제보」 — 익명 · 비공개 제보함 (Supabase REST INSERT 전용)
-//   · 로그인 없이 누구나 익명으로 보낼 수 있고, 운영자만 Supabase 대시보드에서
-//     비공개로 확인한다. 공개 게시판(GitHub Discussions/Issues 등)으로는
-//     아무것도 노출하지 않는다.
+//   · 로그인 없이 누구나 익명으로 보낼 수 있고, 운영자만 비공개로 확인한다.
+//     공개 게시판(GitHub Discussions/Issues 등)으로는 아무것도 노출하지 않는다.
 //   · VITE_SUPABASE_URL + VITE_SUPABASE_ANON_KEY 가 설정되면
 //     POST /rest/v1/feedback (Prefer: return=minimal) 로 INSERT 만 호출한다.
-//     SELECT / UPDATE / DELETE 호출은 코드에 존재하지 않으며, DB RLS·권한에서도
-//     anon 역할은 INSERT 외 전부 차단한다(docs/feedback-supabase-setup.md).
+//   · 모달 하단 구석의 「🔒 관리자」 링크로 들어가는 관리자 화면만
+//     Supabase Auth(이메일+비밀번호)로 로그인해 제보 목록 조회·삭제를 한다.
+//     - 비밀번호·service_role 키·관리자 이메일·토큰은 코드에 하드코딩하지 않는다.
+//     - 액세스 토큰은 sessionStorage 에만 저장한다(탭을 닫으면 자동 로그아웃).
+//     - 실제 SELECT/DELETE 권한은 전적으로 Supabase RLS 정책이 강제한다
+//       (docs/feedback-supabase-setup.md 의 관리자 RLS SQL 참고).
 //   · 키가 아직 없으면 「제보 수신함 연결 준비 중」 안내만 표시하고
 //     콘솔 오류 없이 조용히 동작한다.
 // ============================================================================
@@ -31,6 +40,10 @@ const MAX_MESSAGE = 1000;
 const MIN_MESSAGE = 2;
 const MAX_CONTACT = 80;
 const MAX_PAGE_URL = 500;
+const ADMIN_LIST_LIMIT = 100;
+const ADMIN_SESSION_KEY = "wonju-gg-feedback-admin-session";
+const ADMIN_PERMISSION_MESSAGE =
+  "관리자 권한이 없거나 아직 관리자 RLS 정책이 적용되지 않았어요";
 
 const CONFIGURED = Boolean(SUPABASE_URL && SUPABASE_ANON_KEY);
 
@@ -43,10 +56,217 @@ const CATEGORIES: { id: Category; label: string; emoji: string }[] = [
   { id: "other", label: "기타", emoji: "💬" },
 ];
 
+const CATEGORY_BADGE: Record<Category, string> = {
+  bug: "bg-rose-500/15 border-rose-400/40 text-rose-200",
+  data: "bg-sky-500/15 border-sky-400/40 text-sky-200",
+  idea: "bg-amber-500/15 border-amber-400/40 text-amber-200",
+  other: "bg-white/5 border-white/15 text-ink-2",
+};
+
+function categoryMeta(id: string): {
+  id: Category;
+  label: string;
+  emoji: string;
+} {
+  return CATEGORIES.find((c) => c.id === id) ?? CATEGORIES[3];
+}
+
+// ── 관리자 세션 (sessionStorage 전용) ─────────────────────────────────────
+
+type AdminSession = {
+  accessToken: string;
+  refreshToken: string;
+  expiresAt: number;
+};
+
+type FeedbackRow = {
+  id: string;
+  category: string;
+  message: string;
+  contact: string | null;
+  page_url: string | null;
+  created_at: string;
+};
+
+class AdminApiError extends Error {
+  status: number;
+  constructor(message: string, status = 0) {
+    super(message);
+    this.name = "AdminApiError";
+    this.status = status;
+  }
+}
+
+function sessionFromTokenResponse(data: unknown): AdminSession | null {
+  if (!data || typeof data !== "object") return null;
+  const d = data as Record<string, unknown>;
+  if (typeof d.access_token !== "string" || !d.access_token) return null;
+  const expiresIn =
+    typeof d.expires_in === "number" && d.expires_in > 0 ? d.expires_in : 3600;
+  return {
+    accessToken: d.access_token,
+    refreshToken: typeof d.refresh_token === "string" ? d.refresh_token : "",
+    expiresAt: Date.now() + expiresIn * 1000,
+  };
+}
+
+function loadStoredSession(): AdminSession | null {
+  if (typeof window === "undefined") return null;
+  try {
+    const raw = window.sessionStorage.getItem(ADMIN_SESSION_KEY);
+    if (!raw) return null;
+    const p = JSON.parse(raw) as Partial<AdminSession> | null;
+    if (!p || typeof p.accessToken !== "string" || !p.accessToken) return null;
+    const session: AdminSession = {
+      accessToken: p.accessToken,
+      refreshToken: typeof p.refreshToken === "string" ? p.refreshToken : "",
+      expiresAt: typeof p.expiresAt === "number" ? p.expiresAt : 0,
+    };
+    if (session.expiresAt <= Date.now() + 5000 && !session.refreshToken) {
+      return null;
+    }
+    return session;
+  } catch {
+    return null;
+  }
+}
+
+function storeSession(session: AdminSession | null) {
+  if (typeof window === "undefined") return;
+  try {
+    if (session) {
+      window.sessionStorage.setItem(ADMIN_SESSION_KEY, JSON.stringify(session));
+    } else {
+      window.sessionStorage.removeItem(ADMIN_SESSION_KEY);
+    }
+  } catch {
+    // sessionStorage 를 막아 둔 환경(프라이빗 모드 등)에서는 저장만 건너뛴다.
+  }
+}
+
+async function requestPasswordLogin(
+  email: string,
+  password: string,
+): Promise<AdminSession> {
+  let res: Response;
+  try {
+    res = await fetch(`${SUPABASE_URL}/auth/v1/token?grant_type=password`, {
+      method: "POST",
+      headers: {
+        apikey: SUPABASE_ANON_KEY,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({ email, password }),
+    });
+  } catch {
+    throw new AdminApiError("네트워크 연결을 확인하고 다시 시도해 주세요.", 0);
+  }
+  if (!res.ok) {
+    if (res.status === 400 || res.status === 401 || res.status === 422) {
+      throw new AdminApiError(
+        "이메일 또는 비밀번호가 올바르지 않아요.",
+        res.status,
+      );
+    }
+    if (res.status === 429) {
+      throw new AdminApiError(
+        "로그인 시도가 너무 많아요. 잠시 후 다시 시도해 주세요.",
+        res.status,
+      );
+    }
+    throw new AdminApiError(
+      `로그인에 실패했어요. 잠시 후 다시 시도해 주세요. (HTTP ${res.status})`,
+      res.status,
+    );
+  }
+  const data = await res.json().catch(() => null);
+  const session = sessionFromTokenResponse(data);
+  if (!session) {
+    throw new AdminApiError(
+      "로그인 응답을 해석하지 못했어요. 잠시 후 다시 시도해 주세요.",
+      0,
+    );
+  }
+  return session;
+}
+
+async function requestRefresh(
+  refreshToken: string,
+): Promise<AdminSession | null> {
+  if (!refreshToken) return null;
+  try {
+    const res = await fetch(
+      `${SUPABASE_URL}/auth/v1/token?grant_type=refresh_token`,
+      {
+        method: "POST",
+        headers: {
+          apikey: SUPABASE_ANON_KEY,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({ refresh_token: refreshToken }),
+      },
+    );
+    if (!res.ok) return null;
+    const data = await res.json().catch(() => null);
+    return sessionFromTokenResponse(data);
+  } catch {
+    return null;
+  }
+}
+
+const KST_FORMATTER = new Intl.DateTimeFormat("en-CA", {
+  timeZone: "Asia/Seoul",
+  year: "numeric",
+  month: "2-digit",
+  day: "2-digit",
+  hour: "2-digit",
+  minute: "2-digit",
+  hourCycle: "h23",
+});
+
+function formatKst(iso: string): string {
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return iso;
+  const parts = KST_FORMATTER.formatToParts(d);
+  const get = (type: string) => parts.find((p) => p.type === type)?.value ?? "";
+  return `${get("year")}.${get("month")}.${get("day")} ${get("hour")}:${get("minute")}`;
+}
+
+function isHttpUrl(value: string): boolean {
+  try {
+    const url = new URL(value);
+    return url.protocol === "http:" || url.protocol === "https:";
+  } catch {
+    return false;
+  }
+}
+
+function normalizeRows(data: unknown[]): FeedbackRow[] {
+  const rows: FeedbackRow[] = [];
+  for (const item of data) {
+    if (!item || typeof item !== "object") continue;
+    const r = item as Record<string, unknown>;
+    if (typeof r.id !== "string" || typeof r.message !== "string") continue;
+    rows.push({
+      id: r.id,
+      category: typeof r.category === "string" ? r.category : "other",
+      message: r.message,
+      contact:
+        typeof r.contact === "string" && r.contact.trim() ? r.contact : null,
+      page_url:
+        typeof r.page_url === "string" && r.page_url.trim() ? r.page_url : null,
+      created_at: typeof r.created_at === "string" ? r.created_at : "",
+    });
+  }
+  return rows;
+}
+
 function currentPageUrl(): string {
   if (typeof window === "undefined") return "";
   return window.location.href.slice(0, MAX_PAGE_URL);
 }
+
+type Pane = "form" | "login" | "list";
 
 export default function FeedbackFab() {
   const [open, setOpen] = useState(false);
@@ -60,23 +280,44 @@ export default function FeedbackFab() {
       const diff = y - lastY;
       if (Math.abs(diff) < 8) return;
       lastY = y;
-      const atBottom = y + window.innerHeight >= document.documentElement.scrollHeight - 24;
+      const atBottom =
+        y + window.innerHeight >= document.documentElement.scrollHeight - 24;
       setFabHidden(diff > 0 && y > 80 && !atBottom);
       if (idleTimer) window.clearTimeout(idleTimer);
-      if (diff < 0) idleTimer = window.setTimeout(() => setFabHidden(false), 500);
+      if (diff < 0)
+        idleTimer = window.setTimeout(() => setFabHidden(false), 500);
     };
-    window.addEventListener('scroll', onScroll, { passive: true });
+    window.addEventListener("scroll", onScroll, { passive: true });
     return () => {
-      window.removeEventListener('scroll', onScroll);
+      window.removeEventListener("scroll", onScroll);
       if (idleTimer) window.clearTimeout(idleTimer);
     };
   }, []);
+
+  // ── 제보 작성(일반 방문자) 상태 ──
   const [category, setCategory] = useState<Category>("bug");
   const [message, setMessage] = useState("");
   const [contact, setContact] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [sent, setSent] = useState(false);
+
+  // ── 관리자 화면 상태 ──
+  const [pane, setPane] = useState<Pane>("form");
+  const [session, setSession] = useState<AdminSession | null>(null);
+  const sessionRef = useRef<AdminSession | null>(null);
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [loggingIn, setLoggingIn] = useState(false);
+  const [loginError, setLoginError] = useState<string | null>(null);
+  const [loginNotice, setLoginNotice] = useState<string | null>(null);
+  const [rows, setRows] = useState<FeedbackRow[] | null>(null);
+  const [rowsLoaded, setRowsLoaded] = useState(false);
+  const [loadingRows, setLoadingRows] = useState(false);
+  const [rowsError, setRowsError] = useState<string | null>(null);
+  const [confirmId, setConfirmId] = useState<string | null>(null);
+  const [deletingId, setDeletingId] = useState<string | null>(null);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
 
   const trimmed = message.trim();
   const length = message.length;
@@ -86,19 +327,162 @@ export default function FeedbackFab() {
 
   const pageUrl = useMemo(() => (open ? currentPageUrl() : ""), [open]);
 
+  const applySession = useCallback((next: AdminSession | null) => {
+    sessionRef.current = next;
+    setSession(next);
+    storeSession(next);
+  }, []);
+
+  // 관리자 API 공통 호출 — 만료 직전/401 이면 refresh_token 으로 한 번 갱신해 재시도한다.
+  const adminFetch = useCallback(
+    async (path: string, init: RequestInit = {}): Promise<Response> => {
+      const current = sessionRef.current;
+      if (!current) throw new AdminApiError("로그인이 필요해요.", 401);
+
+      let active = current;
+      if (active.expiresAt <= Date.now() + 60_000 && active.refreshToken) {
+        const renewed = await requestRefresh(active.refreshToken);
+        if (renewed) {
+          active = renewed;
+          applySession(renewed);
+        }
+      }
+
+      const call = (s: AdminSession) =>
+        fetch(`${SUPABASE_URL}${path}`, {
+          ...init,
+          headers: {
+            ...((init.headers as Record<string, string> | undefined) ?? {}),
+            apikey: SUPABASE_ANON_KEY,
+            Authorization: `Bearer ${s.accessToken}`,
+          },
+        });
+
+      let res: Response;
+      try {
+        res = await call(active);
+      } catch {
+        throw new AdminApiError(
+          "네트워크 연결을 확인하고 다시 시도해 주세요.",
+          0,
+        );
+      }
+
+      if (res.status === 401 && active.refreshToken) {
+        const renewed = await requestRefresh(active.refreshToken);
+        if (renewed) {
+          active = renewed;
+          applySession(renewed);
+          try {
+            res = await call(active);
+          } catch {
+            throw new AdminApiError(
+              "네트워크 연결을 확인하고 다시 시도해 주세요.",
+              0,
+            );
+          }
+        }
+      }
+
+      if (res.status === 401) {
+        applySession(null);
+        throw new AdminApiError(
+          "로그인이 만료됐어요. 다시 로그인해 주세요.",
+          401,
+        );
+      }
+      if (res.status === 403) {
+        throw new AdminApiError(ADMIN_PERMISSION_MESSAGE, 403);
+      }
+      return res;
+    },
+    [applySession],
+  );
+
+  const loadRows = useCallback(async () => {
+    if (!sessionRef.current) return;
+    setLoadingRows(true);
+    setRowsError(null);
+    setDeleteError(null);
+    try {
+      const res = await adminFetch(
+        `/rest/v1/${TABLE}?select=id,category,message,contact,page_url,created_at&order=created_at.desc&limit=${ADMIN_LIST_LIMIT}`,
+        { headers: { Accept: "application/json" } },
+      );
+      if (!res.ok) {
+        throw new AdminApiError(
+          `제보 목록을 불러오지 못했어요. 잠시 후 다시 시도해 주세요. (HTTP ${res.status})`,
+          res.status,
+        );
+      }
+      const data = await res.json().catch(() => null);
+      if (!Array.isArray(data)) {
+        throw new AdminApiError(ADMIN_PERMISSION_MESSAGE, 403);
+      }
+      setRows(normalizeRows(data));
+      setConfirmId(null);
+    } catch (err) {
+      if (err instanceof AdminApiError && err.status === 401) {
+        setRows(null);
+        setRowsError(null);
+        setLoginError(null);
+        setLoginNotice(err.message);
+        setPane("login");
+      } else {
+        setRowsError(
+          err instanceof AdminApiError
+            ? err.message
+            : "제보 목록을 불러오지 못했어요. 잠시 후 다시 시도해 주세요.",
+        );
+      }
+    } finally {
+      setLoadingRows(false);
+      setRowsLoaded(true);
+    }
+  }, [adminFetch]);
+
+  // 목록 화면에 들어오면 한 번 불러온다.
+  useEffect(() => {
+    if (open && pane === "list" && session && !rowsLoaded && !loadingRows) {
+      void loadRows();
+    }
+  }, [open, pane, session, rowsLoaded, loadingRows, loadRows]);
+
   useEffect(() => {
     if (!open) return;
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape" && !submitting) setOpen(false);
+      if (e.key !== "Escape") return;
+      if (confirmId) {
+        setConfirmId(null);
+        return;
+      }
+      if (submitting || loggingIn) return;
+      setOpen(false);
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [open, submitting]);
+  }, [open, submitting, loggingIn, confirmId]);
 
   const openModal = () => {
     setOpen(true);
     setSent(false);
     setError(null);
+    setPane("form");
+    setLoginError(null);
+    setLoginNotice(null);
+    setPassword("");
+    setConfirmId(null);
+    setDeleteError(null);
+    setRowsError(null);
+    setRows(null);
+    setRowsLoaded(false);
+    const restored = loadStoredSession();
+    if (restored) {
+      applySession(restored);
+      setPane("list");
+    } else {
+      applySession(null);
+    }
   };
 
   const closeModal = () => {
@@ -106,6 +490,8 @@ export default function FeedbackFab() {
     setOpen(false);
     setSent(false);
     setError(null);
+    setConfirmId(null);
+    setDeleteError(null);
   };
 
   const submit = async () => {
@@ -149,6 +535,135 @@ export default function FeedbackFab() {
     }
   };
 
+  // ── 관리자 화면 동작 ──
+
+  const openAdmin = () => {
+    setSent(false);
+    setLoginError(null);
+    setLoginNotice(null);
+    setPassword("");
+    setConfirmId(null);
+    setDeleteError(null);
+    const restored = loadStoredSession();
+    if (restored) {
+      applySession(restored);
+      setRows(null);
+      setRowsLoaded(false);
+      setRowsError(null);
+      setPane("list");
+    } else {
+      setPane("login");
+    }
+  };
+
+  const backToForm = () => {
+    setSent(false);
+    setError(null);
+    setLoginError(null);
+    setLoginNotice(null);
+    setConfirmId(null);
+    setDeleteError(null);
+    setPane("form");
+  };
+
+  const submitLogin = async () => {
+    if (loggingIn || !CONFIGURED) return;
+    const em = email.trim();
+    if (!em || !password) {
+      setLoginError("이메일과 비밀번호를 모두 입력해 주세요.");
+      return;
+    }
+    setLoggingIn(true);
+    setLoginError(null);
+    setLoginNotice(null);
+    try {
+      const next = await requestPasswordLogin(em, password);
+      applySession(next);
+      setPassword("");
+      setRows(null);
+      setRowsLoaded(false);
+      setRowsError(null);
+      setDeleteError(null);
+      setConfirmId(null);
+      setPane("list");
+    } catch (err) {
+      setLoginError(
+        err instanceof AdminApiError
+          ? err.message
+          : "로그인에 실패했어요. 잠시 후 다시 시도해 주세요.",
+      );
+    } finally {
+      setLoggingIn(false);
+    }
+  };
+
+  const logout = () => {
+    const token = sessionRef.current?.accessToken;
+    if (token && CONFIGURED) {
+      // 서버 세션 폐기는 기다리지 않고, 저장된 토큰은 즉시 지운다.
+      void fetch(`${SUPABASE_URL}/auth/v1/logout`, {
+        method: "POST",
+        headers: {
+          apikey: SUPABASE_ANON_KEY,
+          Authorization: `Bearer ${token}`,
+        },
+      }).catch(() => {});
+    }
+    applySession(null);
+    setRows(null);
+    setRowsLoaded(false);
+    setRowsError(null);
+    setDeleteError(null);
+    setConfirmId(null);
+    setPassword("");
+    setLoginError(null);
+    setLoginNotice("로그아웃했어요.");
+    setPane("login");
+  };
+
+  const removeRow = async (id: string) => {
+    if (deletingId) return;
+    if (!/^[0-9a-fA-F-]{8,64}$/.test(id)) {
+      setDeleteError("잘못된 제보 식별자예요.");
+      return;
+    }
+    setDeletingId(id);
+    setDeleteError(null);
+    try {
+      const res = await adminFetch(
+        `/rest/v1/${TABLE}?id=eq.${encodeURIComponent(id)}`,
+        { method: "DELETE", headers: { Prefer: "return=minimal" } },
+      );
+      if (!res.ok) {
+        throw new AdminApiError(
+          `삭제하지 못했어요. 잠시 후 다시 시도해 주세요. (HTTP ${res.status})`,
+          res.status,
+        );
+      }
+      setRows((prev) => (prev ? prev.filter((r) => r.id !== id) : prev));
+      setConfirmId(null);
+    } catch (err) {
+      if (err instanceof AdminApiError && err.status === 401) {
+        setRows(null);
+        setRowsLoaded(false);
+        setRowsError(null);
+        setLoginError(null);
+        setLoginNotice(err.message);
+        setPane("login");
+      } else {
+        setDeleteError(
+          err instanceof AdminApiError
+            ? err.message
+            : "삭제하지 못했어요. 잠시 후 다시 시도해 주세요.",
+        );
+      }
+    } finally {
+      setDeletingId(null);
+    }
+  };
+
+  const totalCount = rows ? rows.length : 0;
+
   return (
     <>
       <button
@@ -159,7 +674,9 @@ export default function FeedbackFab() {
         aria-hidden={fabHidden || undefined}
         tabIndex={fabHidden ? -1 : 0}
         className={`fixed right-3 bottom-[calc(4.75rem+env(safe-area-inset-bottom,0px))] sm:bottom-5 sm:right-5 z-40 inline-flex items-center justify-center gap-1 sm:gap-1.5 h-10 w-10 sm:w-auto sm:h-10 sm:px-3.5 rounded-full bg-brand hover:brightness-110 text-white text-[11px] sm:text-xs font-extrabold shadow-lg shadow-black/40 border border-white/10 transition-all duration-200 ${
-          fabHidden ? 'opacity-0 translate-y-2 pointer-events-none' : 'opacity-100 translate-y-0'
+          fabHidden
+            ? "opacity-0 translate-y-2 pointer-events-none"
+            : "opacity-100 translate-y-0"
         }`}
         title="개선 제보"
       >
@@ -181,8 +698,24 @@ export default function FeedbackFab() {
           <div className="w-full sm:max-w-lg max-h-[88vh] overflow-y-auto bg-card border border-line rounded-t-2xl sm:rounded-2xl p-4 sm:p-5 safe-bottom-padded space-y-3">
             <div className="flex items-center justify-between gap-2">
               <h2 className="text-base font-black text-white flex items-center gap-2">
-                <MessageSquarePlus className="w-4 h-4 text-brand-soft" />
-                개선 제보
+                {pane === "form" && (
+                  <>
+                    <MessageSquarePlus className="w-4 h-4 text-brand-soft" />
+                    개선 제보
+                  </>
+                )}
+                {pane === "login" && (
+                  <>
+                    <ShieldCheck className="w-4 h-4 text-brand-soft" />
+                    관리자 로그인
+                  </>
+                )}
+                {pane === "list" && (
+                  <>
+                    <Lock className="w-4 h-4 text-brand-soft" />
+                    관리자 전용 제보함
+                  </>
+                )}
               </h2>
               <button
                 type="button"
@@ -196,208 +729,575 @@ export default function FeedbackFab() {
               </button>
             </div>
 
-            {/* 상단 안내 */}
-            <div
-              data-testid="feedback-notice"
-              className="flex items-start gap-2 rounded-xl border border-brand/30 bg-brand/10 px-3 py-2.5 text-[11.5px] leading-relaxed text-slate-100"
-            >
-              <Lock className="w-3.5 h-3.5 mt-0.5 shrink-0 text-brand-soft" />
-              <span>
-                로그인 없이 익명으로 전송되며,{" "}
-                <b className="text-white">운영자만 비공개로 확인</b>합니다.
-              </span>
-            </div>
+            {/* ───────────────────────── 1) 일반 방문자: 제보 작성 ───────────────────────── */}
+            {pane === "form" && (
+              <>
+                {/* 상단 안내 */}
+                <div
+                  data-testid="feedback-notice"
+                  className="flex items-start gap-2 rounded-xl border border-brand/30 bg-brand/10 px-3 py-2.5 text-[11.5px] leading-relaxed text-slate-100"
+                >
+                  <Lock className="w-3.5 h-3.5 mt-0.5 shrink-0 text-brand-soft" />
+                  <span>
+                    로그인 없이 익명으로 전송되며,{" "}
+                    <b className="text-white">운영자만 비공개로 확인</b>합니다.
+                  </span>
+                </div>
 
-            {sent ? (
-              /* 접수 완료 */
-              <div
-                data-testid="feedback-success"
-                className="rounded-xl border border-emerald-400/30 bg-emerald-400/10 px-4 py-6 text-center space-y-2"
-              >
-                <CheckCircle2 className="w-8 h-8 mx-auto text-emerald-300" />
-                <p className="text-sm font-black text-white">
-                  비공개로 접수했어요
-                </p>
-                <p className="text-[11.5px] leading-relaxed text-ink-2">
-                  소중한 제보 감사합니다. 운영자만 확인하며, 연락처를 남기신
-                  경우에만 답변을 드려요.
-                </p>
-                <div className="pt-1 flex items-center justify-center gap-2">
+                {sent ? (
+                  /* 접수 완료 */
+                  <div
+                    data-testid="feedback-success"
+                    className="rounded-xl border border-emerald-400/30 bg-emerald-400/10 px-4 py-6 text-center space-y-2"
+                  >
+                    <CheckCircle2 className="w-8 h-8 mx-auto text-emerald-300" />
+                    <p className="text-sm font-black text-white">
+                      비공개로 접수했어요
+                    </p>
+                    <p className="text-[11.5px] leading-relaxed text-ink-2">
+                      소중한 제보 감사합니다. 운영자만 확인하며, 연락처를 남기신
+                      경우에만 답변을 드려요.
+                    </p>
+                    <div className="pt-1 flex items-center justify-center gap-2">
+                      <button
+                        type="button"
+                        onClick={closeModal}
+                        className="h-9 px-4 rounded-lg bg-brand hover:brightness-110 text-white text-xs font-bold"
+                      >
+                        닫기
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setSent(false)}
+                        className="h-9 px-3 rounded-lg bg-card-2 border border-line hover:border-brand/60 text-ink-2 hover:text-white text-xs font-bold"
+                      >
+                        하나 더 보내기
+                      </button>
+                    </div>
+                  </div>
+                ) : (
+                  <form
+                    className="space-y-3"
+                    onSubmit={(e) => {
+                      e.preventDefault();
+                      void submit();
+                    }}
+                  >
+                    {!CONFIGURED && (
+                      <div
+                        data-testid="feedback-unconfigured"
+                        className="flex items-start gap-2 rounded-xl border border-amber-400/30 bg-amber-400/10 px-3 py-2.5 text-[11.5px] leading-relaxed text-amber-100"
+                      >
+                        <AlertCircle className="w-3.5 h-3.5 mt-0.5 shrink-0" />
+                        <span>
+                          <b className="text-white">제보 수신함 연결 준비 중</b>
+                          <br />
+                          지금은 제보를 보낼 수 없어요. 곧 열릴 예정이니 조금만
+                          기다려 주세요.
+                        </span>
+                      </div>
+                    )}
+
+                    {/* 분류 */}
+                    <div className="space-y-1.5">
+                      <p className="text-[11px] font-bold text-ink-2">
+                        어떤 제보인가요?
+                      </p>
+                      <div
+                        className="flex flex-wrap gap-1.5"
+                        role="group"
+                        aria-label="제보 분류"
+                      >
+                        {CATEGORIES.map((c) => {
+                          const active = category === c.id;
+                          return (
+                            <button
+                              key={c.id}
+                              type="button"
+                              onClick={() => setCategory(c.id)}
+                              aria-pressed={active}
+                              data-testid={`feedback-category-${c.id}`}
+                              className={`h-8 px-2.5 rounded-lg text-[11.5px] font-bold border transition-colors ${
+                                active
+                                  ? "bg-brand/25 border-brand/60 text-white"
+                                  : "bg-card-2 border-line text-ink-2 hover:text-white"
+                              }`}
+                            >
+                              {c.emoji} {c.label}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+
+                    {/* 내용 */}
+                    <div className="space-y-1.5">
+                      <div className="flex items-center justify-between gap-2">
+                        <label
+                          htmlFor="feedback-message"
+                          className="text-[11px] font-bold text-ink-2"
+                        >
+                          내용 <span className="text-rose-300">*</span>
+                        </label>
+                        <span
+                          className={`text-[10.5px] font-mono ${
+                            tooLong ? "text-rose-300" : "text-ink-3"
+                          }`}
+                        >
+                          {length.toLocaleString()} /{" "}
+                          {MAX_MESSAGE.toLocaleString()}
+                        </span>
+                      </div>
+                      <textarea
+                        id="feedback-message"
+                        data-testid="feedback-message"
+                        value={message}
+                        onChange={(e) =>
+                          setMessage(e.target.value.slice(0, MAX_MESSAGE))
+                        }
+                        rows={5}
+                        maxLength={MAX_MESSAGE}
+                        placeholder={
+                          "어떤 점을 고치면 좋을지 적어 주세요.\n(예: ○○ 선수 2026년 타율이 실제 기록과 달라요)"
+                        }
+                        className="w-full resize-y min-h-[104px] bg-canvas border border-line rounded-lg px-3 py-2.5 text-xs leading-relaxed text-white placeholder:text-ink-3 outline-none focus:border-brand"
+                      />
+                      <p className="text-[10.5px] text-ink-3 leading-relaxed flex items-start gap-1">
+                        <span className="shrink-0">🔗</span>
+                        <span className="min-w-0 break-all">
+                          현재 페이지 주소가 함께 첨부돼요
+                          {pageUrl ? (
+                            <>
+                              {": "}
+                              <span className="font-mono text-ink-2">
+                                {pageUrl}
+                              </span>
+                            </>
+                          ) : (
+                            "."
+                          )}
+                        </span>
+                      </p>
+                      {tooLong && (
+                        <p className="text-[11px] text-rose-300 font-bold">
+                          내용은 최대 {MAX_MESSAGE.toLocaleString()}자까지 보낼
+                          수 있어요.
+                        </p>
+                      )}
+                    </div>
+
+                    {/* 연락처 */}
+                    <div className="space-y-1.5">
+                      <label
+                        htmlFor="feedback-contact"
+                        className="block text-[11px] font-bold text-ink-2"
+                      >
+                        연락처 / 이름{" "}
+                        <span className="font-normal text-ink-3">(선택)</span>
+                      </label>
+                      <input
+                        id="feedback-contact"
+                        data-testid="feedback-contact"
+                        type="text"
+                        value={contact}
+                        onChange={(e) =>
+                          setContact(e.target.value.slice(0, MAX_CONTACT))
+                        }
+                        maxLength={MAX_CONTACT}
+                        autoComplete="off"
+                        placeholder="답변받고 싶을 때만 적어 주세요"
+                        className="w-full bg-canvas border border-line rounded-lg px-3 py-2.5 text-xs text-white placeholder:text-ink-3 outline-none focus:border-brand"
+                      />
+                    </div>
+
+                    {error && (
+                      <p
+                        role="alert"
+                        data-testid="feedback-error"
+                        className="text-[11px] text-rose-300 font-bold leading-relaxed"
+                      >
+                        {error}
+                      </p>
+                    )}
+
+                    <button
+                      type="submit"
+                      data-testid="feedback-submit"
+                      disabled={!canSubmit}
+                      className="w-full h-10 rounded-xl bg-brand hover:brightness-110 disabled:opacity-40 disabled:cursor-not-allowed text-white text-xs font-extrabold inline-flex items-center justify-center gap-1.5"
+                    >
+                      <Send className="w-3.5 h-3.5" />
+                      {submitting ? "보내는 중..." : "비공개로 보내기"}
+                    </button>
+
+                    <p className="text-[10.5px] text-ink-3 leading-relaxed">
+                      ※ 전화번호·생년월일 등 민감한 개인정보는 적지 마세요. 제보
+                      내용은 운영자만 확인하며 공개 게시판에는 올라가지
+                      않습니다.
+                    </p>
+                  </form>
+                )}
+
+                {/* 모달 하단 구석 — 작고 담백한 관리자 진입 링크 */}
+                <div className="flex items-center justify-end pt-0.5">
                   <button
                     type="button"
-                    onClick={closeModal}
-                    className="h-9 px-4 rounded-lg bg-brand hover:brightness-110 text-white text-xs font-bold"
+                    onClick={openAdmin}
+                    data-testid="feedback-admin-link"
+                    className="text-xs text-slate-400 hover:text-slate-200 transition-colors"
+                    aria-label="관리자 전용 제보함 열기"
                   >
-                    닫기
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setSent(false)}
-                    className="h-9 px-3 rounded-lg bg-card-2 border border-line hover:border-brand/60 text-ink-2 hover:text-white text-xs font-bold"
-                  >
-                    하나 더 보내기
+                    🔒 관리자
                   </button>
                 </div>
-              </div>
-            ) : (
-              <form
-                className="space-y-3"
-                onSubmit={(e) => {
-                  e.preventDefault();
-                  void submit();
-                }}
-              >
+              </>
+            )}
+
+            {/* ───────────────────────── 2) 관리자 로그인 ───────────────────────── */}
+            {pane === "login" && (
+              <div className="space-y-3" data-testid="feedback-admin-login">
+                <button
+                  type="button"
+                  onClick={backToForm}
+                  data-testid="feedback-admin-back"
+                  className="inline-flex items-center gap-1 h-8 px-2 -ml-1 rounded-lg text-xs font-bold text-ink-2 hover:text-white hover:bg-white/5"
+                >
+                  ← 제보 작성으로
+                </button>
+
                 {!CONFIGURED && (
                   <div
-                    data-testid="feedback-unconfigured"
+                    data-testid="feedback-admin-unconfigured"
                     className="flex items-start gap-2 rounded-xl border border-amber-400/30 bg-amber-400/10 px-3 py-2.5 text-[11.5px] leading-relaxed text-amber-100"
                   >
                     <AlertCircle className="w-3.5 h-3.5 mt-0.5 shrink-0" />
                     <span>
-                      <b className="text-white">제보 수신함 연결 준비 중</b>
+                      <b className="text-white">관리자 로그인 준비 중</b>
                       <br />
-                      지금은 제보를 보낼 수 없어요. 곧 열릴 예정이니 조금만
-                      기다려 주세요.
+                      제보 수신함 연결이 완료되면 관리자 로그인을 사용할 수
+                      있어요.
                     </span>
                   </div>
                 )}
 
-                {/* 분류 */}
-                <div className="space-y-1.5">
-                  <p className="text-[11px] font-bold text-ink-2">
-                    어떤 제보인가요?
-                  </p>
-                  <div
-                    className="flex flex-wrap gap-1.5"
-                    role="group"
-                    aria-label="제보 분류"
+                <div className="flex items-start gap-2 rounded-xl border border-brand/30 bg-brand/10 px-3 py-2.5 text-[11.5px] leading-relaxed text-slate-100">
+                  <ShieldCheck className="w-3.5 h-3.5 mt-0.5 shrink-0 text-brand-soft" />
+                  <span>
+                    운영자 계정으로 로그인하면 접수된 제보를 확인하고 삭제할 수
+                    있어요. 로그인 정보는{" "}
+                    <b className="text-white">이 탭을 닫으면 자동으로 해제</b>
+                    됩니다.
+                  </span>
+                </div>
+
+                {loginNotice && !loginError && (
+                  <p
+                    data-testid="feedback-admin-notice"
+                    className="rounded-lg border border-line bg-card-2 px-3 py-2 text-[12px] leading-relaxed text-ink-2"
                   >
-                    {CATEGORIES.map((c) => {
-                      const active = category === c.id;
+                    {loginNotice}
+                  </p>
+                )}
+
+                <form
+                  className="space-y-3"
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    void submitLogin();
+                  }}
+                >
+                  <div className="space-y-1.5">
+                    <label
+                      htmlFor="feedback-admin-email"
+                      className="block text-[11px] font-bold text-ink-2"
+                    >
+                      관리자 이메일
+                    </label>
+                    <input
+                      id="feedback-admin-email"
+                      data-testid="feedback-admin-email"
+                      type="email"
+                      inputMode="email"
+                      autoComplete="username"
+                      autoCapitalize="none"
+                      spellCheck={false}
+                      value={email}
+                      onChange={(e) => setEmail(e.target.value)}
+                      disabled={loggingIn}
+                      placeholder="admin@example.com"
+                      className="w-full bg-canvas border border-line rounded-lg px-3 py-2.5 text-xs text-white placeholder:text-ink-3 outline-none focus:border-brand disabled:opacity-60"
+                    />
+                  </div>
+                  <div className="space-y-1.5">
+                    <label
+                      htmlFor="feedback-admin-password"
+                      className="block text-[11px] font-bold text-ink-2"
+                    >
+                      비밀번호
+                    </label>
+                    <input
+                      id="feedback-admin-password"
+                      data-testid="feedback-admin-password"
+                      type="password"
+                      autoComplete="current-password"
+                      value={password}
+                      onChange={(e) => setPassword(e.target.value)}
+                      disabled={loggingIn}
+                      placeholder="비밀번호"
+                      className="w-full bg-canvas border border-line rounded-lg px-3 py-2.5 text-xs text-white placeholder:text-ink-3 outline-none focus:border-brand disabled:opacity-60"
+                    />
+                  </div>
+
+                  {loginError && (
+                    <p
+                      role="alert"
+                      data-testid="feedback-admin-error"
+                      className="text-[12px] text-rose-300 font-bold leading-relaxed"
+                    >
+                      {loginError}
+                    </p>
+                  )}
+
+                  <button
+                    type="submit"
+                    data-testid="feedback-admin-submit"
+                    disabled={
+                      !CONFIGURED ||
+                      loggingIn ||
+                      !email.trim() ||
+                      password.length === 0
+                    }
+                    className="w-full h-10 rounded-xl bg-brand hover:brightness-110 disabled:opacity-40 disabled:cursor-not-allowed text-white text-xs font-extrabold inline-flex items-center justify-center gap-1.5"
+                  >
+                    {loggingIn ? (
+                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                    ) : (
+                      <LogIn className="w-3.5 h-3.5" />
+                    )}
+                    {loggingIn ? "로그인 중..." : "로그인"}
+                  </button>
+                </form>
+
+                <p className="text-[12px] text-ink-3 leading-relaxed">
+                  ※ 비밀번호는 저장하지 않으며, 접근 권한은 Supabase RLS
+                  정책으로 운영자 계정만 허용됩니다.
+                </p>
+              </div>
+            )}
+
+            {/* ───────────────────────── 3) 관리자 전용 제보 목록 ───────────────────────── */}
+            {pane === "list" && (
+              <div className="space-y-3" data-testid="feedback-admin-panel">
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <span
+                    data-testid="feedback-admin-count"
+                    className="text-xs font-black text-white mr-auto"
+                  >
+                    총{" "}
+                    {loadingRows && !rows ? "-" : totalCount.toLocaleString()}건
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => void loadRows()}
+                    disabled={loadingRows}
+                    data-testid="feedback-admin-refresh"
+                    className="h-8 px-2 rounded-lg bg-card-2 border border-line hover:border-brand/60 text-[12px] font-bold text-ink-2 hover:text-white inline-flex items-center gap-1 disabled:opacity-50"
+                  >
+                    <RefreshCw
+                      className={`w-3 h-3 ${loadingRows ? "animate-spin" : ""}`}
+                    />
+                    새로고침
+                  </button>
+                  <button
+                    type="button"
+                    onClick={logout}
+                    data-testid="feedback-admin-logout"
+                    className="h-8 px-2 rounded-lg bg-card-2 border border-line hover:border-brand/60 text-[12px] font-bold text-ink-2 hover:text-white inline-flex items-center gap-1"
+                  >
+                    <LogOut className="w-3 h-3" />
+                    로그아웃
+                  </button>
+                  <button
+                    type="button"
+                    onClick={backToForm}
+                    data-testid="feedback-admin-back-form"
+                    className="h-8 px-2 rounded-lg bg-card-2 border border-line hover:border-brand/60 text-[12px] font-bold text-ink-2 hover:text-white inline-flex items-center gap-1"
+                  >
+                    ← 제보 작성
+                  </button>
+                </div>
+
+                {deleteError && (
+                  <p
+                    role="alert"
+                    data-testid="feedback-admin-delete-error"
+                    className="rounded-lg border border-rose-400/30 bg-rose-500/10 px-3 py-2 text-[12px] text-rose-200 font-bold leading-relaxed"
+                  >
+                    {deleteError}
+                  </p>
+                )}
+
+                {loadingRows && !rows && (
+                  <div className="rounded-xl border border-line bg-card-2 px-4 py-8 text-center text-xs text-ink-2 inline-flex w-full items-center justify-center gap-2">
+                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                    불러오는 중...
+                  </div>
+                )}
+
+                {rowsError && (
+                  <div
+                    role="alert"
+                    data-testid="feedback-admin-rows-error"
+                    className="rounded-xl border border-rose-400/30 bg-rose-500/10 px-3 py-3 space-y-2"
+                  >
+                    <p className="text-[12px] text-rose-200 font-bold leading-relaxed">
+                      {rowsError}
+                    </p>
+                    <button
+                      type="button"
+                      onClick={() => void loadRows()}
+                      disabled={loadingRows}
+                      className="h-8 px-3 rounded-lg bg-card-2 border border-line hover:border-brand/60 text-[12px] font-bold text-ink-2 hover:text-white"
+                    >
+                      다시 시도
+                    </button>
+                  </div>
+                )}
+
+                {rows && rows.length === 0 && (
+                  <div
+                    data-testid="feedback-admin-empty"
+                    className="rounded-xl border border-line bg-card-2 px-4 py-8 text-center space-y-1.5"
+                  >
+                    <p className="text-xs font-bold text-white">
+                      아직 접수된 제보가 없어요
+                    </p>
+                    <p className="text-[12px] leading-relaxed text-ink-3">
+                      제보가 있는데도 비어 보이면 Supabase에 관리자 RLS 정책이
+                      적용됐는지 확인해 주세요.
+                    </p>
+                  </div>
+                )}
+
+                {rows && rows.length > 0 && (
+                  <div className="space-y-2" data-testid="feedback-admin-list">
+                    {rows.map((r) => {
+                      const cat = categoryMeta(r.category);
+                      const confirming = confirmId === r.id;
                       return (
-                        <button
-                          key={c.id}
-                          type="button"
-                          onClick={() => setCategory(c.id)}
-                          aria-pressed={active}
-                          data-testid={`feedback-category-${c.id}`}
-                          className={`h-8 px-2.5 rounded-lg text-[11.5px] font-bold border transition-colors ${
-                            active
-                              ? "bg-brand/25 border-brand/60 text-white"
-                              : "bg-card-2 border-line text-ink-2 hover:text-white"
-                          }`}
+                        <article
+                          key={r.id}
+                          data-testid="feedback-admin-item"
+                          className="rounded-xl border border-line bg-card-2 p-3 space-y-2"
                         >
-                          {c.emoji} {c.label}
-                        </button>
+                          <div className="flex items-center justify-between gap-2">
+                            <div className="flex items-center gap-1.5 min-w-0">
+                              <span
+                                className={`shrink-0 inline-flex items-center h-6 px-2 rounded-md border text-[12px] font-bold ${
+                                  CATEGORY_BADGE[cat.id]
+                                }`}
+                              >
+                                {cat.emoji} {cat.label}
+                              </span>
+                              <time
+                                dateTime={r.created_at || undefined}
+                                className="text-[12px] text-ink-3 truncate"
+                              >
+                                {r.created_at ? formatKst(r.created_at) : "-"}
+                              </time>
+                            </div>
+                            {!confirming && (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setConfirmId(r.id);
+                                  setDeleteError(null);
+                                }}
+                                disabled={deletingId !== null}
+                                data-testid="feedback-admin-delete"
+                                className="shrink-0 inline-flex items-center gap-1 h-7 px-1.5 rounded-md text-[12px] font-bold text-ink-3 hover:text-rose-300 disabled:opacity-40"
+                              >
+                                <Trash2 className="w-3 h-3" />
+                                삭제
+                              </button>
+                            )}
+                          </div>
+
+                          <p className="text-xs leading-relaxed text-white whitespace-pre-wrap break-words">
+                            {r.message}
+                          </p>
+
+                          {(r.contact || r.page_url) && (
+                            <div className="space-y-1 border-t border-line pt-2">
+                              {r.contact && (
+                                <p className="text-[12px] text-ink-2 break-words">
+                                  <span className="text-ink-3">연락처</span> ·{" "}
+                                  {r.contact}
+                                </p>
+                              )}
+                              {r.page_url &&
+                                (isHttpUrl(r.page_url) ? (
+                                  <a
+                                    href={r.page_url}
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    className="block text-[12px] text-brand-soft underline underline-offset-2 break-all"
+                                  >
+                                    {r.page_url}
+                                  </a>
+                                ) : (
+                                  <p className="text-[12px] text-ink-3 break-all">
+                                    {r.page_url}
+                                  </p>
+                                ))}
+                            </div>
+                          )}
+
+                          {confirming && (
+                            <div
+                              data-testid="feedback-admin-delete-confirm"
+                              className="flex flex-wrap items-center justify-end gap-1.5 border-t border-line pt-2"
+                            >
+                              <span className="text-[12px] font-bold text-rose-300 mr-auto">
+                                정말 삭제?
+                              </span>
+                              <button
+                                type="button"
+                                onClick={() => setConfirmId(null)}
+                                disabled={deletingId === r.id}
+                                className="h-7 px-2.5 rounded-md bg-card border border-line text-[12px] font-bold text-ink-2 hover:text-white disabled:opacity-40"
+                              >
+                                취소
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => void removeRow(r.id)}
+                                disabled={deletingId === r.id}
+                                data-testid="feedback-admin-delete-confirm-yes"
+                                className="h-7 px-2.5 rounded-md bg-rose-600/80 hover:bg-rose-600 text-[12px] font-bold text-white inline-flex items-center gap-1 disabled:opacity-50"
+                              >
+                                {deletingId === r.id ? (
+                                  <>
+                                    <Loader2 className="w-3 h-3 animate-spin" />
+                                    삭제 중...
+                                  </>
+                                ) : (
+                                  "확인"
+                                )}
+                              </button>
+                            </div>
+                          )}
+                        </article>
                       );
                     })}
                   </div>
-                </div>
-
-                {/* 내용 */}
-                <div className="space-y-1.5">
-                  <div className="flex items-center justify-between gap-2">
-                    <label
-                      htmlFor="feedback-message"
-                      className="text-[11px] font-bold text-ink-2"
-                    >
-                      내용 <span className="text-rose-300">*</span>
-                    </label>
-                    <span
-                      className={`text-[10.5px] font-mono ${
-                        tooLong ? "text-rose-300" : "text-ink-3"
-                      }`}
-                    >
-                      {length.toLocaleString()} / {MAX_MESSAGE.toLocaleString()}
-                    </span>
-                  </div>
-                  <textarea
-                    id="feedback-message"
-                    data-testid="feedback-message"
-                    value={message}
-                    onChange={(e) =>
-                      setMessage(e.target.value.slice(0, MAX_MESSAGE))
-                    }
-                    rows={5}
-                    maxLength={MAX_MESSAGE}
-                    placeholder={
-                      "어떤 점을 고치면 좋을지 적어 주세요.\n(예: ○○ 선수 2026년 타율이 실제 기록과 달라요)"
-                    }
-                    className="w-full resize-y min-h-[104px] bg-canvas border border-line rounded-lg px-3 py-2.5 text-xs leading-relaxed text-white placeholder:text-ink-3 outline-none focus:border-brand"
-                  />
-                  <p className="text-[10.5px] text-ink-3 leading-relaxed flex items-start gap-1">
-                    <span className="shrink-0">🔗</span>
-                    <span className="min-w-0 break-all">
-                      현재 페이지 주소가 함께 첨부돼요
-                      {pageUrl ? (
-                        <>
-                          {": "}
-                          <span className="font-mono text-ink-2">
-                            {pageUrl}
-                          </span>
-                        </>
-                      ) : (
-                        "."
-                      )}
-                    </span>
-                  </p>
-                  {tooLong && (
-                    <p className="text-[11px] text-rose-300 font-bold">
-                      내용은 최대 {MAX_MESSAGE.toLocaleString()}자까지 보낼 수
-                      있어요.
-                    </p>
-                  )}
-                </div>
-
-                {/* 연락처 */}
-                <div className="space-y-1.5">
-                  <label
-                    htmlFor="feedback-contact"
-                    className="block text-[11px] font-bold text-ink-2"
-                  >
-                    연락처 / 이름{" "}
-                    <span className="font-normal text-ink-3">(선택)</span>
-                  </label>
-                  <input
-                    id="feedback-contact"
-                    data-testid="feedback-contact"
-                    type="text"
-                    value={contact}
-                    onChange={(e) =>
-                      setContact(e.target.value.slice(0, MAX_CONTACT))
-                    }
-                    maxLength={MAX_CONTACT}
-                    autoComplete="off"
-                    placeholder="답변받고 싶을 때만 적어 주세요"
-                    className="w-full bg-canvas border border-line rounded-lg px-3 py-2.5 text-xs text-white placeholder:text-ink-3 outline-none focus:border-brand"
-                  />
-                </div>
-
-                {error && (
-                  <p
-                    role="alert"
-                    data-testid="feedback-error"
-                    className="text-[11px] text-rose-300 font-bold leading-relaxed"
-                  >
-                    {error}
-                  </p>
                 )}
 
-                <button
-                  type="submit"
-                  data-testid="feedback-submit"
-                  disabled={!canSubmit}
-                  className="w-full h-10 rounded-xl bg-brand hover:brightness-110 disabled:opacity-40 disabled:cursor-not-allowed text-white text-xs font-extrabold inline-flex items-center justify-center gap-1.5"
-                >
-                  <Send className="w-3.5 h-3.5" />
-                  {submitting ? "보내는 중..." : "비공개로 보내기"}
-                </button>
-
-                <p className="text-[10.5px] text-ink-3 leading-relaxed">
-                  ※ 전화번호·생년월일 등 민감한 개인정보는 적지 마세요. 제보
-                  내용은 운영자만 확인하며 공개 게시판에는 올라가지 않습니다.
+                <p className="text-[12px] text-ink-3 leading-relaxed">
+                  최신순 최대 {ADMIN_LIST_LIMIT}건 · 삭제한 제보는 되돌릴 수
+                  없어요.
                 </p>
-              </form>
+              </div>
             )}
           </div>
         </div>

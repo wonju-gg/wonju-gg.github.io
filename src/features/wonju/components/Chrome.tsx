@@ -874,7 +874,7 @@ export function TopListCard({
             <div
               role="presentation"
               onClick={closePreview}
-              className="fixed inset-0 z-[90] bg-black/80 backdrop-blur-sm flex items-center justify-center p-4"
+              className="fixed inset-0 z-[90] bg-black/80 backdrop-blur-sm flex items-center justify-center p-4 wgg-fade-in"
             >
               <div
                 ref={panelRef}
@@ -884,7 +884,7 @@ export function TopListCard({
                 aria-label={`${p.name} 선수 요약`}
                 data-testid="top4-preview-modal"
                 onClick={(e) => e.stopPropagation()}
-                className="bg-card border border-line/80 rounded-2xl w-full max-w-sm p-5 shadow-2xl outline-none space-y-4"
+                className="bg-card border border-line/80 rounded-2xl w-full max-w-sm p-5 shadow-2xl outline-none space-y-4 wgg-pop-in"
               >
                 <div className="flex items-start justify-between gap-3">
                   <div className="flex items-center gap-3 min-w-0">
@@ -911,7 +911,7 @@ export function TopListCard({
                     type="button"
                     onClick={closePreview}
                     aria-label="닫기"
-                    className="shrink-0 p-1.5 rounded-lg bg-canvas border border-line hover:bg-white/[0.08] text-ink-2 hover:text-white transition-colors"
+                    className="shrink-0 p-1.5 rounded-lg bg-canvas border border-line hover:bg-white/[0.08] text-ink-2 hover:text-white transition-colors active:scale-[0.98] motion-reduce:active:scale-100"
                   >
                     <X className="w-4 h-4" />
                   </button>

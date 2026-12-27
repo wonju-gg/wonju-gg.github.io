@@ -320,7 +320,7 @@ export function Wrapped2026Modal({
     <div
       role="presentation"
       onClick={onClose}
-      className="fixed inset-0 z-[90] bg-black/80 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-5 overflow-y-auto"
+      className="fixed inset-0 z-[90] bg-black/80 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-5 overflow-y-auto wgg-fade-in"
     >
       <div
         ref={panelRef}
@@ -329,7 +329,7 @@ export function Wrapped2026Modal({
         aria-modal="true"
         aria-label={`${entry.name} 2026 Wrapped 결산`}
         onClick={(e) => e.stopPropagation()}
-        className="bg-card border-t sm:border border-line rounded-t-2xl sm:rounded-2xl max-w-md w-full p-0 shadow-2xl sm:my-auto max-h-[94vh] flex flex-col overflow-hidden outline-none"
+        className="bg-card border-t sm:border border-line rounded-t-2xl sm:rounded-2xl max-w-md w-full p-0 shadow-2xl sm:my-auto max-h-[94vh] flex flex-col overflow-hidden outline-none wgg-pop-in"
       >
         {/* 상단 바 */}
         <div className="flex items-center justify-between gap-2 px-4 py-2.5 border-b border-line/70 bg-card">
@@ -357,7 +357,7 @@ export function Wrapped2026Modal({
             type="button"
             onClick={onClose}
             aria-label="닫기"
-            className="p-1.5 rounded-lg bg-canvas hover:bg-white/[0.08] text-ink-2 hover:text-white transition-colors shrink-0"
+            className="p-1.5 rounded-lg bg-canvas hover:bg-white/[0.08] text-ink-2 hover:text-white transition-colors shrink-0 active:scale-[0.98] motion-reduce:active:scale-100"
           >
             <X className="w-4 h-4" />
           </button>

@@ -1050,7 +1050,7 @@ export default function FeedbackFab() {
 
       {open && (
         <div
-          className="fixed inset-0 z-[90] bg-black/70 flex items-end sm:items-center justify-center p-0 sm:p-4"
+          className="fixed inset-0 z-[90] bg-black/70 flex items-end sm:items-center justify-center p-0 sm:p-4 wgg-fade-in"
           onClick={(e) => {
             if (e.target === e.currentTarget) closeModal();
           }}
@@ -1059,7 +1059,7 @@ export default function FeedbackFab() {
           aria-label="기록 정정 · 의견 보내기"
           data-testid="feedback-modal"
         >
-          <div className="w-full sm:max-w-lg max-h-[88vh] overflow-y-auto bg-card border border-line rounded-t-2xl sm:rounded-2xl p-4 sm:p-5 safe-bottom-padded space-y-3">
+          <div className="w-full sm:max-w-lg max-h-[88vh] overflow-y-auto bg-card border border-line rounded-t-2xl sm:rounded-2xl p-4 sm:p-5 safe-bottom-padded space-y-3 wgg-pop-in">
             <div className="flex items-center justify-between gap-2">
               <h2 className="text-base font-black text-white flex items-center gap-2">
                 {pane === "form" && (
@@ -1087,7 +1087,7 @@ export default function FeedbackFab() {
                 type="button"
                 onClick={closeModal}
                 disabled={submitting}
-                className="w-8 h-8 inline-flex items-center justify-center rounded-lg hover:bg-white/10 text-ink-2 hover:text-white disabled:opacity-40"
+                className="w-8 h-8 inline-flex items-center justify-center rounded-lg hover:bg-white/10 text-ink-2 hover:text-white disabled:opacity-40 active:scale-[0.98] motion-reduce:active:scale-100"
                 aria-label="닫기"
                 data-testid="feedback-close"
               >
@@ -1290,7 +1290,7 @@ export default function FeedbackFab() {
                       type="submit"
                       data-testid="feedback-submit"
                       disabled={!canSubmit}
-                      className="w-full h-10 rounded-xl bg-brand hover:brightness-110 disabled:opacity-40 disabled:cursor-not-allowed text-white text-xs font-extrabold inline-flex items-center justify-center gap-1.5"
+                      className="w-full h-10 rounded-xl bg-brand hover:brightness-110 disabled:opacity-40 disabled:cursor-not-allowed text-white text-xs font-extrabold inline-flex items-center justify-center gap-1.5 active:scale-[0.98] motion-reduce:active:scale-100"
                     >
                       <Send className="w-3.5 h-3.5" />
                       {submitting ? "보내는 중..." : "비공개로 보내기"}

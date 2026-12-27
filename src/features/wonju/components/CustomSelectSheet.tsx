@@ -242,7 +242,7 @@ export function CustomSelectSheet({
       {open && !isDesktop && (
         <div className="fixed inset-0 z-[95]">
           <div
-            className="absolute inset-0 bg-black/70 backdrop-blur-[2px]"
+            className="absolute inset-0 bg-black/70 backdrop-blur-[2px] wgg-fade-in"
             onClick={close}
             aria-hidden="true"
           />
@@ -253,7 +253,7 @@ export function CustomSelectSheet({
             aria-label={sheetHeading}
             tabIndex={-1}
             onKeyDown={onPanelKeyDown}
-            className="absolute inset-x-0 bottom-0 mx-auto max-w-lg max-h-[82vh] flex flex-col rounded-t-2xl border-t border-x border-line/80 bg-card shadow-[0_-20px_60px_rgba(0,0,0,0.65)] outline-none safe-bottom-padded"
+            className="absolute inset-x-0 bottom-0 mx-auto max-w-lg max-h-[82vh] flex flex-col rounded-t-2xl border-t border-x border-line/80 bg-card shadow-[0_-20px_60px_rgba(0,0,0,0.65)] outline-none safe-bottom-padded wgg-pop-in"
             data-testid="custom-select-sheet"
           >
             <div className="flex items-center justify-between gap-3 px-5 pt-3.5 pb-3 border-b border-line/70">
@@ -269,7 +269,7 @@ export function CustomSelectSheet({
                 type="button"
                 onClick={close}
                 aria-label="닫기"
-                className="shrink-0 inline-flex items-center justify-center w-10 h-10 rounded-xl bg-card-2 border border-line text-slate-200 hover:text-white active:bg-white/10"
+                className="shrink-0 inline-flex items-center justify-center w-10 h-10 rounded-xl bg-card-2 border border-line text-slate-200 hover:text-white active:bg-white/10 active:scale-[0.98] motion-reduce:active:scale-100"
               >
                 <X className="w-5 h-5" />
               </button>
@@ -334,7 +334,7 @@ export function CustomSelectSheet({
             width: menuPos.width,
             maxHeight: menuPos.maxHeight
           }}
-          className="z-[95] flex flex-col overflow-hidden rounded-xl border border-line/80 bg-card shadow-2xl shadow-black/60 outline-none p-1.5"
+          className="z-[95] flex flex-col overflow-hidden rounded-xl border border-line/80 bg-card shadow-2xl shadow-black/60 outline-none p-1.5 wgg-fade-in"
           data-testid="custom-select-popover"
         >
           <div

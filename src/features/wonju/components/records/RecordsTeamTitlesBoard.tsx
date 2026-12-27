@@ -1,5 +1,5 @@
-import { useState } from 'react';
-import { ChevronDown, Shield, Trophy } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { ChevronDown, Loader2, Shield, Trophy } from 'lucide-react';
 import type { RecordFamily } from '../../records';
 import { rowActivateProps } from '../Shared';
 import { AccordionSection } from '../AccordionSection';
@@ -8,19 +8,61 @@ import { FAMILY_META } from './recordsMeta';
 
 export type RecordsTeamTitlesBoardProps = {
   gameMl: GameMlInsightsData | null;
+  /** game_ml_insights.json 지연 로드 중 여부 */
+  loading?: boolean;
+  /** 보드를 펼칠 때 호출 — game_ml_insights.json 온디맨드 로드 트리거 */
+  onRequestLoad?: () => void;
 };
 
 /** 구단 수비 · 팀워크 타이틀 보드: 시즌 5관왕 스포트라이트 + 다관왕 명예의 전당 + 연도 매트릭스 — 기본 접힘 요약 스트립 */
-export function RecordsTeamTitlesBoard({ gameMl }: RecordsTeamTitlesBoardProps) {
+export function RecordsTeamTitlesBoard({ gameMl, loading = false, onRequestLoad }: RecordsTeamTitlesBoardProps) {
   const [titleFamily, setTitleFamily] = useState<RecordFamily>('북원');
   const [titleShowAll, setTitleShowAll] = useState(false);
   const [titleSeason, setTitleSeason] = useState<number | null>(null);
   const [titleFilterTeam, setTitleFilterTeam] = useState<string | null>(null);
   const [boardOpen, setBoardOpen] = useState(false);
 
-  if (!gameMl?.errorAnalytics?.teamTitlesHall || gameMl.errorAnalytics.teamTitlesHall.length === 0) return null;
+  const hasTitles = Boolean(gameMl?.errorAnalytics?.teamTitlesHall && gameMl.errorAnalytics.teamTitlesHall.length > 0);
 
-          const ea = gameMl.errorAnalytics!;
+  // 보드를 펼치면 그때 game_ml_insights.json 을 받는다 (기록실 기본 진입 시 0KB)
+  useEffect(() => {
+    if (boardOpen && !hasTitles) onRequestLoad?.();
+  }, [boardOpen, hasTitles, onRequestLoad]);
+
+  if (!hasTitles) {
+    return (
+      <AccordionSection
+        title="구단 수비 · 팀워크 타이틀 보드"
+        icon={<Trophy className="w-4 h-4 text-amber-400" />}
+        summary="5대 구단 타이틀 · 다관왕 명예의 전당 · 실책 승률 민감도"
+        open={boardOpen}
+        onOpenChange={(next) => {
+          setBoardOpen(next);
+          if (next && !hasTitles) onRequestLoad?.();
+        }}
+        ariaLabel="구단 수비 · 팀워크 타이틀 보드"
+        testId="team-titles-board"
+        bodyClassName="px-3.5 sm:px-5 pt-3.5 pb-5 sm:pb-5"
+      >
+        <div
+          role="status"
+          data-testid="team-titles-board-status"
+          className="flex items-center justify-center gap-2 py-4 text-xs text-ink-2"
+        >
+          {loading || !onRequestLoad ? (
+            <>
+              <Loader2 className="w-4 h-4 animate-spin text-amber-300" aria-hidden="true" />
+              구단 수비 · 팀워크 타이틀 보드를 불러오는 중…
+            </>
+          ) : (
+            '구단 수비 · 팀워크 타이틀 보드를 불러오지 못했습니다. 잠시 후 다시 펼쳐 주세요.'
+          )}
+        </div>
+      </AccordionSection>
+    );
+  }
+
+          const ea = gameMl!.errorAnalytics!;
           const divKey = titleFamily === '영서' ? '영서' : '북원';
           const divFiltered = ea.teamTitlesHall.filter((t) => t.div === divKey);
           const availableSeasons = Array.from(new Set(divFiltered.map((t) => t.season))).sort((a, b) => b - a);

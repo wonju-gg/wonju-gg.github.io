@@ -227,19 +227,27 @@ function MobileStatTh({
         isActive ? 'text-white bg-gold/10 shadow-[inset_0_-2px_0_0_#e5b84b]' : 'text-slate-300'
       }`}
     >
-      <div className="inline-flex items-center justify-end gap-0.5">
-        <span className={`text-[10px] font-bold ${tip ? 'border-b border-dotted border-slate-600' : ''}`}>
+      {/* 정렬 클릭 영역 ↔ ? 도움말 영역 분리(2026-12-27):
+          · 64px 좁은 열에서 폭 증가 0 — ? 버튼(24px)을 왼쪽 -8px 마진으로 당기고 동그라미를 오른쪽 정렬(ml-auto)해
+            글자 끝(X)부터 도트(X..X+16)까지가 도움말, 글자·화살표는 relative z-10 으로 항상 정렬로 동작한다. */}
+      <div className="inline-flex items-center justify-end gap-0">
+        <span className={`relative z-10 text-[10px] font-bold ${tip ? 'border-b border-dotted border-slate-600' : ''}`}>
           {label}
         </span>
-        <HelpTip text={tip} label={`${label} 지표 설명`} buttonClassName="-m-2 w-7 h-7" dotClassName="w-4 h-4 text-[10px]" />
+        <HelpTip
+          text={tip}
+          label={`${label} 지표 설명`}
+          buttonClassName="-my-2 -ml-2 w-6 h-7"
+          dotClassName="w-4 h-4 text-[10px] ml-auto"
+        />
         {isActive ? (
           sortConfig.dir === 'desc' ? (
-            <ChevronDown className="w-2 h-2 text-gold shrink-0" />
+            <ChevronDown className="relative z-10 w-2 h-2 text-gold shrink-0" />
           ) : (
-            <ChevronUp className="w-2 h-2 text-gold shrink-0" />
+            <ChevronUp className="relative z-10 w-2 h-2 text-gold shrink-0" />
           )
         ) : (
-          <ArrowUpDown className="w-2 h-2 text-slate-600 shrink-0" />
+          <ArrowUpDown className="relative z-10 w-2 h-2 text-slate-600 shrink-0" />
         )}
       </div>
     </th>

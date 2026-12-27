@@ -170,7 +170,7 @@ export default function GymLeadersModal({
 
   return (
     <div
-      className="fixed inset-0 z-[90] flex items-end justify-center overflow-y-auto bg-black/80 p-0 backdrop-blur-sm sm:items-center sm:p-5"
+      className="fixed inset-0 z-[90] flex items-end justify-center overflow-y-auto bg-black/80 p-0 backdrop-blur-sm sm:items-center sm:p-5 wgg-fade-in"
       onClick={onClose}
     >
       <div
@@ -180,7 +180,7 @@ export default function GymLeadersModal({
         aria-modal="true"
         aria-labelledby="gym-leaders-modal-title"
         tabIndex={-1}
-        className="flex max-h-[92vh] w-full max-w-3xl flex-col overflow-hidden rounded-t-2xl border border-gold/20 bg-canvas shadow-2xl outline-none sm:rounded-2xl"
+        className="flex max-h-[92vh] w-full max-w-3xl flex-col overflow-hidden rounded-t-2xl border border-gold/20 bg-canvas shadow-2xl outline-none sm:rounded-2xl wgg-pop-in"
         onClick={(e) => e.stopPropagation()}
       >
         {/* 헤더 */}

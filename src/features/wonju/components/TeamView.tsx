@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Flame, Shield, Sparkles, TrendingUp, Users, Zap } from 'lucide-react';
 import {
   TIER_LIST,
@@ -50,7 +50,12 @@ export default function TeamView({
   pinnedTeam,
   recentTeams = [],
   onTogglePinTeam,
-  archiveLoading = false
+  archiveLoading = false,
+  availableYears,
+  loadedYears,
+  archiveLoaded,
+  ensureYears,
+  ensureAllYears
 }: {
   batters: any[];
   pitchers: any[];
@@ -65,6 +70,12 @@ export default function TeamView({
   recentTeams?: string[];
   onTogglePinTeam?: (team: string) => void;
   archiveLoading?: boolean;
+  /** 전체 시즌 연도(내림차순) — 분할 로딩 시에도 연도 드롭다운을 완전하게 유지 */
+  availableYears?: string[];
+  loadedYears?: number[];
+  archiveLoaded?: boolean;
+  ensureYears?: (years: number[]) => Promise<void> | void;
+  ensureAllYears?: () => Promise<void> | void;
 }) {
   const eraBasis = TEAM_ERA_BASIS;
   const [leagueFilter, setLeagueFilter] = useState<'전체 리그' | '북원리그' | '영서리그'>(normalizeTeamLeagueFromUrl);
@@ -83,20 +94,60 @@ export default function TeamView({
   const [gameMl, setGameMl] = useState<GameMlInsightsData | null>(null);
   const [lineage, setLineage] = useState<any | null>(null);
   const [officialRanks, setOfficialRanks] = useState<any | null>(null);
-  const years = useMemo(() => getTeamYears(batters, pitchers), [batters, pitchers]);
-  const activeYear = selectedYear || getLatestSeason(years);
+  // 연도 목록은 인덱스(availableYears)로 완전하게 보여 주고, 실제 시즌 데이터는 선택 연도만 받는다.
+  const years = useMemo(() => {
+    const fromData = getTeamYears(batters, pitchers);
+    if (!availableYears || availableYears.length === 0) return fromData;
+    const set = new Set<string>([...availableYears, ...fromData]);
+    return [...set].sort((a, b) => Number(b) - Number(a));
+  }, [batters, pitchers, availableYears]);
+  const activeYear =
+    selectedYear && (selectedYear === 'ALL' || years.includes(selectedYear))
+      ? selectedYear
+      : getLatestSeason(years);
   const yearLeagues = useMemo(
     () => getYearLeagues(batters, pitchers, activeYear),
     [batters, pitchers, activeYear]
   );
+  const loadedYearSet = useMemo(() => new Set((loadedYears || []).map(Number)), [loadedYears]);
+  const yearReady =
+    availableYears === undefined
+      ? true
+      : activeYear === 'ALL'
+        ? archiveLoaded ?? true
+        : loadedYearSet.has(Number(activeYear));
+
+  // 선택 연도 온디맨드 로딩 — 기본(최신 시즌)은 부트에서 이미 받은 파일만 쓰고,
+  // 과거 연도·통산(ALL)을 고를 때만 해당 시즌 파일을 받는다.
+  useEffect(() => {
+    if (!availableYears || availableYears.length === 0) return;
+    if (activeYear === 'ALL') {
+      if (!archiveLoaded) void ensureAllYears?.();
+      return;
+    }
+    const yNum = Number(activeYear);
+    if (!Number.isFinite(yNum)) return;
+    const idx = availableYears.map(Number).filter(Number.isFinite);
+    const need = [yNum];
+    if (idx.includes(yNum - 1)) need.push(yNum - 1); // 7이닝 타순 '최근 2시즌 가중 명단'용 직전 시즌
+    if (need.some((y) => !loadedYearSet.has(y))) void ensureYears?.(need);
+  }, [activeYear, archiveLoaded, availableYears, ensureAllYears, ensureYears, loadedYearSet]);
+
+  // game_ml_insights(약 634KB gz) · 공식 팀 순위(약 89KB)는 첫 화면 3단 요약 아래
+  // 「내 팀 전력 진단」부터 쓰인다 → 그 섹션이 뷰포트에 들어오려 할 때(또는 7이닝 타순 탭 진입 시)만
+  // 온디맨드로 받는다. (mathData Promise 캐시 → 재방문·탭 전환 시 즉시 반환)
+  const healthRef = useRef<HTMLElement | null>(null);
+  const heavyRequestedRef = useRef(false);
+  const requestHeavyData = useCallback(() => {
+    if (heavyRequestedRef.current) return;
+    heavyRequestedRef.current = true;
+    loadGameMlInsights().then((d) => d && setGameMl(d));
+    loadTeamRankingsOfficial().then((d) => d && setOfficialRanks(d));
+  }, []);
 
   useEffect(() => {
-    loadGameMlInsights().then(setGameMl);
     getTeamLineage().then((d) => {
       if (d) setLineage(d);
-    });
-    loadTeamRankingsOfficial().then((d) => {
-      if (d) setOfficialRanks(d);
     });
   }, []);
 
@@ -113,7 +164,9 @@ export default function TeamView({
 
   // 선택한 연도에 실제로 존재하는 리그만 활성화한다 (예: 2008~2011년은 영서리그 없음)
   // 기본 북원 → 북원이 없으면 영서 → 둘 다 없으면 기존 전체 목록으로 안전하게 되돌린다.
+  // 해당 연도 파일이 아직 로드 전이면 건너뛴다 (빈 목록 때문에 필터가 흔들리지 않게).
   useEffect(() => {
+    if (!yearReady) return;
     if (activeYear === 'ALL') {
       if (leagueFilter === '전체 리그') setLeagueFilter('북원리그');
       return;
@@ -126,7 +179,7 @@ export default function TeamView({
     } else if (leagueFilter === '전체 리그' && (north || west)) {
       setLeagueFilter(north ? '북원리그' : '영서리그');
     }
-  }, [activeYear, yearLeagues, leagueFilter]);
+  }, [activeYear, yearLeagues, leagueFilter, yearReady]);
 
   useEffect(() => {
     if (leagueFilter === '북원리그' || leagueFilter === '영서리그') {
@@ -351,6 +404,31 @@ export default function TeamView({
     [activeTeam, activeYear, batters, pitchers, batterBaselines, pitcherBaselines, eraBasis, leagueFilter]
   );
 
+  // 「내 팀 전력 진단」 섹션이 뷰포트에 들어오려 할 때 game_ml_insights · 공식 팀 순위를 온디맨드 로드
+  useEffect(() => {
+    if (teamSubTab === 'lineup') {
+      requestHeavyData();
+      return;
+    }
+    const node = healthRef.current;
+    if (!node || typeof IntersectionObserver === 'undefined') {
+      // 섹션이 아직 없거나(로딩 중) IO 미지원이면 즉시 요청 — 화면이 기다리는 일 없음
+      if (summary || typeof IntersectionObserver === 'undefined') requestHeavyData();
+      return;
+    }
+    const io = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((e) => e.isIntersecting)) {
+          requestHeavyData();
+          io.disconnect();
+        }
+      },
+      { rootMargin: '0px' }
+    );
+    io.observe(node);
+    return () => io.disconnect();
+  }, [teamSubTab, requestHeavyData, summary, activeYear, yearReady]);
+
   // 인원 수 보조 라벨(2026-12-27): 노블레스 2026 = 고유 24명 · 역할별 29개(타자 22 + 투수 7, 겸업 5) · 티어 산정(규정 충족) 9명.
   // "타자 22 · 투수 7"과 티어 칩 합계 9명이 서로 다른 수처럼 보이지 않도록 의미를 한 줄로 붙인다.
   const rosterMeta = useMemo(() => {
@@ -380,7 +458,7 @@ export default function TeamView({
       </PageHero>
 
       <main className="flex-1 max-w-[1500px] w-full mx-auto px-3 py-4 sm:px-4 sm:py-6 space-y-5">
-        {archiveLoading && directory.length === 0 ? (
+        {(archiveLoading && (!yearReady || directory.length === 0)) ? (
           <TeamSkeleton label="팀 전력 데이터를 불러오는 중..." />
         ) : (
         <>
@@ -728,7 +806,7 @@ export default function TeamView({
                 .join(' · ')}${specialists.length > 2 ? ` 외 ${specialists.length - 2}명` : ''}`;
 
               return (
-                <section className="bg-card border border-line rounded-2xl p-4 sm:p-5 space-y-4">
+                <section ref={healthRef} data-testid="team-diagnosis-section" className="bg-card border border-line rounded-2xl p-4 sm:p-5 space-y-4">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div className="flex items-center gap-2">
                       <TrendingUp className="w-4 h-4 text-sky-400" />

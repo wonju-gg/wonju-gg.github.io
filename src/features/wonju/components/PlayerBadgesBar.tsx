@@ -272,7 +272,7 @@ export function PlayerBadgesBar({
         <div
           role="presentation"
           onClick={() => setOpen(false)}
-          className="fixed inset-0 z-[90] bg-black/80 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-5"
+          className="fixed inset-0 z-[90] bg-black/80 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-5 wgg-fade-in"
         >
           <div
             ref={panelRef}
@@ -281,7 +281,7 @@ export function PlayerBadgesBar({
             aria-modal="true"
             aria-label={`${playerName ? `${playerName} ` : ''}칭호·업적 배지`}
             onClick={(e) => e.stopPropagation()}
-            className="bg-card border-t sm:border border-line rounded-t-2xl sm:rounded-2xl w-full sm:max-w-xl shadow-2xl max-h-[92vh] flex flex-col overflow-hidden outline-none sm:my-auto safe-bottom-padded"
+            className="bg-card border-t sm:border border-line rounded-t-2xl sm:rounded-2xl w-full sm:max-w-xl shadow-2xl max-h-[92vh] flex flex-col overflow-hidden outline-none sm:my-auto safe-bottom-padded wgg-pop-in"
           >
             {/* 헤더 */}
             <div className="flex items-center justify-between gap-2 px-4 py-3 border-b border-line/70 bg-card shrink-0">
@@ -300,7 +300,7 @@ export function PlayerBadgesBar({
                 type="button"
                 onClick={() => setOpen(false)}
                 aria-label="닫기"
-                className="p-1.5 rounded-lg bg-canvas border border-line hover:bg-white/[0.08] text-ink-2 hover:text-white transition-colors shrink-0"
+                className="p-1.5 rounded-lg bg-canvas border border-line hover:bg-white/[0.08] text-ink-2 hover:text-white transition-colors shrink-0 active:scale-[0.98] motion-reduce:active:scale-100"
               >
                 <X className="w-4 h-4" />
               </button>

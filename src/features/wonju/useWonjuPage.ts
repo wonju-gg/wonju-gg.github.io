@@ -618,7 +618,13 @@ export function useWonjuPage() {
       return;
     }
     if (activeView === 'team') {
-      if (!archiveLoaded) void ensureArchiveLoaded();
+      // 팀 전력은 선택 연도(+7이닝 타순용 직전 시즌)만 온디맨드로 받는다 → TeamView 가 연도별 ensureYears 호출
+      // 통산(ALL) 선택은 TeamView 가 ensureAllYears 호출 (여기서는 URL 에 통산 연도가 있을 때만)
+      if (teamYear === 'ALL') {
+        if (!archiveLoaded) void ensureArchiveLoaded();
+      } else if (teamYear) {
+        void ensureYearsLoaded([Number(teamYear)]);
+      }
       return;
     }
     if (activeView === 'profile') {
@@ -645,7 +651,7 @@ export function useWonjuPage() {
       }
     }
     // records 뷰는 RecordsView 가 선택 연도·모드에 맞춰 ensureYearsLoaded / ensureArchiveLoaded 를 직접 호출
-  }, [activeView, archiveLoaded, comparePeriod, comparePlayerA, comparePlayerB, dataStatus, ensureArchiveLoaded, ensurePlayerYearsLoaded, ensurePlayersIndexLoaded, ensureYearsLoaded, period, selectedPlayerId]);
+  }, [activeView, archiveLoaded, comparePeriod, comparePlayerA, comparePlayerB, dataStatus, ensureArchiveLoaded, ensurePlayerYearsLoaded, ensurePlayersIndexLoaded, ensureYearsLoaded, period, selectedPlayerId, teamYear]);
 
   // 프로필에 선택된 선수의 전체 시즌(최근+과거) 연도 파일을 로드
   const [playerResolveDone, setPlayerResolveDone] = useState(false);
@@ -919,19 +925,22 @@ export function useWonjuPage() {
   const deferredSearchQuery = useDeferredValue(searchQuery);
   const deferredTableQuery = useDeferredValue(tableQuery);
 
-  // ml_insights.json(약 209KB gz)은 홈 초기 로드에서 받지 않고 프로필·비교·검색 진입 시에만 지연 로드한다.
+  // ml_insights.json(약 196KB gz)은 홈 초기 로드에서 받지 않고 1:1 비교·검색·프로필 '타구·스카우팅' 탭에서만 지연 로드한다.
   // 검색 시에는 선수 디렉터리(players.json)도 함께 로드해 과거 시즌만 뛴 선수까지 찾을 수 있게 한다.
   useEffect(() => {
     if (dataStatus !== 'live') return;
     const searching = searchOpen && deferredSearchQuery.trim().length > 0;
-    const needsMlInsights = activeView === 'profile' || activeView === 'compare' || searching;
+    const needsMlInsights =
+      activeView === 'compare' ||
+      searching ||
+      (activeView === 'profile' && profileTab === 'scout');
     if (needsMlInsights) {
       void ensureMlInsightsLoaded();
     }
     if (searching) {
       void ensurePlayersIndexLoaded();
     }
-  }, [activeView, dataStatus, deferredSearchQuery, ensureMlInsightsLoaded, ensurePlayersIndexLoaded, searchOpen]);
+  }, [activeView, dataStatus, deferredSearchQuery, ensureMlInsightsLoaded, ensurePlayersIndexLoaded, profileTab, searchOpen]);
 
   const setSelectedTeam = (team: string) => {
     setSelectedTeamState(team);

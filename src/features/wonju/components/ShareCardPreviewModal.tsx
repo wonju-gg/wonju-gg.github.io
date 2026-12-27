@@ -83,7 +83,7 @@ export function ShareCardPreviewModal({
         aria-modal="true"
         aria-label={card.title}
         onClick={() => setCaptureOnly(false)}
-        className="fixed inset-0 z-[90] bg-[#05080f] flex flex-col items-center justify-center p-2 sm:p-6 cursor-pointer"
+        className="fixed inset-0 z-[90] bg-[#05080f] flex flex-col items-center justify-center p-2 sm:p-6 cursor-pointer wgg-fade-in"
       >
         <img
           src={card.dataUrl}
@@ -104,13 +104,13 @@ export function ShareCardPreviewModal({
       aria-modal="true"
       aria-label={card.title}
       onClick={onClose}
-      className="fixed inset-0 z-[90] bg-black/80 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-5 overflow-y-auto"
+      className="fixed inset-0 z-[90] bg-black/80 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-5 overflow-y-auto wgg-fade-in"
     >
       <div
         ref={panelRef}
         tabIndex={-1}
         onClick={(e) => e.stopPropagation()}
-        className="bg-card border-t sm:border border-line rounded-t-2xl sm:rounded-2xl max-w-3xl w-full p-4 sm:p-5 safe-bottom-padded space-y-3.5 shadow-2xl sm:my-auto max-h-[92vh] overflow-y-auto outline-none"
+        className="bg-card border-t sm:border border-line rounded-t-2xl sm:rounded-2xl max-w-3xl w-full p-4 sm:p-5 safe-bottom-padded space-y-3.5 shadow-2xl sm:my-auto max-h-[92vh] overflow-y-auto outline-none wgg-pop-in"
       >
         <div className="sm:hidden w-10 h-1 rounded-full bg-line mx-auto -mt-1 mb-1" />
         <div className="flex items-start justify-between gap-3">
@@ -127,7 +127,7 @@ export function ShareCardPreviewModal({
             type="button"
             onClick={onClose}
             aria-label="닫기"
-            className="p-2 rounded-lg bg-canvas hover:bg-white/[0.08] text-ink-2 hover:text-white transition-colors shrink-0"
+            className="p-2 rounded-lg bg-canvas hover:bg-white/[0.08] text-ink-2 hover:text-white transition-colors shrink-0 active:scale-[0.98] motion-reduce:active:scale-100"
           >
             <X className="w-4 h-4" />
           </button>

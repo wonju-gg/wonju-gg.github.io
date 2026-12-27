@@ -104,6 +104,10 @@ export default function RecordsView({
   }, [yearChoice]);
   const [mathPriors, setMathPriors] = useState<MathPriorsData | null>(null);
   const [gameMl, setGameMl] = useState<GameMlInsightsData | null>(null);
+  // game_ml_insights.json(약 634KB gz)은 접힌 「구단 수비 · 팀워크 타이틀 보드」에서만 쓰므로
+  // 기록실 진입 시 미리 받지 않고, 그 보드를 펼칠 때만 온디맨드로 불러온다.
+  const [gameMlRequested, setGameMlRequested] = useState(false);
+  const [gameMlLoaded, setGameMlLoaded] = useState(false);
   const [playoffSummary, setPlayoffSummary] = useState<any | null>(null);
 
   useEffect(() => {
@@ -117,14 +121,20 @@ export default function RecordsView({
   }, []);
 
   useEffect(() => {
+    if (!gameMlRequested || gameMl) return;
     let alive = true;
-    loadGameMlInsights().then((d) => {
-      if (alive && d) setGameMl(d);
-    });
+    loadGameMlInsights()
+      .then((d) => {
+        if (!alive) return;
+        if (d) setGameMl(d);
+      })
+      .finally(() => {
+        if (alive) setGameMlLoaded(true);
+      });
     return () => {
       alive = false;
     };
-  }, []);
+  }, [gameMlRequested, gameMl]);
 
   useEffect(() => {
     if (!envOpen || mathPriors) return;
@@ -359,8 +369,12 @@ export default function RecordsView({
         {/* 태장 1~4구장 비교 (파크 팩터) — 구장별 득점·홈런·안타·실책·콜드·장외홈런 비율 (기본 접힘 요약 스트립) */}
         <RecordsStadiumCompare />
 
-        {/* 구단 수비 · 팀워크 타이틀 보드 (시즌 5관왕 스포트라이트 + 다관왕 명예의 전당 + 연도 매트릭스) — 기본 접힘 요약 스트립 */}
-        <RecordsTeamTitlesBoard gameMl={gameMl} />
+        {/* 구단 수비 · 팀워크 타이틀 보드 (시즌 5관왕 스포트라이트 + 다관왕 명예의 전당 + 연도 매트릭스) — 기본 접힘 요약 스트립 · 펼칠 때 game_ml_insights 지연 로드 */}
+        <RecordsTeamTitlesBoard
+          gameMl={gameMl}
+          loading={gameMlRequested && !gameMlLoaded}
+          onRequestLoad={() => setGameMlRequested(true)}
+        />
         {/* 포스트시즌(가을야구) — 기본 접힘 요약 스트립 */}
         <RecordsPlayoffSummary playoffSummary={playoffSummary} onOpenPlayer={onOpenPlayer} />
           </>

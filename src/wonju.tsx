@@ -236,6 +236,11 @@ export default function App() {
             recentTeams={recentTeams}
             onTogglePinTeam={togglePinTeam}
             archiveLoading={archiveLoading}
+            availableYears={seasonOptions.filter((s) => s !== 'ALL')}
+            loadedYears={loadedYears}
+            archiveLoaded={archiveLoaded}
+            ensureYears={ensureYearsLoaded}
+            ensureAllYears={ensureArchiveLoaded}
           />
         ) : (
           <main className="flex-1 max-w-[1500px] w-full mx-auto px-3 py-4 sm:px-4 sm:py-6 space-y-5">

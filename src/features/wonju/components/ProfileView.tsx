@@ -178,12 +178,22 @@ export default function ProfileView({
     if (!selectedPlayer) return;
     let alive = true;
     loadPlayersMeta().then((d) => alive && d && setPlayersMetaMap(d));
-    loadMathForecasts().then((d) => alive && d && setMathForecasts(d));
     getWrapped2026().then((d) => alive && d && setWrappedRaw(d));
     return () => {
       alive = false;
     };
   }, [selectedPlayer?.id]);
+
+  // math_forecasts(약 80KB gz) 는 '시즌 기록' 탭의 마일스톤 예측과 '타구·스카우팅' 탭에서만 쓰므로
+  // 요약 탭 기본 진입 때는 받지 않고 해당 탭을 열 때만 로드한다.
+  useEffect(() => {
+    if (!selectedPlayer || profileTab === 'summary' || mathForecasts) return;
+    let alive = true;
+    loadMathForecasts().then((d) => alive && d && setMathForecasts(d));
+    return () => {
+      alive = false;
+    };
+  }, [selectedPlayer?.id, profileTab, mathForecasts]);
 
   // 2027 AI 예상(conformal) 보유 여부는 스카우팅 탭에서만 확인해
   // 표본 보정 기대 성적과 같은 선수 페이지에 이중 노출되지 않게 한다.

@@ -397,3 +397,38 @@ tr.rank-one-row:hover > td {
 tr.rank-one-row:hover > td.sticky-col {
   background-color: #222838;
 }
+
+/* ==========================================================================
+   0KB 순수 CSS 마이크로 인터랙션 (2026-12-27)
+   · 모달·시트·아코디언 오픈 시 초고속 150ms 페이드인 (JS·패키지 0KB)
+   · 공용 버튼 탭 피드백은 Tailwind `active:scale-[0.98] motion-reduce:active:scale-100` (CSS 추가 0KB)
+   · prefers-reduced-motion: reduce 사용자는 페이드 애니메이션 끔
+   ========================================================================== */
+@keyframes wgg-fade-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+@keyframes wgg-pop-in {
+  from { opacity: 0; transform: translateY(6px) scale(0.985); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+@keyframes wgg-accordion-in {
+  from { opacity: 0; transform: translateY(-4px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+.wgg-fade-in {
+  animation: wgg-fade-in 150ms ease-out both;
+}
+.wgg-pop-in {
+  animation: wgg-pop-in 150ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+.wgg-accordion-body {
+  animation: wgg-accordion-in 150ms ease-out both;
+}
+@media (prefers-reduced-motion: reduce) {
+  .wgg-fade-in,
+  .wgg-pop-in,
+  .wgg-accordion-body {
+    animation: none;
+  }
+}

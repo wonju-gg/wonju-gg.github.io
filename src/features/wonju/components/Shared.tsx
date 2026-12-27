@@ -306,11 +306,15 @@ export function HelpTip({
         aria-label={label}
         aria-expanded={open}
         title={text}
+        // 정렬 헤더(th)·행(tr) 안에 들어간 ? 버튼: 포인터·키 이벤트를 부모 클릭 핸들러로 절대 전파하지 않는다.
         onClick={(e) => {
           e.stopPropagation();
           if (!open) place();
           setOpen((v) => !v);
         }}
+        onPointerDown={(e) => e.stopPropagation()}
+        onMouseDown={(e) => e.stopPropagation()}
+        onTouchStart={(e) => e.stopPropagation()}
         onKeyDown={(e) => {
           // 부모 th/tr/div 의 Enter·Space 핸들러로 전파되지 않게 막는다
           if (e.key === 'Enter' || e.key === ' ') e.stopPropagation();
@@ -628,24 +632,37 @@ export function StatTh({
         isActive ? 'text-white bg-gold/10 shadow-[inset_0_-2px_0_0_#e5b84b]' : 'text-slate-300'
       } ${className}`}
     >
+      {/* 정렬 클릭 영역 ↔ ? 도움말 영역 분리(2026-12-27):
+          · ? 버튼은 왼쪽 음수 마진(-ml-2) 대신 보이는 동그라미를 오른쪽 정렬(ml-auto)해 글자·화살표와 겹치지 않는다.
+          · 글자(span)와 정렬 화살표에 relative z-10 → 겹치는 몇 px 구간도 항상 '정렬'로 동작한다. */}
       <div className={`inline-flex items-center ${dense ? 'gap-0' : 'gap-1'} ${flexAlign}`}>
-        <span className={`text-[11px] font-bold ${tip ? 'border-b border-dotted border-slate-600' : ''}`}>
+        <span className={`relative z-10 text-[11px] font-bold ${tip ? 'border-b border-dotted border-slate-600' : ''}`}>
           {label}
         </span>
         {tip &&
           (dense ? (
-            <HelpTip text={tip} label={`${label} 지표 설명`} buttonClassName="w-5 h-5 -m-1" dotClassName="w-3 h-3 text-[9px]" />
+            <HelpTip
+              text={tip}
+              label={`${label} 지표 설명`}
+              buttonClassName="w-5 h-5 -my-1 -ml-2"
+              dotClassName="w-3 h-3 text-[9px] ml-auto"
+            />
           ) : (
-            <HelpTip text={tip} label={`${label} 지표 설명`} />
+            <HelpTip
+              text={tip}
+              label={`${label} 지표 설명`}
+              buttonClassName="w-7 h-7 -my-1.5 -ml-2"
+              dotClassName="w-4 h-4 text-[10px] ml-auto"
+            />
           ))}
         {isActive ? (
           sortConfig.dir === 'desc' ? (
-            <ChevronDown className="w-3.5 h-3.5 text-gold" />
+            <ChevronDown className="relative z-10 w-3.5 h-3.5 text-gold" />
           ) : (
-            <ChevronUp className="w-3.5 h-3.5 text-gold" />
+            <ChevronUp className="relative z-10 w-3.5 h-3.5 text-gold" />
           )
         ) : dense ? null : (
-          <ArrowUpDown className="w-2.5 h-2.5 text-slate-600" />
+          <ArrowUpDown className="relative z-10 w-2.5 h-2.5 text-slate-600" />
         )}
       </div>
       {sub && <div className="text-[11px] font-mono text-slate-400 font-medium leading-tight mt-0.5">{sub}</div>}
@@ -664,7 +681,7 @@ export function GlossaryModal({ open, onClose }: { open: boolean; onClose: () =>
 
   return (
     <div
-      className="fixed inset-0 z-[90] bg-black/75 backdrop-blur-sm flex items-center justify-center p-4"
+      className="fixed inset-0 z-[90] bg-black/75 backdrop-blur-sm flex items-center justify-center p-4 wgg-fade-in"
       onClick={onClose}
     >
       <div
@@ -673,7 +690,7 @@ export function GlossaryModal({ open, onClose }: { open: boolean; onClose: () =>
         aria-modal="true"
         aria-labelledby="glossary-modal-title"
         tabIndex={-1}
-        className="w-full max-w-2xl max-h-[85vh] bg-card border border-line/80 rounded-2xl shadow-2xl flex flex-col overflow-hidden outline-none"
+        className="w-full max-w-2xl max-h-[85vh] bg-card border border-line/80 rounded-2xl shadow-2xl flex flex-col overflow-hidden outline-none wgg-pop-in"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="px-5 py-4 border-b border-line flex items-center justify-between">
@@ -688,7 +705,7 @@ export function GlossaryModal({ open, onClose }: { open: boolean; onClose: () =>
           </div>
           <button
             onClick={onClose}
-            className="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-card-2 transition-colors"
+            className="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-card-2 transition-colors active:scale-[0.98] motion-reduce:active:scale-100"
             aria-label="닫기"
           >
             <X className="w-4 h-4" />
@@ -992,7 +1009,7 @@ export function TierGuideModal({
 
   return (
     <div
-      className="fixed inset-0 z-[90] bg-black/75 backdrop-blur-sm flex items-center justify-center p-4"
+      className="fixed inset-0 z-[90] bg-black/75 backdrop-blur-sm flex items-center justify-center p-4 wgg-fade-in"
       onClick={onClose}
     >
       <div
@@ -1001,7 +1018,7 @@ export function TierGuideModal({
         aria-modal="true"
         aria-labelledby="tier-guide-modal-title"
         tabIndex={-1}
-        className="w-full max-w-3xl max-h-[88vh] bg-card border border-line/80 rounded-2xl shadow-2xl flex flex-col overflow-hidden outline-none"
+        className="w-full max-w-3xl max-h-[88vh] bg-card border border-line/80 rounded-2xl shadow-2xl flex flex-col overflow-hidden outline-none wgg-pop-in"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="px-5 py-4 border-b border-line flex items-center justify-between">
@@ -1019,7 +1036,7 @@ export function TierGuideModal({
           </div>
           <button
             onClick={onClose}
-            className="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-card-2"
+            className="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-card-2 active:scale-[0.98] motion-reduce:active:scale-100"
             aria-label="닫기"
           >
             <X className="w-5 h-5" />

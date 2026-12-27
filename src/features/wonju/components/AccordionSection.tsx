@@ -119,7 +119,7 @@ export function AccordionSection({
           aria-controls={bodyId}
           data-testid={testId ? `${testId}-toggle` : undefined}
           onClick={toggle}
-          className={`w-full flex items-center text-left transition-colors hover:bg-white/[0.03] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-gold/70 ${sz.toggle}`}
+          className={`w-full flex items-center text-left transition-colors hover:bg-white/[0.03] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-gold/70 active:scale-[0.98] motion-reduce:active:scale-100 ${sz.toggle}`}
         >
           {icon && (
             <span aria-hidden="true" className="shrink-0 inline-flex items-center justify-center">
@@ -151,7 +151,7 @@ export function AccordionSection({
           id={bodyId}
           role="region"
           aria-label={label ? `${label} 내용` : '내용'}
-          className={`border-t border-line/70 ${bodyClassName ?? sz.body}`}
+          className={`border-t border-line/70 wgg-accordion-body ${bodyClassName ?? sz.body}`}
         >
           {children}
         </div>

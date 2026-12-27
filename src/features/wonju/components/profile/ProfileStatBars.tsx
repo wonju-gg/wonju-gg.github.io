@@ -5,10 +5,12 @@ import { HelpTip } from '../Shared';
 export type ProfileStatBarsProps = {
   profileData: { totalPower: number; statBars: { code: string; label: string; value: number }[] };
   profileBasisLabel: string;
+  /** 현재 포지션 — 능력치 설명 툴팁을 타자/투수 문구로 나눈다 */
+  type?: 'BATTER' | 'PITCHER';
 };
 
 /** 능력치 종합 분석(6스탯) 막대 */
-export function ProfileStatBars({ profileData, profileBasisLabel }: ProfileStatBarsProps) {
+export function ProfileStatBars({ profileData, profileBasisLabel, type = 'BATTER' }: ProfileStatBarsProps) {
   return (
     <>
             {/* 능력치 종합(6스탯) — 통산표·핵심 타일과 겹치던 원시 수치(raw) 열은 제거해 슬림화 */}
@@ -18,7 +20,11 @@ export function ProfileStatBars({ profileData, profileBasisLabel }: ProfileStatB
                   <Sparkles className="w-4 h-4 text-brand" />
                   능력치 종합 분석 ({profileBasisLabel})
                   <HelpTip
-                    text="여섯 가지 능력을 리그 기준으로 0~100점으로 바꾼 막대 그래프입니다. 컨택=타율, 장타=장타율, 출루=출루율, 선구=볼삼비(볼넷/삼진), 해결=타점, 주루=도루. 투수는 구위·제구·억제·안정·체력·기여로 평가합니다."
+                    text={
+                      type === 'PITCHER'
+                        ? '여섯 가지 능력을 리그 기준으로 0~100점으로 바꾼 막대 그래프입니다. 구위=9이닝당 삼진, 제구=9이닝당 볼넷, 억제=평균자책(7회), 안정=이닝당 주자(WHIP), 체력=소화 이닝, 기여=승리·세이브.'
+                        : '여섯 가지 능력을 리그 기준으로 0~100점으로 바꾼 막대 그래프입니다. 컨택=타율, 장타=장타율, 출루=출루율, 선구=볼삼비(볼넷/삼진), 해결=타점, 주루=도루.'
+                    }
                     label="능력치 종합 분석 설명"
                     align="left"
                   />

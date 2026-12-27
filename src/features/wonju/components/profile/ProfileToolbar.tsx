@@ -13,6 +13,8 @@ export type ProfileToolbarProps = {
   hasBatterProfile: boolean;
   hasPitcherProfile: boolean;
   profilePeriod: string;
+  /** 선택 기간(시즌)의 주 소속 기록 — 공유 카드의 소속팀·리그를 그 시즌 기준으로 표시 */
+  periodRecord?: { team?: string; league?: string } | null;
   eraBasis: number;
   playerBadges: { label: string }[];
   milestones: { summaryText?: string | null } | null;
@@ -41,6 +43,7 @@ export function ProfileToolbar({
   hasBatterProfile,
   hasPitcherProfile,
   profilePeriod,
+  periodRecord = null,
   eraBasis,
   playerBadges,
   milestones,
@@ -60,6 +63,8 @@ export function ProfileToolbar({
   }, [selectedPlayer.id]);
 
   const moreId = 'profile-toolbar-more';
+  // 공유 카드 소속팀·리그 — 선택 기간(시즌)이 있으면 그 시즌 주 소속 기록 기준, 아니면 최신 시즌 기록
+  const cardRecord = periodRecord || selectedPlayer.seasons?.[0] || null;
 
   return (
     <div className="space-y-2">
@@ -85,8 +90,8 @@ export function ProfileToolbar({
               type: selectedPlayer.type,
               periodLabel: profilePeriod === 'ALL' ? '원주 리그 통산' : `${profilePeriod} 시즌`,
               scopeLabel: profilePeriod === 'ALL' ? '원주 리그 통산 (정규리그 기준)' : `${profilePeriod} 시즌 (정규리그 기준)`,
-              team: selectedPlayer.seasons[0]?.team || '소속 미상',
-              league: selectedPlayer.seasons[0]?.league || '원주 리그',
+              team: cardRecord?.team || '소속 미상',
+              league: cardRecord?.league || '원주 리그',
               tier: profileData.tier,
               wScore: profileData.tierScore,
               scout2080: profileData.scout2080,

@@ -67,7 +67,7 @@ export function ProfileSeasonTable({ selectedPlayer, profileData, eraBasis }: Pr
                           <th className="py-2.5 px-2.5 text-right">투구수</th>
                           <th className="py-2.5 px-2.5 text-right" title="홈런·볼넷·사구·탈삼진만으로 계산한 수비 무관 투구 실력 (낮을수록 좋음)">FIP<span className="text-[11px] text-ink-3">(참고)</span></th>
                           <th className="py-2.5 px-2.5 text-right" title="연도·리그 평균을 100으로 놓고 비교한 평균자책 (낮을수록 좋음)">ERA−</th>
-                          <th className="py-2.5 px-2.5 text-right" title="삼진율에서 볼넷율을 뺀 값 — 높을수록 선구안이 좋음">K%−BB%</th>
+                          <th className="py-2.5 px-2.5 text-right" title="삼진율에서 볼넷율을 뺀 값 — 높을수록 삼진이 많고 볼넷이 적음">K%−BB%</th>
                           <th className="py-2.5 px-4 text-right" title="1이닝당 평균 투구 수">이닝당 투구</th>
                         </>
                       )}

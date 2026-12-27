@@ -42,7 +42,11 @@ export type ProfileHeroCardProps = {
   traitsMap: any;
   titleAwards: { year: string | number; competition: string; label: string }[];
   playerBadges: { id: string; label: string; desc?: string; tone?: string }[];
-  gymStatus?: { crowns: GymCrownBadge[]; challenges: GymChallengeBadge[] };
+  gymStatus?: { crowns: GymCrownBadge[]; challenges: GymChallengeBadge[] } | null;
+  /** 시즌 타이틀 배지의 기준 시즌 라벨 (예: '2026 시즌 기준') — 통산(ALL) 조회에서만 표시 */
+  gymScopeNote?: string;
+  /** 선택 기간(시즌)의 주 소속 기록 — 과거 시즌 조회 시 소속팀·리그 표시를 그 시즌 기준으로 맞춘다 */
+  periodRecord?: { team?: string; league?: string; leagueGroupCode?: string | number } | null;
   showAllBadges: boolean;
   setShowAllBadges: (v: boolean) => void;
   openTeamView: (team: string, year?: string) => void;
@@ -88,6 +92,8 @@ export function ProfileHeroCard({
   titleAwards,
   playerBadges,
   gymStatus,
+  gymScopeNote = "",
+  periodRecord = null,
   openTeamView,
   eraBasis,
   rivalInfo = null,
@@ -100,8 +106,13 @@ export function ProfileHeroCard({
 
   const tr = traitsMap?.players?.[selectedPlayer.id];
   const teams: string[] = profileData.uniqueTeams || [];
-  const firstLeague = selectedPlayer.seasons?.[0]?.league || "원주 리그";
-  const firstGroup = selectedPlayer.seasons?.[0]?.leagueGroupCode;
+  // 선택 기간(시즌)의 주 소속 기록이 있으면 그 시즌의 소속팀·리그를 먼저 보여준다.
+  // (이적·복수 리그 선수가 과거 시즌을 볼 때 최신 시즌 팀이 표시되지 않도록)
+  const primaryRecord = periodRecord || selectedPlayer.seasons?.[0] || null;
+  const primaryTeam = String(primaryRecord?.team || teams[0] || "");
+  const otherTeams = teams.filter((t) => t !== primaryTeam);
+  const firstLeague = primaryRecord?.league || selectedPlayer.seasons?.[0]?.league || "원주 리그";
+  const firstGroup = primaryRecord?.leagueGroupCode ?? selectedPlayer.seasons?.[0]?.leagueGroupCode;
   const isBukwon = firstLeague.includes("북원") || firstGroup === "37";
   const isYeongseo = firstLeague.includes("영서") || firstGroup === "38";
   const division =
@@ -132,7 +143,12 @@ export function ProfileHeroCard({
   const arch = computeArchetype(selectedPlayer.type, profileData.activeStats);
   const archTextCls =
     arch.cls.split(" ").find((c) => c.startsWith("text-")) || "text-ink-2";
-  const tierDesc = TIER_META[profileData.tier as TierGrade]?.desc || "";
+  const tierMeta = TIER_META[profileData.tier as TierGrade];
+  // 티어 설명은 현재 포지션(타자/투수) 문구로 고른다 — 투수 프로필에 '거포' 같은 타자 문구가 뜨지 않게.
+  const tierDesc =
+    (selectedPlayer.type === "PITCHER"
+      ? tierMeta?.descPitcher ?? tierMeta?.desc
+      : tierMeta?.descBatter ?? tierMeta?.desc) || "";
   const rawBasis = String(profileBasisLabel || "");
   // 랭킹 홈의 '공식' 표기(예: 2026 북원 공식)는 히어로 칸에서 짧게 '2026 북원'으로,
   // 합산 범위(예: 2026 북원+영서 합산)는 어느 리그를 합친 것인지 그대로 보여 준다.
@@ -223,14 +239,14 @@ export function ProfileHeroCard({
             </h1>
             <TierBadge tier={profileData.tier} size="lg" type={selectedPlayer.type === "PITCHER" ? "PITCHER" : "BATTER"} />
             <TierChangeBadge change={tierChange} />
-            {teams.length > 0 && (
+            {primaryTeam && (
               <button
                 type="button"
-                onClick={() => openTeamView(teams[0])}
+                onClick={() => openTeamView(primaryTeam)}
                 className="inline-flex items-center min-w-0 hover:opacity-85 transition-opacity"
-                title={`${teams[0]} 팀 전력·로스터 보기`}
+                title={`${primaryTeam} 팀 전력·로스터 보기`}
               >
-                <TeamBadge team={teams[0]} />
+                <TeamBadge team={primaryTeam} />
               </button>
             )}
           </div>
@@ -309,9 +325,12 @@ export function ProfileHeroCard({
         </div>
       </div>
 
-      {/* 👑 1위 · 2위 배지 — 최신 시즌 16개 타이틀 기준 */}
+      {/* 👑 1위 · 2위 배지 — 최신 시즌 16개 타이틀 기준 (과거 시즌 조회에서는 숨김 · 통산에서는 기준 시즌 라벨 표시) */}
       {gymStatus && (gymStatus.crowns.length > 0 || gymStatus.challenges.length > 0) && (
         <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
+          {gymScopeNote && (
+            <span className="text-[10.5px] font-bold text-ink-3 whitespace-nowrap">{gymScopeNote}</span>
+          )}
           {gymStatus.crowns.map((c) => (
             <span
               key={c.gymId}
@@ -582,14 +601,14 @@ export function ProfileHeroCard({
         {/* 1) 소속 이력 */}
         <span className="inline-flex flex-wrap items-center gap-1 min-w-0 max-w-full">
           <span className="sr-only">소속 이력</span>
-          {teams.length > 1 && (
+          {otherTeams.length > 0 && (
             <button
               type="button"
               onClick={() => setTeamsOpen((v) => !v)}
               aria-expanded={teamsOpen}
               className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-md bg-card-2 border border-line text-[10.5px] font-bold text-ink-2 hover:text-white"
             >
-              이전 {teams.length - 1}팀
+              이전 {otherTeams.length}팀
               {teamsOpen ? (
                 <ChevronUp className="w-3 h-3" />
               ) : (
@@ -598,7 +617,7 @@ export function ProfileHeroCard({
             </button>
           )}
           {teamsOpen &&
-            teams.slice(1).map((t) => (
+            otherTeams.map((t) => (
               <button
                 key={t}
                 type="button"

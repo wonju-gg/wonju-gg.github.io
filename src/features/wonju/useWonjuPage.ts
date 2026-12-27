@@ -1288,7 +1288,13 @@ export function useWonjuPage() {
     let title = 'WONJU.GG · 원주시 사회인야구 기록실';
     if (activeView === 'profile') {
       if (selectedPlayer?.name) {
-        const team = selectedPlayer.seasons?.[0]?.team || '';
+        const seasons = selectedPlayer.seasons || [];
+        // 선택 기간(시즌)을 보고 있으면 그 시즌 주 소속팀, 아니면 최신 시즌 주 소속팀으로 탭 제목을 맞춘다.
+        const periodRec =
+          profilePeriod && profilePeriod !== 'ALL'
+            ? seasons.find((s: any) => String(s.year) === String(profilePeriod))
+            : null;
+        const team = (periodRec || seasons[0])?.team || '';
         title = team ? `${selectedPlayer.name} (${team}) · WONJU.GG` : `${selectedPlayer.name} · WONJU.GG`;
       } else {
         title = '선수 도감 · WONJU.GG';
@@ -1302,10 +1308,10 @@ export function useWonjuPage() {
     } else if (activeView === 'team') {
       title = '팀 전력 · WONJU.GG';
     } else if (activeView === 'schedule') {
-      title = '경기일정 · WONJU.GG';
+      title = '2027 시즌 경기일정 · WONJU.GG';
     }
     document.title = title;
-  }, [activeView, selectedPlayer]);
+  }, [activeView, selectedPlayer, profilePeriod]);
 
   // ==========================================================================
   // 조용한 방문 통계 — 관리자 전용(일반 화면에는 아무것도 표시하지 않는다)

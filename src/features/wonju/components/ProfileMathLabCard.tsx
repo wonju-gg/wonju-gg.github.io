@@ -982,22 +982,33 @@ export function ProfileMathLabCard({
       </div>
 
       <MethodologyDetails>
-        <p>
-          • 2027 시즌 예상 성적: 다변량 컴포넌트 GBDT 예측에 Conformal(CQR) 적응형 90% 구간을 적용했습니다.
-          {cvMain ? (
-            <>
-              {' '}실측 검증(타자 {cvMain.n}명) wMAE {cvMain.wMAE.toFixed(3)} · wRMSE {cvMain.wRMSE.toFixed(3)} ·
-              구간 적중률 {(cvMain.cov90 * 100).toFixed(1)}%{cvKalman ? ` · 비교 모형 OU-Kalman 평균 회귀 필터 wMAE ${cvKalman.wMAE.toFixed(3)}` : ''}.
-            </>
-          ) : null}
-        </p>
-        <p>• 잠재 기량 추세: 시즌별 성적을 OU-Kalman(평균 회귀 칼만 필터)으로 평활해 기량 추세선과 90% 범위를 추정합니다.</p>
-        <p>
-          • 급성장 선정: 전년 대비 OPS 상승을 z-통계량으로 검증한 뒤 BH-FDR로 다중검정을 보정합니다(mip z={mip?.z ?? '—'}, q={mip?.q ?? '—'}).
-        </p>
-        <p>• 상대 투수력 보정은 최근 2년 상대 투수진 난이도를 Ridge 회귀(리지 보정)로 보정한 값입니다.</p>
-        <p>• 타순 바퀴 피로도는 Within-Start TTOP(같은 경기 안 1·2·3번째 바퀴 피OPS 비교)로 계산합니다.</p>
-        <p>• 표본 신뢰도는 원주 KR-21 안정화 기준(50% 신뢰 타석 M 반영)으로 계산합니다.</p>
+        {playerType === 'BATTER' ? (
+          <>
+            <p>
+              • 2027 시즌 예상 성적: 다변량 컴포넌트 GBDT 예측에 Conformal(CQR) 적응형 90% 구간을 적용했습니다.
+              {cvMain ? (
+                <>
+                  {' '}실측 검증(타자 {cvMain.n}명) wMAE {cvMain.wMAE.toFixed(3)} · wRMSE {cvMain.wRMSE.toFixed(3)} ·
+                  구간 적중률 {(cvMain.cov90 * 100).toFixed(1)}%{cvKalman ? ` · 비교 모형 OU-Kalman 평균 회귀 필터 wMAE ${cvKalman.wMAE.toFixed(3)}` : ''}.
+                </>
+              ) : null}
+            </p>
+            <p>• 잠재 기량 추세: 시즌별 성적을 OU-Kalman(평균 회귀 칼만 필터)으로 평활해 기량 추세선과 90% 범위를 추정합니다.</p>
+            <p>
+              • 급성장 선정: 전년 대비 OPS 상승을 z-통계량으로 검증한 뒤 BH-FDR로 다중검정을 보정합니다(mip z={mip?.z ?? '—'}, q={mip?.q ?? '—'}).
+            </p>
+            <p>• 상대 투수력 보정은 최근 2년 상대 투수진 난이도를 Ridge 회귀(리지 보정)로 보정한 값입니다.</p>
+            <p>• 타순 바퀴 피로도는 Within-Start TTOP(같은 경기 안 1·2·3번째 바퀴 피OPS 비교)로 계산합니다.</p>
+            <p>• 표본 신뢰도는 원주 KR-21 안정화 기준(50% 신뢰 타석 M 반영)으로 계산합니다.</p>
+          </>
+        ) : (
+          <>
+            <p>• 표본 신뢰도 &amp; 95% 구간: 투수의 탈삼진율(K%)·볼넷·사구(BB%)를 원주 KR-21 안정화 기준(50% 신뢰 표본 M 반영)으로 수축해 추정합니다.</p>
+            <p>• 박스스코어 투구 부하 · 경기 지배력: 경기별 투구수·게임스코어와 단축휴식 등판 비율을 박스스코어 기준으로 집계합니다.</p>
+            <p>• 타순 바퀴 피로도는 Within-Start TTOP(같은 경기 안 1·2·3번째 바퀴 피OPS 비교)로 계산합니다.</p>
+            <p>• 수비 실책 피해 지수는 비자책 실점 비중과 7회 환산 실점을 박스스코어에서 집계합니다.</p>
+          </>
+        )}
       </MethodologyDetails>
     </section>
   );

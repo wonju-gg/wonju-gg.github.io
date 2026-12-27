@@ -258,6 +258,32 @@ export default function ProfileView({
     () => getPlayerGymStatus(gymLeadersData, selectedPlayer?.id),
     [gymLeadersData, selectedPlayer?.id]
   );
+  // 시즌 타이틀(gym_leaders.json)은 meta.season(현재 2026) 단일 시즌 기준이다.
+  // 과거 시즌(예: 2025)을 보고 있을 때 최신 시즌 타이틀 배지가 그대로 뜨지 않도록 숨기고,
+  // 통산(ALL) 조회에서는 '2026 시즌 기준' 라벨을 붙여 기준을 분명히 한다.
+  const gymSeason = String((gymLeadersData?.meta as any)?.season || latestSeason || '');
+  const gymStatusForPeriod = useMemo(() => {
+    if (!gymStatus) return null;
+    if (profilePeriod === 'ALL') return gymStatus;
+    return String(profilePeriod) === gymSeason ? gymStatus : null;
+  }, [gymStatus, profilePeriod, gymSeason]);
+  const gymScopeNote = profilePeriod === 'ALL' && gymSeason ? `${gymSeason} 시즌 기준` : '';
+  // 라이벌 자동 추천은 선수의 최신 시즌(seasons[0]) 기준 순위다 — 그 시즌을 볼 때만 노출한다.
+  const rivalInfoForPeriod = useMemo(() => {
+    if (!profileRivalInfo) return null;
+    if (profilePeriod === 'ALL') return profileRivalInfo;
+    return String(profilePeriod) === String(profileRivalInfo.season) ? profileRivalInfo : null;
+  }, [profileRivalInfo, profilePeriod]);
+
+  // 선택 기간(시즌)의 주 소속 기록 — 그 시즌에 복수 팀/리그 기록이 있으면 홈 랭킹·티어와 같은 기준(경기 많은 순)의 첫 기록.
+  // 과거 시즌 조회 시 히어로 소속팀·리그·공유 카드·탭 제목이 최신 시즌 팀으로 남지 않도록 이 기록을 기준으로 맞춘다.
+  const periodPrimaryRecord = useMemo(() => {
+    if (!selectedPlayer || profilePeriod === 'ALL') return null;
+    const recs = (selectedPlayer.seasons || []).filter(
+      (season: any) => String(season.year) === String(profilePeriod)
+    );
+    return recs[0] || null;
+  }, [selectedPlayer, profilePeriod]);
 
   const milestones = useMemo(() => {
     if (!selectedPlayer) return null;
@@ -329,19 +355,24 @@ export default function ProfileView({
   }, [selectedPlayer, profilePeriod]);
 
   // 티어 변동 스냅샷(직전 상태) 대비 배지 — 변동이 없으면 null 이라 아무것도 표시되지 않는다.
+  // 스냅샷은 최신 시즌(예: 2026) 전용이므로 선택 기간의 주 소속 기록 시즌으로만 비교한다(통산·과거 시즌은 null).
   const tierSnapshot = useTierSnapshot();
   const primarySeasonRecord = selectedPlayer?.seasons?.[0] || null;
   const tierChange = useMemo(() => {
-    if (!selectedPlayer || !profileData || !primarySeasonRecord) return null;
+    if (!selectedPlayer || !profileData || !periodPrimaryRecord) return null;
+    const rankMatchesPeriod =
+      profileRivalInfo && String(profileRivalInfo.season) === String(periodPrimaryRecord.year)
+        ? profileRivalInfo.rank
+        : null;
     return computeTierChange(tierSnapshot, {
       playerId: selectedPlayer.id,
       role: selectedPlayer.type === 'PITCHER' ? 'PITCHER' : 'BATTER',
-      league: String(primarySeasonRecord.league || ''),
-      season: String(primarySeasonRecord.year || ''),
+      league: String(periodPrimaryRecord.league || ''),
+      season: String(periodPrimaryRecord.year || ''),
       currentTier: profileData.tier,
-      currentRank: profileRivalInfo?.rank ?? null
+      currentRank: rankMatchesPeriod
     });
-  }, [tierSnapshot, selectedPlayer, profileData, primarySeasonRecord, profileRivalInfo]);
+  }, [tierSnapshot, selectedPlayer, profileData, periodPrimaryRecord, profileRivalInfo]);
 
   const handleCopy = async () => {
     const { copyShareUrl } = await import('../shareCard');
@@ -479,12 +510,14 @@ export default function ProfileView({
               traitsMap={traitsMap}
               titleAwards={titleAwards}
               playerBadges={playerBadges}
-              gymStatus={gymStatus}
+              gymStatus={gymStatusForPeriod}
+              gymScopeNote={gymScopeNote}
+              periodRecord={periodPrimaryRecord}
               showAllBadges={showAllBadges}
               setShowAllBadges={setShowAllBadges}
               openTeamView={openTeamView}
               eraBasis={eraBasis}
-              rivalInfo={profileRivalInfo}
+              rivalInfo={rivalInfoForPeriod}
               onOpenRival={openCompareWithRival}
               tierChange={tierChange}
             />
@@ -499,6 +532,7 @@ export default function ProfileView({
               hasBatterProfile={hasBatterProfile}
               hasPitcherProfile={hasPitcherProfile}
               profilePeriod={profilePeriod}
+              periodRecord={periodPrimaryRecord}
               eraBasis={eraBasis}
               playerBadges={playerBadges}
               milestones={milestones}
@@ -543,7 +577,7 @@ export default function ProfileView({
                 <ProfileRecentFormCard
                   playerId={selectedPlayer.id}
                   role={selectedPlayer.type === 'PITCHER' ? 'p' : 'b'}
-                  seasonRecord={primarySeasonRecord}
+                  seasonRecord={profilePeriod === 'ALL' ? primarySeasonRecord : periodPrimaryRecord || primarySeasonRecord}
                   fallbackSeason={latestSeason || FALLBACK_LATEST_SEASON}
                   basisDate={basisDate}
                 />
@@ -563,7 +597,11 @@ export default function ProfileView({
                   openPlayerProfile={openPlayerProfile}
                 />
 
-                <ProfileStatBars profileData={profileData} profileBasisLabel={profileBasisLabel} />
+                <ProfileStatBars
+                  profileData={profileData}
+                  profileBasisLabel={profileBasisLabel}
+                  type={selectedPlayer.type === 'PITCHER' ? 'PITCHER' : 'BATTER'}
+                />
               </>
             )}
 

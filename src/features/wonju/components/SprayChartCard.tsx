@@ -636,7 +636,7 @@ export const SprayChartCard = memo(function SprayChartCard({ playerId, playerNam
                 dotMode === 'hits' ? 'bg-slate-100 text-slate-900 shadow-sm' : 'text-ink-2 hover:text-white'
               }`}
             >
-              안타만 보기
+              {playerType === 'BATTER' ? '안타만 보기' : '피안타만 보기'}
             </button>
             <button
               type="button"
@@ -887,7 +887,9 @@ export const SprayChartCard = memo(function SprayChartCard({ playerId, playerNam
 
           {/* 6방향 막대 (hover 시 구장 영역 강조) */}
           <div className="space-y-1.5">
-            <h3 className="text-xs font-extrabold text-ink-2">방향별 분포 &amp; 안타/장타</h3>
+            <h3 className="text-xs font-extrabold text-ink-2">
+              {playerType === 'BATTER' ? '방향별 분포 & 안타/장타' : '방향별 피타구 분포'}
+            </h3>
             <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
               {[
                 ...OF_SECTORS.map((s) => ({ key: s.key, label: `${s.label} (${s.key})` })),

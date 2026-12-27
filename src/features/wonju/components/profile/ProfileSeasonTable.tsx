@@ -61,7 +61,7 @@ export function ProfileSeasonTable({ selectedPlayer, profileData, eraBasis }: Pr
                           <th className="py-2.5 px-2.5 text-right">볼넷</th>
                           <th className="py-2.5 px-2.5 text-right">사구</th>
                           <th className="py-2.5 px-2.5 text-right">탈삼진</th>
-                          <th className="py-2.5 px-3 text-right" title={`${eraBasis}이닝 기준 평균 자책점 (낮을수록 좋음)`}>평균자책({eraBasis}회)</th>
+                          <th className="py-2.5 px-3 text-right" title={`${eraBasis}이닝 기준 평균 자책점 (낮을수록 좋음)`}>평균자책({eraBasis}이닝)</th>
                           <th className="py-2.5 px-3 text-right" title="1이닝당 안타+볼넷 허용 주자 수 (WHIP, 낮을수록 좋음)">이닝당 주자</th>
                           <th className="py-2.5 px-3 text-right" title="7이닝으로 환산한 탈삼진 수 (K/7)">7이닝 삼진</th>
                           <th className="py-2.5 px-2.5 text-right">투구수</th>

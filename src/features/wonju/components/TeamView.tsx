@@ -483,7 +483,7 @@ export default function TeamView({
                 <div className="grid grid-cols-3 gap-2 text-center">
                   <div className="bg-card-2 rounded-lg p-2.5">
                     <p className="text-[11px] text-ink-3 inline-flex items-center justify-center gap-1">
-                      ERA({eraBasis}회)
+                      ERA({eraBasis}이닝)
                       <HelpTip text={`${eraBasis}이닝 기준 평균 자책점입니다. 낮을수록 실점을 적게 내주는 좋은 마운드입니다.`} label="ERA 설명" />
                     </p>
                     <p className="text-base font-black font-mono text-brand-soft tabular-nums">
@@ -1251,10 +1251,12 @@ export default function TeamView({
                     <tr>
                       <th className="sticky-col left-0 py-2 px-1.5 sm:px-3 w-8 sm:w-10">순위</th>
                       <th className="sticky-col sticky-col-edge left-8 sm:left-10 py-2 px-1.5 sm:px-3">팀</th>
-                      <th className="py-2 px-2 hidden sm:table-cell">리그</th>
-                      <th className="py-2 px-1 sm:px-2 text-right">
+                      <th className="py-2 px-1 sm:px-2 text-right" aria-sort={teamSort === 'elo' ? 'descending' : 'none'}>
                         <span className="inline-flex items-center gap-1">
                           Elo
+                          {teamSort === 'elo' && (
+                            <span aria-hidden="true" className="text-gold text-[10px] leading-none">▼</span>
+                          )}
                           <HelpTip text="팀 실력 점수입니다. 승패와 상대 팀 수준을 반영해 높을수록 강한 팀입니다." label="Elo 설명" align="right" />
                         </span>
                       </th>
@@ -1266,9 +1268,12 @@ export default function TeamView({
                       </th>
                       <th className="py-2 px-2 text-center hidden md:table-cell">최근5G</th>
                       <th className="py-2 px-1 sm:px-2 text-right hidden sm:table-cell">타율</th>
-                      <th className="py-2 px-1 sm:px-2 text-right">
+                      <th className="py-2 px-1 sm:px-2 text-right" aria-sort={teamSort === 'ops' ? 'descending' : 'none'}>
                         <span className="inline-flex items-center gap-1">
                           <span><span className="hidden sm:inline">팀 </span>OPS</span>
+                          {teamSort === 'ops' && (
+                            <span aria-hidden="true" className="text-gold text-[10px] leading-none">▼</span>
+                          )}
                           <HelpTip text="팀 타선의 출루율 + 장타율. 높을수록 공격력이 좋습니다." label="팀 OPS 설명" align="right" />
                         </span>
                       </th>
@@ -1278,20 +1283,30 @@ export default function TeamView({
                           <HelpTip text="리그 평균을 100으로 놓은 득점 생산력. 120이면 평균보다 20% 더 생산적입니다." label="wRC+ 설명" align="right" />
                         </span>
                       </th>
-                      <th className="py-2 px-1 sm:px-2 text-right">
+                      <th className="py-2 px-1 sm:px-2 text-right" aria-sort={teamSort === 'era' ? 'ascending' : 'none'}>
                         <span className="inline-flex items-center gap-1">
-                          <span>ERA<span className="hidden sm:inline">({eraBasis}회)</span></span>
+                          <span>ERA<span className="hidden sm:inline">({eraBasis}이닝)</span></span>
+                          {teamSort === 'era' && (
+                            <span aria-hidden="true" className="text-gold text-[10px] leading-none">▲</span>
+                          )}
                           <HelpTip text={`${eraBasis}이닝 기준 평균 자책점. 낮을수록 좋습니다.`} label="ERA 설명" align="right" />
                         </span>
                       </th>
                       <th className="py-2 px-2 text-right hidden xl:table-cell">실책/G</th>
-                      <th className="py-2 px-1.5 sm:px-3 text-right">S+·S</th>
+                      <th className="py-2 px-1.5 sm:px-3 text-right" aria-sort={teamSort === 'highTier' ? 'descending' : 'none'}>
+                        <span className="inline-flex items-center gap-1">
+                          S+·S
+                          {teamSort === 'highTier' && (
+                            <span aria-hidden="true" className="text-gold text-[10px] leading-none">▼</span>
+                          )}
+                        </span>
+                      </th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-canvas">
                     {activeDivisionRows.length === 0 ? (
                       <tr>
-                        <td colSpan={12} className="py-10 text-center text-xs text-ink-3">
+                        <td colSpan={11} className="py-10 text-center text-xs text-ink-3">
                           선택한 시즌에 해당 리그 팀 기록이 없습니다.
                         </td>
                       </tr>
@@ -1311,8 +1326,11 @@ export default function TeamView({
                               onSelectTeam(row.team);
                               window.scrollTo({ top: 0, behavior: 'smooth' });
                             }, `${row.team} 팀 전력 보기`)}
-                            className={`hover:bg-white/[0.04] focus-visible:bg-white/[0.06] focus-visible:outline focus-visible:outline-1 focus-visible:outline-brand cursor-pointer transition-colors ${
-                              row.team === activeTeam ? 'bg-brand/10' : ''
+                            data-selected={row.team === activeTeam ? 'true' : undefined}
+                            className={`focus-visible:bg-white/[0.06] focus-visible:outline focus-visible:outline-1 focus-visible:outline-brand cursor-pointer transition-colors ${
+                              row.team === activeTeam
+                                ? 'bg-gold/10 hover:bg-gold/[0.16]'
+                                : 'hover:bg-white/[0.04]'
                             }`}
                           >
                             <td className="sticky-col left-0 py-2.5 px-1.5 sm:px-3 font-mono font-bold text-ink-2 tabular-nums whitespace-nowrap">{idx + 1}</td>
@@ -1325,9 +1343,6 @@ export default function TeamView({
                                   </span>
                                 ))}
                               </div>
-                            </td>
-                            <td className="py-2.5 px-2 hidden sm:table-cell">
-                              <DivisionChip league={row.league} groupCode={row.leagueGroupCode} />
                             </td>
                             <td className="py-2.5 px-1 sm:px-2 text-right font-mono font-bold text-sky-300 tabular-nums whitespace-nowrap">
                               {pwr ? Math.round(pwr.elo) : '—'}

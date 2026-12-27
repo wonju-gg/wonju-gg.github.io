@@ -1037,7 +1037,7 @@ export function computePkmnStatBars(player: any, stats: any, eraBasis = 7) {
   return [
     { code: '구위', label: '9이닝당 삼진', value: stuff, raw: `${stats.k9.toFixed(1)}개` },
     { code: '제구', label: '9이닝당 볼넷', value: control, raw: `${stats.bb9.toFixed(1)}개` },
-    { code: '억제', label: `평균자책 (${eraBasis}회)`, value: prevent, raw: stats.era.toFixed(2) },
+    { code: '억제', label: `평균자책 (${eraBasis}이닝)`, value: prevent, raw: stats.era.toFixed(2) },
     { code: '안정', label: '이닝당 주자', value: whipScore, raw: stats.whip.toFixed(2) },
     { code: '체력', label: '소화 이닝', value: stamina, raw: `${stats.ipDisplay}이닝` },
     { code: '기여', label: '승리·세이브', value: winImpact, raw: `${stats.w}승 ${stats.sv}세` }

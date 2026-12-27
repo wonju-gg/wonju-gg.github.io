@@ -10,6 +10,10 @@ import { getPlayerSplit, getPlayerTraitsMap } from '../dataClient';
 
 // 팀 컬러 포인트(결정적 해시) — 스포츠 중계 VS 헤더용
 const TEAM_ACCENTS = ['#38bdf8', '#818cf8', '#34d399', '#fbbf24', '#fb7185', '#a78bfa', '#22d3ee', '#fb923c'];
+// 1:1 비교 '종합' 점수 = 능력치 6개(computePkmnStatBars)의 합산. 각 능력치는 clamp(10~99) 이라 만점 = 6 × 99 = 594.
+const STAT_BAR_COUNT = 6;
+const STAT_BAR_MAX = 99;
+const TOTAL_POWER_MAX = STAT_BAR_COUNT * STAT_BAR_MAX;
 function teamAccent(team: string) {
   let hash = 0;
   const text = String(team || '');
@@ -74,7 +78,9 @@ function CompareVsHeader({
                 {hand}
               </span>
             )}
-            <span className="text-[11px] font-mono text-ink-3 tabular-nums whitespace-nowrap">종합 {bundle.totalPower}</span>
+            <span className="text-[11px] font-mono text-ink-3 tabular-nums whitespace-nowrap">
+              종합 {bundle.totalPower} / {TOTAL_POWER_MAX}
+            </span>
           </div>
         </div>
       </div>
@@ -90,7 +96,7 @@ function CompareVsHeader({
       <div className="absolute -left-10 top-1/2 -translate-y-1/2 w-36 h-36 rounded-full blur-2xl opacity-25 pointer-events-none" style={{ background: accentA }} />
       <div className="absolute -right-10 top-1/2 -translate-y-1/2 w-36 h-36 rounded-full blur-2xl opacity-25 pointer-events-none" style={{ background: accentB }} />
 
-      <div className="relative grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-1.5 sm:gap-4 px-2.5 py-3 sm:px-6 sm:py-4">
+      <div className="relative grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-1.5 sm:gap-4 px-2.5 py-2 sm:px-6 sm:py-4">
         {side(a, accentA, handA, 'left')}
 
         <div className="flex flex-col items-center gap-1 sm:gap-1.5 shrink-0">
@@ -123,6 +129,14 @@ function CompareVsHeader({
 
         {side(b, accentB, handB, 'right')}
       </div>
+
+      {/* 종합 점수 척도 1줄 — 능력치 6개 합산·만점 594 임을 명확히 */}
+      <p
+        data-testid="compare-power-scale"
+        className="relative px-2.5 sm:px-6 pb-1 sm:pt-1 sm:pb-2 text-center text-[10px] sm:text-[11px] font-semibold text-ink-3 leading-[1.2] sm:leading-snug whitespace-nowrap"
+      >
+        종합 = 6개 능력치 합산 · 능력치당 최대 99점 (만점 {TOTAL_POWER_MAX})
+      </p>
 
       <div className="relative grid grid-cols-2 h-1">
         <div style={{ background: `linear-gradient(90deg, ${accentA}, transparent)` }} />
@@ -184,7 +198,14 @@ function CrossH2hBonus({
 
 export type CompareViewProps = {
   compareType: 'BATTER' | 'PITCHER';
-  handleCompareTypeChange: (t: 'BATTER' | 'PITCHER') => void;
+  /** 비교 모드 — BATTER(타자 비교) · PITCHER(투수 비교) · CROSS(투타 맞대결). 모드별 선택은 useWonjuPage 가 기억한다 */
+  compareCrossMode: boolean;
+  handleCompareTypeChange: (t: 'BATTER' | 'PITCHER' | 'CROSS') => void;
+  /** 투타 맞대결 선택 (useWonjuPage 보관 — 모드를 오가도 선택 유지) */
+  matchBatterId: string;
+  setMatchBatterId: (id: string) => void;
+  matchPitcherId: string;
+  setMatchPitcherId: (id: string) => void;
   comparePeriod: string;
   setComparePeriod: (p: string) => void;
   seasonOptions: string[];
@@ -209,7 +230,12 @@ export type CompareViewProps = {
 
 export default function CompareView({
   compareType,
+  compareCrossMode,
   handleCompareTypeChange,
+  matchBatterId,
+  setMatchBatterId,
+  matchPitcherId,
+  setMatchPitcherId,
   comparePeriod,
   setComparePeriod,
   seasonOptions,
@@ -230,9 +256,7 @@ export default function CompareView({
   basisDate
 }: CompareViewProps) {
   const [copied, setCopied] = useState(false);
-  const [crossMode, setCrossMode] = useState(false);
-  const [matchBatterId, setMatchBatterId] = useState('');
-  const [matchPitcherId, setMatchPitcherId] = useState('');
+  const crossMode = compareCrossMode;
   const [traitsMap, setTraitsMap] = useState<any | null>(null);
   // 반대편에 이미 선택된 선수를 골랐을 때의 인라인 안내 (해당 선택칸 바로 아래에 표시)
   const [pickWarning, setPickWarning] = useState<{ side: 'A' | 'B'; message: string } | null>(null);
@@ -415,10 +439,7 @@ export default function CompareView({
                   {(['BATTER', 'PITCHER'] as const).map((t) => (
                     <button
                       key={t}
-                      onClick={() => {
-                        setCrossMode(false);
-                        handleCompareTypeChange(t);
-                      }}
+                      onClick={() => handleCompareTypeChange(t)}
                       className={`h-11 rounded-lg px-2 text-sm font-semibold whitespace-nowrap transition-colors ${
                         !crossMode && compareType === t ? 'bg-slate-100 text-slate-900 shadow-sm' : 'text-ink-2 hover:text-white'
                       }`}
@@ -428,7 +449,7 @@ export default function CompareView({
                   ))}
                   {batters.length > 0 && pitchers.length > 0 && (
                     <button
-                      onClick={() => setCrossMode(true)}
+                      onClick={() => handleCompareTypeChange('CROSS')}
                       className={`h-11 rounded-lg px-2 text-sm font-semibold whitespace-nowrap transition-colors ${
                         crossMode ? 'bg-slate-100 text-slate-900 shadow-sm' : 'text-ink-2 hover:text-white'
                       }`}
@@ -567,7 +588,7 @@ export default function CompareView({
                         <span className="text-xs font-black text-brand-soft">선수 A</span>
                         {compareData.a && (
                           <div className="flex items-center gap-2">
-                            <span className="text-[11px] font-mono text-slate-300">종합 스탯 {compareData.a.totalPower}</span>
+                            <span className="text-[11px] font-mono text-slate-300">종합 스탯 {compareData.a.totalPower} / {TOTAL_POWER_MAX}</span>
                             <TierBadge tier={compareData.a.tier} size="sm" type={compareType} />
                           </div>
                         )}
@@ -640,7 +661,7 @@ export default function CompareView({
                         <span className="text-xs font-black text-rose-400">선수 B</span>
                         {compareData.b && (
                           <div className="flex items-center gap-2">
-                            <span className="text-[11px] font-mono text-slate-300">종합 스탯 {compareData.b.totalPower}</span>
+                            <span className="text-[11px] font-mono text-slate-300">종합 스탯 {compareData.b.totalPower} / {TOTAL_POWER_MAX}</span>
                             <TierBadge tier={compareData.b.tier} size="sm" type={compareType} />
                           </div>
                         )}

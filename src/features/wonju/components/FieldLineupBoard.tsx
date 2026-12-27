@@ -915,7 +915,7 @@ export function FieldLineupBoard({
                       </div>
                       <p className="text-[11px] font-mono text-ink-3 tabular-nums mt-0.5">
                         {hasPit
-                          ? `${formatInnings(p.stats.outs)}이닝 · ERA(${eraBasis}회) ${
+                          ? `${formatInnings(p.stats.outs)}이닝 · ERA(${eraBasis}이닝) ${
                               p.stats.eraSafe != null ? p.stats.eraSafe.toFixed(2) : '—'
                             } · 탈삼진 ${p.stats.so}`
                           : p.batterOps != null

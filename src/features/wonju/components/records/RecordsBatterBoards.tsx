@@ -1,6 +1,6 @@
 import { CAREER_RATE_MIN_PA, getYearBoards, type RankedEntry, type RecordCategory, type RecordEntry, type RecordFamily } from '../../records';
 import { Pill } from '../Chrome';
-import { buildColumns, PaginatedRecordTable } from './recordColumns';
+import { buildColumns, cleanCategoryLabel, PaginatedRecordTable, RecordSortBasis } from './recordColumns';
 import { FAMILY_META, RECORDS_PAGE_SIZE, type Mode } from './recordsMeta';
 
 import { TableSkeleton } from '../Skeleton';
@@ -32,6 +32,12 @@ export function RecordsBatterBoards({
   onOpenPlayer
 }: RecordsBatterBoardsProps) {
   const meta = FAMILY_META[family];
+  // 표 상단 1줄 — 타자 부문은 모두 높을수록 상위(↓ 높은 순), 비율 부문은 자격 기준이 있다
+  const sortBasisEligibility = category.isRate
+    ? mode === 'career'
+      ? `원주 리그 통산 ${CAREER_RATE_MIN_PA}타석 이상`
+      : '리그 규정타석(정식경기 × 2) 충족'
+    : `${cleanCategoryLabel(category.label)} 1개 이상 기록`;
   return (
     <>
       {mode === 'year' && (
@@ -54,6 +60,7 @@ export function RecordsBatterBoards({
                 <Pill>{category.label} 순위</Pill>
               </div>
             </div>
+            <RecordSortBasis dir="desc" eligibility={sortBasisEligibility} />
             {(() => {
               const boards = getYearBoards(seasonEntries, year, family, category, Number.MAX_SAFE_INTEGER);
               if (boards.length === 0) {
@@ -97,6 +104,7 @@ export function RecordsBatterBoards({
             </h2>
             <Pill tone={meta.tone}>{meta.division}</Pill>
           </div>
+          <RecordSortBasis dir="desc" eligibility={sortBasisEligibility} />
           <PaginatedRecordTable
             columns={buildColumns('leaders', category, true)}
             rows={leaderRows}
@@ -122,6 +130,7 @@ export function RecordsBatterBoards({
               <Pill tone="brand">{careerRows.length.toLocaleString()}명</Pill>
             </div>
           </div>
+          <RecordSortBasis dir="desc" eligibility={sortBasisEligibility} />
           <PaginatedRecordTable
             columns={buildColumns('career', category, false)}
             rows={careerRows}

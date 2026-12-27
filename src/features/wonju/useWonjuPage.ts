@@ -584,6 +584,19 @@ export function useWonjuPage() {
   const setComparePeriod = useCallback((p: string) => setComparePeriodChoice(p), []);
   const [comparePlayerA, setComparePlayerAState] = useState(initialUrl.current.a || '');
   const [comparePlayerB, setComparePlayerBState] = useState(initialUrl.current.b || '');
+  // 1:1 비교 모드별 선택 기억 — 타자 비교 · 투수 비교 · 투타 맞대결을 오가도 이미 고른 선수가 초기화되지 않는다.
+  const [compareCrossMode, setCompareCrossModeState] = useState(false);
+  const [compareMatchBatterId, setCompareMatchBatterIdState] = useState('');
+  const [compareMatchPitcherId, setCompareMatchPitcherIdState] = useState('');
+  const compareModeMemoryRef = useRef<{
+    BATTER: { a: string; b: string };
+    PITCHER: { a: string; b: string };
+    CROSS: { batter: string; pitcher: string };
+  }>({
+    BATTER: { a: '', b: '' },
+    PITCHER: { a: '', b: '' },
+    CROSS: { batter: '', pitcher: '' }
+  });
 
   // 글로벌 검색 상태
   const [searchQuery, setSearchQuery] = useState('');
@@ -789,6 +802,7 @@ export function useWonjuPage() {
       setProfileTypeState(next.type || 'BATTER');
       setComparePlayerAState(next.a || '');
       setComparePlayerBState(next.b || '');
+      setCompareCrossModeState(false);
       if (next.a) {
         const pA = findKnownPlayer(resolvePlayerId(next.a));
         if (pA?.type) setCompareType(pA.type);
@@ -828,6 +842,7 @@ export function useWonjuPage() {
       setComparePeriodChoice(nextPeriod);
       setComparePlayerAState('');
       setComparePlayerBState('');
+      setCompareCrossModeState(false);
       pushUrl({ view: 'compare', a: '', b: '', cseason: nextPeriod || '' });
       return;
     }
@@ -953,12 +968,41 @@ export function useWonjuPage() {
     setSortConfig(nextPos === 'BATTER' ? { key: 'ops', dir: 'desc' } : { key: 'eraSafe', dir: 'asc' });
   }, []);
 
-  const handleCompareTypeChange = (nextType: 'BATTER' | 'PITCHER') => {
-    setCompareType(nextType);
-    setComparePlayerAState('');
-    setComparePlayerBState('');
+  // 1:1 비교 모드 전환 — 지금 모드에서 고른 선수를 기억해 두고, 새 모드에 기억된 선수를 되살린다.
+  // 타자 비교 ↔ 투수 비교 ↔ 투타 맞대결 — 같은 포지션 선수는 그대로 이어서 비교한다.
+  const handleCompareTypeChange = (next: 'BATTER' | 'PITCHER' | 'CROSS') => {
+    const mem = compareModeMemoryRef.current;
+    const curMode: 'BATTER' | 'PITCHER' | 'CROSS' = compareCrossMode ? 'CROSS' : compareType;
+    if (curMode === 'CROSS') {
+      mem.CROSS = { batter: compareMatchBatterId, pitcher: compareMatchPitcherId };
+    } else {
+      mem[curMode] = { a: comparePlayerA, b: comparePlayerB };
+    }
+    if (next === 'CROSS') {
+      // 투타 맞대결로 갈 때: 지금 고른 같은 포지션 선수를 그 자리에 그대로 올린다.
+      const carryBatter = curMode === 'BATTER' ? comparePlayerA : '';
+      const carryPitcher = curMode === 'PITCHER' ? comparePlayerA : '';
+      setCompareCrossModeState(true);
+      setCompareMatchBatterIdState(carryBatter || mem.CROSS.batter || mem.BATTER.a || mem.BATTER.b || '');
+      setCompareMatchPitcherIdState(carryPitcher || mem.CROSS.pitcher || mem.PITCHER.a || mem.PITCHER.b || '');
+      return;
+    }
+    // 타자 비교 · 투수 비교로 갈 때: 맞대결에서 고른 같은 포지션 선수를 그대로 가져온다.
+    let picks = mem[next];
+    if (curMode === 'CROSS') {
+      const carried = next === 'BATTER' ? compareMatchBatterId : compareMatchPitcherId;
+      if (carried) {
+        const other = picks.b && picks.b !== carried ? picks.b : picks.a && picks.a !== carried ? picks.a : '';
+        picks = { a: carried, b: other };
+        mem[next] = picks;
+      }
+    }
+    setCompareCrossModeState(false);
+    setCompareType(next);
+    setComparePlayerAState(picks.a);
+    setComparePlayerBState(picks.b);
     if (activeView === 'compare') {
-      pushUrl({ view: 'compare', a: '', b: '' }, 'replace');
+      pushUrl({ view: 'compare', a: picks.a, b: picks.b }, 'replace');
     }
   };
 
@@ -1003,6 +1047,7 @@ export function useWonjuPage() {
   const openCompareWithPlayer = (player: any) => {
     const pool = player.type === 'BATTER' ? batters : pitchers;
     setCompareType(player.type);
+    setCompareCrossModeState(false);
     setComparePlayerAState(player.id);
     const opponent = pool.find((p) => p.id !== player.id) || null;
     setComparePlayerBState(opponent ? opponent.id : '');
@@ -1270,6 +1315,7 @@ export function useWonjuPage() {
       const player = selectedPlayer;
       const latestYear = latestSeasonForPlayer(player);
       setCompareType(player.type === 'PITCHER' ? 'PITCHER' : 'BATTER');
+      setCompareCrossModeState(false);
       setComparePlayerAState(player.id);
       setComparePlayerBState(rivalId);
       // 선수의 최신 시즌이 사이트 최신 시즌과 다르면 그 시즌으로 비교한다.
@@ -1677,6 +1723,11 @@ export function useWonjuPage() {
     profileRivalInfo,
     setSelectedPlayerId,
     compareType,
+    compareCrossMode,
+    compareMatchBatterId,
+    setCompareMatchBatterId: setCompareMatchBatterIdState,
+    compareMatchPitcherId,
+    setCompareMatchPitcherId: setCompareMatchPitcherIdState,
     comparePeriod,
     setComparePeriod,
     setComparePlayerA,

@@ -226,7 +226,7 @@ export function TeamPowerCompareSection({
                   { label: '팀 타율', a: myBoardRow.teamAvg, b: oppBoardRow.teamAvg, fmt: formatRate, lower: false },
                   { label: '팀 OPS', a: myBoardRow.teamOps, b: oppBoardRow.teamOps, fmt: (v: number) => v.toFixed(3), lower: false },
                   {
-                    label: `팀 ERA(${eraBasis}회)`,
+                    label: `팀 ERA(${eraBasis}이닝)`,
                     a: myBoardRow.teamEra ?? 99,
                     b: oppBoardRow.teamEra ?? 99,
                     fmt: (v: number) => (v >= 90 ? '—' : v.toFixed(2)),

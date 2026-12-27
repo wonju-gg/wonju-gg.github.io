@@ -216,7 +216,7 @@ export function ProfileHeroCard({
 
   return (
     <section
-      className={`dex-card-${profileData.tier} border rounded-2xl p-4 sm:p-5`}
+      className={`dex-card-${profileData.tier} border rounded-2xl px-3.5 py-3 sm:p-5`}
     >
       {/* 헤더: 등번호 + 이름 + 티어 배지 / 티어 점수 */}
       <div className="flex items-start gap-2.5 sm:gap-4 min-w-0">
@@ -252,7 +252,7 @@ export function ProfileHeroCard({
           </div>
 
           {profileData.tier !== "UNRANKED" && (
-            <div className="mt-1.5 flex flex-wrap items-center gap-x-1.5 gap-y-1">
+            <div className="mt-1 sm:mt-1.5 flex flex-wrap items-center gap-x-1.5 gap-y-1">
               <span
                 className="inline-flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-xs font-mono font-semibold text-gold-soft bg-card-2/80 px-2.5 py-1 rounded-lg sm:rounded-full border border-gold/25"
                 title={scoreTip}
@@ -275,7 +275,7 @@ export function ProfileHeroCard({
 
           {/* 라이벌 자동 추천 — 같은 리그·같은 포지션 최신 시즌 기본 정렬에서 바로 위(1위면 바로 아래) 선수 */}
           {rivalInfo?.rival && onOpenRival && (
-            <div className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1">
+            <div className="mt-1.5 sm:mt-2 flex flex-wrap items-center gap-x-2 gap-y-1">
               <button
                 type="button"
                 data-testid="profile-rival-button"
@@ -327,7 +327,7 @@ export function ProfileHeroCard({
 
       {/* 👑 1위 · 2위 배지 — 최신 시즌 16개 타이틀 기준 (과거 시즌 조회에서는 숨김 · 통산에서는 기준 시즌 라벨 표시) */}
       {gymStatus && (gymStatus.crowns.length > 0 || gymStatus.challenges.length > 0) && (
-        <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
+        <div className="mt-2 sm:mt-2.5 flex flex-wrap items-center gap-1.5">
           {gymScopeNote && (
             <span className="text-[10.5px] font-bold text-ink-3 whitespace-nowrap">{gymScopeNote}</span>
           )}
@@ -361,7 +361,7 @@ export function ProfileHeroCard({
       )}
 
       {/* 핵심 메타(1줄 flex-wrap): 리그·손·겸업·활동 시즌 · 스타일·주포지션·타순·MVP */}
-      <div className="mt-1.5 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[11px] leading-tight text-ink-2">
+      <div className="mt-1 sm:mt-1.5 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[11px] leading-tight text-ink-2">
         <span className="font-bold text-teal-300 whitespace-nowrap">
           {divisionLabel}
         </span>
@@ -421,10 +421,10 @@ export function ProfileHeroCard({
       </div>
 
       {/* 4개 핵심 수치 타일 */}
-      <div className="mt-3 sm:mt-4 grid grid-cols-2 lg:grid-cols-4 gap-2 sm:gap-3">
+      <div className="mt-2 sm:mt-4 grid grid-cols-2 lg:grid-cols-4 gap-1.5 sm:gap-3">
         {selectedPlayer.type === "BATTER" ? (
           <>
-            <div className="bg-card-2/70 border border-line/70 rounded-xl p-3 sm:p-4 min-w-0">
+            <div className="bg-card-2/70 border border-line/70 rounded-xl px-2.5 py-2 sm:p-4 min-w-0">
               <div className="flex flex-wrap items-baseline justify-between gap-x-1">
                 <p className="text-xs font-medium text-ink-3 leading-tight">
                   출루+장타{" "}
@@ -437,11 +437,11 @@ export function ProfileHeroCard({
                   {profileBasisLabel}
                 </span>
               </div>
-              <p className="text-2xl sm:text-[26px] font-bold font-mono text-white mt-1 tabular-nums leading-none">
+              <p className="text-2xl sm:text-[26px] font-bold font-mono text-white mt-0.5 sm:mt-1 tabular-nums leading-none">
                 {profileData.activeStats.ops.toFixed(3)}
               </p>
             </div>
-            <div className="bg-card-2/70 border border-line/70 rounded-xl p-3 sm:p-4 min-w-0">
+            <div className="bg-card-2/70 border border-line/70 rounded-xl px-2.5 py-2 sm:p-4 min-w-0">
               <div className="flex flex-wrap items-baseline justify-between gap-x-1">
                 <p className="text-xs font-medium text-ink-3 leading-tight">
                   타율 (안타 확률)
@@ -453,11 +453,11 @@ export function ProfileHeroCard({
                   {profileBasisLabel}
                 </span>
               </div>
-              <p className="text-2xl sm:text-[26px] font-bold font-mono text-white mt-1 tabular-nums leading-none">
+              <p className="text-2xl sm:text-[26px] font-bold font-mono text-white mt-0.5 sm:mt-1 tabular-nums leading-none">
                 {formatRate(profileData.activeStats.avg)}
               </p>
             </div>
-            <div className="bg-card-2/70 border border-line/70 rounded-xl p-3 sm:p-4 min-w-0">
+            <div className="bg-card-2/70 border border-line/70 rounded-xl px-2.5 py-2 sm:p-4 min-w-0">
               <div className="flex flex-wrap items-baseline justify-between gap-x-1">
                 <p className="text-xs font-medium text-ink-3 leading-tight">
                   홈런 / 타점 / 총루타
@@ -469,7 +469,7 @@ export function ProfileHeroCard({
                   {profileBasisLabel}
                 </span>
               </div>
-              <p className="text-2xl sm:text-[26px] font-bold font-mono text-white mt-1 tabular-nums flex flex-wrap items-baseline gap-x-1 leading-none">
+              <p className="text-2xl sm:text-[26px] font-bold font-mono text-white mt-0.5 sm:mt-1 tabular-nums flex flex-wrap items-baseline gap-x-1 leading-none">
                 <span className="whitespace-nowrap">
                   {profileData.activeStats.hr}
                   <span className="text-xs text-ink-3 font-normal mx-0.5">
@@ -501,7 +501,7 @@ export function ProfileHeroCard({
                   </p>
                 )}
             </div>
-            <div className="bg-card-2/70 border border-line/70 rounded-xl p-3 sm:p-4 min-w-0">
+            <div className="bg-card-2/70 border border-line/70 rounded-xl px-2.5 py-2 sm:p-4 min-w-0">
               <div className="flex flex-wrap items-baseline justify-between gap-x-1">
                 <p className="text-xs font-medium text-ink-3 leading-tight">
                   출루율 / 볼삼비
@@ -513,7 +513,7 @@ export function ProfileHeroCard({
                   {profileBasisLabel}
                 </span>
               </div>
-              <p className="text-2xl sm:text-[26px] font-bold font-mono text-white mt-1 tabular-nums flex flex-wrap items-baseline gap-x-1 leading-none">
+              <p className="text-2xl sm:text-[26px] font-bold font-mono text-white mt-0.5 sm:mt-1 tabular-nums flex flex-wrap items-baseline gap-x-1 leading-none">
                 <span>{formatRate(profileData.activeStats.obp)}</span>
                 <span className="text-[10.5px] sm:text-xs text-ink-2 font-normal whitespace-nowrap">
                   ({profileData.activeStats.bbk.toFixed(2)})
@@ -523,7 +523,7 @@ export function ProfileHeroCard({
           </>
         ) : (
           <>
-            <div className="bg-card-2/70 border border-line/70 rounded-xl p-3 sm:p-4 min-w-0">
+            <div className="bg-card-2/70 border border-line/70 rounded-xl px-2.5 py-2 sm:p-4 min-w-0">
               <div className="flex flex-wrap items-baseline justify-between gap-x-1">
                 <p className="text-xs font-medium text-ink-3 leading-tight">
                   평균자책 ({eraBasis}이닝)
@@ -535,11 +535,11 @@ export function ProfileHeroCard({
                   {profileBasisLabel}
                 </span>
               </div>
-              <p className="text-2xl sm:text-[26px] font-bold font-mono text-white mt-1 tabular-nums leading-none">
+              <p className="text-2xl sm:text-[26px] font-bold font-mono text-white mt-0.5 sm:mt-1 tabular-nums leading-none">
                 {profileData.activeStats.era.toFixed(2)}
               </p>
             </div>
-            <div className="bg-card-2/70 border border-line/70 rounded-xl p-3 sm:p-4 min-w-0">
+            <div className="bg-card-2/70 border border-line/70 rounded-xl px-2.5 py-2 sm:p-4 min-w-0">
               <div className="flex flex-wrap items-baseline justify-between gap-x-1">
                 <p className="text-xs font-medium text-ink-3 leading-tight">
                   이닝당 주자{" "}
@@ -552,11 +552,11 @@ export function ProfileHeroCard({
                   {profileBasisLabel}
                 </span>
               </div>
-              <p className="text-2xl sm:text-[26px] font-bold font-mono text-white mt-1 tabular-nums leading-none">
+              <p className="text-2xl sm:text-[26px] font-bold font-mono text-white mt-0.5 sm:mt-1 tabular-nums leading-none">
                 {profileData.activeStats.whip.toFixed(2)}
               </p>
             </div>
-            <div className="bg-card-2/70 border border-line/70 rounded-xl p-3 sm:p-4 min-w-0">
+            <div className="bg-card-2/70 border border-line/70 rounded-xl px-2.5 py-2 sm:p-4 min-w-0">
               <div className="flex flex-wrap items-baseline justify-between gap-x-1">
                 <p className="text-xs font-medium text-ink-3 leading-tight">
                   승 - 패 - 세이브
@@ -568,12 +568,12 @@ export function ProfileHeroCard({
                   {profileBasisLabel}
                 </span>
               </div>
-              <p className="text-2xl sm:text-[26px] font-bold font-mono text-white mt-1 tabular-nums whitespace-nowrap leading-none">
+              <p className="text-2xl sm:text-[26px] font-bold font-mono text-white mt-0.5 sm:mt-1 tabular-nums whitespace-nowrap leading-none">
                 {profileData.activeStats.w}-{profileData.activeStats.l}-
                 {profileData.activeStats.sv}
               </p>
             </div>
-            <div className="bg-card-2/70 border border-line/70 rounded-xl p-3 sm:p-4 min-w-0">
+            <div className="bg-card-2/70 border border-line/70 rounded-xl px-2.5 py-2 sm:p-4 min-w-0">
               <div className="flex flex-wrap items-baseline justify-between gap-x-1">
                 <p className="text-xs font-medium text-ink-3 leading-tight">
                   소화 이닝 / 탈삼진
@@ -585,7 +585,7 @@ export function ProfileHeroCard({
                   {profileBasisLabel}
                 </span>
               </div>
-              <p className="text-2xl sm:text-[26px] font-bold font-mono text-white mt-1 tabular-nums flex flex-wrap items-baseline gap-x-1 leading-none">
+              <p className="text-2xl sm:text-[26px] font-bold font-mono text-white mt-0.5 sm:mt-1 tabular-nums flex flex-wrap items-baseline gap-x-1 leading-none">
                 <span>{profileData.activeStats.ipDisplay}</span>
                 <span className="text-[10.5px] sm:text-xs text-ink-2 font-normal whitespace-nowrap">
                   ({profileData.activeStats.so}삼진)
@@ -597,7 +597,7 @@ export function ProfileHeroCard({
       </div>
 
       {/* 접이식 3종 — 기본은 한 줄(작은 화면에선 자연 줄바꿈), 탭하면 전체 펼침 (데이터 손실 0) */}
-      <div className="mt-1.5 flex flex-wrap items-center gap-x-1.5 gap-y-1 text-[11px]">
+      <div className="mt-1 sm:mt-1.5 flex flex-wrap items-center gap-x-1.5 gap-y-1 text-[11px]">
         {/* 1) 소속 이력 */}
         <span className="inline-flex flex-wrap items-center gap-1 min-w-0 max-w-full">
           <span className="sr-only">소속 이력</span>

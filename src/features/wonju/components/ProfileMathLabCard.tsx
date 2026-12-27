@@ -619,7 +619,7 @@ export function ProfileMathLabCard({
                       <p className="text-[11px] text-ink-3">이닝별 집중력</p>
                       <p className="text-xs font-extrabold text-amber-200">{batterS.clutchTag}</p>
                       <p className="text-[11px] font-mono text-ink-2 tabular-nums">
-                        초반(1~3회) {formatRate(batterS.earlyWoba)} · 후반(4~7회) {formatRate(batterS.lateWoba)}
+                        초반(1~3이닝) {formatRate(batterS.earlyWoba)} · 후반(4~7이닝) {formatRate(batterS.lateWoba)}
                       </p>
                     </div>
                   )}
@@ -964,13 +964,13 @@ export function ProfileMathLabCard({
                   </p>
                 </div>
                 <div className="bg-card-2 rounded-lg p-2">
-                  <p className="text-[11px] text-ink-3">7회 환산 총실점</p>
+                  <p className="text-[11px] text-ink-3">7이닝 환산 총실점</p>
                   <p className="text-sm font-black font-mono text-rose-300 tabular-nums">
                     {pitcherLuck.ra7.toFixed(2)}
                   </p>
                 </div>
                 <div className="bg-card-2 rounded-lg p-2">
-                  <p className="text-[11px] text-ink-3">7회 환산 ERA</p>
+                  <p className="text-[11px] text-ink-3">7이닝 환산 ERA</p>
                   <p className="text-sm font-black font-mono text-emerald-300 tabular-nums">
                     {pitcherLuck.era7.toFixed(2)}
                   </p>
@@ -1006,7 +1006,7 @@ export function ProfileMathLabCard({
             <p>• 표본 신뢰도 &amp; 95% 구간: 투수의 탈삼진율(K%)·볼넷·사구(BB%)를 원주 KR-21 안정화 기준(50% 신뢰 표본 M 반영)으로 수축해 추정합니다.</p>
             <p>• 박스스코어 투구 부하 · 경기 지배력: 경기별 투구수·게임스코어와 단축휴식 등판 비율을 박스스코어 기준으로 집계합니다.</p>
             <p>• 타순 바퀴 피로도는 Within-Start TTOP(같은 경기 안 1·2·3번째 바퀴 피OPS 비교)로 계산합니다.</p>
-            <p>• 수비 실책 피해 지수는 비자책 실점 비중과 7회 환산 실점을 박스스코어에서 집계합니다.</p>
+            <p>• 수비 실책 피해 지수는 비자책 실점 비중과 7이닝 환산 실점을 박스스코어에서 집계합니다.</p>
           </>
         )}
       </MethodologyDetails>

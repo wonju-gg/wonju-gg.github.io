@@ -645,7 +645,7 @@ export function renderMatchupPreviewCard(payload: MatchupPreviewCardPayload): Ge
       b: payload.opsB != null ? payload.opsB.toFixed(3) : '—',
     },
     {
-      label: `팀 ERA(${payload.eraBasis}회)`,
+      label: `팀 ERA(${payload.eraBasis}이닝)`,
       a: payload.eraA != null ? payload.eraA.toFixed(2) : '—',
       b: payload.eraB != null ? payload.eraB.toFixed(2) : '—',
     },

@@ -24,7 +24,10 @@ export function ProfileTabBar({
 }: ProfileTabBarProps) {
   return (
     <>
-            <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 bg-card rounded-2xl px-4 py-3">
+            <div
+              data-testid="profile-tab-bar"
+              className="sticky top-0 sm:top-[51px] z-30 flex flex-col lg:flex-row lg:items-center justify-between gap-3 bg-card rounded-2xl px-4 py-3 shadow-[0_10px_24px_rgba(0,0,0,0.45)]"
+            >
               <div
                 className="inline-flex bg-card-2/70 border border-line/70 p-1 rounded-xl self-start"
                 role="tablist"

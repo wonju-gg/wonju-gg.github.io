@@ -481,7 +481,7 @@ export default function ProfileView({
           {topHighlights.topPitchers.length > 0 && (
             <TopListCard
               title="투수 TOP 5"
-              badge={`방어율 (${eraBasis}회)`}
+              badge={`방어율 (${eraBasis}이닝)`}
               valueLabel="방어율"
               onOpen={openPlayerProfile}
               rows={topHighlights.topPitchers.map((r: any) => ({
@@ -498,7 +498,7 @@ export default function ProfileView({
   }
 
   return (
-          <div className="space-y-5">
+          <div className="space-y-3 sm:space-y-5">
 
             {/* ① 프로필 헤더 — 모바일·PC 모두 이름 · 팀 · 티어가 가장 먼저 보인다 */}
             <ProfileHeroCard

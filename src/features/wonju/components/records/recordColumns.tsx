@@ -60,6 +60,38 @@ const SHORT_LABEL: Record<string, string> = {
 
 const shortLabel = (col: ColumnDef) => SHORT_LABEL[col.key] || col.label;
 
+/** 부문 라벨에서 장식 이모지를 떼어 문장에 쓴다 (예: '🚀 장외홈런' → '장외홈런') */
+export function cleanCategoryLabel(label: string) {
+  return String(label || '').replace(/^[^\uAC00-\uD7A3a-zA-Z0-9]+/, '').trim();
+}
+
+/**
+ * 기록실 랭킹 표 상단 1줄 — 현재 정렬 방향(↓ 높은 순 / ↑ 낮은 순) + 이 부문의 자격 기준.
+ * 지표·계산식은 바꾸지 않고 표 머리 위에서 딱 한 줄로 안내한다.
+ */
+export function RecordSortBasis({ dir, eligibility }: { dir: 'asc' | 'desc'; eligibility: string }) {
+  return (
+    <p
+      data-testid="records-sort-basis"
+      className="mb-1.5 sm:mb-2 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[11px] leading-tight text-ink-2"
+    >
+      <span
+        className={`inline-flex items-center rounded-md px-1.5 py-0.5 border text-[11px] font-bold whitespace-nowrap ${
+          dir === 'asc'
+            ? 'bg-sky-500/10 border-sky-400/30 text-sky-200'
+            : 'bg-amber-500/10 border-amber-400/30 text-amber-200'
+        }`}
+      >
+        {dir === 'asc' ? '↑ 낮은 순' : '↓ 높은 순'}
+      </span>
+      <span aria-hidden="true" className="text-ink-3">
+        ·
+      </span>
+      <span className="font-semibold break-keep">자격: {eligibility}</span>
+    </p>
+  );
+}
+
 export function buildColumns(
   mode: Mode,
   category: RecordCategory,
@@ -100,7 +132,7 @@ export function buildColumns(
       key: 'player',
       label: '선수',
       align: 'left',
-      className: '',
+      className: 'w-[18%]',
       render: (r) => (
         <div className="min-w-0">
           <div className="flex items-center gap-1.5">
@@ -120,7 +152,8 @@ export function buildColumns(
       key: 'team',
       label: '소속',
       align: 'left',
-      className: 'hidden sm:table-cell',
+      // PC(1440)에서 소속 열이 혼자 넓어지지 않게 비율 폭을 주고, 남는 폭은 수치 열들이 나눠 갖는다
+      className: 'hidden sm:table-cell w-[16%]',
       render: (r) => (
         <span className="block max-w-[128px] truncate text-xs text-ink-2" title={r.team}>
           {r.team}
@@ -241,7 +274,7 @@ export function buildPitcherColumns(mode: Mode, category: PitcherRecordCategory,
       key: 'player',
       label: '선수',
       align: 'left' as const,
-      className: '',
+      className: 'w-[18%]',
       render: (r: RankedPitcherEntry) => (
         <div className="min-w-0">
           <div className="flex items-center gap-1.5">
@@ -261,7 +294,8 @@ export function buildPitcherColumns(mode: Mode, category: PitcherRecordCategory,
       key: 'team',
       label: '소속',
       align: 'left' as const,
-      className: 'hidden sm:table-cell',
+      // PC(1440)에서 소속 열이 혼자 넓어지지 않게 비율 폭을 주고, 남는 폭은 수치 열들이 나눠 갖는다
+      className: 'hidden sm:table-cell w-[16%]',
       render: (r: RankedPitcherEntry) => (
         <span className="block max-w-[128px] truncate text-xs text-ink-2" title={r.team}>
           {r.team}

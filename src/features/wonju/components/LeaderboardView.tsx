@@ -184,7 +184,7 @@ function sortLabelFor(key: string, positionTab: 'BATTER' | 'PITCHER', eraBasis: 
     er: '자책',
     wpTotal: '폭투',
     baa: '피안타율 (BAA)',
-    eraSafe: `평균자책 (${eraBasis}회) · ERA`,
+    eraSafe: `평균자책 (${eraBasis}이닝) · ERA`,
     whipSafe: '이닝당 주자 (WHIP)',
     k7: '7이닝 삼진 (K/7)',
     k9Safe: '9이닝 삼진 (K/9)',
@@ -1426,7 +1426,7 @@ function LeaderboardView({
                             <StatTh label="승-패-세" sub="W-L-SV" tip="승리 - 패배 - 세이브" sortKey="w" sortConfig={sortConfig} onSort={handleSort} align="center" dense />
                             <StatTh label="이닝" sub="IP" tip="던진 이닝 수 (.1=1/3, .2=2/3)" sortKey="outs" sortConfig={sortConfig} onSort={handleSort} dense />
                             <StatTh label="탈삼진" sub="SO" tip="삼진으로 잡은 아웃 수" sortKey="so" sortConfig={sortConfig} onSort={handleSort} dense />
-                            <StatTh label={`평균자책(${eraBasis}회)`} sub="ERA" tip={`${eraBasis}이닝 기준 평균 내주는 자책점 (낮을수록 우수)`} sortKey="eraSafe" sortConfig={sortConfig} onSort={handleSort} className="min-w-[135px] px-4" dense />
+                            <StatTh label={`평균자책(${eraBasis}이닝)`} sub="ERA" tip={`${eraBasis}이닝 기준 평균 내주는 자책점 (낮을수록 우수)`} sortKey="eraSafe" sortConfig={sortConfig} onSort={handleSort} className="min-w-[135px] px-4" dense />
                             <StatTh label="이닝당 주자" sub="WHIP" tip="1이닝당 안타+볼넷 허용 수 (낮을수록 안정적)" sortKey="whipSafe" sortConfig={sortConfig} onSort={handleSort} dense />
                             <StatTh label="7이닝 삼진" sub="K/7" tip="원주 7이닝 환산 탈삼진 수" sortKey="k7" sortConfig={sortConfig} onSort={handleSort} dense />
                             <StatTh label="9이닝 삼진" sub="K/9" tip="9이닝 환산 탈삼진 수" sortKey="k9Safe" sortConfig={sortConfig} onSort={handleSort} dense />
@@ -1434,7 +1434,7 @@ function LeaderboardView({
                         ) : tableDetailMode === 'saber' ? (
                           <>
                             <StatTh label="이닝" sub="IP" tip="던진 이닝 수" sortKey="outs" sortConfig={sortConfig} onSort={handleSort} dense />
-                            <StatTh label={`평균자책(${eraBasis}회)`} sub="ERA" tip={`${eraBasis}이닝 기준 자책점`} sortKey="eraSafe" sortConfig={sortConfig} onSort={handleSort} dense />
+                            <StatTh label={`평균자책(${eraBasis}이닝)`} sub="ERA" tip={`${eraBasis}이닝 기준 자책점`} sortKey="eraSafe" sortConfig={sortConfig} onSort={handleSort} dense />
                             <StatTh label="FIP(참고)" sub="FIP" tip="홈런·볼넷·사구·탈삼진 기반 참고 지표 (MLB 상수·리그 평균 ERA 보정, 안타·장타 허용 미반영)" sortKey="fip" sortConfig={sortConfig} onSort={handleSort} dense />
                             <StatTh label="ERA−(참고)" sub="ERA−" tip="연도·리그 평균(100) 대비 실점 비율. 낮을수록 우수 (통산은 이닝 가중 기대자책 기준)" sortKey="eraMinus" sortConfig={sortConfig} onSort={handleSort} dense />
                             <StatTh label="삼진−볼넷%" sub="K%−BB%" tip="상대 타자 대비 탈삼진율에서 볼넷율을 뺀 지표" sortKey="kPctMinusBbPct" sortConfig={sortConfig} onSort={handleSort} dense />
@@ -1831,7 +1831,7 @@ function LeaderboardView({
 
                         <div className="mt-3 pt-2.5 border-t border-line/60 flex items-center justify-between text-xs">
                           <span className="text-ink-2 font-semibold">
-                            {positionTab === 'BATTER' ? '출루+장타 (OPS)' : `평균자책 (${eraBasis}회)`}
+                            {positionTab === 'BATTER' ? '출루+장타 (OPS)' : `평균자책 (${eraBasis}이닝)`}
                           </span>
                           <span
                             className={`font-mono font-bold text-lg tabular-nums ${

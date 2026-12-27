@@ -270,9 +270,18 @@ export default function GoldGloveView({ onOpenPlayer }: Props) {
           <p className="text-[10px] sm:text-[11px] font-black tracking-[0.26em] text-amber-300/90">
             WONJU.GG · GOLDEN GLOVE AWARDS
           </p>
-          <h1 className="mt-1 text-[20px] leading-tight sm:mt-1.5 sm:text-4xl font-black tracking-tight text-white">
-            {heroTitle}
-          </h1>
+          <div className="mt-1 sm:mt-1.5 flex items-center gap-1.5 sm:gap-2 min-w-0">
+            <h1 className="min-w-0 text-[20px] leading-tight sm:text-4xl font-black tracking-tight text-white">
+              {heroTitle}
+            </h1>
+            <span
+              data-testid="gg-self-assessed-badge"
+              title="원주시야구소프트볼협회 공식 시상이 아닌 WONJU.GG 자체 산정입니다"
+              className="shrink-0 inline-flex items-center h-5 sm:h-6 px-1.5 sm:px-2 rounded-md bg-amber-300/10 border border-amber-300/35 text-[10px] sm:text-[11px] font-bold text-amber-200 leading-none whitespace-nowrap"
+            >
+              자체 산정
+            </span>
+          </div>
           <p className="mt-1 text-[11px] sm:mt-2 sm:text-sm text-slate-300/90 max-w-2xl leading-snug sm:leading-relaxed">
             자체 산정 참고치 (원주시야구소프트볼협회 공식 시상 기준 아님)
           </p>

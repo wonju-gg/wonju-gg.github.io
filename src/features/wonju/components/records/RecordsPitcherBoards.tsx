@@ -1,7 +1,7 @@
 import { formatInnings } from '../../domain';
 import { CAREER_PITCHER_MIN_OUTS, getPitcherYearBoards, type PitcherRecordCategory, type PitcherRecordEntry, type RankedPitcherEntry, type RecordFamily } from '../../records';
 import { Pill } from '../Chrome';
-import { buildPitcherColumns, PaginatedRecordTable } from './recordColumns';
+import { buildPitcherColumns, cleanCategoryLabel, PaginatedRecordTable, RecordSortBasis } from './recordColumns';
 import { FAMILY_META, RECORDS_PAGE_SIZE, type Mode } from './recordsMeta';
 
 import { TableSkeleton } from '../Skeleton';
@@ -32,6 +32,12 @@ export function RecordsPitcherBoards({
   onOpenPlayer
 }: RecordsPitcherBoardsProps) {
   const meta = FAMILY_META[family];
+  // 표 상단 1줄 — 평균자책·WHIP은 낮을수록 상위(↑ 낮은 순), 나머지는 높을수록 상위
+  const sortBasisEligibility = pitcherCategory.isRate
+    ? mode === 'career'
+      ? `원주 리그 통산 ${formatInnings(CAREER_PITCHER_MIN_OUTS)}이닝 이상`
+      : '협회 규정이닝(팀 정식경기 × 2) 충족'
+    : `${cleanCategoryLabel(pitcherCategory.label)} 1개 이상 기록`;
   return (
     <>
       {mode === 'year' && (
@@ -54,6 +60,7 @@ export function RecordsPitcherBoards({
                 <Pill>{pitcherCategory.label} 순위</Pill>
               </div>
             </div>
+            <RecordSortBasis dir={pitcherCategory.dir} eligibility={sortBasisEligibility} />
             {(() => {
               const boards = getPitcherYearBoards(
                 pitcherSeasonEntries,
@@ -103,6 +110,7 @@ export function RecordsPitcherBoards({
             </h2>
             <Pill tone={meta.tone}>{meta.division}</Pill>
           </div>
+          <RecordSortBasis dir={pitcherCategory.dir} eligibility={sortBasisEligibility} />
           <PaginatedRecordTable
             columns={buildPitcherColumns('leaders', pitcherCategory, true)}
             rows={pitcherLeaderRows}
@@ -130,6 +138,7 @@ export function RecordsPitcherBoards({
               <Pill tone="brand">{pitcherCareerRows.length.toLocaleString()}명</Pill>
             </div>
           </div>
+          <RecordSortBasis dir={pitcherCategory.dir} eligibility={sortBasisEligibility} />
           <PaginatedRecordTable
             columns={buildPitcherColumns('career', pitcherCategory, false)}
             rows={pitcherCareerRows}

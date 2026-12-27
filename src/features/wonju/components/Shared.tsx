@@ -1090,7 +1090,7 @@ export function TierGuideModal({
           <div className="bg-canvas rounded-xl p-4 border border-line/70 space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <h3 className="text-sm font-extrabold text-white">3. 규정타석 · 규정이닝 계산기</h3>
-              <span className="text-[11px] text-ink-3">정식경기 = 총경기 − 몰수경기 · 7이닝 기본({pt.basisInnings}회)</span>
+              <span className="text-[11px] text-ink-3">정식경기 = 총경기 − 몰수경기 · 경기당 {pt.basisInnings}이닝 기본</span>
             </div>
             <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2.5 items-center">
               <label className="bg-card rounded-lg p-2.5 border border-line/70">

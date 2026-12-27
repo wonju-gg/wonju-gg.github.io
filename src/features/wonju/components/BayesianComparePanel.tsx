@@ -615,8 +615,8 @@ export function BayesianSameRolePanel({
         ) : (
           <div className="inline-flex bg-canvas p-1 rounded-lg">
             {([
-              ['era', 'ERA(7회)'],
-              ['fip', 'FIP(7회)'],
+              ['era', 'ERA(7이닝)'],
+              ['fip', 'FIP(7이닝)'],
               ['whip', 'WHIP'],
             ] as const).map(([k, lbl]) => (
               <button
@@ -691,7 +691,7 @@ export function BayesianSameRolePanel({
                   ]
                 : [
                     {
-                      label: `ERA (${eraBasis}회)`,
+                      label: `ERA (${eraBasis}이닝)`,
                       a: statsA.eraSafe != null ? statsA.eraSafe.toFixed(2) : '—',
                       b: statsB.eraSafe != null ? statsB.eraSafe.toFixed(2) : '—',
                       winner:
@@ -958,7 +958,7 @@ export function BayesianSameRolePanel({
                 />
               </span>
               <span className="font-mono text-amber-300 font-bold">
-                {item.px ? `기대 ERA(7회) ${item.px.era7.toFixed(2)}` : '데이터 없음'}
+                {item.px ? `기대 ERA(7이닝) ${item.px.era7.toFixed(2)}` : '데이터 없음'}
               </span>
             </div>
           ))}
@@ -1434,7 +1434,7 @@ export function CrossMatchupPanel({ batter, pitcher, period, mlInsights, onOpenP
               )}
               {pExpected && (
                 <span className="px-2.5 py-1 rounded-lg bg-rose-500/10 border border-rose-400/30 text-rose-300">
-                  투수 기대 ERA(7회) {pExpected.era7.toFixed(2)}
+                  투수 기대 ERA(7이닝) {pExpected.era7.toFixed(2)}
                 </span>
               )}
             </div>

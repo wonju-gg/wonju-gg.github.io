@@ -4,6 +4,8 @@
 //   탭 진입 시점에만 지연 로드한다(홈 초기 로드 X).
 // ============================================================================
 
+import { dataFileUrl } from './dataCache';
+
 export type GoldGloveLeagueId = 'bukwon' | 'yeongseo';
 
 export type GoldGloveCandidate = {
@@ -135,7 +137,7 @@ let cache: Promise<GoldGloveData> | null = null;
 
 export function loadGoldGlove(): Promise<GoldGloveData> {
   if (!cache) {
-    const url = `${import.meta.env.BASE_URL}data/games/gold_glove.json?v=${__BUILD_CACHE_TAG__}`;
+    const url = dataFileUrl('games/gold_glove.json');
     cache = fetch(url)
       .then((res) => {
         if (!res.ok) throw new Error(`gold_glove.json request failed: ${res.status}`);

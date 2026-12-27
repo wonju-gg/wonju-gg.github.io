@@ -22,6 +22,7 @@ import { loadPlayerSplit, type PlayerSplits } from './playerSplits';
 import { loadGoldGlove, type GoldGloveData } from './goldGlove';
 import { loadPlayerBadges, type PlayerBadgesRawData } from './badges';
 import { normalizeScheduleData, type ScheduleUpcomingData } from './schedule';
+import { dataFileUrl } from './dataCache';
 
 /** public/data/manifest.json — scripts/pipeline.py --manifest 산출 */
 export interface DataManifestFile {
@@ -85,11 +86,9 @@ export interface PlayerTraitsMapData {
   >;
 }
 
-const DATA_CACHE_TAG = __BUILD_CACHE_TAG__;
-
 async function fetchDataJson<T>(relPath: string): Promise<T | null> {
-  const sep = relPath.includes('?') ? '&' : '?';
-  const url = `${import.meta.env.BASE_URL}data/${relPath}${sep}v=${DATA_CACHE_TAG}`;
+  // 파일별 sha256 앞 8자 해시(없으면 빌드 태그 폴백) — dataCache.ts
+  const url = dataFileUrl(relPath);
   for (let attempt = 0; attempt < 2; attempt += 1) {
     try {
       const res = await fetch(url);

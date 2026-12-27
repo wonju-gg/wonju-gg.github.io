@@ -12,6 +12,7 @@
     "build": "python3 scripts/check_data_integrity.py && tsc --noEmit && vite build",
     "data:check": "python3 scripts/pipeline.py --check",
     "data:manifest": "python3 scripts/pipeline.py --manifest",
+    "test": "vitest run",
     "check:ui": "node scripts/quick_ui_check.mjs",
     "preview": "vite preview",
     "format": "prettier --write \"src/**/*.{ts,tsx,css}\" \"*.{json,ts,md}\" \".github/**/*.yml\"",
@@ -30,6 +31,7 @@
     "prettier": "^3.10.3",
     "tailwindcss": "^4.0.0",
     "typescript": "^5.7.2",
-    "vite": "^6.0.5"
+    "vite": "^6.0.5",
+    "vitest": "^5.1.2"
   }
 }

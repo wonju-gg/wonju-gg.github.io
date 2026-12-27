@@ -6,6 +6,13 @@
  */
 declare const __BUILD_CACHE_TAG__: string;
 
+/**
+ * 빌드 시 vite.config.ts `define` 으로 주입되는 데이터 파일별 캐시 버전 맵.
+ * 키: public/data 기준 상대 경로(예: 'web/seasons/2025.json'), 값: sha256 앞 8자.
+ * 맵에 없는 파일(샤드 JSON 등)은 __BUILD_CACHE_TAG__ 로 폴백한다.
+ */
+declare const __DATA_FILE_HASHES__: Record<string, string>;
+
 interface ImportMetaEnv {
   /** (선택) 익명 비공개 제보함 Supabase 프로젝트 URL — 예: https://xxxx.supabase.co */
   readonly VITE_SUPABASE_URL?: string;

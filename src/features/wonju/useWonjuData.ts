@@ -5,6 +5,7 @@ import {
   groupBatterSeasons,
   groupPitcherSeasons
 } from './domain';
+import { dataFileUrl } from './dataCache';
 
 export type WonjuDataStatus = 'loading' | 'live' | 'empty' | 'fallback';
 
@@ -27,16 +28,6 @@ export interface PlayersIndex {
 }
 
 const DATA_BASE = `${import.meta.env.BASE_URL}data/`;
-
-/** 연도 번들 index.json 은 meta.json(lastUpdated) 을 기다리지 않고 빌드 태그로 버전을 붙여
- *  동시에 받는다 → 홈 초기 로드 네트워크 왕복 1회 절약. 데이터가 바뀌면 빌드마다 태그가 바뀐다. */
-const SEASONS_CACHE_TAG = (() => {
-  try {
-    return typeof __BUILD_CACHE_TAG__ !== 'undefined' ? String(__BUILD_CACHE_TAG__) : '1';
-  } catch {
-    return '1';
-  }
-})();
 
 async function fetchJsonUrl<T>(url: string, signal?: AbortSignal, cache?: RequestCache): Promise<T> {
   const res = await fetch(url, { signal, cache });
@@ -167,7 +158,8 @@ export function useWonjuData() {
     const cached = yearPromisesRef.current.get(year);
     if (cached) return cached;
     const signal = controllerRef.current?.signal;
-    const url = `${DATA_BASE}web/seasons/${year}.json?v=${SEASONS_CACHE_TAG}`;
+    // 파일별 sha256 앞 8자 해시(없으면 빌드 태그 폴백) — dataCache.ts
+    const url = dataFileUrl(`web/seasons/${year}.json`);
     const promise = (async () => {
       let lastErr: any = null;
       for (let attempt = 0; attempt < 2; attempt += 1) {
@@ -204,7 +196,7 @@ export function useWonjuData() {
 
     setArchiveLoading(true);
     const signal = controllerRef.current?.signal;
-    const promise = fetchJsonUrl<any>(`${DATA_BASE}web/seasons_archive.json?v=${base.ver}`, signal)
+    const promise = fetchJsonUrl<any>(dataFileUrl('web/seasons_archive.json'), signal)
       .then((arc) => {
         if (!mountedRef.current) return;
         if (!Array.isArray(arc?.b) || !Array.isArray(arc?.p)) {
@@ -313,10 +305,7 @@ export function useWonjuData() {
       return Promise.resolve(null);
     }
     const signal = controllerRef.current?.signal;
-    const promise = fetchJsonUrl<PlayersIndex>(
-      `${DATA_BASE}web/seasons/players.json?v=${SEASONS_CACHE_TAG}`,
-      signal
-    )
+    const promise = fetchJsonUrl<PlayersIndex>(dataFileUrl('web/seasons/players.json'), signal)
       .then((data) => {
         if (!data || typeof data !== 'object' || !data.playerYears || !Array.isArray(data.players)) {
           throw new Error('seasons/players.json format invalid');
@@ -367,7 +356,7 @@ export function useWonjuData() {
     if (!base) return Promise.resolve();
 
     const signal = controllerRef.current?.signal;
-    const promise = fetchJsonUrl<any>(`${DATA_BASE}ml_insights.json?v=${base.ver}`, signal)
+    const promise = fetchJsonUrl<any>(dataFileUrl('ml_insights.json'), signal)
       .then((data) => {
         if (!mountedRef.current) return;
         mlInsightsLoadedRef.current = true;
@@ -394,7 +383,7 @@ export function useWonjuData() {
         // meta.json 과 index.json 을 병렬로 요청한다 (기존: meta → index 순차 = 왕복 1회 더 많음).
         const metaPromise = fetchJsonUrl<any>(`${DATA_BASE}meta.json`, controller.signal, 'no-store');
         const indexPromise = fetchJsonUrl<SeasonsIndex>(
-          `${DATA_BASE}web/seasons/index.json?v=${SEASONS_CACHE_TAG}`,
+          dataFileUrl('web/seasons/index.json'),
           controller.signal
         );
         indexPromise.catch(() => {}); // meta 가 먼저 실패/중단돼도 unhandled rejection 이 되지 않게
@@ -447,7 +436,7 @@ export function useWonjuData() {
         legacyModeRef.current = true;
         try {
           const recent = await fetchJsonUrl<any>(
-            `${DATA_BASE}web/seasons_recent.json?v=${ver}`,
+            dataFileUrl('web/seasons_recent.json'),
             controller.signal
           );
           if (!Array.isArray(recent?.b) || !Array.isArray(recent?.p)) {
@@ -475,8 +464,8 @@ export function useWonjuData() {
 
         // 3) 아주 오래된 레거시 폴백: 전체 시즌 파일 직접 로드
         const [batterRecords, pitcherRecords] = await Promise.all([
-          fetchJsonUrl<any>(`${DATA_BASE}batter_seasons.json?v=${ver}`, controller.signal),
-          fetchJsonUrl<any>(`${DATA_BASE}pitcher_seasons.json?v=${ver}`, controller.signal)
+          fetchJsonUrl<any>(dataFileUrl('batter_seasons.json'), controller.signal),
+          fetchJsonUrl<any>(dataFileUrl('pitcher_seasons.json'), controller.signal)
         ]);
         if (!Array.isArray(batterRecords) || !Array.isArray(pitcherRecords)) {
           throw new Error('공개 데이터 JSON 형식이 올바르지 않습니다.');

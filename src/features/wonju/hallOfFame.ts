@@ -5,6 +5,8 @@
 //   기간: 2008~2026 전체 시즌 (공식 기록 없는 2010 · 몰수 제외) + 포스트시즌 2011~2026.
 // ============================================================================
 
+import { dataFileUrl } from './dataCache';
+
 export type HofPostseasonBatting = {
   g: number;
   pa: number;
@@ -210,7 +212,7 @@ let cache: Promise<HallOfFameData> | null = null;
 
 export function loadHallOfFame(): Promise<HallOfFameData> {
   if (!cache) {
-    const url = `${import.meta.env.BASE_URL}data/games/hall_of_fame.json?v=${__BUILD_CACHE_TAG__}`;
+    const url = dataFileUrl('games/hall_of_fame.json');
     cache = fetch(url)
       .then((res) => {
         if (!res.ok) throw new Error(`hall_of_fame.json request failed: ${res.status}`);

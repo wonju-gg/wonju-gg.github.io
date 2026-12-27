@@ -2,6 +2,7 @@
 
 import type { PlayerSplitsIndex, PlayerSplitsRawEntry } from '../playerSplits';
 import { FALLBACK_LATEST_SEASON } from '../season';
+import { dataFileUrl } from '../dataCache';
 
 export interface MarkovStratum {
   adv: number;
@@ -508,12 +509,9 @@ const cache: {
   playerSplitsIndex?: Promise<PlayerSplitsIndex | null>;
 } = {};
 
-// 빌드 시 vite.config.ts define 으로 자동 주입 (VITE_CACHE_TAG → git short SHA → 타임스탬프)
-const DATA_CACHE_TAG = __BUILD_CACHE_TAG__;
-
 async function fetchJsonPath<T>(relPath: string): Promise<T | null> {
-  const sep = relPath.includes('?') ? '&' : '?';
-  const url = `${import.meta.env.BASE_URL}data/${relPath}${sep}v=${DATA_CACHE_TAG}`;
+  // 파일별 sha256 앞 8자 해시(없으면 빌드 태그 폴백) — dataCache.ts
+  const url = dataFileUrl(relPath);
   for (let attempt = 0; attempt < 2; attempt += 1) {
     try {
       const res = await fetch(url);

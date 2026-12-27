@@ -256,7 +256,8 @@ curl -i "$VITE_SUPABASE_URL/rest/v1/feedback?select=*" \
 
 Supabase 대시보드 → **Authentication → Users → Add user → Create new user**
 
-- Email: `hopedad.0604@gmail.com`
+- Email: `<ADMIN_EMAIL>`
+  - `<ADMIN_EMAIL>` 자리에는 실제 관리자 계정 이메일을 넣고, 아래 SQL 의 `<ADMIN_EMAIL>` 도 **같은 이메일로 바꿔서** 실행하세요. (저장소 문서에는 개인 이메일을 적지 않습니다.)
 - Password: 원하는 강력한 비밀번호 (사이트 코드·문서에는 적지 않습니다)
 - **Auto Confirm User** 체크 ✅ (체크하지 않으면 이메일 확인 전까지 로그인이 거부됩니다)
 
@@ -271,13 +272,13 @@ drop policy if exists "feedback_select_admin" on public.feedback;
 create policy "feedback_select_admin"
   on public.feedback for select
   to authenticated
-  using ((auth.jwt() ->> 'email') = 'hopedad.0604@gmail.com');
+  using ((auth.jwt() ->> 'email') = '<ADMIN_EMAIL>');
 
 drop policy if exists "feedback_delete_admin" on public.feedback;
 create policy "feedback_delete_admin"
   on public.feedback for delete
   to authenticated
-  using ((auth.jwt() ->> 'email') = 'hopedad.0604@gmail.com');
+  using ((auth.jwt() ->> 'email') = '<ADMIN_EMAIL>');
 ```
 
 > ✅ `anon`(일반 방문자) 역할에는 여전히 INSERT 외 권한이 없습니다. 위 정책은 `authenticated` 역할
@@ -327,7 +328,7 @@ select
   실패(테이블 미생성 404 · 권한 42501 · 네트워크)는 **콘솔 출력 없이 조용히 무시**하며 UI 를 막지 않습니다.
 - `analytics_events` 테이블이 아직 없어도 사이트는 그대로 동작합니다. 관리자 **`방문 통계`** 탭에
   `아직 analytics_events 테이블 SQL이 실행되지 않았어요` 안내가 보이면 아래 SQL 을 실행하세요.
-- 이 SQL 은 위의 **`관리자 계정 만들기`(hopedad.0604@gmail.com) · `관리자 전용 RLS SQL`** 을 이미 실행한
+- 이 SQL 은 위의 **`관리자 계정 만들기`(<ADMIN_EMAIL>) · `관리자 전용 RLS SQL`** 을 이미 실행한
   상태를 전제로 합니다.
 
 ### 1) SQL Editor 에 붙여넣을 전체 SQL
@@ -338,7 +339,7 @@ select
 -- ============================================================
 -- WONJU.GG 「관리자 전용 조용한 방문 통계」 analytics_events
 --   anon              : INSERT 만 허용 (SELECT · UPDATE · DELETE 불가)
---   authenticated 운영자 : SELECT · DELETE 만 허용 (이메일 = hopedad.0604@gmail.com)
+--   authenticated 운영자 : SELECT · DELETE 만 허용 (이메일 = <ADMIN_EMAIL>)
 --   개인정보(IP · 쿠키 · 이메일 · 기기 식별자) 컬럼 없음
 -- ============================================================
 
@@ -408,14 +409,14 @@ drop policy if exists "analytics_events_select_admin" on public.analytics_events
 create policy "analytics_events_select_admin"
   on public.analytics_events for select
   to authenticated
-  using ((auth.jwt() ->> 'email') = 'hopedad.0604@gmail.com');
+  using ((auth.jwt() ->> 'email') = '<ADMIN_EMAIL>');
 
 --    (c) 운영자 DELETE (90일 지난 기록 정리)
 drop policy if exists "analytics_events_delete_admin" on public.analytics_events;
 create policy "analytics_events_delete_admin"
   on public.analytics_events for delete
   to authenticated
-  using ((auth.jwt() ->> 'email') = 'hopedad.0604@gmail.com');
+  using ((auth.jwt() ->> 'email') = '<ADMIN_EMAIL>');
 
 -- 6) 도배 방지 트리거 (과도한 용량 방지)
 --    · 분당 전체 300건을 넘으면 조용히 버린다

@@ -5,7 +5,7 @@ import { AppHeader, DailyHitsBadge, MobileBottomNav } from './features/wonju/com
 import { GlossaryModal, TierGuideModal } from './features/wonju/components/Shared';
 import { formatBasisDate } from './features/wonju/basis';
 import ErrorBoundary from './features/wonju/components/ErrorBoundary';
-import FeedbackFab, { openFeedbackModal } from './features/wonju/components/FeedbackModal';
+import FeedbackFab, { openFeedbackModal } from './features/wonju/components/FeedbackFab';
 import { ViewSkeleton } from './features/wonju/components/Skeleton';
 
 const LeaderboardView = lazy(() => import('./features/wonju/components/LeaderboardView'));

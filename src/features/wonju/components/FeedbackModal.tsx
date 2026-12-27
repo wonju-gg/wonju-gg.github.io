@@ -387,64 +387,17 @@ function AnalyticsRankRows({
   );
 }
 
-/** 다른 곳(푸터 「제보함」 등)에서 제보 모달을 열 때 쓰는 window 이벤트 이름 */
-export const FEEDBACK_OPEN_EVENT = "wonju:open-feedback";
+type FeedbackModalProps = {
+  open: boolean;
+  onClose: () => void;
+};
 
-/** 제보 모달 열기 요청 — FeedbackFab 이 열린다 */
-export function openFeedbackModal() {
-  if (typeof window === "undefined") return;
-  window.dispatchEvent(new Event(FEEDBACK_OPEN_EVENT));
-}
-
-export default function FeedbackFab() {
-  const [open, setOpen] = useState(false);
-  // 모바일(<640px): 첫 화면(스크롤 120px 미만)에서는 FAB 를 숨겨 기록실·홈·골든글러브·팀전력의 첫 화면 요소를 가리지 않는다.
-  // 120px 이상 내린 뒤에도 스크롤 다운 중에는 숨기고, 위로 스크롤해 멈추면 다시 보인다. PC(sm+)에서는 항상 표시.
-  const [fabHidden, setFabHidden] = useState(() => {
-    if (typeof window === 'undefined') return false;
-    return window.matchMedia('(max-width: 639px)').matches && window.scrollY < 120;
-  });
-  useEffect(() => {
-    let lastY = window.scrollY;
-    let idleTimer: number | undefined;
-    const isMobile = () => window.matchMedia('(max-width: 639px)').matches;
-    const onScroll = () => {
-      const y = window.scrollY;
-      const diff = y - lastY;
-      if (!isMobile()) {
-        lastY = y;
-        setFabHidden(false);
-        return;
-      }
-      if (y < 120) {
-        lastY = y;
-        setFabHidden(true);
-        return;
-      }
-      if (Math.abs(diff) < 8) return;
-      lastY = y;
-      const atBottom =
-        y + window.innerHeight >= document.documentElement.scrollHeight - 24;
-      if (diff > 0) {
-        setFabHidden(!atBottom);
-      } else {
-        if (idleTimer) window.clearTimeout(idleTimer);
-        idleTimer = window.setTimeout(() => setFabHidden(false), 400);
-      }
-    };
-    const onResize = () => {
-      if (!isMobile()) setFabHidden(false);
-      else if (window.scrollY < 120) setFabHidden(true);
-    };
-    window.addEventListener("scroll", onScroll, { passive: true });
-    window.addEventListener("resize", onResize);
-    return () => {
-      window.removeEventListener("scroll", onScroll);
-      window.removeEventListener("resize", onResize);
-      if (idleTimer) window.clearTimeout(idleTimer);
-    };
-  }, []);
-
+/**
+ * 「기록 정정 · 의견 보내기」 모달 본체(관리자 로그인 · 방문 통계 포함).
+ * 약 2,050줄의 무거운 본체라서 엔트리에서 직접 import 하지 않고,
+ * 가벼운 FeedbackFab 이 첫 오픈 때 React.lazy 로 내려받아 이 컴포넌트를 띄운다.
+ */
+export default function FeedbackModal({ open, onClose }: FeedbackModalProps) {
   // ── 제보 작성(일반 방문자) 상태 ──
   const [category, setCategory] = useState<Category>("bug");
   const [message, setMessage] = useState("");
@@ -809,14 +762,15 @@ export default function FeedbackFab() {
         return;
       }
       if (submitting || loggingIn) return;
-      setOpen(false);
+      onClose();
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [open, submitting, loggingIn, confirmId, purgeConfirm]);
+  }, [open, submitting, loggingIn, confirmId, purgeConfirm, onClose]);
 
-  const openModal = () => {
-    setOpen(true);
+  // 모달이 열릴 때마다 이전 상태를 초기화하고 저장된 관리자 세션을 복원한다.
+  useEffect(() => {
+    if (!open) return;
     setSent(false);
     setError(null);
     setPane("form");
@@ -836,24 +790,17 @@ export default function FeedbackFab() {
     } else {
       applySession(null);
     }
-  };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open]);
 
   const closeModal = () => {
     if (submitting) return;
-    setOpen(false);
     setSent(false);
     setError(null);
     setConfirmId(null);
     setDeleteError(null);
+    onClose();
   };
-
-  // 푸터의 「제보함」 등 어디서든 같은 제보 모달을 열 수 있게(window 이벤트)
-  useEffect(() => {
-    const onRequestOpen = () => openModal();
-    window.addEventListener(FEEDBACK_OPEN_EVENT, onRequestOpen);
-    return () => window.removeEventListener(FEEDBACK_OPEN_EVENT, onRequestOpen);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
 
   const submit = async () => {
     if (submitting) return;
@@ -1030,24 +977,6 @@ export default function FeedbackFab() {
 
   return (
     <>
-      <button
-        type="button"
-        onClick={openModal}
-        data-testid="feedback-fab"
-        aria-label="기록 정정·의견 보내기"
-        aria-hidden={fabHidden || undefined}
-        tabIndex={fabHidden ? -1 : 0}
-        className={`sm:hidden fixed right-3 bottom-[calc(4.75rem+env(safe-area-inset-bottom,0px))] z-40 inline-flex items-center justify-center gap-1 h-10 w-10 rounded-full bg-brand hover:brightness-110 text-white text-[11px] sm:text-xs font-extrabold shadow-lg shadow-black/40 border border-white/10 transition-all duration-200 ${
-          fabHidden
-            ? "opacity-0 translate-y-2 pointer-events-none"
-            : "opacity-100 translate-y-0"
-        }`}
-        title="기록 정정·의견 보내기"
-      >
-        <MessageSquarePlus className="w-4 h-4 sm:w-4 sm:h-4" />
-        <span className="sr-only sm:not-sr-only sm:inline">의견 보내기</span>
-      </button>
-
       {open && (
         <div
           className="fixed inset-0 z-[90] bg-black/70 flex items-end sm:items-center justify-center p-0 sm:p-4 wgg-fade-in"

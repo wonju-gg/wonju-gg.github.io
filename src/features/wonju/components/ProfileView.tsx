@@ -288,7 +288,18 @@ export default function ProfileView({
     const leagues = new Set(targetRecords.map((season: any) => String(season.league || '')).filter(Boolean));
     const teams = new Set(targetRecords.map((season: any) => String(season.team || '')).filter(Boolean));
     if (targetRecords.length > 1 || leagues.size > 1 || teams.size > 1) {
-      return `${profilePeriod} 전체 합산`;
+      // 여러 리그·팀 기록을 합산한 값 — 원주 리그 안의 어느 리그를 합쳤는지 한눈에 보이게 표기한다
+      // (예: 2026 북원리그 + 영서리그 → "2026 북원+영서 합산" · 2011 북원리그 + 토요리그 → "2011 북원+토요 합산").
+      const familySet = new Set<string>();
+      for (const season of targetRecords) {
+        const lg = String(season.league || '');
+        if (lg.includes('북원')) familySet.add('북원');
+        else if (lg.includes('영서')) familySet.add('영서');
+        else if (lg.includes('토요')) familySet.add('토요');
+      }
+      const familyOrder = ['북원', '영서', '토요'].filter((f) => familySet.has(f));
+      const scopeLabel = familyOrder.length > 0 ? familyOrder.join('+') : '원주 리그';
+      return `${profilePeriod} ${scopeLabel} 합산`;
     }
     const league = String(targetRecords[0].league || '');
     const family = league.includes('북원')

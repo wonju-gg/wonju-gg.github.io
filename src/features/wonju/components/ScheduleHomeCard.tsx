@@ -12,7 +12,7 @@ import {
 import { getScheduleUpcoming } from '../dataClient';
 
 // ============================================================================
-// 홈 TOP 4 바로 아래 1줄 진입 카드 (A안) — 📅 일정 버튼 + 2027 경기일정 요약
+// 홈 TOP 4 바로 아래 1줄 진입 카드 (A안) — 📅 일정 버튼 + 2027 시즌 경기일정 요약
 //   탭하면 ?view=schedule 독립 화면으로 이동한다 (하단 내비 5칸 유지).
 // ============================================================================
 
@@ -33,7 +33,7 @@ export default function ScheduleHomeCard({ onOpenSchedule }: { onOpenSchedule: (
   }, []);
 
   const summary = useMemo(() => {
-    if (!data || data.games.length === 0) return '2027 시즌 일정 공지 대기 중';
+    if (!data || data.games.length === 0) return '2027 시즌 경기일정 공지 대기 중';
     const today = todayKstIso();
     const games = data.games;
 
@@ -59,7 +59,7 @@ export default function ScheduleHomeCard({ onOpenSchedule }: { onOpenSchedule: (
       type="button"
       onClick={onOpenSchedule}
       data-testid="schedule-home-card"
-      aria-label="2027 경기일정 화면 열기"
+      aria-label="2027 시즌 경기일정 화면 열기"
       className="w-full bg-card border border-line/70 hover:border-gold/45 hover:bg-white/[0.03] rounded-2xl px-3 py-2.5 sm:px-4 sm:py-3 flex items-center gap-2.5 sm:gap-3 text-left transition-colors"
     >
       <span className="shrink-0 inline-flex items-center gap-1.5 h-9 px-2.5 rounded-xl bg-gold/12 border border-gold/30 text-gold-soft text-xs font-extrabold whitespace-nowrap">
@@ -70,7 +70,7 @@ export default function ScheduleHomeCard({ onOpenSchedule }: { onOpenSchedule: (
       </span>
       <span className="flex-1 min-w-0">
         <span className="flex items-center gap-1.5 min-w-0">
-          <span className="text-sm font-extrabold text-white tracking-tight whitespace-nowrap">2027 경기일정</span>
+          <span className="text-sm font-extrabold text-white tracking-tight whitespace-nowrap">2027 시즌 경기일정</span>
           <span className="hidden sm:inline-flex items-center px-1.5 py-0.5 rounded bg-white/[0.06] border border-line text-[10px] font-bold text-ink-2 whitespace-nowrap">
             태장 1~4구장
           </span>

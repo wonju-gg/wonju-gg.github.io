@@ -66,7 +66,7 @@ const VIEWS = [
   {
     id: 'schedule',
     path: '/?view=schedule',
-    ready: () => !!document.querySelector('[data-testid="schedule-view"]') && !document.body.innerText.includes('2027 경기일정을 불러오는 중')
+    ready: () => !!document.querySelector('[data-testid="schedule-view"]') && !document.body.innerText.includes('2027 시즌 경기일정을 불러오는 중')
   }
 ];
 

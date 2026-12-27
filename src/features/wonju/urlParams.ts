@@ -46,6 +46,22 @@ export const APP_QUERY_KEYS = [
 
 const APP_QUERY_KEY_SET: ReadonlySet<string> = new Set(APP_QUERY_KEYS);
 
+/**
+ * 화면(컴포넌트) 안 로컬 상태 키 — 지금 보고 있는 화면의 키만 URL 에 남기고,
+ * 다른 탭으로 이동할 때는 이전 탭 전용 키를 정리한다 (2026-12-27).
+ *   · records   : rtab · rleague · rpos · rmode · ryear
+ *   · goldglove : gleague · gmode · gyear · gview
+ *   · team      : ttab
+ */
+export const VIEW_LOCAL_QUERY_KEYS: Record<string, readonly string[]> = {
+  records: ['rtab', 'rleague', 'rpos', 'rmode', 'ryear'],
+  goldglove: ['gleague', 'gmode', 'gyear', 'gview'],
+  team: ['ttab']
+};
+
+/** 화면 안 로컬 상태 키 전체 */
+export const LOCAL_QUERY_KEYS: readonly string[] = Object.values(VIEW_LOCAL_QUERY_KEYS).flat();
+
 export function isKnownQueryKey(key: string): boolean {
   return APP_QUERY_KEY_SET.has(key);
 }

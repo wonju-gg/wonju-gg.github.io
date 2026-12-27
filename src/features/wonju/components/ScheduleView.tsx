@@ -31,12 +31,12 @@ import { PageHero, Pill } from './Chrome';
 import { CustomSelectSheet } from './CustomSelectSheet';
 
 // ============================================================================
-// 2027 경기일정 — A안(하단 내비 5칸 유지 · 홈/헤더에서 진입하는 독립 화면)
+// 2027 시즌 경기일정 — A안(하단 내비 5칸 유지 · 홈/헤더에서 진입하는 독립 화면)
 //   · 리그 탭 [전체 | 북원 | 영서]
 //   · 내 팀 고정(localStorage) → '내 팀 다음 경기' 하이라이트 카드
 //   · 구장은 태장 1~4구장만 (텍스트 표기)
 //   · 원주 태장동 날씨: Open-Meteo 16일 예보를 경기 시작 시각에 맞춰 표시
-//   · 실제 일정 데이터가 없으면 '2027 시즌 일정 공지 대기 중' 빈 상태만 보여준다
+//   · 실제 일정 데이터가 없으면 '2027 시즌 경기일정 공지 대기 중' 빈 상태만 보여준다
 // ============================================================================
 
 type GameWeather = WeatherSnapshot | 'none' | null;
@@ -311,7 +311,7 @@ export default function ScheduleView() {
   return (
     <>
       <PageHero
-        title="2027 경기일정"
+        title="2027 시즌 경기일정"
         subtitle="북원 · 영서 주말 경기 일정과 태장동 날씨를 한눈에 확인하세요. 경기장은 태장 1~4구장입니다."
       >
         <Pill tone="brand">2027 시즌</Pill>
@@ -354,7 +354,7 @@ export default function ScheduleView() {
 
         {loading ? (
           <section className="bg-card border border-line/70 rounded-2xl px-4 py-10 text-center">
-            <p className="text-sm text-ink-2" role="status">2027 경기일정을 불러오는 중...</p>
+            <p className="text-sm text-ink-2" role="status">2027 시즌 경기일정을 불러오는 중...</p>
           </section>
         ) : isEmpty ? (
           /* 일반 접속 · 일정 데이터 없음 → 깔끔한 대기 화면 (가짜 일정 노출 0) */
@@ -366,10 +366,10 @@ export default function ScheduleView() {
               <CalendarDays className="w-6 h-6 text-gold-soft" aria-hidden="true" />
             </div>
             <h2 className="text-lg sm:text-xl font-extrabold text-white tracking-tight">
-              2027 시즌 일정 공지 대기 중
+              2027 시즌 경기일정 공지 대기 중
             </h2>
             <p className="text-xs sm:text-sm text-ink-2 max-w-md mx-auto leading-relaxed">
-              2027 공식 경기일정이 공지되면 이 화면에 자동으로 표시됩니다. 일정이 등록되기 전까지는 실제 경기가 표시되지 않습니다.
+              2027 시즌 공식 경기일정이 공지되면 이 화면에 자동으로 표시됩니다. 일정이 등록되기 전까지는 실제 경기가 표시되지 않습니다.
             </p>
           </section>
         ) : (
@@ -545,7 +545,7 @@ export default function ScheduleView() {
         <section className="bg-card/60 border border-line/60 rounded-2xl px-3.5 py-3 text-[11px] text-ink-3 leading-relaxed">
           <p className="flex flex-wrap items-center gap-x-2 gap-y-1">
             <span>
-              매주 월요일 아침 자동 점검으로 2027 공식 일정을 반영합니다.{' '}
+              매주 월요일 아침 자동 점검으로 2027 시즌 공식 일정을 반영합니다.{' '}
               {/* `구장·시간이` 는 한 덩어리(nowrap) — 줄이 바뀌어 `구장·` 처럼 `·` 가 줄 끝에 매달리지 않는다 */}
               <span className="whitespace-nowrap">구장·시간이</span> 변경되면 공식 공지가 기준이며, 날씨는 Open-Meteo 16일 예보 기준입니다.
             </span>

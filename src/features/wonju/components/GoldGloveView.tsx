@@ -1206,7 +1206,7 @@ export default function GoldGloveView({ onOpenPlayer }: Props) {
                 </p>
                 <p>
                   <b className="font-extrabold text-amber-200">참고</b> — 대수비 교체 이력이 없어 수비 기록은 선발 기준 근사치이며, 동률 시
-                  타석/이닝 → 승리/삼진 순 공식 타이브레이커를 적용합니다.
+                  타석/이닝 → 승리/삼진 순 자체 산정 동점 기준을 적용합니다.
                 </p>
                 <p className="pt-1.5 border-t border-slate-700/50 text-[10.5px] text-slate-400">
                   ※ WONJU.GG 자체 산정 지표 · 협회 공식 시상 요강에 없는 참고 기준입니다.

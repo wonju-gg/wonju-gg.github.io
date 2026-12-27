@@ -21,7 +21,7 @@ import {
 } from './domain';
 import { LEAGUE_FILTER_OPTIONS } from './constants';
 import { getLatestSeason } from './season';
-import { isKnownQueryKey, isValidSeasonValue, isValidSortKey } from './urlParams';
+import { isKnownQueryKey, isValidSeasonValue, isValidSortKey, LOCAL_QUERY_KEYS, VIEW_LOCAL_QUERY_KEYS } from './urlParams';
 import { setAnalyticsView, trackPlayerView, trackSearch, trackTabView } from './analytics';
 import { useWonjuData } from './useWonjuData';
 import {
@@ -266,6 +266,11 @@ function applyUrlSnapshot(snapshot: UrlSnapshot, latestSeason: string, mode: 'pu
   if (typeof window === 'undefined') return;
   const params = new URLSearchParams(window.location.search);
   for (const key of PAGE_URL_KEYS) params.delete(key);
+  // 다른 탭으로 이동할 때 이전 탭 전용 파라미터(rtab·rmode·gleague·ttab 등)가 주소에 누적되지 않도록 정리한다.
+  const allowedLocalKeys = VIEW_LOCAL_QUERY_KEYS[snapshot.view] || [];
+  for (const key of LOCAL_QUERY_KEYS) {
+    if (!allowedLocalKeys.includes(key)) params.delete(key);
+  }
 
   if (snapshot.view !== 'leaderboard') params.set('view', snapshot.view);
 

@@ -259,8 +259,8 @@ export function computePlayerBadges({
   if (hasEraEligible || (type === 'PITCHER' && pairedPit.some((p: any) => p.era_eligible === true))) {
     badges.push({
       id: 'iron_arm',
-      label: '철완 · 방어율상 자격',
-      desc: '규정이닝 충족 및 리그 1/2 이상 등판으로 공식 방어율상 수상 자격을 달성한 시즌 보유',
+      label: '철완 · 규정이닝 달성',
+      desc: '정규리그 규정이닝 및 리그 정식경기 1/2 이상 등판 요건을 채운 시즌 보유 — 방어율상은 이 요건을 채운 투수 중 정규리그 평균자책 1위',
       tone: 'amber',
     });
   }

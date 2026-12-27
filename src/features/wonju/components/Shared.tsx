@@ -559,12 +559,12 @@ export function EraAwardBadge({ tip }: { tip?: string } = {}) {
     <span
       title={
         tip ||
-        '규정이닝(팀 정식경기×2) 및 리그 정식경기 1/2 이상 등판 요건을 채운 투수 중 평균자책 1위 — 원주시야구소프트볼협회 방어율상(제10조 4항 ③) 기준'
+        '정규리그 규정이닝(팀 정식경기×2) 및 리그 정식경기 1/2 이상 등판 요건을 채운 투수 중 평균자책 1위 — 원주시야구소프트볼협회 방어율상(제10조 4항 ③) 기준'
       }
       className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-md bg-amber-400/12 text-amber-300 border border-amber-400/30 text-[11px] font-bold whitespace-nowrap"
     >
       <Award className="w-2.5 h-2.5" />
-      방어율상
+      평균자책 1위
     </span>
   );
 }
@@ -1144,7 +1144,7 @@ export function TierGuideModal({
                   : <> (<strong className="text-slate-200">{minPlayoffGamesCeil}경기 이상</strong>).</>}
               </p>
               <p>
-                • <strong className="text-emerald-300">방어율상(제10조 4항 ③)</strong>: 규정이닝(<strong className="text-slate-300">{reqIp}.0이닝</strong>) 충족 + 리그 정식경기 1/2 이상(<strong className="text-slate-300">{minPitchAppearances}경기 이상</strong>, 소수점 버림) 투수 등판.
+                • <strong className="text-emerald-300">평균자책 1위(방어율상 · 제10조 4항 ③)</strong>: 규정이닝(<strong className="text-slate-300">{reqIp}.0이닝</strong>) 충족 + 리그 정식경기 1/2 이상(<strong className="text-slate-300">{minPitchAppearances}경기 이상</strong>, 소수점 버림) 등판한 투수 중 정규리그 평균자책 1위.
               </p>
               <p>
                 • 정식경기 성립 전 몰수승 당일 출전 자격 선수는 출전으로 인정(제10조 4항 ⑩), 기록실 오더 제출 후 교체 선수는 미인정(제7조 5항) · 기준: 원주시야구소프트볼협회 대회요강({LEAGUE_RULES.gameRules.rulesRevision} 개정).

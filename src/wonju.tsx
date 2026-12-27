@@ -388,7 +388,7 @@ export default function App() {
             className="text-[11px] text-ink-3/80 leading-relaxed text-center max-w-3xl mx-auto flex flex-col md:flex-row md:flex-wrap items-center justify-center gap-y-0.5 md:gap-x-1.5"
           >
             <span className="whitespace-nowrap">
-              <strong className="font-bold text-amber-200/85">원주 리그 통산</strong> = 원주시 정규리그 공식 시즌표 {seasonSpanLabel}
+              <strong className="font-bold text-amber-200/85">집계 기준</strong> = 원주시 정규리그 공식 시즌표 {seasonSpanLabel}
             </span>
             <span className="whitespace-nowrap">(2010 제외 · 몰수 제외)</span>
             <span aria-hidden="true" className="hidden md:inline text-ink-3/60">·</span>

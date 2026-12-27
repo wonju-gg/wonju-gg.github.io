@@ -1,7 +1,7 @@
 // ============================================================================
 // 원주 태장동 날씨 — Open-Meteo 무료 API (키 불필요 · CORS 허용 · 최대 16일 예보)
 //   · 좌표: 원주 태장동 (37.369, 127.943), 시간대 Asia/Seoul
-//   · sessionStorage 30분 캐시로 중복 호출을 막고, 4초 타임아웃 · 실패 시 조용히 무시(콘솔 에러 0건)
+//   · sessionStorage 30분 캐시로 중복 호출을 막고, 2.5초 타임아웃 · 실패 시 조용히 무시(콘솔 에러 0건)
 //   · 경기 날짜·시작 시각(YYYY-MM-DD, HH:MM)에 가장 가까운 시간대 예보를 사용
 //   · WMO weather_code → 한글/이모지, 강수 확률 60% 이상 또는 비/눈 코드면 '우천 주의' 강조
 // ============================================================================
@@ -11,7 +11,7 @@ export const TAEJANG_WEATHER_URL =
 
 export const TAEJANG_WEATHER_CACHE_KEY = 'wonju-gg-taejang-weather-v1';
 export const TAEJANG_WEATHER_TTL_MS = 30 * 60 * 1000;
-export const TAEJANG_WEATHER_TIMEOUT_MS = 4000;
+export const TAEJANG_WEATHER_TIMEOUT_MS = 2500;
 export const TAEJANG_WEATHER_RAIN_PROB_THRESHOLD = 60;
 
 export interface WeatherHourSample {
@@ -161,7 +161,7 @@ function writeWeatherCache(weather: TaejangWeather): void {
 
 /**
  * 태장동 16일 시간대 예보를 가져온다.
- * 30분 캐시가 있으면 그대로 쓰고, 실패·타임아웃(4초) 시에는 콘솔 에러 없이 null 을 돌려준다.
+ * 30분 캐시가 있으면 그대로 쓰고, 실패·타임아웃(2.5초) 시에는 콘솔 에러 없이 null 을 돌려준다.
  */
 export async function loadTaejangWeather(now: number = Date.now()): Promise<TaejangWeather | null> {
   const cached = readWeatherCache(now);

@@ -134,16 +134,16 @@ export function ProfileHeroCard({
     arch.cls.split(" ").find((c) => c.startsWith("text-")) || "text-ink-2";
   const tierDesc = TIER_META[profileData.tier as TierGrade]?.desc || "";
   const rawBasis = String(profileBasisLabel || "");
-  const basisShort = rawBasis.includes("전체 합산")
-    ? rawBasis.replace("전체 합산", "합산")
-    : rawBasis.replace(" 공식", "");
+  // 랭킹 홈의 '공식' 표기(예: 2026 북원 공식)는 히어로 칸에서 짧게 '2026 북원'으로,
+  // 합산 범위(예: 2026 북원+영서 합산)는 어느 리그를 합친 것인지 그대로 보여 준다.
+  const basisShort = rawBasis.includes("합산") ? rawBasis : rawBasis.replace(" 공식", "");
   const scoreTip = `${tierDesc} · 티어 점수(W-Score) ${profileData.tierScore}점 · 스카우팅 ${profileData.scout2080}/80 · 표본 반영률(신뢰도) ${profileData.reliability}% · 티어 기준 ${tierBasisLabel}`;
 
   // PC(lg+) 히어로 우측 핵심 요약 미니 3칸 — 이미 계산된 값만 그대로 출력한다 (계산식 변경 0).
   // 2026-12-26: 아래 4타일(OPS · 타율 · 홈런/타점/총루타 · 출루율/볼삼비)과 왼쪽 '티어 N' 칩에
   // 이미 보이는 지표는 겹치지 않게 빼고, 히어로 어디에도 없는 핵심 값만 고른다.
   // · 타자: 티어 점수 / 장타율(SLG) / 안타  · 투수: 티어 점수 / 수비무관 자책(FIP7) / 9이닝 삼진(K/9)
-  // 2026-12-27: 우측 3칸 안에서 티어 점수(주 소속 리그 공식)와 장타율·안타(전체 합산)의
+  // 2026-12-27: 우측 3칸 안에서 티어 점수(주 소속 리그 공식)와 장타율·안타(북원+영서 합산)의
   // 집계 범위가 섞여 보이지 않도록 타일마다 기준 라벨을 붙인다 (좌측 4타일의 기준 라벨과 같은 방식).
   const isBatterHero = selectedPlayer.type === 'BATTER';
   const heroStats = profileData.activeStats || {};

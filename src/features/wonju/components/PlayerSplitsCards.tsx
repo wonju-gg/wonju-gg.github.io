@@ -302,7 +302,22 @@ function VsHandednessCard({
   const labels: Record<'R' | 'L', string> = isBatter ? { R: 'vs 우투', L: 'vs 좌투' } : { R: 'vs 우타', L: 'vs 좌타' };
   const rows = (['R', 'L'] as const).map((h) => ({ hand: h, label: labels[h], row: vs?.[h] }));
   const maxOps = Math.max(1.5, ...rows.map((r) => r.row?.OPS || 0));
-  const bestHand = rows.reduce((acc, r) => ((r.row?.OPS ?? -1) > (acc.val ?? -1) ? { hand: r.hand, val: r.row?.OPS ?? -1 } : acc), { hand: '', val: -1 }).hand;
+  // 타자(vs 투수)는 OPS가 높을수록 강점, 투수(vs 타자)는 상대 피성적이므로 OPS가 낮을수록 강점.
+  // (2026-12-27: 투수 카드에서도 OPS가 높은 쪽에 '강점'이 붙던 반대 판정 수정 — 김한글 vs 좌타 OPS .891 > vs 우타 .700)
+  const scoredRows = rows.filter((r) => r.row && r.row.PA > 0);
+  const bestHand = (() => {
+    if (scoredRows.length === 0) return '';
+    const first = scoredRows[0];
+    let best = first;
+    for (const r of scoredRows.slice(1)) {
+      const a = r.row as VsStats;
+      const b = best.row as VsStats;
+      if (isBatter ? a.OPS > b.OPS : a.OPS < b.OPS) best = r;
+    }
+    // 두 손의 OPS가 같으면 한쪽에 '강점' 라벨을 붙이지 않는다
+    if (scoredRows.length > 1 && new Set(scoredRows.map((r) => (r.row as VsStats).OPS)).size === 1) return '';
+    return best.hand;
+  })();
   const hasAny = rows.some((r) => r.row && r.row.PA > 0);
   return (
     <SubCard
@@ -313,7 +328,7 @@ function VsHandednessCard({
       {hasAny ? (
         <div className="space-y-3">
           {rows.map(({ hand, label, row }) => {
-            const isBest = !!row && row.PA > 0 && hand === bestHand && (rows[0].row?.OPS ?? -1) !== (rows[1].row?.OPS ?? -1);
+            const isBest = !!row && row.PA > 0 && hand === bestHand;
             return (
               <div key={hand} className="space-y-1">
                 <div className="flex flex-wrap items-center justify-between gap-1.5 text-xs">

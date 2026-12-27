@@ -41,14 +41,27 @@ export function ProfileEligibilityCard({ selectedPlayer, profileData, profilePer
 
               const fmtRemOuts = (o: number) => `${Math.floor(o / 3)}${o % 3 === 1 ? '.1' : o % 3 === 2 ? '.2' : '.0'}`;
 
+              // 요강 개정 연도(현재 2026-02-28)를 과거 시즌 화면에 그대로 붙이면
+              // "2012 시즌인데 2026 요강"처럼 보이므로, 현행 개정 연도 시즌에만 개정일을 표기하고
+              // 과거 시즌은 '당해 시즌 요강 기준'으로 정리한다.
+              const rulesRevision = String(LEAGUE_RULES.gameRules.rulesRevision || '');
+              const rulesYear = /^\d{4}/.test(rulesRevision) ? rulesRevision.slice(0, 4) : '';
+              const rulesNote =
+                rulesYear && String(profilePeriod) === rulesYear
+                  ? `WBSA 요강(${rulesRevision})`
+                  : '당해 시즌 요강 기준';
+
               return (
                 <section className="bg-card border border-line/70 rounded-2xl p-4 sm:p-5 space-y-3">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <h2 className="text-sm font-extrabold text-white">
                       {profilePeriod} 시즌 규정 · 7강(PO) 출전 자격 체크
                     </h2>
-                    <span className="text-[11px] font-mono text-ink-2 tabular-nums">
-                      정식경기 {officialGames}경기 기준 · WBSA 요강({LEAGUE_RULES.gameRules.rulesRevision})
+                    <span
+                      data-testid="profile-eligibility-rules"
+                      className="text-[11px] font-mono text-ink-2 tabular-nums"
+                    >
+                      정식경기 {officialGames}경기 기준 · {rulesNote}
                     </span>
                   </div>
                   <div className={`grid grid-cols-1 gap-2.5 ${selectedPlayer.type === 'PITCHER' ? 'sm:grid-cols-3' : 'sm:grid-cols-2'}`}>
@@ -100,7 +113,7 @@ export function ProfileEligibilityCard({ selectedPlayer, profileData, profilePer
                         </div>
                         <div className="bg-canvas/85 border border-line/70 rounded-xl p-3 space-y-1.5">
                           <div className="flex items-center justify-between text-[11px]">
-                            <span className="font-bold text-emerald-200">방어율상 등판 1/2+ (버림)</span>
+                            <span className="font-bold text-emerald-200">평균자책 1위 등판 1/2+ (버림)</span>
                             <span className={`font-mono font-bold tabular-nums ${eraGRemain === 0 ? 'text-emerald-300' : 'text-amber-300'}`}>
                               {eraGRemain === 0 ? '충족' : `${eraGRemain}경기 더 등판`}
                             </span>

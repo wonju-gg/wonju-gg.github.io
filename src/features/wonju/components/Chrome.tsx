@@ -190,7 +190,7 @@ export function AppHeader({
             <button
               id="header-schedule-button"
               onClick={() => onChangeView('schedule')}
-              aria-label="2027 경기일정 보기"
+              aria-label="2027 시즌 경기일정 보기"
               className={`sm:hidden inline-flex items-center gap-1 min-h-[40px] px-1.5 transition-colors whitespace-nowrap ${
                 activeView === 'schedule' ? 'text-gold' : 'text-slate-200 hover:text-white'
               }`}
@@ -542,7 +542,7 @@ export function AppHeader({
             type="button"
             id="header-schedule-button-desktop"
             onClick={() => onChangeView('schedule')}
-            aria-label="2027 경기일정 보기"
+            aria-label="2027 시즌 경기일정 보기"
             className={`${onOpenFeedback ? '' : 'ml-auto '}relative h-[50px] shrink-0 inline-flex items-center justify-center gap-1.5 px-1 text-sm font-semibold whitespace-nowrap transition-colors ${
               activeView === 'schedule' ? 'text-white' : 'text-ink-3 hover:text-slate-100'
             }`}

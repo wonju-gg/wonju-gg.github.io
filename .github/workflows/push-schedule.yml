@@ -1,0 +1,57 @@
+name: Schedule Push Alert
+
+on:
+  schedule:
+    - cron: '0 0 * * 5' # 매주 금요일 09:00 KST (UTC 00:00)
+  workflow_dispatch:
+    inputs:
+      test_push:
+        description: '지금 등록된 기기에 테스트 알림 1통 즉시 발송'
+        type: boolean
+        default: true
+
+jobs:
+  send-push:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install pywebpush requests
+      - name: Send test or scheduled push
+        env:
+          SUPABASE_URL: ${{ secrets.VITE_SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          VAPID_PUBLIC_KEY: ${{ secrets.VAPID_PUBLIC_KEY }}
+          VAPID_PRIVATE_KEY: ${{ secrets.VAPID_PRIVATE_KEY }}
+          VAPID_SUBJECT: ${{ secrets.VAPID_SUBJECT }}
+          TEST_PUSH: ${{ github.event.inputs.test_push || 'false' }}
+        run: |
+          if [ "$TEST_PUSH" = "true" ]; then
+            python3 - <<'PY'
+          import json, os, requests
+          from pywebpush import webpush
+
+          url = os.environ["SUPABASE_URL"].rstrip("/") + "/rest/v1/push_subscriptions?select=endpoint,p256dh,auth,team_ids"
+          key = os.environ["SUPABASE_SERVICE_ROLE_KEY"]
+          rows = requests.get(url, headers={"apikey": key, "Authorization": f"Bearer {key}"}).json()
+          print("구독 기기 수:", len(rows))
+          payload = json.dumps({
+              "title": "⚾ WOLVES 테스트 알림",
+              "body": "예시: 일 11:00 · 태장 2구장 · 1루(홈) (실제 알림 정상 작동!)",
+              "url": "https://wonju-gg.github.io/?view=schedule",
+          }, ensure_ascii=False)
+          for r in rows:
+              webpush(
+                  subscription_info={"endpoint": r["endpoint"], "keys": {"p256dh": r["p256dh"], "auth": r["auth"]}},
+                  data=payload,
+                  vapid_private_key=os.environ["VAPID_PRIVATE_KEY"],
+                  vapid_claims={"sub": os.environ["VAPID_SUBJECT"]},
+                  ttl=3600,
+              )
+              print("발송 완료:", r.get("team_ids"))
+          PY
+          else
+            python3 scripts/send_web_push.py
+          fi

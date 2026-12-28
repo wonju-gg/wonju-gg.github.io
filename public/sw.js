@@ -3,7 +3,23 @@
  *   · `push` · `notificationclick` 이벤트만 처리한다.
  *   · fetch 가로채기 · 오프라인 캐싱은 절대 넣지 않는다(항상 최신 데이터 · 캐시 꼬임 0).
  *   · 알림 클릭 시 payload.url(없으면 '/')을 열고, 이미 열린 탭이 있으면 그 탭을 포커스한다.
+ *   · 알림을 여는 URL · icon · badge 는 same-origin(http/https)만 허용하고,
+ *     외부 절대 URL · javascript: · data: · 깨진 문자열은 안전한 기본값으로 폴백한다.
  * ========================================================================== */
+
+// 알림 icon · badge — '/...' 상대경로 또는 same-origin(http/https) 절대 URL만 허용.
+// 외부 절대 URL · javascript: · data: · 깨진 문자열 · 빈 값이면 각각의 기본값으로 폴백한다.
+function safeSameOriginAsset(value, fallback) {
+  if (typeof value !== 'string' || !value.trim()) return fallback;
+  const raw = value.trim();
+  try {
+    const u = new URL(raw, self.location.origin);
+    if (u.origin === self.location.origin && /^https?:$/.test(u.protocol)) return raw;
+  } catch (err) {
+    // 깨진 URL 문자열 → 기본값으로 폴백
+  }
+  return fallback;
+}
 
 self.addEventListener('install', (event) => {
   event.waitUntil(self.skipWaiting());
@@ -25,10 +41,10 @@ self.addEventListener('push', (event) => {
   const url = (payload && payload.url) || '/';
   const options = {
     body: body,
-    icon: (payload && payload.icon) || '/icons/icon-192.png',
+    icon: safeSameOriginAsset(payload && payload.icon, '/icons/icon-192.png'),
     // 안드로이드 상태바 배지 = 알파 마스크(단색 실루엣) — 투명 배경 + 흰 야구공 실루엣(96×96)
     // (불투명 icon-192.png 를 주면 상태바에 꽉 찬 흰 네모가 뜬다)
-    badge: (payload && payload.badge) || '/icons/badge-96.png',
+    badge: safeSameOriginAsset(payload && payload.badge, '/icons/badge-96.png'),
     tag: (payload && payload.tag) || 'wonju-gg-game',
     renotify: true,
     data: { url: url }
@@ -38,11 +54,18 @@ self.addEventListener('push', (event) => {
 
 self.addEventListener('notificationclick', (event) => {
   event.notification.close();
-  const data = event.notification.data || {};
-  const target = data.url || '/';
+  const rawTarget = event.notification.data && event.notification.data.url;
+  const target = typeof rawTarget === 'string' && rawTarget.trim() ? rawTarget.trim() : '/';
+  // same-origin http(s) URL이 아니면 기본 페이지(same-origin '/')로 폴백한다.
+  let url = new URL('/', self.location.origin).href;
+  try {
+    const u = new URL(target, self.location.origin);
+    if (u.origin === self.location.origin && /^https?:$/.test(u.protocol)) url = u.href;
+  } catch (err) {
+    // 깨진 URL 문자열 → 기본 페이지로 폴백
+  }
   event.waitUntil(
     (async () => {
-      const url = new URL(target, self.location.origin).href;
       const windows = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
       for (const client of windows) {
         if (client.url === url && typeof client.focus === 'function') return client.focus();

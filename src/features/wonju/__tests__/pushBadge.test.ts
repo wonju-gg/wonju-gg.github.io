@@ -161,10 +161,10 @@ describe('Web Push 상태바 배지 (public/icons/badge-96.png · public/sw.js)'
     expect(Math.abs(leftSeam[0] - (95 - rightSeam[1]))).toBeLessThanOrEqual(2);
   });
 
-  it('public/sw.js 기본 badge = /icons/badge-96.png · icon = /icons/icon-192.png 유지', () => {
+  it('public/sw.js 기본 badge = /icons/badge-96.png · icon = /icons/icon-192.png 유지 (same-origin 가드 폴백)', () => {
     const sw = readFileSync(SW_PATH, 'utf8');
-    expect(sw).toContain("badge: (payload && payload.badge) || '/icons/badge-96.png'");
-    expect(sw).toContain("icon: (payload && payload.icon) || '/icons/icon-192.png'");
+    expect(sw).toContain("safeSameOriginAsset(payload && payload.badge, '/icons/badge-96.png')");
+    expect(sw).toContain("safeSameOriginAsset(payload && payload.icon, '/icons/icon-192.png')");
     expect(sw).toContain('self.registration.showNotification(title, options)');
   });
 });

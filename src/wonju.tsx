@@ -6,6 +6,7 @@ import { GlossaryModal, TierGuideModal } from './features/wonju/components/Share
 import { formatBasisDate } from './features/wonju/basis';
 import ErrorBoundary from './features/wonju/components/ErrorBoundary';
 import FeedbackFab, { openFeedbackModal } from './features/wonju/components/FeedbackFab';
+import InstallAppPrompt, { FooterInstallButton } from './features/wonju/components/InstallAppPrompt';
 import { ViewSkeleton } from './features/wonju/components/Skeleton';
 
 const LeaderboardView = lazy(() => import('./features/wonju/components/LeaderboardView'));
@@ -398,6 +399,12 @@ export default function App() {
             >
               기록 정정·의견 보내기
             </button>
+            <span className="sm:inline-flex sm:items-center sm:gap-1.5">
+              <span aria-hidden="true" className="hidden sm:inline text-ink-3/60">
+                ·
+              </span>
+              <FooterInstallButton />
+            </span>
           </p>
           {/* 기준일 줄: `·` 구분자는 한 줄에 여유 있게 들어가는 md+ 에서만 보여 준다(그 아래 폭에선 숨김 + 항목별 한 줄). */}
           <p
@@ -423,6 +430,7 @@ export default function App() {
       <MobileBottomNav activeView={activeView} onChangeView={setActiveView} />
       <GlossaryModal open={showGlossary} onClose={() => setShowGlossary(false)} />
       <TierGuideModal open={showTierGuide} onClose={() => setShowTierGuide(false)} position={positionTab} />
+      <InstallAppPrompt />
       <FeedbackFab />
     </div>
   );

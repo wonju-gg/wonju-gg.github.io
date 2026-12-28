@@ -73,3 +73,5 @@ jobs:
           else
             python3 scripts/send_web_push.py
           fi
+              - cron: '0 0 * * 2,5' # 매주 화·금요일 09:00 KST (UTC 00:00)
+          

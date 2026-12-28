@@ -1,7 +1,7 @@
 import { execFileSync } from 'node:child_process';
 import { describe, expect, it } from 'vitest';
 
-// 시즌 중(3~11월) 경기 없음 알림 · 비시즌(12~2월) 미발송 로직은 배치(파이썬) 쪽
+// 시즌 중(3~12월) 경기 없음 알림 · 비시즌(1~2월) 미발송 로직은 배치(파이썬) 쪽
 // `scripts/send_web_push.py` 에 있다. `npm test` 한 번으로 단위 테스트
 // (`scripts/test_send_web_push.py`)까지 함께 검증한다.
 // (Vitest 작업 디렉터리 = 저장소 루트)

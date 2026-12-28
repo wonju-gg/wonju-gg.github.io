@@ -5,9 +5,9 @@
   · 기본 발송: 매주 화·금 09:00 (KST · cron '0 0 * * 2,5') — 다가오는 토요일 영서 · 일요일 북원 내 팀 경기 일정.
       기준 날짜(화요일이든 금요일이든)와 무관하게 다음 토·일요일을 찾는다(화 3/9 → 토 3/13 · 일 3/14).
       날짜 · 시간 · 태장 2·3·4구장 · 1루(홈)/3루(원정) · 상대 팀
-  · 시즌 중(3~11월) 휴식 주: 이번 주말 예정 경기가 0건이거나 내 팀 경기만 0건이면
+  · 시즌 중(3~12월) 휴식 주: 이번 주말 예정 경기가 0건이거나 내 팀 경기만 0건이면
       `⚾ {팀명} 이번 주 경기 없음` 안내를 보냅니다.
-  · 비시즌(12~2월): 발송 0건으로 조용히 종료합니다.
+  · 비시즌(1~2월): 발송 0건으로 조용히 종료합니다.
   · 더그아웃 기준(확정): 홈팀(말공) = 1루 · 원정팀(초공) = 3루.
   · 비밀키는 환경변수에서만 읽습니다(코드·문서·깃에 절대 하드코딩하지 않습니다).
       SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY,
@@ -35,8 +35,8 @@ TEAM_RANKINGS_PATH = ROOT / "public" / "data" / "team_rankings_official.json"
 CLUBS_PATH = ROOT / "public" / "data" / "games" / "clubs.json"
 SITE_URL = "https://wonju-gg.github.io/"
 SCHEDULE_URL = f"{SITE_URL}?view=schedule"
-# 시즌 중(3~11월) · 비시즌(12~2월)
-SEASON_MONTHS = range(3, 12)
+# 시즌 중(3~12월) · 비시즌(1~2월)
+SEASON_MONTHS = range(3, 13)
 NO_TEAM_NAME = "내 팀"
 
 STADIUM_LABEL = {
@@ -115,7 +115,7 @@ def weekend_dates(base_date: date) -> tuple[str, str]:
 
 
 def weekend_in_season(base_date: date) -> bool:
-    """기준 날짜 또는 대상 주말(토·일) 중 하나라도 3~11월이면 시즌 중."""
+    """기준 날짜 또는 대상 주말(토·일) 중 하나라도 3~12월이면 시즌 중."""
     sat_s, sun_s = weekend_dates(base_date)
     sat = parse_iso_date(sat_s) or base_date
     sun = parse_iso_date(sun_s) or base_date
@@ -342,7 +342,7 @@ def main(argv: list[str] | None = None) -> int:
         raise SystemExit("--friday 날짜 형식은 YYYY-MM-DD 입니다.")
     sat, sun = weekend_dates(base_date)
     in_season = weekend_in_season(base_date)
-    season_label = "시즌 중(3~11월)" if in_season else "비시즌(12~2월)"
+    season_label = "시즌 중(3~12월)" if in_season else "비시즌(1~2월)"
     all_games = load_games()
     games = [g for g in all_games if is_weekend_target(g, sat, sun)]
 
@@ -352,7 +352,7 @@ def main(argv: list[str] | None = None) -> int:
             f"토(영서) {sat} · 일(북원) {sun} · 예정 경기 {len(games)}건 · {season_label}"
         )
         if not in_season:
-            print("  (비시즌 12~2월 — 실제 배치에서는 발송 0건으로 조용히 종료)")
+            print("  (비시즌 1~2월 — 실제 배치에서는 발송 0건으로 조용히 종료)")
             return 0
         for g in games:
             home_id = str(g.get("home_club_id") or g.get("home") or "")
@@ -372,7 +372,7 @@ def main(argv: list[str] | None = None) -> int:
         return 0
 
     if not in_season:
-        print(f"비시즌(12~2월) 주말 {sat}(토·영서) / {sun}(일·북원) → 발송 0건 · 조용히 종료")
+        print(f"비시즌(1~2월) 주말 {sat}(토·영서) / {sun}(일·북원) → 발송 0건 · 조용히 종료")
         return 0
 
     base_url = env("SUPABASE_URL").rstrip("/")

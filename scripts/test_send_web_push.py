@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""시즌 중(3~11월) '이번 주 경기 없음' Web Push 알림 · 비시즌(12~2월) 미발송 단위 테스트.
+"""시즌 중(3~12월) '이번 주 경기 없음' Web Push 알림 · 비시즌(1~2월) 미발송 단위 테스트.
 
 실행: python3 -m unittest scripts/test_send_web_push.py -v
 (vitest `npm test` 에서도 이 테스트를 자동 실행한다)
@@ -106,8 +106,8 @@ class SeasonNoGameNotificationTest(unittest.TestCase):
         self.assertEqual(single["title"], "⚾ WOLVES 이번 주 경기 없음")
 
     def test_off_season_zero_games_silently_exits(self):
-        # 2026-12-25 · 2027-01-15 (비시즌 금요일) → 발송 0건 조용히 종료 (env/구독 조회 없음)
-        for friday in ("2026-12-25", "2027-01-15"):
+        # 2027-01-15(1월) · 2027-02-12(2월) (비시즌 금요일) → 발송 0건 조용히 종료 (env/구독 조회 없음)
+        for friday in ("2027-01-15", "2027-02-12"):
             with self.subTest(friday=friday):
                 row = sub("a", ["3085"])
                 code, payloads, out, fetch_mock, env_mock = run_main(["--friday", friday], [], [row])
@@ -120,12 +120,34 @@ class SeasonNoGameNotificationTest(unittest.TestCase):
 
     def test_off_season_does_not_send_even_if_games_exist(self):
         g = bukwon_game()
-        g["date"] = "2026-12-27"
-        code, payloads, out, fetch_mock, _ = run_main(["--friday", "2026-12-25"], [g], [sub("a", ["3085"])])
+        g["date"] = "2027-02-14"
+        code, payloads, out, fetch_mock, _ = run_main(["--friday", "2027-02-12"], [g], [sub("a", ["3085"])])
         self.assertEqual(code, 0)
         self.assertEqual(payloads, [])
         self.assertEqual(fetch_mock.call_count, 0)
         self.assertIn("발송 0건", out)
+
+    def test_december_weekend_sends_no_game_notification(self):
+        # 2026-12-25(금) 12월 = 이제 시즌 중 → 예정 경기 0건이면 '이번 주 경기 없음' 알림 발송
+        row = sub("a", ["3085"])
+        code, payloads, out, fetch_mock, _ = run_main(["--friday", "2026-12-25"], [], [row])
+        self.assertEqual(code, 0)
+        self.assertEqual(fetch_mock.call_count, 1)
+        self.assertEqual(len(payloads), 1)
+        payload = payloads[0]
+        self.assertEqual(payload["title"], "⚾ WOLVES 이번 주 경기 없음")
+        self.assertEqual(payload["body"], "12월 26일 (토)·12월 27일 (일) 예정된 경기가 없어요. 푹 쉬세요!")
+        self.assertEqual(payload["tag"], "wonju-gg-weekend-none-2026-12-26")
+        self.assertIn("경기 없음 안내 1건 포함", out)
+        # dry-run 도 12월을 시즌 중으로 안내한다
+        buf = io.StringIO()
+        with mock.patch.object(push, "load_games", return_value=[]), contextlib.redirect_stdout(buf):
+            code = push.main(["--dry-run", "--friday", "2026-12-25"])
+        out = buf.getvalue()
+        self.assertEqual(code, 0)
+        self.assertIn("시즌 중(3~12월)", out)
+        self.assertIn("휴식 주", out)
+        self.assertIn("12월 26일 (토)·12월 27일 (일) 예정된 경기가 없어요", out)
 
     def test_season_a_has_game_b_has_none(self):
         # 2027-04-09(금) 시즌 중 · A(WOLVES)는 일요일 경기 있음 / B(원주다저스)는 토요일 경기 없음
@@ -202,11 +224,12 @@ class SeasonNoGameNotificationTest(unittest.TestCase):
         self.assertIn("토(영서) 2027-03-13 · 일(북원) 2027-03-14", out)
 
     def test_weekend_in_season_boundaries(self):
-        self.assertEqual(list(push.SEASON_MONTHS), [3, 4, 5, 6, 7, 8, 9, 10, 11])
-        # 3~11월 금요일 = 시즌 중 / 12~2월 금요일 = 비시즌
+        self.assertEqual(list(push.SEASON_MONTHS), [3, 4, 5, 6, 7, 8, 9, 10, 11, 12])
+        # 3~12월 금요일 = 시즌 중 / 1~2월 금요일 = 비시즌
         self.assertTrue(push.weekend_in_season(push.parse_iso_date("2027-03-05")))
         self.assertTrue(push.weekend_in_season(push.parse_iso_date("2026-11-27")))
-        self.assertFalse(push.weekend_in_season(push.parse_iso_date("2026-12-04")))
+        self.assertTrue(push.weekend_in_season(push.parse_iso_date("2026-12-04")))
+        self.assertTrue(push.weekend_in_season(push.parse_iso_date("2026-12-25")))
         self.assertFalse(push.weekend_in_season(push.parse_iso_date("2027-01-15")))
         self.assertFalse(push.weekend_in_season(push.parse_iso_date("2027-02-26")))
 
@@ -222,7 +245,7 @@ class SeasonNoGameNotificationTest(unittest.TestCase):
             code = push.main(["--dry-run", "--friday", "2027-03-12"])
         out = buf.getvalue()
         self.assertEqual(code, 0)
-        self.assertIn("시즌 중(3~11월)", out)
+        self.assertIn("시즌 중(3~12월)", out)
         self.assertIn("휴식 주", out)
         self.assertIn("이번 주 경기 없음", out)
         self.assertIn("3월 13일 (토)·3월 14일 (일) 예정된 경기가 없어요", out)
@@ -230,10 +253,10 @@ class SeasonNoGameNotificationTest(unittest.TestCase):
     def test_dry_run_off_season_zero_games(self):
         buf = io.StringIO()
         with mock.patch.object(push, "load_games", return_value=[]), contextlib.redirect_stdout(buf):
-            code = push.main(["--dry-run", "--friday", "2026-12-25"])
+            code = push.main(["--dry-run", "--friday", "2027-01-15"])
         out = buf.getvalue()
         self.assertEqual(code, 0)
-        self.assertIn("비시즌(12~2월)", out)
+        self.assertIn("비시즌(1~2월)", out)
         self.assertIn("발송 0건", out)
         self.assertNotIn("휴식 주", out)
 

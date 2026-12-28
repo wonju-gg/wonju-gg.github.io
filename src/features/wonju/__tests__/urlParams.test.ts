@@ -10,8 +10,8 @@ import {
 
 describe('urlParams — URL 쿼리 검증 · 정규화 계약', () => {
   describe('APP_QUERY_KEYS · isKnownQueryKey', () => {
-    it('앱이 인식하는 31개 키를 모두 포함한다', () => {
-      expect(APP_QUERY_KEYS).toHaveLength(31);
+    it('앱이 인식하는 29개 키를 모두 포함한다 (하늘 미리보기 sky·rain 제거)', () => {
+      expect(APP_QUERY_KEYS).toHaveLength(29);
       for (const key of [
         'view',
         'player',
@@ -41,12 +41,13 @@ describe('urlParams — URL 쿼리 검증 · 정규화 계약', () => {
         'gmode',
         'gyear',
         'gview',
-        'ttab',
-        'sky',
-        'rain'
+        'ttab'
       ]) {
         expect(isKnownQueryKey(key)).toBe(true);
       }
+      // 예전 하늘 미리보기 키는 더 이상 앱이 인식하지 않는다 → URL 에서 조용히 제거
+      expect(isKnownQueryKey('sky')).toBe(false);
+      expect(isKnownQueryKey('rain')).toBe(false);
     });
 
     it('목록 밖의 키(예: ?period=9999)는 알 수 없는 키로 본다', () => {

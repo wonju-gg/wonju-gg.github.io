@@ -5,7 +5,7 @@
 //   · sessionStorage 30분 캐시로 중복 호출 최소화, 실패·오프라인·타임아웃 시 계절(월별) 원주 근사 일출·일몰로 폴백
 //   · getSkyPhase: dawn(일출 -45분 ~ +35분) · day(+35분 ~ 일몰 -45분) · sunset(일몰 -45분 ~ +35분) · night(나머지)
 //   · isRainingWeatherCode: 51~67 · 80~82 · 95~99 (이슬비·비·소나기·천둥번개)
-//   · 미리보기 쿼리: ?sky=dawn|day|sunset|night · ?rain=1 (일반 접속은 100% 실제 현재 시각·날씨)
+//   · 100% 실시간 API 전용 — URL 파라미터(?sky=·?rain=) 미리보기 오버라이드는 없다(항상 현재 시각·실시간 날씨)
 // ============================================================================
 import { useEffect, useMemo, useState } from 'react';
 
@@ -39,8 +39,6 @@ export interface SkyAtmosphereData {
 export interface SkyAtmosphere {
   phase: SkyPhase;
   raining: boolean;
-  /** ?sky= · ?rain= 미리보기 쿼리 사용 여부 */
-  preview: boolean;
 }
 
 export interface SkyCacheStorage {
@@ -237,48 +235,17 @@ export async function loadSkyAtmosphere(
   }
 }
 
-function isSkyPhase(value: string | null | undefined): value is SkyPhase {
-  return !!value && (SKY_PHASES as readonly string[]).includes(value);
-}
-
 /**
- * 미리보기 쿼리 파싱 — ?sky=dawn|day|sunset|night · ?rain=1|0
- * 일반 접속(쿼리 없음)이면 둘 다 null → 실제 현재 시각·날씨 사용.
+ * 최종 하늘 상태 결정 — 데이터(API/캐시)가 없으면 계절·월별 근사 테이블로 폴백한다.
+ * URL 쿼리(?sky=·?rain=)는 읽지 않는다 — 항상 현재 시각과 실시간 날씨 코드만 쓴다.
  */
-export function parseSkyPreview(search: string | null | undefined): {
-  phase: SkyPhase | null;
-  rain: boolean | null;
-} {
-  if (!search) return { phase: null, rain: null };
-  let params: URLSearchParams;
-  try {
-    params = new URLSearchParams(search);
-  } catch {
-    return { phase: null, rain: null };
-  }
-  const sky = params.get('sky');
-  const rainRaw = params.get('rain');
-  const rain =
-    rainRaw === '1' || rainRaw === 'true' ? true : rainRaw === '0' || rainRaw === 'false' ? false : null;
-  return { phase: isSkyPhase(sky) ? sky : null, rain };
-}
-
-/**
- * 최종 하늘 상태 결정 — 데이터(API/캐시)가 없으면 계절·월별 근사 테이블로 폴백하고,
- * 미리보기 쿼리가 있으면 그 값을 우선한다.
- */
-export function resolveSkyAtmosphere(
-  nowMs: number,
-  data: SkyAtmosphereData | null,
-  search: string | null | undefined = typeof window !== 'undefined' ? window.location.search : ''
-): SkyAtmosphere {
-  const preview = parseSkyPreview(search);
+export function resolveSkyAtmosphere(nowMs: number, data: SkyAtmosphereData | null): SkyAtmosphere {
   const fallback = getApproximateSunTimes(nowMs);
   const sunriseMs = data?.sunriseMs ?? fallback.sunriseMs;
   const sunsetMs = data?.sunsetMs ?? fallback.sunsetMs;
-  const phase = preview.phase ?? getSkyPhase(nowMs, sunriseMs, sunsetMs);
-  const raining = preview.rain ?? (data ? isRainingWeatherCode(data.weatherCode) : false);
-  return { phase, raining, preview: preview.phase !== null || preview.rain !== null };
+  const phase = getSkyPhase(nowMs, sunriseMs, sunsetMs);
+  const raining = data ? isRainingWeatherCode(data.weatherCode) : false;
+  return { phase, raining };
 }
 
 /**

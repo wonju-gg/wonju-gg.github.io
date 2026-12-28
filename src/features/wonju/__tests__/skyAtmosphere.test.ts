@@ -9,7 +9,6 @@ import {
   isRainingWeatherCode,
   loadSkyAtmosphere,
   parseOpenMeteoSky,
-  parseSkyPreview,
   readSkyCache,
   resolveSkyAtmosphere,
   type SkyCacheStorage,
@@ -248,43 +247,44 @@ describe('skyAtmosphere — 실시간 야구장 하늘 4단계', () => {
     });
   });
 
-  describe('미리보기 쿼리 · 최종 상태 결정', () => {
-    it('parseSkyPreview — sky 4단계와 rain=1/0 만 유효, 나머지는 무시', () => {
-      expect(parseSkyPreview('?sky=sunset')).toEqual({ phase: 'sunset', rain: null });
-      expect(parseSkyPreview('?sky=night&rain=1')).toEqual({ phase: 'night', rain: true });
-      expect(parseSkyPreview('view=schedule&sky=dawn&rain=0')).toEqual({ phase: 'dawn', rain: false });
-      expect(parseSkyPreview('?sky=noon&rain=maybe')).toEqual({ phase: null, rain: null });
-      expect(parseSkyPreview('')).toEqual({ phase: null, rain: null });
-      expect(parseSkyPreview(null)).toEqual({ phase: null, rain: null });
-    });
-
-    it('쿼리가 없으면 실제 시각·날씨로 판정 (20:38 맑음 → night · 비 아님)', () => {
+  describe('최종 상태 결정 — 실시간 시각·날씨 전용 (URL 미리보기 무시)', () => {
+    it('실제 시각·날씨로 판정 (20:38 맑음 → night · 비 아님)', () => {
       const now = kstMs(2026, 12, 28, 20, 38);
       const data: SkyAtmosphereData = { fetchedAt: now, sunriseMs: SUNRISE, sunsetMs: SUNSET, weatherCode: 1 };
-      const sky = resolveSkyAtmosphere(now, data, '');
-      expect(sky).toEqual({ phase: 'night', raining: false, preview: false });
+      expect(resolveSkyAtmosphere(now, data)).toEqual({ phase: 'night', raining: false });
     });
 
     it('비 코드(61)면 raining true · 노을 시간대면 sunset', () => {
       const now = SUNSET - 10 * MIN;
       const data: SkyAtmosphereData = { fetchedAt: now, sunriseMs: SUNRISE, sunsetMs: SUNSET, weatherCode: 61 };
-      expect(resolveSkyAtmosphere(now, data, '')).toEqual({ phase: 'sunset', raining: true, preview: false });
+      expect(resolveSkyAtmosphere(now, data)).toEqual({ phase: 'sunset', raining: true });
     });
 
-    it('데이터가 없어도(실패·오프라인) 계절 폴백으로 단계를 정한다', () => {
+    it('데이터가 없어도(실패·오프라인) 계절 폴백으로 단계를 정한다 — 비 없음', () => {
       const now = kstMs(2026, 12, 28, 8, 0); // 12월 일출 07:35 기준 새벽 창 안
-      const sky = resolveSkyAtmosphere(now, null, '');
-      expect(sky.phase).toBe('dawn');
-      expect(sky.raining).toBe(false);
-      expect(sky.preview).toBe(false);
+      expect(resolveSkyAtmosphere(now, null)).toEqual({ phase: 'dawn', raining: false });
     });
 
-    it('?sky=·?rain=1 미리보기 쿼리가 실제 값을 덮어쓴다', () => {
-      const now = kstMs(2026, 12, 28, 12, 0);
+    it('예전 미리보기 쿼리(?sky=sunset&rain=1)가 붙어도 무시하고 실제 시각·날씨 그대로 (20:38 맑음 → night · 비 없음)', () => {
+      const now = kstMs(2026, 12, 28, 20, 38);
       const data: SkyAtmosphereData = { fetchedAt: now, sunriseMs: SUNRISE, sunsetMs: SUNSET, weatherCode: 0 };
-      expect(resolveSkyAtmosphere(now, data, '?sky=sunset')).toEqual({ phase: 'sunset', raining: false, preview: true });
-      expect(resolveSkyAtmosphere(now, data, '?sky=night&rain=1')).toEqual({ phase: 'night', raining: true, preview: true });
-      expect(resolveSkyAtmosphere(now, data, '?rain=1')).toEqual({ phase: 'day', raining: true, preview: true });
+      const withSearch = resolveSkyAtmosphere as unknown as (
+        nowMs: number,
+        d: SkyAtmosphereData | null,
+        search?: string
+      ) => ReturnType<typeof resolveSkyAtmosphere>;
+      expect(withSearch(now, data, '?sky=sunset&rain=1')).toEqual({ phase: 'night', raining: false });
+      expect(withSearch(now, data, '?sky=day&rain=true')).toEqual({ phase: 'night', raining: false });
+    });
+
+    it('skyAtmosphere.ts 소스에 URL 미리보기 파싱(get(\'sky\')·get(\'rain\')·parseSkyPreview)이 남아 있지 않다', () => {
+      const src = readFileSync('src/features/wonju/skyAtmosphere.ts', 'utf8');
+      expect(src).not.toContain('parseSkyPreview');
+      expect(src).not.toContain("get('sky')");
+      expect(src).not.toContain("get('rain')");
+      expect(src).not.toContain('location.search');
+      expect(src).not.toContain('preview');
+      expect(src).toContain('resolveSkyAtmosphere(Date.now(), data)');
     });
   });
 

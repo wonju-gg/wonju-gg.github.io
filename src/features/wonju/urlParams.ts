@@ -5,7 +5,7 @@
  *   여기 헬퍼는 기록실(rtab·rleague·rpos·rmode·ryear)·골든글러브(gleague·gmode·gyear·gview)·
  *   팀 전력(ttab·tleague) 처럼 컴포넌트 내부 상태용 키만 다룬다.
  * · replaceState 로만 갱신해 히스토리를 더럽히지 않고, 다른 키(페이지 상태 포함)는 그대로 보존한다.
- * · sky · rain 은 야구장 하늘 미리보기 전용(?sky=dawn|day|sunset|night · ?rain=1) — 일반 접속엔 안 쓴다.
+ * · 야구장 하늘은 100% 실시간 API 전용 — ?sky=·?rain= 미리보기 키는 인식하지 않아 URL 에서 조용히 제거된다.
  */
 
 /**
@@ -42,9 +42,7 @@ export const APP_QUERY_KEYS = [
   'gmode',
   'gyear',
   'gview',
-  'ttab',
-  'sky',
-  'rain'
+  'ttab'
 ] as const;
 
 const APP_QUERY_KEY_SET: ReadonlySet<string> = new Set(APP_QUERY_KEYS);

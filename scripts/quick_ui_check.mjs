@@ -9,7 +9,7 @@
 //   · scrollHeight · 가로 오버플로우(scrollWidth - innerWidth)
 //   · 콘솔 에러 · 페이지 에러 · CSP 에러 · HTTP(>=400) 에러
 //   · 금지어 — 우산 / 민사고 / demo-2027 (전 화면), 경기일정은 '2부'/'3부' 표기 금지
-//   · 첫 화면(scrollY 0)에서 기록 정정·의견 보내기 FAB 이 화면 안의 클릭 가능 요소를 가리는지
+//   · 첫 화면(scrollY 0)에서 모바일 헤더 의견 버튼(header-feedback-button-mobile)이 보이고 화면 밖으로 잘리지 않으며 다른 요소와 겹치지 않는지
 //
 // 종료 코드: 이상 0건이면 0, 하나라도 있으면 1. (playwright-core 가 없으면 안내 후 0 — SKIP)
 //
@@ -41,7 +41,7 @@ const VIEWS = [
   {
     id: 'home',
     path: '/',
-    ready: () => document.body.innerText.includes('타자 TOP 4') && !!document.querySelector('[data-testid="feedback-fab"]')
+    ready: () => document.body.innerText.includes('타자 TOP 4') && !!document.querySelector('[data-testid="header-feedback-button-mobile"]')
   },
   {
     id: 'records',
@@ -174,23 +174,35 @@ function collectCheck(page) {
       'demo-2027': (text.match(/demo-2027/gi) || []).length,
       '2부·3부(일정 전용)': /\(2부\)|\(3부\)/.test(text) ? 1 : 0
     };
-    const fab = document.querySelector('[data-testid="feedback-fab"]');
-    let fabVisible = false;
-    let fabHits = [];
-    if (fab) {
-      const cs = getComputedStyle(fab);
-      const fr = fab.getBoundingClientRect();
-      fabVisible =
-        parseFloat(cs.opacity) > 0.05 && cs.pointerEvents !== 'none' && fr.width > 0 && window.scrollY < 2;
-      if (fabVisible) {
+    // 모바일(<640px) 「기록 정정·의견 보내기」 진입점은 최상단 헤더 우측 아이콘 버튼(플로팅 FAB 제거 — 2026-12-28)
+    const fb = document.querySelector('[data-testid="header-feedback-button-mobile"]');
+    let fbVisible = false;
+    let fbIssue = null;
+    const fbHits = [];
+    if (fb) {
+      const cs = getComputedStyle(fb);
+      const fr = fb.getBoundingClientRect();
+      fbVisible =
+        parseFloat(cs.opacity) > 0.05 &&
+        cs.pointerEvents !== 'none' &&
+        cs.display !== 'none' &&
+        fr.width > 0 &&
+        fr.height > 0 &&
+        window.scrollY < 2;
+      if (fbVisible) {
+        if (fr.left < 0 || fr.right > window.innerWidth + 0.5 || fr.top < 0) {
+          fbIssue = `화면 밖 잘림 (x ${Math.round(fr.left)}~${Math.round(fr.right)} / ${window.innerWidth})`;
+        } else if (fr.width < 36 || fr.height < 36) {
+          fbIssue = `터치 영역 ${Math.round(fr.width)}×${Math.round(fr.height)}px`;
+        }
         for (const el of document.querySelectorAll('button,a[href],input,select,summary,[role="button"],[role="tab"]')) {
-          if (el === fab || fab.contains(el) || el.contains(fab)) continue;
+          if (el === fb || fb.contains(el) || el.contains(fb)) continue;
           const r = el.getBoundingClientRect();
           if (r.width === 0 || r.height === 0 || r.bottom < 0 || r.top > innerHeight) continue;
           const w = Math.max(0, Math.min(r.right, fr.right) - Math.max(r.left, fr.left));
           const h = Math.max(0, Math.min(r.bottom, fr.bottom) - Math.max(r.top, fr.top));
           if (w > 2 && h > 2) {
-            fabHits.push({
+            fbHits.push({
               text: (el.innerText || el.getAttribute('aria-label') || '').replace(/\s+/g, ' ').trim().slice(0, 20),
               overlapPx: Math.round(w * h)
             });
@@ -202,8 +214,9 @@ function collectCheck(page) {
       scrollH: doc.scrollHeight,
       overflowPx: Math.max(doc.scrollWidth, body.scrollWidth) - window.innerWidth,
       banned,
-      fabVisible,
-      fabHits
+      fbVisible,
+      fbIssue,
+      fbHits
     };
   });
 }
@@ -284,7 +297,9 @@ async function main() {
     if (m.overflowPx > 0) problems.push(`가로 오버플로우 ${m.overflowPx}px`);
     if (errors > 0) problems.push(`에러 ${errors}건`);
     if (bannedHits.length) problems.push(`금지어 ${bannedHits.map(([k, n]) => `${k}×${n}`).join(', ')}`);
-    if (m.fabHits.length) problems.push(`FAB 겹침 ${m.fabHits.length}건`);
+    if (!m.fbVisible) problems.push('헤더 의견 버튼 미표시');
+    if (m.fbIssue) problems.push(`헤더 의견 버튼 ${m.fbIssue}`);
+    if (m.fbHits.length) problems.push(`헤더 의견 버튼 겹침 ${m.fbHits.length}건`);
     if (m.scrollH < 400) problems.push('미렌더(화면이 비어 있음)');
     results.push({ id: v.id, ...m, bannedAll, errors, log, problems });
   }
@@ -293,7 +308,7 @@ async function main() {
   await browser.close();
   if (server) server.close();
 
-  const header = `${pad('화면', 11)}${pad('scrollH', 9)}${pad('overflow', 10)}${pad('에러', 6)}${pad('금지어', 8)}${pad('FAB', 16)}결과`;
+  const header = `${pad('화면', 11)}${pad('scrollH', 9)}${pad('overflow', 10)}${pad('에러', 6)}${pad('금지어', 8)}${pad('의견버튼', 16)}결과`;
   console.log('\nWONJU.GG quick UI check · 390×844 · ' + base);
   console.log(header);
   console.log('-'.repeat(76));
@@ -301,7 +316,7 @@ async function main() {
   for (const r of results) {
     const ok = r.problems.length === 0;
     if (!ok) failed += 1;
-    const fabCol = r.fabVisible ? (r.fabHits.length ? `보임·겹침 ${r.fabHits.length}` : '보임·0겹침') : '숨김';
+    const fabCol = r.fbVisible ? (r.fbHits.length || r.fbIssue ? '보임·문제' : '보임·정상') : '미표시';
     const banCol = Object.values(r.bannedAll).some((n) => n > 0) ? 'YES' : '0';
     console.log(
       `${pad(r.id, 11)}${pad(r.scrollH, 9)}${pad(r.overflowPx + 'px', 10)}${pad(r.errors, 6)}${pad(banCol, 8)}${pad(fabCol, 16)}${ok ? 'PASS' : 'FAIL'}` +
@@ -316,8 +331,11 @@ async function main() {
     if (r.log.httpErrors.length) {
       for (const e of r.log.httpErrors.slice(0, 3)) console.log(`${' '.repeat(11)}↳ http: ${e}`);
     }
-    if (r.fabHits.length) {
-      console.log(`${' '.repeat(11)}↳ FAB 겹침: ${r.fabHits.slice(0, 3).map((h) => `${h.text}(${h.overlapPx}px²)`).join(', ')}`);
+    if (r.fbIssue) {
+      console.log(`${' '.repeat(11)}↳ 의견 버튼: ${r.fbIssue}`);
+    }
+    if (r.fbHits.length) {
+      console.log(`${' '.repeat(11)}↳ 의견 버튼 겹침: ${r.fbHits.slice(0, 3).map((h) => `${h.text}(${h.overlapPx}px²)`).join(', ')}`);
     }
   }
   const elapsed = ((Date.now() - t0) / 1000).toFixed(1);

@@ -156,8 +156,10 @@ export default function App() {
     );
   }
 
+  // 루트 가로 클리핑은 `overflow-x-clip` — `overflow-x-hidden` 은 overflow-y 를 auto 로 바꿔 스크롤 컨테이너를 만들어
+  // PC 상단 고정 메뉴(nav.sm:sticky.sm:top-0)가 스크롤에 붙지 못한다(2026-12-28 검증에서 발견 → 전 화면 clip 통일).
   return (
-    <div className={`min-h-screen bg-canvas text-slate-100 flex flex-col ${activeView === 'profile' ? 'overflow-x-clip' : 'overflow-x-hidden'} pb-32 sm:pb-0 selection:bg-brand/30 selection:text-white`}>
+    <div className="min-h-screen bg-canvas text-slate-100 flex flex-col overflow-x-clip pb-32 sm:pb-0 selection:bg-brand/30 selection:text-white">
       {dataStatus === 'fallback' && (
         <div role="status" className="bg-amber-950/70 border-b border-amber-500/25 px-4 py-1.5 text-center text-[11px] text-amber-200">
           공개 데이터를 불러오지 못해 화면 확인용 예시 데이터를 표시하고 있습니다.

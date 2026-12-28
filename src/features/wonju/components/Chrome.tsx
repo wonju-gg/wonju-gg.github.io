@@ -97,7 +97,7 @@ type AppHeaderProps = {
   pinnedTeam?: string | null;
   recentTeams?: string[];
   onOpenTeam?: (team: string) => void;
-  /** PC(sm+) 상단 고정 메뉴의 「의견 보내기」 — 데스크톱 플로팅 버튼이 본문을 가리지 않도록 메뉴로 옮겼다 */
+  /** 「기록 정정·의견 보내기」 열기 — PC(sm+)는 상단 고정 메뉴, 모바일(<640px)은 최상단 스트립 우측 💬 아이콘 버튼 */
   onOpenFeedback?: () => void;
 };
 
@@ -212,6 +212,21 @@ export function AppHeader({
               <BookOpen className="w-3.5 h-3.5" />
               용어
             </button>
+            {/* 모바일(<640px): 플로팅 FAB 대신 최상단 스트립 우측에 작은 💬 아이콘 버튼을 둔다 —
+                모든 탭 첫 화면에서 바로 보이고 본문을 가리지 않는다. 360px 폭에서도 넘치지 않게 아이콘 전용(40×40 터치 영역). */}
+            {onOpenFeedback && (
+              <button
+                type="button"
+                id="header-feedback-button-mobile"
+                data-testid="header-feedback-button-mobile"
+                onClick={onOpenFeedback}
+                aria-label="기록 정정·의견 보내기"
+                title="기록 정정·의견 보내기"
+                className="sm:hidden inline-flex items-center justify-center min-h-[40px] min-w-[40px] px-1 text-slate-200 hover:text-white transition-colors"
+              >
+                <MessageSquarePlus className="w-4 h-4 text-gold-soft" aria-hidden="true" />
+              </button>
+            )}
           </div>
         </div>
       </div>
@@ -524,7 +539,7 @@ export function AppHeader({
               </button>
             );
           })}
-          {/* PC: 플로팅 FAB 대신 상단 고정 메뉴에 「의견 보내기」를 둔다 (본문·버튼 가림 0) */}
+          {/* PC(sm+): 상단 고정 메뉴에 「의견 보내기」를 둔다 (본문·버튼 가림 0 · 모바일은 최상단 스트립 아이콘 버튼) */}
           {onOpenFeedback && (
             <button
               type="button"

@@ -533,11 +533,12 @@ SQL 실행 후 https://wonju-gg.github.io/ 에서 **`기록 정정·의견 보�
 - 프론트엔드(`src/features/wonju/popularPlayers.ts`)는 Supabase 가 설정된 실서비스 빌드에서만,
   **익명 `anon` 키로 `POST /rest/v1/rpc/get_popular_players` (`{ p_days: 14, p_limit: 6 }`) 만** 호출합니다.
   응답은 `Array<{ player_id: string; hits: number }>` — **원본 로그·검색어 텍스트·시간·개인정보는 나가지 않습니다.**
-- **`sessionStorage` 10분 캐시(`wgg:popular-players:v1`)** 로 새로고침·탭 이동 시 중복 호출 0회.
+- **`sessionStorage` 60초 캐시(`wgg:popular-players:v2`)** 로 새로고침·탭 이동 시 중복 호출 0회,
+  60초가 지나면 다시 조회해 클릭 집계가 1분 안에 반영됩니다(구버전 `v1` 10분 캐시는 무시).
   실패(404 RPC 미생성 · 401/403 · 네트워크 · 타임아웃 · 비정상 응답)는 **콘솔 에러 없이 조용히 무시**하고,
   실패는 캐시하지 않습니다.
-- 클릭 인기 선수가 먼저 앞에 오고, 데이터에 없거나 모자란 칸은 기존 성적 추천 칩(`buildFeaturedSearchChips`)으로
-  자동 폴백합니다(최대 6개 · 같은 선수 중복 0). RPC 가 아직 없어도 사이트는 그대로 동작합니다.
+- **성적 기반 고정 폴백 없음**: 실제 클릭 인기 선수(데이터에 존재하는 선수만 · 최대 6개 · 같은 선수 중복 0)만
+  노출합니다. 클릭 집계가 0건이면 `[]` 라서 「🔥 인기」 칩 줄과 검색 드롭다운의 `오늘의 주목 선수` 섹션이 통째로 숨겨집니다.
 - 로컬 개발(`import.meta.env.DEV`) 에서는 호출하지 않습니다.
 - 이 SQL 은 위의 **`analytics_events` 테이블 SQL** 을 이미 실행한 상태를 전제로 합니다.
 
@@ -607,13 +608,13 @@ select
 
 ### 3) 확인
 
-SQL 실행 후 https://wonju-gg.github.io/ 랭킹 홈을 새로고침하면 `🔥 인기` 칩 앞쪽에 실제 클릭이 많은 선수가 나타납니다.
-(조회가 쌓이기 전에는 기존 성적 추천 칩 그대로 · 10분 캐시 후 갱신)
+SQL 실행 후 https://wonju-gg.github.io/ 랭킹 홈을 새로고침하면 `🔥 인기` 칩에 실제 클릭이 많은 선수가 나타납니다.
+(조회가 쌓이기 전에는 칩이 표시되지 않음 · 60초 캐시 후 갱신)
 
 ### 문제가 생기면 (인기 검색어)
 
-- **칩이 그대로 성적 추천처럼 보여요**: 아직 14일 안에 `event_type='player'` 조회가 없거나, RPC 가 `404` 일 수 있습니다. 위 2) `curl` 로 상태를 확인하세요.
+- **칩이 안 보여요**: 14일 안에 `event_type='player'` 조회가 0건이면(정상) 칩을 숨깁니다. RPC 가 `404` 일 수도 있으니 위 2) `curl` 로 상태를 확인하세요.
 - **`404` / `PGRST202` (Could not find the function)**: 위 1) SQL 이 실행되지 않았습니다. SQL Editor 에서 전체를 실행하세요.
 - **`401` / `403` / `42501 permission denied for function`**: `grant execute on function public.get_popular_players(int, int) to anon, authenticated;` 가 실행됐는지 확인하세요.
 - **`401` / `403` (Invalid API key)**: `.env.local` · GitHub Secrets 의 `VITE_SUPABASE_ANON_KEY` 가 `anon`(public) 키인지 확인하세요.
-- **바로 반영되지 않아요**: 브라우저 탭 `sessionStorage` 의 `wgg:popular-players:v1` 10분 캐시 때문입니다. 새 탭을 열거나 10분 뒤 새로고침하세요.
+- **바로 반영되지 않아요**: 브라우저 탭 `sessionStorage` 의 `wgg:popular-players:v2` 60초 캐시 때문입니다. 홈으로 돌아오거나 60초 뒤 새로고침하세요.

@@ -14,7 +14,6 @@ import {
   type PopularPlayer,
   type PopularPlayersStorage
 } from '../popularPlayers';
-import type { SearchChipItem } from '../searchSuggestions';
 
 class MemoryStorage implements PopularPlayersStorage {
   data = new Map<string, string>();
@@ -56,15 +55,6 @@ const ALL_PLAYERS = [
   P('A', '원영식', 'PITCHER', 'WOLVES') // 같은 ID 가 타자·투수 양쪽에 있는 경우(먼저 나온 타자 우선)
 ];
 
-const FALLBACK: SearchChipItem[] = [
-  { id: 'B', name: '이현우', type: 'BATTER', team: '라인업(LINE-UP)', tag: 'OPS 1.933' },
-  { id: 'G', name: '최고참', type: 'BATTER', team: '구단G', tag: 'OPS 1.100' },
-  { id: 'H', name: '신인왕', type: 'PITCHER', team: '구단H', tag: 'ERA 2.10' },
-  { id: 'C', name: '김민범', type: 'BATTER', team: '평창쉬리야구단', tag: 'OPS 1.000' },
-  { id: 'D', name: '김희현', type: 'BATTER', team: '노블레스', tag: 'OPS 0.950' },
-  { id: 'E', name: '김한글', type: 'BATTER', team: 'WJ휴먼스', tag: '주목 타자' }
-];
-
 function jsonResponse(body: unknown, status = 200): Response {
   return {
     ok: status >= 200 && status < 300,
@@ -73,8 +63,8 @@ function jsonResponse(body: unknown, status = 200): Response {
   } as unknown as Response;
 }
 
-describe('mergeFeaturedSearchChips — 「🔥 인기」 실시간 병합', () => {
-  it('정상 인기 6명 — 클릭 인기 순서 그대로 6개, 폴백 미사용', () => {
+describe('mergeFeaturedSearchChips — 「🔥 인기」 실제 클릭 집계만(성적 폴백 없음)', () => {
+  it('정상 인기 6명 — 클릭 인기 순서 그대로 6개', () => {
     const popular: PopularPlayer[] = [
       { player_id: 'F', hits: 36 },
       { player_id: 'C', hits: 19 },
@@ -83,7 +73,7 @@ describe('mergeFeaturedSearchChips — 「🔥 인기」 실시간 병합', () =
       { player_id: 'E', hits: 10 },
       { player_id: 'A', hits: 6 }
     ];
-    const out = mergeFeaturedSearchChips(FALLBACK, popular, ALL_PLAYERS);
+    const out = mergeFeaturedSearchChips(popular, ALL_PLAYERS);
     expect(out).toHaveLength(6);
     expect(out.map((c) => c.id)).toEqual(['F', 'C', 'B', 'D', 'E', 'A']);
     expect(out[0]).toEqual({
@@ -93,27 +83,23 @@ describe('mergeFeaturedSearchChips — 「🔥 인기」 실시간 병합', () =
       team: '원주크레인스',
       tag: '원주크레인스'
     });
-    // 폴백 전용 선수(G·H)는 안 들어온다
+    // 성적 상위 전용 선수(G·H)는 클릭 집계에 없으면 절대 들어오지 않는다
     expect(out.some((c) => c.id === 'G' || c.id === 'H')).toBe(false);
   });
 
-  it('인기 2명 + 성적 폴백 4명 — 인기 선수가 앞에, 폴백은 같은 선수(id)를 빼고 채운다', () => {
+  it('클릭 0건(빈 배열) → [] — 폴백으로 채우지 않는다', () => {
+    expect(mergeFeaturedSearchChips([], ALL_PLAYERS)).toEqual([]);
+    expect(mergeFeaturedSearchChips(null as unknown as PopularPlayer[], ALL_PLAYERS)).toEqual([]);
+  });
+
+  it('인기 2명 → 2명만 반환 (모자란 칸을 성적 폴백으로 채우지 않는다)', () => {
     const popular: PopularPlayer[] = [
       { player_id: 'A', hits: 36 },
       { player_id: 'F', hits: 19 }
     ];
-    const out = mergeFeaturedSearchChips(FALLBACK, popular, ALL_PLAYERS);
-    expect(out).toHaveLength(6);
-    expect(out.slice(0, 2).map((c) => c.id)).toEqual(['A', 'F']);
-    // 폴백에서 B·G·H·C 4명 (FALLBACK[5]=E 까지 6칸)
-    expect(out.slice(2).map((c) => c.id)).toEqual(['B', 'G', 'H', 'C']);
-    // 인기 선수가 폴백에도 있어도(F 는 폴백에 없고, B 는 폴백에 있음) 중복 0
-    const withB: PopularPlayer[] = [{ player_id: 'B', hits: 18 }];
-    const outB = mergeFeaturedSearchChips(FALLBACK, withB, ALL_PLAYERS);
-    expect(outB).toHaveLength(6);
-    expect(outB[0].id).toBe('B');
-    expect(outB.filter((c) => c.id === 'B')).toHaveLength(1);
-    expect(outB.map((c) => c.id)).toEqual(['B', 'G', 'H', 'C', 'D', 'E']);
+    const out = mergeFeaturedSearchChips(popular, ALL_PLAYERS);
+    expect(out).toHaveLength(2);
+    expect(out.map((c) => c.id)).toEqual(['A', 'F']);
   });
 
   it('중복 ID 제거 — 인기 배열에 같은 ID 가 여러 번, 데이터에 타자·투수 양쪽이 있어도 1번만', () => {
@@ -123,49 +109,41 @@ describe('mergeFeaturedSearchChips — 「🔥 인기」 실시간 병합', () =
       { player_id: ' C ', hits: 19 },
       { player_id: 'C', hits: 5 }
     ];
-    const out = mergeFeaturedSearchChips(FALLBACK, popular, ALL_PLAYERS);
+    const out = mergeFeaturedSearchChips(popular, ALL_PLAYERS);
     expect(out.filter((c) => c.id === 'A')).toHaveLength(1);
     expect(out.filter((c) => c.id === 'C')).toHaveLength(1);
     // 타자·투수 양쪽에 있는 A 는 먼저 나온 타자(BATTER) 로 매핑
     expect(out[0]).toMatchObject({ id: 'A', type: 'BATTER', name: '원영식' });
-    expect(out.slice(0, 2).map((c) => c.id)).toEqual(['A', 'C']);
-    expect(out).toHaveLength(6);
+    expect(out.map((c) => c.id)).toEqual(['A', 'C']);
   });
 
-  it('존재하지 않는 ID 스킵 — 데이터에 없는 선수는 조용히 건너뛰고 폴백으로 채운다', () => {
+  it('존재하지 않는 ID·빈 ID 스킵 — 매핑 성공분만 남고, 하나도 없으면 []', () => {
     const popular: PopularPlayer[] = [
       { player_id: 'UNKNOWN_1', hits: 99 },
       { player_id: 'A', hits: 36 },
       { player_id: '', hits: 10 },
       { player_id: 'UNKNOWN_2', hits: 50 }
     ];
-    const out = mergeFeaturedSearchChips(FALLBACK, popular, ALL_PLAYERS);
-    expect(out).toHaveLength(6);
-    expect(out.map((c) => c.id)).toEqual(['A', 'B', 'G', 'H', 'C', 'D']);
+    const out = mergeFeaturedSearchChips(popular, ALL_PLAYERS);
+    expect(out.map((c) => c.id)).toEqual(['A']);
     expect(out.some((c) => c.name === '이름 미상')).toBe(false);
+    // 존재하지 않는 ID 뿐이면 빈 배열(폴백 없음)
+    expect(mergeFeaturedSearchChips([{ player_id: 'NOPE', hits: 3 }], ALL_PLAYERS)).toEqual([]);
   });
 
-  it('빈 배열 → 기존 성적 폴백과 100% 동일', () => {
-    const out = mergeFeaturedSearchChips(FALLBACK, [], ALL_PLAYERS);
-    expect(out).toEqual(FALLBACK);
-    expect(out).toHaveLength(FEATURED_CHIP_LIMIT);
-    // 존재하지 않는 ID 뿐이어도 폴백과 동일
-    const outUnknown = mergeFeaturedSearchChips(
-      FALLBACK,
-      [{ player_id: 'NOPE', hits: 3 }],
-      ALL_PLAYERS
-    );
-    expect(outUnknown).toEqual(FALLBACK);
-  });
-
-  it('최대 6개 — 인기 8명이어도 6개에서 자른다', () => {
+  it('최대 6개 — 인기 8명이어도 상위 6명에서 자른다', () => {
     const popular: PopularPlayer[] = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'].map((id, i) => ({
       player_id: id,
       hits: 100 - i
     }));
-    const out = mergeFeaturedSearchChips(FALLBACK, popular, ALL_PLAYERS);
-    expect(out).toHaveLength(6);
+    const out = mergeFeaturedSearchChips(popular, ALL_PLAYERS);
+    expect(out).toHaveLength(FEATURED_CHIP_LIMIT);
     expect(out.map((c) => c.id)).toEqual(['A', 'B', 'C', 'D', 'E', 'F']);
+  });
+
+  it('limit 을 직접 지정하면 그 개수에서 자른다', () => {
+    const popular: PopularPlayer[] = ['A', 'B', 'C'].map((id, i) => ({ player_id: id, hits: 10 - i }));
+    expect(mergeFeaturedSearchChips(popular, ALL_PLAYERS, 2).map((c) => c.id)).toEqual(['A', 'B']);
   });
 
   it('팀명이 비어 있으면 tag 는 인기 타자/인기 투수 로 폴백', () => {
@@ -174,7 +152,6 @@ describe('mergeFeaturedSearchChips — 「🔥 인기」 실시간 병합', () =
       { id: 'Y', name: '무소속 투수', type: 'PITCHER', seasons: [] }
     ];
     const out = mergeFeaturedSearchChips(
-      [],
       [
         { player_id: 'X', hits: 3 },
         { player_id: 'Y', hits: 2 }
@@ -223,16 +200,26 @@ describe('normalizePopularPlayers — 응답 방어', () => {
   });
 });
 
-describe('sessionStorage 10분 캐시 — readPopularPlayersCache', () => {
-  it('TTL 안의 캐시는 그대로 읽고, 만료·미래·깨진 값은 null', () => {
+describe('sessionStorage 60초 캐시(v2) — readPopularPlayersCache', () => {
+  it('캐시 키는 v2, TTL 은 60초(1분)', () => {
+    expect(POPULAR_PLAYERS_CACHE_KEY).toBe('wgg:popular-players:v2');
+    expect(POPULAR_PLAYERS_TTL_MS).toBe(60 * 1000);
+  });
+
+  it('TTL(60초) 안의 캐시는 그대로 읽고, 만료·미래·깨진 값은 null', () => {
     const storage = new MemoryStorage();
     storage.setItem(
       POPULAR_PLAYERS_CACHE_KEY,
-      JSON.stringify({ fetchedAt: NOW - 9 * 60 * 1000, items: [{ player_id: 'A', hits: 36 }] })
+      JSON.stringify({ fetchedAt: NOW - 59 * 1000, items: [{ player_id: 'A', hits: 36 }] })
     );
     expect(readPopularPlayersCache(storage, NOW)).toEqual([{ player_id: 'A', hits: 36 }]);
 
-    // TTL(10분) 초과 → 만료
+    // 정확히 TTL 경계(60초)까지는 유효, 1ms 라도 넘으면 만료
+    storage.setItem(
+      POPULAR_PLAYERS_CACHE_KEY,
+      JSON.stringify({ fetchedAt: NOW - POPULAR_PLAYERS_TTL_MS, items: [{ player_id: 'A', hits: 36 }] })
+    );
+    expect(readPopularPlayersCache(storage, NOW)).toEqual([{ player_id: 'A', hits: 36 }]);
     storage.setItem(
       POPULAR_PLAYERS_CACHE_KEY,
       JSON.stringify({ fetchedAt: NOW - POPULAR_PLAYERS_TTL_MS - 1, items: [{ player_id: 'A', hits: 36 }] })
@@ -255,6 +242,15 @@ describe('sessionStorage 10분 캐시 — readPopularPlayersCache', () => {
     expect(readPopularPlayersCache(null, NOW)).toBeNull();
   });
 
+  it('구버전 v1 캐시 키는 더 이상 읽지 않는다(10분 캐시 무효화)', () => {
+    const storage = new MemoryStorage();
+    storage.setItem(
+      'wgg:popular-players:v1',
+      JSON.stringify({ fetchedAt: NOW - 1000, items: [{ player_id: 'A', hits: 36 }] })
+    );
+    expect(readPopularPlayersCache(storage, NOW)).toBeNull();
+  });
+
   it('빈 배열 캐시도 유효한 캐시로 읽는다', () => {
     const storage = new MemoryStorage();
     storage.setItem(POPULAR_PLAYERS_CACHE_KEY, JSON.stringify({ fetchedAt: NOW, items: [] }));
@@ -268,11 +264,11 @@ describe('loadPopularPlayersWithDeps — RPC 호출 · 캐시 · 조용한 폴�
     { player_id: 'B', hits: 18 }
   ];
 
-  it('캐시 히트 시 fetch 0회 — 새로고침·탭 이동 중복 호출 0', async () => {
+  it('캐시 히트 시 fetch 0회 — 60초 안에는 새로고침·탭 이동 중복 호출 0', async () => {
     const storage = new MemoryStorage();
     storage.setItem(
       POPULAR_PLAYERS_CACHE_KEY,
-      JSON.stringify({ fetchedAt: NOW - 60_000, items: validRows })
+      JSON.stringify({ fetchedAt: NOW - 30_000, items: validRows })
     );
     const fetchImpl = vi.fn();
     const out = await loadPopularPlayersWithDeps({
@@ -286,7 +282,7 @@ describe('loadPopularPlayersWithDeps — RPC 호출 · 캐시 · 조용한 폴�
     expect(fetchImpl).not.toHaveBeenCalled();
   });
 
-  it('캐시 없음 → POST /rest/v1/rpc/get_popular_players + {p_days:14,p_limit:6} + anon 키 헤더, 성공 시 10분 캐시 저장', async () => {
+  it('캐시 없음 → POST /rest/v1/rpc/get_popular_players + {p_days:14,p_limit:6} + anon 키 헤더, 성공 시 60초 캐시 저장', async () => {
     const storage = new MemoryStorage();
     const calls: Array<{ url: string; init: RequestInit }> = [];
     const fetchImpl = vi.fn(async (url: string, init: RequestInit) => {
@@ -316,7 +312,7 @@ describe('loadPopularPlayersWithDeps — RPC 호출 · 캐시 · 조용한 폴�
     const cached = JSON.parse(storage.getItem(POPULAR_PLAYERS_CACHE_KEY) as string);
     expect(cached.fetchedAt).toBe(NOW);
     expect(cached.items).toEqual(validRows);
-    // 두 번째 호출은 캐시 히트 → fetch 추가 0
+    // 60초 안의 두 번째 호출은 캐시 히트 → fetch 추가 0
     await loadPopularPlayersWithDeps({
       baseUrl: 'https://example.supabase.co',
       anonKey: 'anon-key',
@@ -325,9 +321,36 @@ describe('loadPopularPlayersWithDeps — RPC 호출 · 캐시 · 조용한 폴�
       now: NOW + 1000
     });
     expect(fetchImpl).toHaveBeenCalledTimes(1);
+    // 60초가 지나면 다시 RPC 호출(1분 뒤 실시간 재집계)
+    await loadPopularPlayersWithDeps({
+      baseUrl: 'https://example.supabase.co',
+      anonKey: 'anon-key',
+      fetchImpl: fetchImpl as unknown as typeof fetch,
+      storage,
+      now: NOW + POPULAR_PLAYERS_TTL_MS + 1
+    });
+    expect(fetchImpl).toHaveBeenCalledTimes(2);
   });
 
-  it('200 빈 배열 → [] 를 캐시해서 같은 세션에서 다시 호출하지 않는다', async () => {
+  it('구버전 v1 캐시만 있어도 무시하고 새로 RPC 를 호출한다', async () => {
+    const storage = new MemoryStorage();
+    storage.setItem(
+      'wgg:popular-players:v1',
+      JSON.stringify({ fetchedAt: NOW - 1000, items: [{ player_id: 'OLD', hits: 99 }] })
+    );
+    const fetchImpl = vi.fn(async () => jsonResponse(validRows));
+    const out = await loadPopularPlayersWithDeps({
+      baseUrl: 'https://example.supabase.co',
+      anonKey: 'anon-key',
+      fetchImpl: fetchImpl as unknown as typeof fetch,
+      storage,
+      now: NOW
+    });
+    expect(out).toEqual(validRows);
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
+  });
+
+  it('200 빈 배열 → [] 를 60초 캐시해서 같은 세션에서 다시 호출하지 않는다', async () => {
     const storage = new MemoryStorage();
     const fetchImpl = vi.fn(async () => jsonResponse([]));
     const first = await loadPopularPlayersWithDeps({
@@ -347,6 +370,15 @@ describe('loadPopularPlayersWithDeps — RPC 호출 · 캐시 · 조용한 폴�
     });
     expect(second).toEqual([]);
     expect(fetchImpl).toHaveBeenCalledTimes(1);
+    // 60초 뒤에는 다시 조회한다
+    await loadPopularPlayersWithDeps({
+      baseUrl: 'https://example.supabase.co',
+      anonKey: 'anon-key',
+      fetchImpl: fetchImpl as unknown as typeof fetch,
+      storage,
+      now: NOW + POPULAR_PLAYERS_TTL_MS + 1
+    });
+    expect(fetchImpl).toHaveBeenCalledTimes(2);
   });
 
   it('404(RPC 미생성) · 401 · 403 · 500 → 조용히 [] (예외 0 · 캐시 안 함)', async () => {

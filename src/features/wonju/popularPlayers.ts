@@ -4,11 +4,14 @@
 //       body { p_days: 14, p_limit: 6 } · anon 키 헤더만 사용
 //   · 응답 형식: Array<{ player_id: string; hits: number }>
 //       (원본 로그·검색어·시간·개인정보 없음 — 선수 ID 와 최근 14일 클릭 수만)
-//   · sessionStorage 10분 캐시(wgg:popular-players:v1) → 새로고침·탭 이동 시 중복 호출 0회
+//   · sessionStorage 60초 캐시(wgg:popular-players:v2) → 새로고침·탭 이동 시 중복 호출 0회,
+//     60초가 지나면 다시 조회해 유저 클릭 집계가 1분 안에 반영된다(기존 v1 10분 캐시 무효화).
 //   · 로컬 개발(import.meta.env.DEV) · Supabase 미설정 → 즉시 []
 //   · 404(RPC 미생성) · 401/403 · 네트워크 실패 · 타임아웃 · 비정상 응답(dict 등) →
 //     모두 조용히 [] (콘솔 에러 0 · UI 블로킹 0ms). 실패는 캐시하지 않는다.
-//   · 성공 응답(빈 배열 포함)만 10분 캐시한다.
+//   · 성공 응답(빈 배열 포함)만 60초 캐시한다.
+//   · 성적 기반 고정 폴백 없음 — 실제 클릭 집계가 0건이면 [] 이고, 호출부(Chrome)의
+//     featuredSearchChips.length > 0 조건으로 「🔥 인기」 칩 줄과 검색 드롭다운 섹션이 통째로 숨겨진다.
 //   · SQL(보안 하드닝 포함)은 docs/feedback-supabase-setup.md
 //     「선택: 공개 인기 검색어 RPC(get_popular_players)」 절 참고.
 // ============================================================================
@@ -19,8 +22,8 @@ export interface PopularPlayer {
   hits: number;
 }
 
-export const POPULAR_PLAYERS_CACHE_KEY = 'wgg:popular-players:v1';
-export const POPULAR_PLAYERS_TTL_MS = 10 * 60 * 1000;
+export const POPULAR_PLAYERS_CACHE_KEY = 'wgg:popular-players:v2';
+export const POPULAR_PLAYERS_TTL_MS = 60 * 1000;
 export const POPULAR_PLAYERS_TIMEOUT_MS = 2500;
 export const POPULAR_PLAYERS_DAYS = 14;
 export const POPULAR_PLAYERS_LIMIT = 6;
@@ -80,7 +83,7 @@ export function normalizePopularPlayers(
   return out;
 }
 
-/** sessionStorage 캐시 읽기 — 10분 TTL 안의 유효한 값만 반환한다. */
+/** sessionStorage 캐시 읽기 — 60초 TTL 안의 유효한 값만 반환한다. */
 export function readPopularPlayersCache(
   storage: PopularPlayersStorage | null | undefined,
   now: number = Date.now()
@@ -226,24 +229,18 @@ function toPopularChip(player: any): SearchChipItem {
 }
 
 /**
- * 「🔥 인기」 검색어 칩 실시간 병합.
- *  · popularPlayers 가 비어 있으면 기존 성적 추천 칩(fallbackChips)을 그대로(최대 6개) 돌려준다.
- *  · 실제 클릭 인기 선수를 앞에 두고(allPlayers 에 존재하는 선수만 · 같은 선수는 1번만),
- *    모자란 칸은 fallbackChips 에서 같은 선수(id)를 빼고 채운다.
- *  · 최대 limit(기본 6)개.
+ * 「🔥 인기」 검색어 칩 — 실제 클릭 인기 선수만.
+ *  · 성적 기반 고정 폴백 없음: 클릭 집계가 0건이거나 매핑되는 선수가 없으면 [] 를 돌려준다.
+ *  · popularPlayers(RPC 반환 순서 = 클릭 많은 순) 중 allPlayers 에 존재하는 선수만,
+ *    같은 선수(id)는 1번만(타자·투수 양쪽이면 먼저 나온 쪽 = 타자 우선) 최대 limit(기본 6)개.
  */
 export function mergeFeaturedSearchChips(
-  fallbackChips: SearchChipItem[],
   popularPlayers: PopularPlayer[],
   allPlayers: any[],
   limit: number = FEATURED_CHIP_LIMIT
 ): SearchChipItem[] {
-  const safeFallback = Array.isArray(fallbackChips) ? fallbackChips.filter(Boolean) : [];
   const max = Number.isFinite(limit) && limit > 0 ? Math.floor(limit) : FEATURED_CHIP_LIMIT;
-
-  if (!Array.isArray(popularPlayers) || popularPlayers.length === 0) {
-    return safeFallback.slice(0, max);
-  }
+  if (!Array.isArray(popularPlayers) || popularPlayers.length === 0) return [];
 
   const byId = new Map<string, any>();
   for (const p of Array.isArray(allPlayers) ? allPlayers : []) {
@@ -264,13 +261,6 @@ export function mergeFeaturedSearchChips(
     if (!player) continue; // 데이터에 없는 ID(삭제·익명 키 등) 스킵
     seen.add(id);
     out.push(toPopularChip(player));
-  }
-
-  for (const chip of safeFallback) {
-    if (out.length >= max) break;
-    if (typeof chip.id !== 'string' || seen.has(chip.id)) continue;
-    seen.add(chip.id);
-    out.push(chip);
   }
 
   return out;

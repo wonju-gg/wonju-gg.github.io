@@ -27,7 +27,6 @@ import { loadPopularPlayers, mergeFeaturedSearchChips, type PopularPlayer } from
 import { useWonjuData } from './useWonjuData';
 import { getMyTeams } from './myTeams';
 import {
-  buildFeaturedSearchChips,
   buildRelatedSearchChips,
   clearAllRecentSearches,
   loadPinnedTeam,
@@ -575,18 +574,19 @@ export function useWonjuPage() {
   const setProfileTab = useCallback((tab: ProfileTabId) => setProfileTabState(tab), []);
   const [pinnedTeam, setPinnedTeamState] = useState<string | null>(() => loadPinnedTeam());
   const [recentTeams, setRecentTeams] = useState<string[]>(() => loadRecentTeams());
-  // 「🔥 인기」 실시간 인기 선수 — Supabase 공개 집계 RPC(최근 14일 TOP 6 · sessionStorage 10분 캐시).
-  // 조용히 비동기 로드하고, 실패·미설정·DEV → [] 라서 기존 성적 추천 칩이 그대로 보인다(UI 블로킹 0ms).
+  // 「🔥 인기」 실시간 인기 선수 — Supabase 공개 집계 RPC(최근 14일 TOP 6 · sessionStorage 60초 캐시).
+  // 성적 기반 고정 폴백 없음 — 실패·미설정·DEV·클릭 0건이면 [] 라서 칩 줄·검색 드롭다운 섹션은 통째로 숨겨진다.
+  // 마운트 시 + 홈(랭킹)으로 돌아올 때마다 다시 읽는다(60초 캐시 안이면 RPC 추가 호출 0 · 지나면 새로 집계).
   const [popularPlayers, setPopularPlayers] = useState<PopularPlayer[]>([]);
   useEffect(() => {
     let alive = true;
     void loadPopularPlayers().then((list) => {
-      if (alive && list.length > 0) setPopularPlayers(list);
+      if (alive) setPopularPlayers(list);
     });
     return () => {
       alive = false;
     };
-  }, []);
+  }, [activeView]);
   // 팀 전력 기본 선택: URL 팀 → 고정(★) 팀 → ★ 내 팀 첫 번째 팀(사용자가 따로 고르지 않았을 때)
   const [selectedTeam, setSelectedTeamState] = useState(
     initialUrl.current.team || loadPinnedTeam() || getMyTeams()[0]?.name || ''
@@ -1693,14 +1693,10 @@ export function useWonjuPage() {
 
   const quickSeasons = useMemo(() => seasonOptions.slice(0, 4), [seasonOptions]);
 
-  // 「🔥 인기」 검색어 칩 — 기존 성적 추천 칩을 폴백으로 두고, 실제 클릭 인기 선수를 앞에 병합(최대 6개).
-  const fallbackFeaturedChips = useMemo(
-    () => buildFeaturedSearchChips(topHighlights, allPlayers),
-    [topHighlights, allPlayers]
-  );
+  // 「🔥 인기」 검색어 칩 — 실제 클릭 집계(popularPlayers)만 최대 6개. 성적 기반 고정 폴백 없음(0건 → [] → UI 숨김).
   const featuredSearchChips = useMemo(
-    () => mergeFeaturedSearchChips(fallbackFeaturedChips, popularPlayers, allPlayers),
-    [fallbackFeaturedChips, popularPlayers, allPlayers]
+    () => mergeFeaturedSearchChips(popularPlayers, allPlayers),
+    [popularPlayers, allPlayers]
   );
 
   return {

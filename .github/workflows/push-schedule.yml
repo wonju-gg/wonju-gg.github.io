@@ -2,7 +2,7 @@ name: Schedule Push Alert
 
 on:
   schedule:
-    - cron: '0 0 * * 5' # 매주 금요일 09:00 KST (UTC 00:00)
+    - cron: '0 0 * * 2,5' # 매주 화·금요일 09:00 KST (UTC 00:00)
   workflow_dispatch:
     inputs:
       test_push:
@@ -73,5 +73,3 @@ jobs:
           else
             python3 scripts/send_web_push.py
           fi
-              - cron: '0 0 * * 2,5' # 매주 화·금요일 09:00 KST (UTC 00:00)
-          

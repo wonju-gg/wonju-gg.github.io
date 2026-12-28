@@ -23,8 +23,8 @@ export type PushNoticeKind = 'ready' | 'enabled' | 'unsupported' | 'ios-install'
 export type PushFailReason = 'unsupported' | 'ios-install' | 'not-configured' | 'denied' | 'subscribe-failed';
 
 export const PUSH_NOTICE: Record<PushNoticeKind, string> = {
-  ready: '선택한 팀의 다음 경기를 전날 저녁과 당일 아침에 알려드려요',
-  enabled: '선택한 팀 경기 알림이 켜져 있어요',
+  ready: '매주 금요일 09:00 · 구장/시간/1·3루 안내',
+  enabled: '선택한 팀 경기 알림이 켜져 있어요 (매주 금요일 09:00 · 일정 안내)',
   unsupported: '이 브라우저에서는 알림을 지원하지 않아요',
   'ios-install': '홈 화면에 추가 후 알림을 켤 수 있어요',
   'not-configured': '알림 서버 연결 준비 중 · 곧 오픈',
@@ -51,6 +51,75 @@ export interface PushSetupState {
   canEnable: boolean;
   noticeKind: PushNoticeKind;
   notice: string;
+}
+
+/** 매주 금요일 09:00 발송 — 내 팀 주말 경기 '일정 안내'만(결과 알림 없음) */
+export const PUSH_SEND_WEEKDAY = 5; // Friday
+export const PUSH_SEND_TIME = '09:00';
+export const PUSH_SCHEDULE_LABEL = '매주 금요일 09:00 · 구장/시간/1·3루 안내';
+
+/**
+ * 더그아웃 기준(확정) — 홈팀(말공) = 1루 · 원정팀(초공) = 3루.
+ * 일정 카드 · 알림 문구 · 발송 템플릿이 모두 이 기준을 따른다.
+ */
+export const DUGOUT_LABEL = {
+  home: '1루(홈)',
+  away: '3루(원정)'
+} as const;
+
+export function dugoutLabel(side: 'home' | 'away'): string {
+  return DUGOUT_LABEL[side];
+}
+
+const NOTICE_WEEKDAYS = ['일', '월', '화', '수', '목', '금', '토'];
+
+/** '2027-03-13' → '3월 13일 (토)' */
+export function formatNoticeDate(date: string): string {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(date);
+  if (!m) return date;
+  const utc = new Date(Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3])));
+  return `${Number(m[2])}월 ${Number(m[3])}일 (${NOTICE_WEEKDAYS[utc.getUTCDay()]})`;
+}
+
+function formatNoticeStadium(stadium: string): string {
+  return stadium.replace(/^태장(\d)구장$/, '태장 $1구장');
+}
+
+export interface ScheduleNoticeGame {
+  id?: string;
+  date: string;
+  time: string;
+  stadium: string;
+  home: string;
+  away: string;
+  league?: '북원' | '영서' | string;
+}
+
+/**
+ * 내 팀 경기 일정 알림 문구(순수 함수) — 결과 알림 없음 · 일정 안내만.
+ * 예) title `⚾ 이번 주말 WOLVES 경기 일정` · body `3월 13일 (토) 09:00 · 태장 2구장 · 1루(홈) vs 노블레스`
+ */
+export function buildScheduleNotification(
+  game: ScheduleNoticeGame,
+  teamName: string
+): { title: string; body: string; url: string; tag: string } {
+  const team = String(teamName || '').trim();
+  const home = String(game.home || '').trim();
+  const away = String(game.away || '').trim();
+  const isHome = team === home;
+  const opponent = isHome ? away : home;
+  const side: 'home' | 'away' = isHome ? 'home' : 'away';
+  const body = `${formatNoticeDate(game.date)} ${game.time} · ${formatNoticeStadium(game.stadium)} · ${dugoutLabel(side)} vs ${opponent}`;
+  return {
+    title: `⚾ 이번 주말 ${team} 경기 일정`,
+    body,
+    url: `${getSiteBase()}?view=schedule`,
+    tag: `wonju-gg-schedule-${game.id || game.date}-${team}`
+  };
+}
+
+function getSiteBase(): string {
+  return 'https://wonju-gg.github.io/';
 }
 
 export interface PushActionResult {

@@ -28,6 +28,7 @@ import {
   type WeatherSnapshot
 } from '../weather';
 import { getEmblemManifest, getScheduleUpcoming } from '../dataClient';
+import { dugoutLabel } from '../webPush';
 import { PageHero, Pill } from './Chrome';
 import { LeagueBadge, ScheduleGameCard, TeamEmblem, WeatherCell, type GameWeather } from './ScheduleGameCard';
 
@@ -311,9 +312,17 @@ export default function ScheduleView({ onOpenMyTeams }: { onOpenMyTeams?: () => 
                         data-testid={`schedule-my-team-row-${team.clubId || team.name}`}
                         className="border-t border-gold/15 pt-3 first:border-t-0 first:pt-0"
                       >
-                        <div className="flex items-center gap-1.5 min-w-0">
+                        <div className="flex items-center gap-1.5 min-w-0 flex-wrap">
                           <TeamEmblem name={team.name} clubId={team.clubId} manifest={emblems} size={24} />
                           <span className="text-xs font-extrabold text-gold-soft truncate">{team.name}</span>
+                          {nextGame && (
+                            <span
+                              data-testid={`schedule-my-team-dugout-${team.clubId || team.name}`}
+                              className="inline-flex items-center px-1.5 py-0.5 rounded-md bg-white/[0.05] ring-1 ring-white/10 text-[10px] font-extrabold text-slate-200 leading-none whitespace-nowrap"
+                            >
+                              {dugoutLabel(nextGame.home === team.name ? 'home' : 'away')}
+                            </span>
+                          )}
                         </div>
                         {nextGame ? (
                           <>

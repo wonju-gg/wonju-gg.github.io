@@ -16,7 +16,7 @@ import {
   type ScheduleGame
 } from '../schedule';
 import { LeagueBadge, TeamEmblem } from './ScheduleGameCard';
-import { subscribeTeamPush, unsubscribePush, usePushSetupState } from '../webPush';
+import { PUSH_SCHEDULE_LABEL, subscribeTeamPush, unsubscribePush, usePushSetupState } from '../webPush';
 
 // ============================================================================
 // 홈 상단 ★ 내 팀 요약 섹션
@@ -121,6 +121,12 @@ export default function MyTeamsHomeSection({
           <ChevronRight className="w-3.5 h-3.5" aria-hidden="true" />
         </button>
       </div>
+      <p
+        data-testid="my-teams-alarm-caption"
+        className="px-0.5 -mt-1 text-[11px] font-bold text-ink-3 leading-snug"
+      >
+        🔔 알림은 {PUSH_SCHEDULE_LABEL} (결과 알림 없음)
+      </p>
 
       <div className={gridCls}>
         {cards.map(({ team, stat, nextGame }) => {
@@ -278,6 +284,7 @@ export default function MyTeamsHomeSection({
                     data-testid={`my-team-push-${key}`}
                     data-push-on={pushState.enabled ? 'true' : 'false'}
                     aria-pressed={pushState.enabled}
+                    title={`${PUSH_SCHEDULE_LABEL} (결과 알림 없음)`}
                     className={`pointer-events-auto relative z-10 ml-auto inline-flex items-center gap-1 min-h-[36px] px-2.5 rounded-lg border text-[11px] font-extrabold whitespace-nowrap transition-colors ${
                       pushState.enabled
                         ? 'border-[#FACC15]/55 bg-[#FACC15]/15 text-[#FACC15]'

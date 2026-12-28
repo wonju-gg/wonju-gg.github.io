@@ -1,6 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import {
+  DUGOUT_LABEL,
   PUSH_NOTICE,
+  PUSH_SCHEDULE_LABEL,
+  buildScheduleNotification,
+  dugoutLabel,
+  formatNoticeDate,
   getPushSetupState,
   resolvePushSetup,
   subscribeTeamPush,
@@ -65,7 +70,50 @@ describe('webPush — 미지원·미설정·iOS 비설치 안전 폴백', () => 
     const state = resolvePushSetup({ ...BASE, permission: 'granted', enabledFlag: true });
     expect(state.enabled).toBe(true);
     expect(state.noticeKind).toBe('enabled');
-    expect(state.notice).toBe('선택한 팀 경기 알림이 켜져 있어요');
+    expect(state.notice).toContain('매주 금요일 09:00');
+    expect(state.notice).toContain('일정 안내');
+  });
+
+  it('대기 안내 문구는 금요일 09:00 · 1·3루 기준 (전날 20시·결과 알림 문구 없음)', () => {
+    const state = resolvePushSetup({ ...BASE });
+    expect(state.noticeKind).toBe('ready');
+    expect(state.notice).toBe('매주 금요일 09:00 · 구장/시간/1·3루 안내');
+    expect(PUSH_SCHEDULE_LABEL).toBe('매주 금요일 09:00 · 구장/시간/1·3루 안내');
+    expect(state.notice).not.toContain('결과');
+    expect(state.notice).not.toContain('20');
+  });
+});
+
+describe('webPush — 더그아웃 기준(홈 1루 · 원정 3루) 일정 알림 문구', () => {
+  it('홈팀(말공) = 1루(홈) · 원정팀(초공) = 3루(원정)', () => {
+    expect(DUGOUT_LABEL).toEqual({ home: '1루(홈)', away: '3루(원정)' });
+    expect(dugoutLabel('home')).toBe('1루(홈)');
+    expect(dugoutLabel('away')).toBe('3루(원정)');
+  });
+
+  it('일정 안내 문구 — 날짜 · 시간 · 태장 N구장 · 1루(홈)/3루(원정) · 상대 팀 (결과 없음)', () => {
+    const game = {
+      id: 'g1',
+      date: '2027-03-13',
+      time: '09:00',
+      stadium: '태장2구장',
+      home: 'WOLVES',
+      away: '노블레스'
+    };
+    const homeMsg = buildScheduleNotification(game, 'WOLVES');
+    expect(homeMsg.title).toBe('⚾ 이번 주말 WOLVES 경기 일정');
+    expect(homeMsg.body).toBe('3월 13일 (토) 09:00 · 태장 2구장 · 1루(홈) vs 노블레스');
+    expect(homeMsg.url).toContain('?view=schedule');
+
+    const awayMsg = buildScheduleNotification(game, '노블레스');
+    expect(awayMsg.body).toBe('3월 13일 (토) 09:00 · 태장 2구장 · 3루(원정) vs WOLVES');
+    // 결과 알림 요소(점수·수훈·승리)는 문구에 전혀 없다
+    expect(`${homeMsg.title} ${homeMsg.body}`).not.toMatch(/수훈|승리|점수|종료/);
+  });
+
+  it('날짜 표기 — 요일 포함', () => {
+    expect(formatNoticeDate('2027-03-13')).toBe('3월 13일 (토)');
+    expect(formatNoticeDate('2027-03-14')).toBe('3월 14일 (일)');
   });
 
   it('로컬 플래그만 있고 권한·설정이 빠지면 켜짐으로 표시하지 않는다', () => {

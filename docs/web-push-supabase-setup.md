@@ -147,7 +147,13 @@ Python 으로 발급하려면: `python3 -c "from py_vapid import Vapid01; v=Vapi
 
 ## 3단계 — 발송 스크립트 + 주간 배치 연동
 
-발송 템플릿: **`scripts/send_web_push.py`** (저장된 구독을 읽어 내 팀 경기 알림을 보냅니다).
+발송 템플릿: **`scripts/send_web_push.py`** — 저장된 구독을 읽어 **내 팀 경기 일정 안내만** 보냅니다(**경기 결과 알림 없음**).
+
+- **기본 발송 시점: 매주 금요일 09:00 (KST)** — 그 주의 **토요일 영서 · 일요일 북원** 내 팀 경기 일정.
+- 알림 문구: 날짜 · 시간 · **태장 2·3·4구장** · **`1루(홈)` 또는 `3루(원정)`** · 상대 팀.
+  - 더그아웃 기준(확정): **홈팀(말공) = 1루**, **원정팀(초공) = 3루**. (일정 카드 · 앱 문구 · 발송 문구 모두 동일)
+- 예시: `⚾ 이번 주말 WOLVES 경기 일정` / `3월 13일 (토) 09:00 · 태장 2구장 · 1루(홈) vs 노블레스`
+- 이중자(북원 1 + 영서 1) 구독은 한 통에 두 경기를 줄바꿈으로 보냅니다: `WOLVES · 3월 13일 (일) ...` / `원주다저스 · 3월 13일 (토) ...`
 
 ```bash
 # 준비 (1회)
@@ -160,20 +166,18 @@ export VAPID_PUBLIC_KEY="<공개키>"
 export VAPID_PRIVATE_KEY="<비밀키>"
 export VAPID_SUBJECT="mailto:you@example.com"
 
-# 미리보기(실제 발송 없음) — 오늘/내일 경기 알림을 팀별로 계산
+# 미리보기(실제 발송 없음) — 이번 주 토(영서)·일(북원) 내 팀 경기 일정만 계산
 python3 scripts/send_web_push.py --dry-run
 
-# 실제 발송 — mode=evening(전날 저녁 20:00) | morning(당일 아침 07:30)
-python3 scripts/send_web_push.py --mode evening
-python3 scripts/send_web_push.py --mode morning
+# 실제 발송 — 금요일 09:00 배치 (기준 날짜를 바꾸려면 --friday YYYY-MM-DD)
+python3 scripts/send_web_push.py
 ```
 
-- 알림 내용: **전날 저녁 8시** — `⚾ 내일 WOLVES 경기 · 3월 13일 (토) 09:00 vs 노블레스 · 태장 2구장`,
-  **당일 아침** — `⚾ 오늘 WOLVES 경기 · 09:00 vs 노블레스 · 태장 2구장 · 날씨 ☀️`.
 - 클릭하면 `https://wonju-gg.github.io/?view=schedule` 이 열립니다(Service Worker `public/sw.js` — 캐시 가로채기 없음).
-- **주간 배치 연동**: 기존 주간 자동화(`scheduled-actions/⚾-wonju-gg-주간-경기-기록-자동-업데이트`)의
-  `schedule_upcoming.json` 갱신 뒤 또는 별도 스케줄(토·일 20:00 / 07:30)에서 위 명령을 실행하면 됩니다.
-  `send_web_push.py` 는 `public/data/games/schedule_upcoming.json` 의 `scheduled` 경기만 사용합니다.
+- **주간 배치 연동**: 기존 주간 자동화(`scheduled-actions/⚾-wonju-gg-주간-경기-기록-자동-업데이트`)와 별도로
+  **매주 금요일 09:00** 스케줄(또는 기존 배치에 금요일 09:00 트리거 추가)에서 `python3 scripts/send_web_push.py` 를 실행하면 됩니다.
+  `send_web_push.py` 는 `public/data/games/schedule_upcoming.json` 의 **`scheduled`(예정) 경기만** 사용하고 결과·점수는 보내지 않습니다.
+  해당 주말 대상 경기가 0건이면 발송 0건으로 조용히 종료합니다.
 - 발송 실패(410 Gone · 404) 구독은 자동으로 `push_sub_delete` 로 정리합니다.
 
 ---
@@ -184,5 +188,5 @@ python3 scripts/send_web_push.py --mode morning
 |---|---|---|
 | 선택 | 앱 `★ 내 팀` 모달 | 북원 1팀 · 영서 1팀까지(리그당 1팀) 선택 → `localStorage wgg_my_teams_v1` |
 | 알림 켜기 | 같은 모달 하단 스위치 → 저장 | 브라우저 권한 → `/sw.js` 등록 → 푸시 구독 → `push_sub_upsert` 로 endpoint·키·team_ids 저장 |
-| 발송 | `scripts/send_web_push.py` (배치) | `push_subscriptions` 전부 읽기(service_role) → 팀별 경기 알림을 Web Push 로 전송 |
+| 발송 | `scripts/send_web_push.py` (**매주 금요일 09:00**) | `push_subscriptions` 전부 읽기(service_role) → 그 주 토(영서)·일(북원) 내 팀 경기 **일정 안내**만 Web Push 로 전송(결과 알림 없음 · `1루(홈)`/`3루(원정)` 표기) |
 | 끄기 | 스위치 끄고 저장 | `push_sub_delete` + 브라우저 구독 해제 |

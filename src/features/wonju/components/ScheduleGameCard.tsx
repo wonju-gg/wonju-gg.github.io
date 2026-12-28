@@ -18,6 +18,7 @@ import {
 } from '../schedule';
 import { formatWeatherChip, type WeatherSnapshot } from '../weather';
 import { isMyTeamGame, sameTeam, type MyTeam } from '../myTeams';
+import { dugoutLabel } from '../webPush';
 
 // ============================================================================
 // 2027 통합 '일정 → 결과' 카드
@@ -194,6 +195,19 @@ function TeamSide({
           }`}
         >
           {forfeitTag}
+        </span>
+      )}
+      {/* 더그아웃 기준(확정): 홈팀(말공) = 1루 · 원정팀(초공) = 3루 — 예정 경기 카드에 표시 */}
+      {game.status === 'scheduled' && (
+        <span
+          data-testid={`schedule-dugout-${side}`}
+          className={`inline-flex items-center px-1.5 py-0.5 rounded-md text-[10px] font-extrabold leading-none whitespace-nowrap ring-1 ${
+            side === 'home'
+              ? 'bg-gold/12 text-gold-soft ring-gold/35'
+              : 'bg-sky-500/12 text-sky-200 ring-sky-400/35'
+          }`}
+        >
+          {dugoutLabel(side)}
         </span>
       )}
     </div>

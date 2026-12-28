@@ -422,6 +422,34 @@ export default function TeamView({
   }, [allTeamBoard, divisionBoards, batters, pitchers, batterBaselines, pitcherBaselines, activeYear, eraBasis, leagueFilter, sortBoardRows]);
   const activeDivisionRows = divisionBoards[boardLeague];
 
+  // 팀 전력 비교표: 모바일에서 가로 스크롤이 남을 때만(예: 360px 이하) 오른쪽 미세 페이드 힌트를 띄운다.
+  // 390px 은 좌우 패딩 미세 조정으로 0px 잘림이지만, 더 좁은 화면·글꼴 차이에 대비한 안전장치.
+  const [teamTableBox, setTeamTableBox] = useState<HTMLDivElement | null>(null);
+  const [teamTableScrollHint, setTeamTableScrollHint] = useState(false);
+  useEffect(() => {
+    if (!teamTableBox) return;
+    const update = () => {
+      const overflow = teamTableBox.scrollWidth - teamTableBox.clientWidth > 1;
+      const atEnd = teamTableBox.scrollLeft + teamTableBox.clientWidth >= teamTableBox.scrollWidth - 1;
+      setTeamTableScrollHint(overflow && !atEnd);
+    };
+    update();
+    teamTableBox.addEventListener('scroll', update, { passive: true });
+    let ro: ResizeObserver | null = null;
+    if (typeof ResizeObserver !== 'undefined') {
+      ro = new ResizeObserver(update);
+      ro.observe(teamTableBox);
+    }
+    window.addEventListener('resize', update);
+    const raf = requestAnimationFrame(update);
+    return () => {
+      teamTableBox.removeEventListener('scroll', update);
+      ro?.disconnect();
+      window.removeEventListener('resize', update);
+      cancelAnimationFrame(raf);
+    };
+  }, [teamTableBox, activeDivisionRows.length, boardLeague, teamSort, activeYear]);
+
   const summary = useMemo(
     () =>
       activeTeam
@@ -1358,13 +1386,18 @@ export default function TeamView({
                   </div>
                 </div>
               </div>
-              <div className="overflow-x-auto max-h-[420px]">
+              <div className="relative">
+              <div
+                ref={setTeamTableBox}
+                data-testid="team-table-scroll"
+                className="overflow-x-auto max-h-[420px]"
+              >
                 <table className="w-full text-left border-collapse text-xs sm:text-sm tabular-nums">
                   <thead className="sticky top-0 z-20 bg-card-2 border-b border-line text-[11px] text-ink-2 whitespace-nowrap">
                     <tr>
-                      <th className="sticky-col left-0 py-2 px-1.5 sm:px-3 w-8 sm:w-10">순위</th>
-                      <th className="sticky-col sticky-col-edge left-8 sm:left-10 py-2 px-1.5 sm:px-3">팀</th>
-                      <th className="py-2 px-1 sm:px-2 text-right" aria-sort={teamSort === 'elo' ? 'descending' : 'none'}>
+                      <th className="sticky-col left-0 py-2 px-1 sm:px-3 w-8 sm:w-10">순위</th>
+                      <th className="sticky-col sticky-col-edge left-8 sm:left-10 py-2 px-1 sm:px-3">팀</th>
+                      <th className="py-2 px-0.5 sm:px-2 text-right" aria-sort={teamSort === 'elo' ? 'descending' : 'none'}>
                         <span className="inline-flex items-center gap-1">
                           Elo
                           {teamSort === 'elo' && (
@@ -1381,7 +1414,7 @@ export default function TeamView({
                       </th>
                       <th className="py-2 px-2 text-center hidden md:table-cell">최근5G</th>
                       <th className="py-2 px-1 sm:px-2 text-right hidden sm:table-cell">타율</th>
-                      <th className="py-2 px-1 sm:px-2 text-right" aria-sort={teamSort === 'ops' ? 'descending' : 'none'}>
+                      <th className="py-2 px-0.5 sm:px-2 text-right" aria-sort={teamSort === 'ops' ? 'descending' : 'none'}>
                         <span className="inline-flex items-center gap-1">
                           <span><span className="hidden sm:inline">팀 </span>OPS</span>
                           {teamSort === 'ops' && (
@@ -1396,7 +1429,7 @@ export default function TeamView({
                           <HelpTip text="리그 평균을 100으로 놓은 득점 생산력. 120이면 평균보다 20% 더 생산적입니다." label="wRC+ 설명" align="right" />
                         </span>
                       </th>
-                      <th className="py-2 px-1 sm:px-2 text-right" aria-sort={teamSort === 'era' ? 'ascending' : 'none'}>
+                      <th className="py-2 px-0.5 sm:px-2 text-right" aria-sort={teamSort === 'era' ? 'ascending' : 'none'}>
                         <span className="inline-flex items-center gap-1">
                           <span>ERA<span className="hidden sm:inline">({eraBasis}이닝)</span></span>
                           {teamSort === 'era' && (
@@ -1406,7 +1439,7 @@ export default function TeamView({
                         </span>
                       </th>
                       <th className="py-2 px-2 text-right hidden xl:table-cell">실책/G</th>
-                      <th className="py-2 px-1.5 sm:px-3 text-right" aria-sort={teamSort === 'highTier' ? 'descending' : 'none'}>
+                      <th className="py-2 px-1 sm:px-3 text-right" aria-sort={teamSort === 'highTier' ? 'descending' : 'none'}>
                         <span className="inline-flex items-center gap-1">
                           S+·S
                           {teamSort === 'highTier' && (
@@ -1446,8 +1479,8 @@ export default function TeamView({
                                 : 'hover:bg-white/[0.04]'
                             }`}
                           >
-                            <td className="sticky-col left-0 py-2.5 px-1.5 sm:px-3 font-mono font-bold text-ink-2 tabular-nums whitespace-nowrap">{idx + 1}</td>
-                            <td className="sticky-col sticky-col-edge left-8 sm:left-10 py-2.5 px-1.5 sm:px-3 font-semibold text-white">
+                            <td className="sticky-col left-0 py-2.5 px-1 sm:px-3 font-mono font-bold text-ink-2 tabular-nums whitespace-nowrap">{idx + 1}</td>
+                            <td className="sticky-col sticky-col-edge left-8 sm:left-10 py-2.5 px-1 sm:px-3 font-semibold text-white">
                               <div className="flex items-center gap-1 min-w-0">
                                 <span className="block max-w-[132px] sm:max-w-none truncate" title={row.team}>{row.team}</span>
                                 {titleBadges.map((tl) => (
@@ -1457,7 +1490,7 @@ export default function TeamView({
                                 ))}
                               </div>
                             </td>
-                            <td className="py-2.5 px-1 sm:px-2 text-right font-mono font-bold text-sky-300 tabular-nums whitespace-nowrap">
+                            <td className="py-2.5 px-0.5 sm:px-2 text-right font-mono font-bold text-sky-300 tabular-nums whitespace-nowrap">
                               {pwr ? Math.round(pwr.elo) : '—'}
                             </td>
                             <td className="py-2.5 px-2 text-right font-mono text-ink-2 hidden md:table-cell tabular-nums whitespace-nowrap">
@@ -1467,23 +1500,31 @@ export default function TeamView({
                               {renderForm5(pwr?.form5)}
                             </td>
                             <td className="py-2.5 px-1 sm:px-2 text-right font-mono text-white hidden sm:table-cell tabular-nums whitespace-nowrap">{formatRate(row.teamAvg)}</td>
-                            <td className="py-2.5 px-1 sm:px-2 text-right font-mono font-bold text-amber-300 tabular-nums whitespace-nowrap">{row.teamOps.toFixed(3)}</td>
+                            <td className="py-2.5 px-0.5 sm:px-2 text-right font-mono font-bold text-amber-300 tabular-nums whitespace-nowrap">{row.teamOps.toFixed(3)}</td>
                             <td className="py-2.5 px-2 text-right font-mono text-brand-soft hidden lg:table-cell tabular-nums whitespace-nowrap">
                               {row.wrcPlus == null ? '—' : Math.round(row.wrcPlus)}
                             </td>
-                            <td className="py-2.5 px-1 sm:px-2 text-right font-mono text-brand-soft tabular-nums whitespace-nowrap">
+                            <td className="py-2.5 px-0.5 sm:px-2 text-right font-mono text-brand-soft tabular-nums whitespace-nowrap">
                               {row.teamEra == null ? '—' : row.teamEra.toFixed(2)}
                             </td>
                             <td className="py-2.5 px-2 text-right font-mono text-ink-2 hidden xl:table-cell tabular-nums whitespace-nowrap">
                               {defEntry ? defEntry.ePerG.toFixed(2) : '—'}
                             </td>
-                            <td className="py-2.5 px-1.5 sm:px-3 text-right font-mono font-bold text-rose-300 tabular-nums whitespace-nowrap">{row.highTierCount}명</td>
+                            <td className="py-2.5 px-1 sm:px-3 text-right font-mono font-bold text-rose-300 tabular-nums whitespace-nowrap">{row.highTierCount}명</td>
                           </tr>
                         );
                       })
                     )}
                   </tbody>
                 </table>
+              </div>
+              {teamTableScrollHint && (
+                <div
+                  data-testid="team-table-scroll-hint"
+                  aria-hidden="true"
+                  className="pointer-events-none absolute inset-y-0 right-0 w-5 bg-gradient-to-l from-card via-card/70 to-transparent sm:hidden"
+                />
+              )}
               </div>
             </section>
           </>

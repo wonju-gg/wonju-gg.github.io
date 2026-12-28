@@ -21,7 +21,7 @@ import {
 } from './domain';
 import { LEAGUE_FILTER_OPTIONS } from './constants';
 import { getLatestSeason } from './season';
-import { isKnownQueryKey, isValidSeasonValue, isValidSortKey, LOCAL_QUERY_KEYS, VIEW_LOCAL_QUERY_KEYS } from './urlParams';
+import { isKnownQueryKey, isValidSeasonValue, isValidSortKey, LOCAL_QUERY_KEYS, normalizePathname, VIEW_LOCAL_QUERY_KEYS } from './urlParams';
 import { setAnalyticsView, trackPlayerView, trackSearch, trackTabView } from './analytics';
 import { loadPopularPlayers, mergeFeaturedSearchChips, type PopularPlayer } from './popularPlayers';
 import { useWonjuData } from './useWonjuData';
@@ -314,10 +314,16 @@ function applyUrlSnapshot(snapshot: UrlSnapshot, latestSeason: string, mode: 'pu
   }
 
   const qs = params.toString();
-  const url = qs ? `${window.location.pathname}?${qs}` : window.location.pathname;
+  // `//` pathname 은 상대 URL 이 프로토콜 상대 URL 로 해석돼 SecurityError — 선행 슬래시를 1개로 접는다.
+  const pathname = normalizePathname(window.location.pathname);
+  const url = qs ? `${pathname}?${qs}` : pathname;
   const current = `${window.location.pathname}${window.location.search}`;
   if (url === current) return;
-  window.history[mode === 'push' ? 'pushState' : 'replaceState'](null, '', url);
+  try {
+    window.history[mode === 'push' ? 'pushState' : 'replaceState'](null, '', url);
+  } catch {
+    // URL 조작이 막힌 환경(예: 교차 출처 상대 경로)에서도 필터·탭 전환은 그대로 동작한다.
+  }
 }
 
 export function useWonjuPage() {
@@ -1679,7 +1685,8 @@ export function useWonjuPage() {
           : computePitcherTier(stats, isCareer, eraBasis);
       const bars = computePkmnStatBars(p, stats, eraBasis);
       const totalPower = bars.reduce((acc, b) => acc + b.value, 0);
-      return { player: p, stats, tier, totalPower, team: p.seasons[0]?.team || '팀 미상' };
+      // recs 를 함께 돌려줘 비교 화면이 '북원+영서 합산' 같은 합산 범위를 명시할 수 있게 한다.
+      return { player: p, stats, tier, totalPower, recs, team: p.seasons[0]?.team || '팀 미상' };
     };
 
     return {

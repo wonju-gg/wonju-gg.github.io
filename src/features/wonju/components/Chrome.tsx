@@ -199,11 +199,13 @@ export function AppHeader({
   return (
     <>
       {/* 홈 활성 시 1·2단 헤더 뒤에 하늘 배경(이미지 + 다크 페이드 + 빗줄기).
-          PC 고정 nav(sm:sticky)는 overflow-hidden 안에 들어가면 sticky 가 깨지므로 이 블록 밖에 그대로 둔다. */}
+          PC 고정 nav(sm:sticky)는 overflow-hidden 안에 들어가면 sticky 가 깨지므로 이 블록 밖에 그대로 둔다.
+          2026-12-29: overflow-hidden 은 헤더 래퍼가 아니라 SkyBackdrop 자체에만 둔다 — 래퍼에 있으면
+          검색 드롭다운이 헤더 하단(모바일 152px·PC 158px)에서 잘려 45px만 보였던 P1 버그. */}
       <div
         data-testid="header-sky-block"
         data-sky-header={showSky ? 'true' : 'false'}
-        className={showSky ? 'relative isolate overflow-hidden sky-header-text-shadow' : undefined}
+        className={showSky ? 'relative isolate sky-header-text-shadow' : undefined}
       >
       {showSky && <SkyBackdrop phase={sky.phase} raining={sky.raining} variant="header" />}
       {/* 1단: 상단 스트립 */}

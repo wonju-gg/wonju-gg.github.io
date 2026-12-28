@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import {
   APP_QUERY_KEYS,
@@ -5,7 +6,8 @@ import {
   VIEW_LOCAL_QUERY_KEYS,
   isKnownQueryKey,
   isValidSeasonValue,
-  isValidSortKey
+  isValidSortKey,
+  normalizePathname
 } from '../urlParams';
 
 describe('urlParams — URL 쿼리 검증 · 정규화 계약', () => {
@@ -116,6 +118,35 @@ describe('urlParams — URL 쿼리 검증 · 정규화 계약', () => {
       expect(isValidSeasonValue(null)).toBe(false);
       expect(isValidSeasonValue(undefined)).toBe(false);
       expect(isValidSeasonValue('all')).toBe(false);
+    });
+  });
+
+  describe('normalizePathname — 선행 슬래시 정규화 (`//` replaceState SecurityError 가드)', () => {
+    it('`//` · `///` pathname 을 `/` 로 접는다', () => {
+      expect(normalizePathname('//')).toBe('/');
+      expect(normalizePathname('///')).toBe('/');
+      expect(normalizePathname('////foo')).toBe('/foo');
+    });
+
+    it('정상 pathname 은 그대로 둔다 (내부 경로·쿼리 영향 0)', () => {
+      expect(normalizePathname('/')).toBe('/');
+      expect(normalizePathname('/wonju-gg.github.io')).toBe('/wonju-gg.github.io');
+      expect(normalizePathname('/a/b/')).toBe('/a/b/');
+    });
+
+    it('슬래시가 아닌 값 · 빈 값은 `/` 로 보정한다', () => {
+      expect(normalizePathname('')).toBe('/');
+      expect(normalizePathname('index.html')).toBe('/index.html');
+    });
+
+    it('소스 가드 — replaceState 가 정규화된 pathname + try/catch 로 보호된다', () => {
+      const urlSrc = readFileSync('src/features/wonju/urlParams.ts', 'utf8');
+      const hookSrc = readFileSync('src/features/wonju/useWonjuPage.ts', 'utf8');
+      const ebSrc = readFileSync('src/features/wonju/components/ErrorBoundary.tsx', 'utf8');
+      expect(urlSrc).toContain('normalizePathname(window.location.pathname)');
+      expect(hookSrc).toContain('normalizePathname(window.location.pathname)');
+      expect(hookSrc).toMatch(/try \{\s*window\.history\[mode === 'push' \? 'pushState' : 'replaceState'\]\(null, '', url\);\s*\} catch/);
+      expect(ebSrc).toContain('normalizePathname(window.location.pathname)');
     });
   });
 

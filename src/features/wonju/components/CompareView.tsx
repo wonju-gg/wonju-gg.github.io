@@ -7,6 +7,7 @@ import { CompareSkeleton } from './Skeleton';
 import { BayesianSameRolePanel, CrossMatchupPanel } from './BayesianComparePanel';
 import { vsSummary, type BatSplits, type PitSplits, type PlayerSplits } from '../playerSplits';
 import { getPlayerSplit, getPlayerTraitsMap } from '../dataClient';
+import { buildCompareScopeLabel } from '../compareBasis';
 
 // 팀 컬러 포인트(결정적 해시) — 스포츠 중계 VS 헤더용
 const TEAM_ACCENTS = ['#38bdf8', '#818cf8', '#34d399', '#fbbf24', '#fb7185', '#a78bfa', '#22d3ee', '#fb923c'];
@@ -402,6 +403,13 @@ export default function CompareView({
 
   // A·B 모두 선택된 상태 — 중복 헤더(이름·점수)를 줄이고 VS 판정 카드가 첫 화면에 바로 보이게 슬림화한다.
   const bothReady = Boolean(compareData.a && compareData.b && !samePlayer);
+  // 이중 등록 선수(같은 기간 기록 2건 이상)는 '북원+영서 합산' 라벨을 명시한다 (단일 리그 선수는 기존 문구 유지).
+  const compareScope = buildCompareScopeLabel({
+    comparePeriod,
+    seasonSpanLabel,
+    recsA: compareData.a?.recs,
+    recsB: compareData.b?.recs
+  });
 
   return compareData.pool.length === 0 ? (
             <section className="bg-card rounded-xl py-16 text-center">
@@ -485,11 +493,7 @@ export default function CompareView({
                 <OfficialBasisNote
                   className={bothReady ? 'hidden sm:block' : ''}
                   label={comparePeriod === 'ALL' ? '원주 리그 통산' : `${comparePeriod} 시즌`}
-                  scope={
-                    comparePeriod === 'ALL'
-                      ? `정규리그 ${seasonSpanLabel || '2008~2026'} · 2010 제외 · 몰수 제외 · 포스트시즌 별도`
-                      : `정규리그 ${comparePeriod} · 몰수 제외 · 포스트시즌 별도`
-                  }
+                  scope={compareScope}
                   basisDate={basisDate}
                 />
               </section>
@@ -766,11 +770,7 @@ export default function CompareView({
                 <div className="sm:hidden">
                   <OfficialBasisNote
                     label={comparePeriod === 'ALL' ? '원주 리그 통산' : `${comparePeriod} 시즌`}
-                    scope={
-                      comparePeriod === 'ALL'
-                        ? `정규리그 ${seasonSpanLabel || '2008~2026'} · 2010 제외 · 몰수 제외 · 포스트시즌 별도`
-                        : `정규리그 ${comparePeriod} · 몰수 제외 · 포스트시즌 별도`
-                    }
+                    scope={compareScope}
                     basisDate={basisDate}
                   />
                 </div>

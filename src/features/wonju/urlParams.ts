@@ -158,6 +158,17 @@ export function readQueryParam(key: string): string | null {
   }
 }
 
+/**
+ * pathname 정규화 (2026-12-29)
+ *   · `https://wonju-gg.github.io//` 처럼 pathname 이 `//` 로 시작하면 history.replaceState 의 상대 URL 이
+ *     프로토콜 상대 URL(`//host`)로 해석돼 SecurityError(cross-origin) 가 난다.
+ *   · 선행 슬래시를 1개로 접어 `/` 로 만든다. 나머지 경로는 그대로 둔다.
+ */
+export function normalizePathname(pathname: string): string {
+  const collapsed = String(pathname || '/').replace(/^\/+/, '/');
+  return collapsed.startsWith('/') ? collapsed : `/${collapsed}`;
+}
+
 export function readQueryParamEnum<T extends string>(key: string, allowed: readonly T[], fallback: T): T {
   const value = readQueryParam(key);
   return value && (allowed as readonly string[]).includes(value) ? (value as T) : fallback;
@@ -176,7 +187,8 @@ export function writeQueryParam(key: string, value: string | null): void {
       params.set(key, value);
     }
     const qs = params.toString();
-    const url = qs ? `${window.location.pathname}?${qs}` : window.location.pathname;
+    const pathname = normalizePathname(window.location.pathname);
+    const url = qs ? `${pathname}?${qs}` : pathname;
     window.history.replaceState(null, '', url);
   } catch {
     // URL 조작이 막힌 환경에서도 화면은 그대로 동작한다.

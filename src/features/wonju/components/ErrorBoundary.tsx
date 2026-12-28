@@ -1,5 +1,6 @@
 import { Component, type ErrorInfo, type ReactNode } from 'react';
 import { AlertTriangle, RefreshCw, RotateCcw } from 'lucide-react';
+import { normalizePathname } from '../urlParams';
 
 type Props = {
   children: ReactNode;
@@ -50,7 +51,12 @@ export default class ErrorBoundary extends Component<Props, State> {
   };
 
   private handleReloadHome = () => {
-    window.history.replaceState(null, '', window.location.pathname);
+    try {
+      // `//` pathname 은 프로토콜 상대 URL 로 해석돼 SecurityError — 정규화 후 반영
+      window.history.replaceState(null, '', normalizePathname(window.location.pathname));
+    } catch {
+      // URL 조작이 막혀도 새로고침은 그대로 진행
+    }
     window.location.reload();
   };
 

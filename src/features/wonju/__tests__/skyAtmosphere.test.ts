@@ -15,6 +15,7 @@ import {
   type SkyCacheStorage,
   type SkyAtmosphereData
 } from '../skyAtmosphere';
+import { SKY_RAIN_DROPS } from '../components/SkyBackdrop';
 
 const MIN = 60 * 1000;
 
@@ -296,13 +297,65 @@ describe('skyAtmosphere — 실시간 야구장 하늘 4단계', () => {
       }
     });
 
-    it('style.css 에 빗줄기 애니메이션 · reduced-motion 정지 · pointer-events none 이 있다', () => {
+    it('style.css 에 실제 낙하 빗방울 애니메이션 · reduced-motion 정지 · pointer-events none 이 있다', () => {
       const css = readFileSync('src/style.css', 'utf8');
       expect(css).toContain('.sky-rain');
+      expect(css).toContain('.sky-rain-drop');
       expect(css).toContain('pointer-events: none');
-      expect(css).toContain('@keyframes wgg-sky-rain-a');
-      expect(css).toContain('@keyframes wgg-sky-rain-b');
-      expect(css).toMatch(/prefers-reduced-motion: reduce[\s\S]*\.sky-rain::before[\s\S]*animation: none/);
+      expect(css).toContain('@keyframes wgg-rain-fall');
+      expect(css).toContain('translate3d(-42px, 260px, 0) rotate(12deg)');
+      expect(css).toMatch(/prefers-reduced-motion: reduce[\s\S]*\.sky-rain-drop[\s\S]*animation: none/);
+      // 평행 이동으로 멈춰 보이던 옛 직선 애니메이션은 제거됐다
+      expect(css).not.toContain('wgg-sky-rain-a');
+      expect(css).not.toContain('wgg-sky-rain-b');
+      expect(css).not.toContain('.sky-rain::before');
+      expect(css).not.toContain('.sky-rain::after');
+    });
+
+    it('SKY_RAIN_DROPS — 고정 27개 · 서로 다른 left/delay/duration · 짧은 길이 18~26px', () => {
+      expect(SKY_RAIN_DROPS).toHaveLength(27);
+      expect(new Set(SKY_RAIN_DROPS.map((d) => d.left)).size).toBe(SKY_RAIN_DROPS.length);
+      for (const d of SKY_RAIN_DROPS) {
+        expect(d.left).toBeGreaterThanOrEqual(0);
+        expect(d.left).toBeLessThanOrEqual(100);
+        expect(d.delay).toBeLessThanOrEqual(0);
+        expect(d.delay).toBeGreaterThanOrEqual(-1);
+        expect(d.duration).toBeGreaterThanOrEqual(0.55);
+        expect(d.duration).toBeLessThanOrEqual(0.95);
+        expect(d.length).toBeGreaterThanOrEqual(18);
+        expect(d.length).toBeLessThanOrEqual(26);
+        expect(d.opacity).toBeGreaterThan(0.4);
+        expect(d.opacity).toBeLessThanOrEqual(1);
+      }
+      // 2종류 이상의 duration·length 가 섞여 있어야 또렷하게 다르게 떨어진다
+      expect(new Set(SKY_RAIN_DROPS.map((d) => d.duration)).size).toBeGreaterThan(5);
+      expect(new Set(SKY_RAIN_DROPS.map((d) => d.length)).size).toBeGreaterThan(4);
+      const src = readFileSync('src/features/wonju/components/SkyBackdrop.tsx', 'utf8');
+      expect(src).toContain('{raining && (');
+      expect(src).toContain('SKY_RAIN_DROPS.map');
+      expect(src).toContain('className="sky-rain-drop"');
+    });
+
+    it('밝은 하늘 위 헤더 글자 대비 보강 — sky-header-text-shadow (Chrome + style.css)', () => {
+      const chrome = readFileSync('src/features/wonju/components/Chrome.tsx', 'utf8');
+      const css = readFileSync('src/style.css', 'utf8');
+      expect(chrome).toContain('sky-header-text-shadow');
+      expect(css).toContain('.sky-header-text-shadow');
+      expect(css).toContain('rgba(11, 17, 32, 0.85)');
+      expect(css).toContain('.sky-header-text-shadow button');
+      expect(css).toContain('.sky-header-text-shadow input::placeholder');
+    });
+
+    it('SkyBackdrop — 밤 하늘이 죽지 않게 opacity 0.85/0.95 · 상단 오버레이 투명 · objectPosition 28%/34%', () => {
+      const src = readFileSync('src/features/wonju/components/SkyBackdrop.tsx', 'utf8');
+      expect(src).not.toContain('opacity-55');
+      expect(src).toContain("isNight ? 'opacity-95' : 'opacity-85'");
+      expect(src).toContain("isHeader ? '50% 28%' : '50% 34%'");
+      // 상단~중단(하늘·조명)은 거의 투명, 하단 경계만 #0B1120 페이드
+      expect(src).toContain('rgba(11,17,32,0.04) 0%, rgba(11,17,32,0.16) 48%');
+      expect(src).toContain('rgba(11,17,32,0.08) 0%, rgba(11,17,32,0.22) 48%');
+      // 기존 원칙 유지 — 빗줄기·reduced-motion 은 style.css, 배지 0
+      expect(src).toContain('sky-rain');
     });
   });
 });

@@ -434,10 +434,12 @@ tr.rank-one-row:hover > td.sticky-col {
 }
 
 /* ==========================================================================
-   ⚾ 야구장 하늘 빗줄기 (2026-12-28) — 0KB 순수 CSS · 새 이미지·패키지 0
-   · 대각선 가는 빗줄기 2겹(서로 다른 기울기·간격·굵기·속도)을 빗줄기 선 방향으로
-     평행 이동시켜 끊김 없는 무한 반복 — repeating-linear-gradient 패턴은
-     선 방향 이동에 그대로 불변이라 루프 이음새가 보이지 않는다.
+   ⚾ 야구장 하늘 빗방울 (2026-12-28 · 낙하 애니메이션 수정)
+   · 이전: repeating-linear-gradient(끝없는 직선)을 선 방향과 평행하게 이동 →
+     모든 프레임이 완전히 똑같아져 비가 멈춘 것처럼 보이던 버그.
+   · 지금: SkyBackdrop 이 raining 일 때만 렌더하는 고정 27개 .sky-rain-drop
+     (짧은 빗방울 18~26px · 서로 다른 left·delay·duration·opacity)을
+     @keyframes wgg-rain-fall 로 위 → 아래+왼쪽 대각선으로 떨어뜨린다.
    · pointer-events: none · prefers-reduced-motion: reduce → 움직임 정지
    ========================================================================== */
 .sky-rain {
@@ -455,62 +457,44 @@ tr.rank-one-row:hover > td.sticky-col {
   );
   mask-image: linear-gradient(180deg, #000 0%, rgba(0, 0, 0, 0.9) 48%, rgba(0, 0, 0, 0.4) 82%, transparent 100%);
 }
-.sky-rain::before,
-.sky-rain::after {
-  content: "";
+.sky-rain-drop {
   position: absolute;
-  inset: -340px -24%;
-  background-repeat: repeat;
+  top: -40px;
+  width: 1.5px;
+  border-radius: 9999px;
+  background: linear-gradient(
+    180deg,
+    rgba(214, 234, 255, 0) 0%,
+    rgba(214, 234, 255, 0.85) 38%,
+    rgba(234, 244, 255, 0.96) 100%
+  );
+  transform: rotate(12deg);
+  animation-name: wgg-rain-fall;
+  animation-timing-function: linear;
+  animation-iteration-count: infinite;
   will-change: transform;
 }
-/* 앞줄 — 굵고 빠른 빗줄기 (기울기 10° · 간격 72px · 0.52s) */
-.sky-rain::before {
-  background-image: repeating-linear-gradient(
-    100deg,
-    transparent 0px,
-    transparent 44px,
-    rgba(206, 228, 255, 0.3) 46px,
-    rgba(234, 244, 255, 0.52) 46.6px,
-    rgba(206, 228, 255, 0.3) 47.2px,
-    transparent 49px,
-    transparent 72px
-  );
-  animation: wgg-sky-rain-a 0.52s linear infinite;
-}
-/* 뒷줄 — 가늘고 느린 빗줄기 (기울기 7° · 간격 54px · 0.84s) */
-.sky-rain::after {
-  background-image: repeating-linear-gradient(
-    97deg,
-    transparent 0px,
-    transparent 32px,
-    rgba(190, 218, 252, 0.2) 34px,
-    rgba(214, 232, 255, 0.34) 34.4px,
-    rgba(190, 218, 252, 0.2) 34.8px,
-    transparent 36px,
-    transparent 54px
-  );
-  animation: wgg-sky-rain-b 0.84s linear infinite;
-}
-/* 이동 벡터 = 빗줄기 선 방향(cos θ, sin θ) × k — 패턴이 그대로 겹쳐 이음새 0 */
-@keyframes wgg-sky-rain-a {
-  from {
-    transform: translate3d(0, 0, 0);
+@keyframes wgg-rain-fall {
+  0% {
+    transform: translate3d(0, -40px, 0) rotate(12deg);
   }
-  to {
-    transform: translate3d(-34.7px, 197px, 0);
+  100% {
+    transform: translate3d(-42px, 260px, 0) rotate(12deg);
   }
 }
-@keyframes wgg-sky-rain-b {
-  from {
-    transform: translate3d(0, 0, 0);
-  }
-  to {
-    transform: translate3d(-24.4px, 198.5px, 0);
-  }
+/* 하늘 배경 위 헤더 글자 — 밝은 낮·노을 하늘에서도 또렷하게(대비 보강, 하늘 밝기는 그대로) */
+.sky-header-text-shadow {
+  text-shadow: 0 1px 2px rgba(11, 17, 32, 0.85), 0 0 10px rgba(11, 17, 32, 0.55);
+}
+/* button 은 브라우저 기본값이 text-shadow 를 상속하지 않아 명시적으로 상속 */
+.sky-header-text-shadow button {
+  text-shadow: inherit;
+}
+.sky-header-text-shadow input::placeholder {
+  text-shadow: none;
 }
 @media (prefers-reduced-motion: reduce) {
-  .sky-rain::before,
-  .sky-rain::after {
+  .sky-rain-drop {
     animation: none;
     will-change: auto;
   }

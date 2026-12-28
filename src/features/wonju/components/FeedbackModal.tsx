@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   AlertCircle,
   BarChart3,
+  Bell,
   CheckCircle2,
   Loader2,
   Lock,
@@ -20,12 +21,19 @@ import {
 import {
   ANALYTICS_FETCH_LIMIT,
   AnalyticsApiError,
+  PUSH_TEAM_COUNTS_FALLBACK,
+  buildPushTeamNameLookup,
   fetchAdminAnalytics,
+  fetchPushTeamCounts,
+  mapPushTeamCounts,
   purgeOldAnalytics,
   type AnalyticsErrorKind,
   type AnalyticsRankItem,
   type AnalyticsSummary,
+  type MappedPushTeamCounts,
 } from "../analytics";
+import { getEmblemManifest } from "../dataClient";
+import { loadTeamRankingsOfficial } from "../math/mathData";
 import { BaseballSpinner } from "./BaseballSpinner";
 
 // ============================================================================
@@ -441,6 +449,13 @@ export default function FeedbackModal({ open, onClose }: FeedbackModalProps) {
   const [purgeMessage, setPurgeMessage] = useState<string | null>(null);
   const [purgeError, setPurgeError] = useState<string | null>(null);
 
+  // ── 관리자 전용: 팀별 알림 구독 기기 수(get_push_team_counts) ──
+  const [pushCounts, setPushCounts] = useState<MappedPushTeamCounts | null>(
+    null,
+  );
+  const [pushCountsLoaded, setPushCountsLoaded] = useState(false);
+  const [pushCountsLoading, setPushCountsLoading] = useState(false);
+
   const trimmed = message.trim();
   const length = message.length;
   const tooShort = trimmed.length < MIN_MESSAGE;
@@ -583,6 +598,9 @@ export default function FeedbackModal({ open, onClose }: FeedbackModalProps) {
     setPurging(false);
     setPurgeMessage(null);
     setPurgeError(null);
+    setPushCounts(null);
+    setPushCountsLoaded(false);
+    setPushCountsLoading(false);
   }, []);
 
   // 액세스 토큰을 돌려준다. 만료가 가까우면 refresh_token 으로 한 번 미리 갱신한다.
@@ -677,6 +695,59 @@ export default function FeedbackModal({ open, onClose }: FeedbackModalProps) {
     loadAnalytics,
   ]);
 
+  // 관리자 전용: 팀별 알림 구독 기기 수 — 실패(404·401·403·네트워크)에서는 예외 없이 null.
+  const loadPushCounts = useCallback(async () => {
+    if (!sessionRef.current) return;
+    setPushCountsLoading(true);
+    try {
+      const token = await getFreshAccessToken();
+      if (!token) {
+        if (sessionRef.current) setPushCounts(null);
+        return;
+      }
+      const summary = await fetchPushTeamCounts(token);
+      if (!sessionRef.current) return;
+      if (!summary) {
+        setPushCounts(null);
+        return;
+      }
+      // team_id → 공식 팀명 매핑(최신 공식 팀 랭킹 + 엠블럼 별칭). 실패해도 원본 ID 로 표시.
+      const [officialRanks, emblemManifest] = await Promise.all([
+        loadTeamRankingsOfficial().catch(() => null),
+        getEmblemManifest().catch(() => null),
+      ]);
+      if (!sessionRef.current) return;
+      setPushCounts(
+        mapPushTeamCounts(
+          summary,
+          buildPushTeamNameLookup(officialRanks, emblemManifest),
+        ),
+      );
+    } catch {
+      if (sessionRef.current) setPushCounts(null);
+    } finally {
+      setPushCountsLoaded(true);
+      setPushCountsLoading(false);
+    }
+  }, [getFreshAccessToken]);
+
+  // 관리자 방문 통계 탭을 열 때 팀별 알림 구독 현황도 한 번 불러온다(관리자 세션에서만).
+  useEffect(() => {
+    if (!open || pane !== "list" || !session || adminTab !== "analytics") {
+      return;
+    }
+    if (pushCountsLoading || pushCountsLoaded) return;
+    void loadPushCounts();
+  }, [
+    open,
+    pane,
+    session,
+    adminTab,
+    pushCountsLoaded,
+    pushCountsLoading,
+    loadPushCounts,
+  ]);
+
   const changeAnalyticsDays = (days: AnalyticsRangeDays) => {
     if (analyticsDays === days) return;
     setAnalyticsDays(days);
@@ -692,6 +763,7 @@ export default function FeedbackModal({ open, onClose }: FeedbackModalProps) {
     setPurgeMessage(null);
     setPurgeError(null);
     void loadAnalytics(analyticsDays);
+    void loadPushCounts();
   };
 
   const purgeOld = async () => {
@@ -1695,6 +1767,88 @@ export default function FeedbackModal({ open, onClose }: FeedbackModalProps) {
                         ← 제보 작성
                       </button>
                     </div>
+
+                    {/* ── 관리자 전용: 팀별 알림 구독 기기 수 (개수만 · 개인정보 0) ── */}
+                    <section
+                      className="rounded-xl border border-line bg-card-2 p-3 space-y-2"
+                      data-testid="admin-push-team-counts"
+                      aria-label="팀별 알림 구독 현황"
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <h3 className="text-[12px] font-black text-white inline-flex items-center gap-1.5">
+                          <Bell className="w-3.5 h-3.5 text-brand-soft" />
+                          팀별 알림 구독 현황
+                        </h3>
+                        {pushCounts && (
+                          <span
+                            data-testid="push-team-total"
+                            className="shrink-0 text-[11.5px] font-mono font-bold tabular-nums text-brand-soft"
+                          >
+                            총 {pushCounts.totalDevices.toLocaleString()}대
+                          </span>
+                        )}
+                      </div>
+
+                      {!pushCounts &&
+                        (pushCountsLoading || !pushCountsLoaded) && (
+                          <p className="text-[12px] text-ink-3 inline-flex items-center gap-1.5">
+                            <BaseballSpinner size={14} />
+                            알림 구독 현황 불러오는 중...
+                          </p>
+                        )}
+
+                      {!pushCountsLoading &&
+                        pushCountsLoaded &&
+                        !pushCounts && (
+                          <p
+                            data-testid="push-team-fallback"
+                            className="text-[12px] text-ink-3 leading-relaxed"
+                          >
+                            {PUSH_TEAM_COUNTS_FALLBACK}
+                          </p>
+                        )}
+
+                      {pushCounts && (
+                        <>
+                          {pushCounts.teams.length === 0 ? (
+                            <p
+                              data-testid="push-team-empty"
+                              className="text-[12px] text-ink-3 leading-relaxed"
+                            >
+                              {pushCounts.totalDevices === 0
+                                ? "아직 알림 구독 기기가 없어요."
+                                : "팀을 선택한 구독 기기가 없어요."}
+                            </p>
+                          ) : (
+                            <ul
+                              className="flex flex-wrap gap-1.5"
+                              data-testid="push-team-list"
+                              aria-label={pushCounts.line}
+                            >
+                              {pushCounts.teams.map((t) => (
+                                <li
+                                  key={t.teamId}
+                                  data-testid="push-team-item"
+                                  className="inline-flex items-center gap-1 max-w-full rounded-lg border border-line bg-canvas px-2 py-1 text-[12px] leading-tight"
+                                >
+                                  <span className="truncate font-bold text-white">
+                                    {t.teamName}
+                                  </span>
+                                  <span className="shrink-0 font-mono font-bold tabular-nums text-brand-soft">
+                                    {t.devices.toLocaleString()}대
+                                  </span>
+                                </li>
+                              ))}
+                            </ul>
+                          )}
+                          <p className="text-[11px] text-ink-3 leading-relaxed">
+                            구독 주소·개인정보 없이 팀별 기기 수만
+                            집계해요. 1대가 북원·영서 2팀을 구독하면 팀별
+                            합계가 총 기기 수보다 클 수 있어요.
+                          </p>
+                        </>
+                      )}
+                    </section>
 
                     {analyticsLoading && !analytics && (
                       <div className="rounded-xl border border-line bg-card-2 px-4 py-8 text-center text-xs text-ink-2 inline-flex w-full items-center justify-center gap-2">

@@ -101,6 +101,106 @@ grant execute on function public.push_sub_delete(text) to anon, authenticated;
 
 ---
 
+## 1-1단계 — 관리자 전용 팀별 알림 구독 현황 RPC (`get_push_team_counts`)
+
+관리자 화면(`🔒 관리자` → 로그인 → **`방문 통계`** 탭) 맨 위에 **팀별 알림 구독 기기 수** 카드(`WOLVES 8대 · 노블레스 5대` · 상단 `총 N대`)를 표시합니다.
+
+- **관리자만 조회**: `authenticated` 역할이면서 JWT 이메일이 운영자 계정(`<ADMIN_EMAIL>`)과 정확히 같을 때만 허용합니다. 그 외에는 `raise exception 'forbidden'`.
+- **개인정보 0건**: 반환은 `jsonb` `{ "total_devices": number, "teams": [{ "team_id": text, "devices": number }] }` 뿐이며, **`endpoint` · `p256dh` · `auth` 는 절대 반환하지 않습니다.**
+- `push_subscriptions` 테이블(위 1단계)과 관리자 계정(`docs/feedback-supabase-setup.md` 「관리자 계정 만들기」)이 먼저 있어야 합니다.
+- 프론트엔드(`analytics.ts` → `FeedbackModal.tsx`)는 관리자 로그인 세션의 액세스 토큰으로만 `POST /rest/v1/rpc/get_push_team_counts` 를 호출합니다(일반 방문자 화면 `anon` 노출 0건). RPC 가 아직 없거나(404) 권한 거부(401/403)이면 모달은 깨지지 않고 `팀별 구독 집계 SQL 실행 후 표시됩니다` 1줄만 보입니다.
+
+### SQL — Supabase SQL Editor 에 붙여넣고 **Run**
+
+`<ADMIN_EMAIL>` 자리에는 `docs/feedback-supabase-setup.md` 의 관리자 RLS SQL 에 넣은 **같은 관리자 이메일**을 적습니다. (저장소 문서에는 개인 이메일을 적지 않습니다.)
+
+```sql
+-- ============================================================
+-- WONJU.GG 관리자 전용 — 팀별 알림 구독 기기 수 집계 RPC
+--   · authenticated + 관리자 이메일(<ADMIN_EMAIL>)만 실행 가능 (그 외 'forbidden')
+--   · 반환: jsonb { total_devices, teams: [{ team_id, devices }] } — 개수만!
+--   · endpoint / p256dh / auth 등 구독 주소·키는 절대 반환하지 않는다.
+--   · push_subscriptions 테이블(1단계)과 관리자 계정이 먼저 있어야 한다.
+-- ============================================================
+create or replace function public.get_push_team_counts()
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = public, pg_temp
+as $$
+declare
+  v_total bigint;
+  v_teams jsonb;
+begin
+  if auth.role() is distinct from 'authenticated' then
+    raise exception 'forbidden';
+  end if;
+  if (auth.jwt() ->> 'email') is distinct from '<ADMIN_EMAIL>' then
+    raise exception 'forbidden';
+  end if;
+
+  select count(*)::bigint
+    into v_total
+    from public.push_subscriptions;
+
+  select coalesce(
+           jsonb_agg(
+             jsonb_build_object('team_id', t.team_id, 'devices', t.devices)
+             order by t.devices desc, t.team_id
+           ),
+           '[]'::jsonb
+         )
+    into v_teams
+    from (
+      select btrim(x) as team_id,
+             count(distinct s.id)::bigint as devices
+        from public.push_subscriptions s
+        cross join lateral unnest(s.team_ids) as x
+       where btrim(x) <> ''
+       group by btrim(x)
+    ) t;
+
+  return jsonb_build_object('total_devices', v_total, 'teams', v_teams);
+end;
+$$;
+
+revoke all on function public.get_push_team_counts() from public, anon;
+grant execute on function public.get_push_team_counts() to authenticated;
+```
+
+> ℹ️ `push_subscriptions` 는 RLS·권한으로 `anon`·`authenticated` 직접 SELECT 가 막혀 있으므로, `security definer` 함수가 **집계 개수만** 돌려줍니다. `set search_path = public, pg_temp` 로 search_path 주입을 막고, 실행 권한은 `authenticated` 에만 부여합니다.
+> ℹ️ 한 기기가 북원 1팀 + 영서 1팀(최대 2팀)을 구독하면 두 팀에 모두 잡히므로 **팀별 `devices` 합계가 `total_devices` 보다 클 수 있습니다.**
+
+### 확인 (같은 SQL Editor)
+
+```sql
+-- 권한: anon 은 EXECUTE 불가(false), authenticated 는 가능(true) 이어야 정상
+select
+  has_function_privilege('anon', 'public.get_push_team_counts()', 'EXECUTE')          as anon_exec,  -- false
+  has_function_privilege('authenticated', 'public.get_push_team_counts()', 'EXECUTE') as auth_exec; -- true
+```
+
+```bash
+# anon(공개 키)으로 호출 — 반드시 거부(401/403 · 42501 permission denied)되어야 정상
+curl -i -X POST "$VITE_SUPABASE_URL/rest/v1/rpc/get_push_team_counts" \
+  -H "apikey: $VITE_SUPABASE_ANON_KEY" \
+  -H "Authorization: Bearer $VITE_SUPABASE_ANON_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{}'
+```
+
+SQL 실행 후 https://wonju-gg.github.io/ → **`기록 정정·의견` → `🔒 관리자` → 로그인 → `방문 통계`** 탭을 열면
+카드 상단에 `총 N대` 와 팀별 `WOLVES 8대 · 노블레스 5대` 가 보입니다.
+
+### 문제가 생기면 (팀별 알림 구독 현황)
+
+- **`팀별 구독 집계 SQL 실행 후 표시됩니다`**: 위 1-1단계 SQL 이 아직 실행되지 않았거나(404), 로그인 계정 이메일이 `<ADMIN_EMAIL>` 과 다르거나(403 `forbidden`), 토큰이 만료된 경우입니다. SQL 의 이메일을 확인하고 다시 로그인하세요.
+- **`아직 알림 구독 기기가 없어요`**: `push_subscriptions` 행이 0개일 때 정상입니다. 앱 `★ 내 팀` 에서 알림을 켜면 집계됩니다.
+- **팀명이 숫자 ID 로 보여요**: 최신 공식 팀 랭킹(`team_rankings_official.json`)·로고 매핑(`emblems/manifest.json`)에 없는 `team_id` 입니다. 팀명 매핑은 자동으로 보완되며, 없는 팀은 ID 그대로 표시합니다.
+
+---
+
 ## 2단계 — VAPID 키 발급 + Secrets 등록 (약 1분)
 
 1) **키 발급** (내 컴퓨터 터미널에서 1줄 · 결과는 한 번만 보관):
@@ -192,3 +292,4 @@ python3 scripts/send_web_push.py
 | 알림 켜기 | 같은 모달 하단 스위치 → 저장 | 브라우저 권한 → `/sw.js` 등록 → 푸시 구독 → `push_sub_upsert` 로 endpoint·키·team_ids 저장 |
 | 발송 | `scripts/send_web_push.py` (**매주 화·금 09:00**) | `push_subscriptions` 전부 읽기(service_role) → 그 주 토(영서)·일(북원) 내 팀 경기 **일정 안내**만 Web Push 로 전송(결과 알림 없음 · `1루(홈)`/`3루(원정)` 표기) · 시즌 중(3~12월) 휴식 주는 `이번 주 경기 없음` 안내 · 비시즌(1~2월) 미발송 |
 | 끄기 | 스위치 끄고 저장 | `push_sub_delete` + 브라우저 구독 해제 |
+| 구독 현황 | 앱 `🔒 관리자` → `방문 통계` 탭 | 액세스 토큰으로 `get_push_team_counts` 호출 → **팀별 구독 기기 수 · 총 구독 기기 수**(개수만 · endpoint/키/개인정보 0) |

@@ -15,6 +15,8 @@
 //   · 비밀번호 · service_role 키 · 관리자 이메일 · 토큰은 코드에 하드코딩하지 않는다.
 // ============================================================================
 
+import { normalizeTeamKey, type EmblemManifest } from "./schedule";
+
 export type AnalyticsEventType = "tab" | "player" | "team" | "search" | "client_error";
 
 export type AnalyticsErrorKind =
@@ -582,4 +584,275 @@ export async function purgeOldAnalytics(
     if (Number.isFinite(total)) return total;
   }
   return null;
+}
+
+// ── 관리자 전용: 팀별 알림 구독 기기 수 (get_push_team_counts) ──────────────
+//   · push_subscriptions 의 team_ids 를 unnest 해 팀별 구독 기기 수만 집계한다.
+//   · endpoint · p256dh · auth 등 구독 주소·키와 개인정보는 절대 주고받지 않는다.
+//   · 관리자 로그인 액세스 토큰 + authenticated 역할 JWT 로만 호출한다(anon 불가).
+//   · 404(RPC 미실행) · 401 · 403 · 5xx · 네트워크 · 비정상 응답 → 조용히 null
+//     (모달은 깨지지 않고 「팀별 구독 집계 SQL 실행 후 표시됩니다」 1줄만 표시).
+
+/** RPC 이름 — docs/web-push-supabase-setup.md 「1-1단계 관리자 전용 팀별 알림 구독 현황」 */
+export const PUSH_TEAM_COUNTS_RPC = "get_push_team_counts";
+/** RPC 미실행·권한 없음 등으로 집계를 못 불러왔을 때 관리자 화면에 보이는 1줄 안내 */
+export const PUSH_TEAM_COUNTS_FALLBACK = "팀별 구독 집계 SQL 실행 후 표시됩니다";
+const PUSH_TEAM_COUNTS_TIMEOUT_MS = 4000;
+const PUSH_TEAM_ID_MAX_LEN = 80;
+const PUSH_TEAM_NAME_MAX_LEN = 40;
+
+export type PushTeamCountRow = {
+  team_id: string;
+  devices: number;
+};
+
+export type PushTeamCountsSummary = {
+  total_devices: number;
+  teams: PushTeamCountRow[];
+};
+
+export type PushTeamNameLookup = {
+  byClubId: Map<string, string>;
+  byNameKey: Map<string, string>;
+};
+
+export type MappedPushTeamCount = {
+  teamId: string;
+  teamName: string;
+  devices: number;
+};
+
+export type MappedPushTeamCounts = {
+  totalDevices: number;
+  teams: MappedPushTeamCount[];
+  /** `WOLVES 8대 · 노블레스 5대` 요약 1줄 */
+  line: string;
+};
+
+function cleanTeamText(value: unknown): string {
+  return String(value ?? "")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+/**
+ * RPC 응답(unknown)을 팀별 구독 기기 수 요약으로 정규화한다.
+ *  · 객체가 아니거나(total_devices 없음 · teams 배열 없음) 비정상이면 null.
+ *  · team_id 가 빈 문자열·80자 초과, devices 가 양의 유한수가 아니면 해당 항목만 버린다.
+ *  · 같은 team_id 는 합산하고, devices 내림차순(같으면 team_id 오름차순)으로 정렬한다.
+ *  · team_id·devices 외의 필드(endpoint · p256dh · auth 등)는 절대 남기지 않는다.
+ */
+export function normalizePushTeamCounts(
+  raw: unknown
+): PushTeamCountsSummary | null {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
+  const r = raw as Record<string, unknown>;
+  if (
+    r.total_devices === null ||
+    r.total_devices === undefined ||
+    r.total_devices === ""
+  ) {
+    return null;
+  }
+  const totalRaw =
+    typeof r.total_devices === "number"
+      ? r.total_devices
+      : Number(r.total_devices);
+  if (!Number.isFinite(totalRaw) || totalRaw < 0) return null;
+  if (!Array.isArray(r.teams)) return null;
+
+  const merged = new Map<string, number>();
+  for (const item of r.teams) {
+    if (!item || typeof item !== "object" || Array.isArray(item)) continue;
+    const row = item as Record<string, unknown>;
+    const teamId = typeof row.team_id === "string" ? row.team_id.trim() : "";
+    if (!teamId || teamId.length > PUSH_TEAM_ID_MAX_LEN) continue;
+    const devRaw =
+      typeof row.devices === "number" ? row.devices : Number(row.devices);
+    if (!Number.isFinite(devRaw) || devRaw <= 0) continue;
+    const devices = Math.round(devRaw);
+    if (devices <= 0) continue;
+    merged.set(teamId, (merged.get(teamId) ?? 0) + devices);
+  }
+
+  const teams: PushTeamCountRow[] = [...merged.entries()]
+    .map(([team_id, devices]) => ({ team_id, devices }))
+    .sort(
+      (a, b) => b.devices - a.devices || a.team_id.localeCompare(b.team_id, "ko")
+    );
+
+  return { total_devices: Math.round(totalRaw), teams };
+}
+
+/**
+ * team_id → 보기 좋은 팀명 매핑표를 만든다.
+ *  · 1순위: 최신 시즌 공식 팀 랭킹(team_rankings_official.json)의 club_id → team (예: 3085 → WOLVES)
+ *  · 2순위: 엠블럼 매니페스트(emblems/manifest.json)의 과거 팀명·약칭 별칭(원주만도사회인야구단 → WOLVES)
+ *  · 팀명으로 저장된 team_id 도 정규화 키로 같은 팀명에 매핑한다.
+ */
+export function buildPushTeamNameLookup(
+  officialRanks: unknown,
+  manifest: EmblemManifest | null
+): PushTeamNameLookup {
+  const byClubId = new Map<string, string>();
+  const byNameKey = new Map<string, string>();
+
+  const rankData = officialRanks as {
+    offense?: unknown;
+    defense?: unknown;
+  } | null;
+  const off = Array.isArray(rankData?.offense)
+    ? (rankData!.offense as Record<string, unknown>[])
+    : [];
+  const def = Array.isArray(rankData?.defense)
+    ? (rankData!.defense as Record<string, unknown>[])
+    : [];
+  let latestSeason = 0;
+  for (const row of [...off, ...def]) {
+    const season = Number(row?.season);
+    if (Number.isFinite(season) && season > latestSeason) latestSeason = season;
+  }
+  if (latestSeason > 0) {
+    for (const row of [...off, ...def]) {
+      if (Number(row?.season) !== latestSeason) continue;
+      const clubId = cleanTeamText(row?.club_id);
+      const teamName = cleanTeamText(row?.team);
+      if (!teamName) continue;
+      if (clubId && !byClubId.has(clubId)) byClubId.set(clubId, teamName);
+      const key = normalizeTeamKey(teamName);
+      if (key && !byNameKey.has(key)) byNameKey.set(key, teamName);
+    }
+  }
+
+  if (manifest && manifest.clubs) {
+    for (const [clubId, club] of Object.entries(manifest.clubs)) {
+      const canonical =
+        byClubId.get(clubId) ||
+        cleanTeamText(club.name) ||
+        cleanTeamText(club.names?.[0]) ||
+        clubId;
+      if (clubId && !byClubId.has(clubId)) byClubId.set(clubId, canonical);
+      for (const alias of [club.name, ...(club.names ?? [])]) {
+        const key = normalizeTeamKey(cleanTeamText(alias));
+        if (key && !byNameKey.has(key)) byNameKey.set(key, canonical);
+      }
+    }
+  }
+
+  return { byClubId, byNameKey };
+}
+
+function resolvePushTeamName(
+  teamId: string,
+  lookup: PushTeamNameLookup
+): string {
+  const id = cleanTeamText(teamId);
+  if (!id) return "";
+  const byId = lookup.byClubId.get(id);
+  if (byId) return byId;
+  const byName = lookup.byNameKey.get(normalizeTeamKey(id));
+  if (byName) return byName;
+  return id.length > PUSH_TEAM_NAME_MAX_LEN
+    ? `${id.slice(0, PUSH_TEAM_NAME_MAX_LEN - 1)}…`
+    : id;
+}
+
+/**
+ * 집계 요약을 팀명 매핑 + 내림차순 정렬로 바꾼다.
+ *  · 같은 팀으로 매핑된 행(예: club_id `3085` 와 팀명 `WOLVES`)은 하나로 합산한다.
+ *  · line 은 `WOLVES 8대 · 노블레스 5대` 형태의 요약 1줄.
+ */
+export function mapPushTeamCounts(
+  summary: PushTeamCountsSummary,
+  lookup: PushTeamNameLookup
+): MappedPushTeamCounts {
+  const merged = new Map<string, MappedPushTeamCount>();
+  for (const row of summary.teams) {
+    const teamName = resolvePushTeamName(row.team_id, lookup) || row.team_id;
+    const key = normalizeTeamKey(teamName) || row.team_id;
+    const existing = merged.get(key);
+    if (existing) {
+      existing.devices += row.devices;
+    } else {
+      merged.set(key, { teamId: row.team_id, teamName, devices: row.devices });
+    }
+  }
+  const teams = [...merged.values()].sort(
+    (a, b) => b.devices - a.devices || a.teamName.localeCompare(b.teamName, "ko")
+  );
+  const line = teams
+    .map((t) => `${t.teamName} ${t.devices.toLocaleString()}대`)
+    .join(" · ");
+  return { totalDevices: summary.total_devices, teams, line };
+}
+
+export interface FetchPushTeamCountsDeps {
+  baseUrl?: string;
+  apikey?: string;
+  fetchImpl?: typeof fetch;
+  timeoutMs?: number;
+}
+
+/**
+ * 관리자 전용 — 팀별 알림 구독 기기 수 RPC 호출.
+ *  · POST {SUPABASE_URL}/rest/v1/rpc/get_push_team_counts · body `{}`
+ *  · Authorization: Bearer <관리자 액세스 토큰>, apikey: anon 공개 키
+ *  · 어떤 실패(404 · 401 · 403 · 5xx · 네트워크 · 타임아웃 · 비정상 응답)에서도
+ *    예외를 던지지 않고 null 을 돌려준다 → UI 는 1줄 안내만 표시.
+ */
+export async function fetchPushTeamCounts(
+  accessToken: string,
+  deps: FetchPushTeamCountsDeps = {}
+): Promise<PushTeamCountsSummary | null> {
+  const baseUrl = (deps.baseUrl ?? SUPABASE_URL).trim().replace(/\/+$/, "");
+  const apikey = (deps.apikey ?? SUPABASE_ANON_KEY).trim();
+  const token = String(accessToken ?? "").trim();
+  if (!baseUrl || !apikey || !token) return null;
+  const fetchImpl = deps.fetchImpl ?? (typeof fetch === "function" ? fetch : null);
+  if (!fetchImpl) return null;
+
+  const timeoutMs =
+    typeof deps.timeoutMs === "number" &&
+    Number.isFinite(deps.timeoutMs) &&
+    deps.timeoutMs > 0
+      ? deps.timeoutMs
+      : PUSH_TEAM_COUNTS_TIMEOUT_MS;
+
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    let signal: AbortSignal | undefined;
+    if (typeof AbortController === "function") {
+      const controller = new AbortController();
+      signal = controller.signal;
+      timer = setTimeout(() => {
+        try {
+          controller.abort();
+        } catch {
+          // ignore
+        }
+      }, timeoutMs);
+    }
+    const res = await fetchImpl(
+      `${baseUrl}/rest/v1/rpc/${PUSH_TEAM_COUNTS_RPC}`,
+      {
+        method: "POST",
+        headers: {
+          apikey,
+          Authorization: `Bearer ${token}`,
+          "Content-Type": "application/json",
+          Accept: "application/json",
+        },
+        body: "{}",
+        signal,
+        cache: "no-store",
+      }
+    );
+    if (!res || !res.ok) return null;
+    const json: unknown = await res.json().catch(() => null);
+    return normalizePushTeamCounts(json);
+  } catch {
+    return null;
+  } finally {
+    if (timer !== undefined) clearTimeout(timer);
+  }
 }

@@ -203,7 +203,7 @@ export function AppHeader({
       <div
         data-testid="header-sky-block"
         data-sky-header={showSky ? 'true' : 'false'}
-        className={showSky ? 'relative isolate overflow-hidden' : undefined}
+        className={showSky ? 'relative isolate overflow-hidden sky-header-text-shadow' : undefined}
       >
       {showSky && <SkyBackdrop phase={sky.phase} raining={sky.raining} variant="header" />}
       {/* 1단: 상단 스트립 */}

@@ -11,6 +11,8 @@ import { useEffect, useState } from 'react';
 import { loadGymLeadersData } from './dataClient';
 
 export type GymLeagueId = 'bukwon' | 'yeongseo';
+export type GymLeagueFilter = GymLeagueId | 'all';
+const GYM_LEAGUE_ORDER: GymLeagueId[] = ['bukwon', 'yeongseo'];
 export type GymDangerLevel = 'tight' | 'close' | 'safe';
 export type GymPlayerType = 'BATTER' | 'PITCHER';
 
@@ -181,19 +183,56 @@ export function getTopMatchups(gyms: GymRecord[], n = 4): GymRecord[] {
     .slice(0, n);
 }
 
-/** 현재 타이틀(1위 — 공동 1위 포함)을 하나 이상 보유한 선수 ID 집합. */
-export function getCrownHolderIds(data: GymLeadersData | null): Set<string> {
-  const ids = new Set<string>();
-  if (!data) return ids;
-  for (const league of ['bukwon', 'yeongseo'] as const) {
+/**
+ * 선수 ID → 현재 타이틀(1위 — 공동 1위 포함)을 가진 리그 목록(`['bukwon']` · `['yeongseo']` · 둘 다).
+ * 리그별 왕관 색상(북원 = 로얄 골드 · 영서 = 아이스 블루)을 그리기 위한 기본 매핑이다.
+ */
+export function getCrownLeaguesByPlayer(data: GymLeadersData | null): Map<string, GymLeagueId[]> {
+  const map = new Map<string, GymLeagueId[]>();
+  if (!data) return map;
+  for (const league of GYM_LEAGUE_ORDER) {
     for (const g of data.leagues?.[league]?.gyms || []) {
-      if (g.champion?.playerId) ids.add(g.champion.playerId);
-      for (const co of g.coChampions || []) {
-        if (co?.playerId) ids.add(co.playerId);
+      const holders = [g.champion, ...(g.coChampions || [])];
+      for (const holder of holders) {
+        const playerId = holder?.playerId;
+        if (!playerId) continue;
+        const owned = map.get(playerId) || [];
+        if (!owned.includes(league)) {
+          owned.push(league);
+          map.set(playerId, owned);
+        }
       }
     }
   }
+  return map;
+}
+
+/**
+ * 현재 타이틀(1위 — 공동 1위 포함)을 하나 이상 보유한 선수 ID 집합.
+ * `league` 를 주면 그 리그 타이틀만 센다(기본 `'all'` = 북원 + 영서).
+ */
+export function getCrownHolderIds(data: GymLeadersData | null, league: GymLeagueFilter = 'all'): Set<string> {
+  const ids = new Set<string>();
+  if (!data) return ids;
+  for (const [playerId, leagues] of getCrownLeaguesByPlayer(data)) {
+    if (league === 'all' || leagues.includes(league)) ids.add(playerId);
+  }
   return ids;
+}
+
+/** 랭킹 표 리그 필터 문자열(북원리그/영서리그/전체 리그) → 타이틀 리그 필터. */
+export function crownLeagueFromFilter(filter: string | null | undefined): GymLeagueFilter {
+  const value = String(filter || '').trim();
+  if (value === '북원리그' || value === '북원' || value === 'bukwon') return 'bukwon';
+  if (value === '영서리그' || value === '영서' || value === 'yeongseo') return 'yeongseo';
+  return 'all';
+}
+
+/** 왕관 툴팁 — 리그별 타이틀명 (예: `2026 북원 타이틀 홀더 (1위)`). */
+export function crownTooltip(seasonLabel: string, league: GymLeagueFilter = 'all'): string {
+  if (league === 'bukwon') return `${seasonLabel} 북원 타이틀 홀더 (1위)`;
+  if (league === 'yeongseo') return `${seasonLabel} 영서 타이틀 홀더 (1위)`;
+  return `${seasonLabel} 타이틀 홀더 (1위)`;
 }
 
 /** 선수 1명의 현재 타이틀 상태 — 1위 배지와 2위 칩. */

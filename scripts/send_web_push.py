@@ -4,6 +4,9 @@
   · 알림은 오직 '내 팀 경기 일정 안내'만 보냅니다(경기 결과 알림 없음).
   · 기본 발송: 매주 금요일 09:00 (KST) — 그 주의 토요일 영서 · 일요일 북원 내 팀 경기 일정.
       날짜 · 시간 · 태장 2·3·4구장 · 1루(홈)/3루(원정) · 상대 팀
+  · 시즌 중(3~11월) 휴식 주: 이번 주말 예정 경기가 0건이거나 내 팀 경기만 0건이면
+      `⚾ {팀명} 이번 주 경기 없음` 안내를 보냅니다.
+  · 비시즌(12~2월): 발송 0건으로 조용히 종료합니다.
   · 더그아웃 기준(확정): 홈팀(말공) = 1루 · 원정팀(초공) = 3루.
   · 비밀키는 환경변수에서만 읽습니다(코드·문서·깃에 절대 하드코딩하지 않습니다).
       SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY,
@@ -27,8 +30,13 @@ from typing import Any
 KST = timezone(timedelta(hours=9))
 ROOT = Path(__file__).resolve().parent.parent
 SCHEDULE_PATH = ROOT / "public" / "data" / "games" / "schedule_upcoming.json"
+TEAM_RANKINGS_PATH = ROOT / "public" / "data" / "team_rankings_official.json"
+CLUBS_PATH = ROOT / "public" / "data" / "games" / "clubs.json"
 SITE_URL = "https://wonju-gg.github.io/"
 SCHEDULE_URL = f"{SITE_URL}?view=schedule"
+# 시즌 중(3~11월) · 비시즌(12~2월)
+SEASON_MONTHS = range(3, 12)
+NO_TEAM_NAME = "내 팀"
 
 STADIUM_LABEL = {
     "태장2구장": "태장 2구장",
@@ -96,6 +104,97 @@ def weekend_dates(friday: date) -> tuple[str, str]:
     sat = friday + timedelta(days=1)
     sun = friday + timedelta(days=2)
     return sat.strftime("%Y-%m-%d"), sun.strftime("%Y-%m-%d")
+
+
+def weekend_in_season(friday: date) -> bool:
+    """대상 금요일 또는 그 주말(토·일) 중 하나라도 3~11월이면 시즌 중."""
+    sat = friday + timedelta(days=1)
+    sun = friday + timedelta(days=2)
+    return any(d.month in SEASON_MONTHS for d in (friday, sat, sun))
+
+
+def load_team_names() -> dict[str, str]:
+    """구독 team_ids(club_id 또는 팀명) → 표시 팀명 매핑.
+
+    1) 최신 시즌 공식 팀 랭킹(`team_rankings_official.json`)의 팀명을 우선 사용한다
+       (사이트 표기와 동일 — 예: 3085 → WOLVES).
+    2) `clubs.json`의 club_id · latest_name · names_seen 별칭을 보조 매핑으로 더한다.
+    3) 어느 쪽에도 없으면 호출부에서 `"내 팀"`으로 폴백한다.
+    """
+    index: dict[str, str] = {}
+    try:
+        ranks = json.loads(TEAM_RANKINGS_PATH.read_text(encoding="utf-8"))
+        rows = ranks.get("offense") if isinstance(ranks, dict) else None
+        if isinstance(rows, list):
+            seasons = [int(r.get("season") or 0) for r in rows if isinstance(r, dict)]
+            latest = max(seasons, default=0)
+            for r in rows:
+                if not isinstance(r, dict) or int(r.get("season") or 0) != latest:
+                    continue
+                cid = str(r.get("club_id") or "").strip()
+                name = str(r.get("team") or "").strip()
+                if cid and name:
+                    index[cid] = name
+    except Exception:
+        pass
+    try:
+        clubs = json.loads(CLUBS_PATH.read_text(encoding="utf-8"))
+        items = clubs.items() if isinstance(clubs, dict) else []
+        for key, info in items:
+            if not isinstance(info, dict):
+                continue
+            cid = str(info.get("club_id") or key).strip()
+            latest = str(info.get("latest_name") or "").strip()
+            display = index.get(cid) or latest
+            if not display:
+                continue
+            if cid:
+                index.setdefault(cid, display)
+            for alias in [latest, *(info.get("names_seen") or [])]:
+                a = str(alias or "").strip()
+                if a:
+                    index.setdefault(a, display)
+    except Exception:
+        pass
+    return index
+
+
+def resolve_team_name(team_id: str, team_names: dict[str, str] | None) -> str | None:
+    tid = str(team_id or "").strip()
+    if not tid or not team_names:
+        return None
+    name = team_names.get(tid)
+    return name if name else None
+
+
+def build_no_game_notification(
+    team_ids: list[str],
+    sat: str,
+    sun: str,
+    team_names: dict[str, str] | None = None,
+) -> dict[str, str]:
+    """시즌 중 휴식 주 '이번 주 경기 없음' 알림 1건.
+
+    · 단일 팀: `⚾ {팀명} 이번 주 경기 없음` (매핑 불가면 `⚾ 내 팀 이번 주 경기 없음`)
+    · 복수 팀: `⚾ 이번 주 내 팀 경기 없음`
+    · 본문: `3월 13일 (토)·3월 14일 (일) 예정된 경기가 없어요. 푹 쉬세요!`
+    """
+    names: list[str] = []
+    for tid in team_ids:
+        name = resolve_team_name(tid, team_names) or NO_TEAM_NAME
+        if name not in names:
+            names.append(name)
+    if len(names) == 1:
+        title = f"⚾ {names[0]} 이번 주 경기 없음"
+    else:
+        title = "⚾ 이번 주 내 팀 경기 없음"
+    return {
+        "title": title,
+        "body": f"{date_label(sat)}·{date_label(sun)} 예정된 경기가 없어요. 푹 쉬세요!",
+        "url": SCHEDULE_URL,
+        "tag": f"wonju-gg-weekend-none-{sat}",
+        "icon": "/icons/icon-192.png",
+    }
 
 
 def is_weekend_target(game: dict[str, Any], sat: str, sun: str) -> bool:
@@ -216,7 +315,7 @@ def send_one(
         return True
 
 
-def main() -> int:
+def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="WONJU.GG 내 팀 주말 경기 일정 Web Push (금요일 09:00)")
     parser.add_argument(
         "--friday",
@@ -224,21 +323,26 @@ def main() -> int:
         help="기준 금요일 날짜 YYYY-MM-DD (기본: 오늘 KST — 금요일 09:00 배치)",
     )
     parser.add_argument("--dry-run", action="store_true", help="발송 없이 대상만 출력")
-    args = parser.parse_args()
+    args = parser.parse_args(argv)
 
     now = datetime.now(KST)
     friday = parse_iso_date(args.friday) if args.friday else now.date()
     if not friday:
         raise SystemExit("--friday 날짜 형식은 YYYY-MM-DD 입니다.")
     sat, sun = weekend_dates(friday)
+    in_season = weekend_in_season(friday)
+    season_label = "시즌 중(3~11월)" if in_season else "비시즌(12~2월)"
     all_games = load_games()
     games = [g for g in all_games if is_weekend_target(g, sat, sun)]
 
     if args.dry_run:
         print(
             f"[dry-run] 금요일 {friday.isoformat()} 09:00 배치 · 대상 주말 "
-            f"토(영서) {sat} · 일(북원) {sun} · 예정 경기 {len(games)}건"
+            f"토(영서) {sat} · 일(북원) {sun} · 예정 경기 {len(games)}건 · {season_label}"
         )
+        if not in_season:
+            print("  (비시즌 12~2월 — 실제 배치에서는 발송 0건으로 조용히 종료)")
+            return 0
         for g in games:
             home_id = str(g.get("home_club_id") or g.get("home") or "")
             away_id = str(g.get("away_club_id") or g.get("away") or "")
@@ -247,12 +351,17 @@ def main() -> int:
                 if hit:
                     name, opponent, dugout = hit
                     print(f"  - {name}: {game_line(g, name, opponent, dugout)}")
+        preview = build_no_game_notification([""], sat, sun)
         if not games:
-            print("  (대상 주말에 예정 경기가 없습니다 — 실제 배치에서는 발송 0건으로 조용히 종료)")
+            print("  (시즌 중 휴식 주 — 예정 경기 0건: 구독 기기 전체에 '이번 주 경기 없음' 알림 발송)")
+            print(f"  · 알림 예시 — 제목: {preview['title']} / 본문: {preview['body']}")
+        else:
+            print("  · 이번 주말 경기가 없는 팀 구독자에게는 '이번 주 경기 없음' 안내가 발송됩니다")
+            print(f"  · 경기 없음 알림 예시 — 제목: {preview['title']} / 본문: {preview['body']}")
         return 0
 
-    if not games:
-        print(f"주말 {sat}(토·영서) / {sun}(일·북원) 예정 경기 0건 → 발송 없음")
+    if not in_season:
+        print(f"비시즌(12~2월) 주말 {sat}(토·영서) / {sun}(일·북원) → 발송 0건 · 조용히 종료")
         return 0
 
     base_url = env("SUPABASE_URL").rstrip("/")
@@ -260,8 +369,10 @@ def main() -> int:
     vapid_private_key = env("VAPID_PRIVATE_KEY")
     subject = env("VAPID_SUBJECT")
 
+    team_names = load_team_names()
     subscriptions = fetch_subscriptions(base_url, service_key)
     sent = 0
+    no_game_sent = 0
     skipped = 0
     for row in subscriptions:
         endpoint = str(row.get("endpoint") or "")
@@ -271,10 +382,15 @@ def main() -> int:
         if not endpoint or not p256dh or not auth or not isinstance(team_ids, list):
             skipped += 1
             continue
-        payload = build_notification(games, [str(t) for t in team_ids])
-        if not payload:
+        tids = [str(t).strip() for t in team_ids if str(t or "").strip()]
+        if not tids:
             skipped += 1
             continue
+        payload = build_notification(games, tids)
+        is_no_game = False
+        if not payload:
+            payload = build_no_game_notification(tids, sat, sun, team_names)
+            is_no_game = True
         ok = send_one(
             {"endpoint": endpoint, "keys": {"p256dh": p256dh, "auth": auth}},
             payload,
@@ -283,9 +399,14 @@ def main() -> int:
         )
         if ok:
             sent += 1
+            if is_no_game:
+                no_game_sent += 1
         else:
             delete_stale(endpoint, base_url, service_key)
-    print(f"일정 알림 발송 완료: {sent}건 · 대상 아님/만료 정리: {skipped}건 (구독 {len(subscriptions)}개)")
+    print(
+        f"일정 알림 발송 완료: {sent}건 (경기 없음 안내 {no_game_sent}건 포함) · "
+        f"대상 아님/만료 정리: {skipped}건 (구독 {len(subscriptions)}개)"
+    )
     return 0
 
 

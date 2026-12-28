@@ -6,6 +6,7 @@ import {
   ChevronLeft,
   ChevronRight,
   ChevronUp,
+  Crown,
   Flag,
   HelpCircle,
   Info,
@@ -33,7 +34,13 @@ import { TierChangeBadge, useTierSnapshot } from './TierChangeBadge';
 import { computeTierChange } from '../tierSnapshot';
 import ScheduleHomeCard from './ScheduleHomeCard';
 import MyTeamsHomeSection from './MyTeamsHomeSection';
-import { getCrownHolderIds, useGymLeaders } from '../gymLeaders';
+import {
+  crownLeagueFromFilter,
+  crownTooltip,
+  getCrownLeaguesByPlayer,
+  useGymLeaders,
+  type GymLeagueId
+} from '../gymLeaders';
 import { CustomSelectSheet } from './CustomSelectSheet';
 import {
   ArchetypeChip,
@@ -416,22 +423,58 @@ function LeaderboardView({
     note: r.league
   }));
 
-  // 타이틀 홀더(1위) 👑 미니 마크 — 최신 시즌을 보고 있을 때만 표시한다
+  // 타이틀 홀더(1위) 왕관 — 최신 시즌을 보고 있을 때만 표시한다.
+  // · 선택 리그(북원/영서)의 타이틀만 그린다(영서 전용 홀더가 북원 필터에 뜨지 않게).
+  // · 북원 = 로얄 골드 왕관 / 영서 = 아이스 블루 왕관 · 통합('all') 뷰는 보유 리그별로 나란히.
   const { data: gymLeadersData } = useGymLeaders();
-  const crownHolderIds = useMemo(
-    () => (gymLeadersData && period === topSeasonLabel ? getCrownHolderIds(gymLeadersData) : new Set<string>()),
-    [gymLeadersData, period, topSeasonLabel]
-  );
-  const crownMark = (playerId: string) =>
-    crownHolderIds.has(playerId) ? (
+  const crownLeague = crownLeagueFromFilter(leagueFilter);
+  const crownLeaguesByPlayer = useMemo(() => {
+    const filtered = new Map<string, GymLeagueId[]>();
+    if (!gymLeadersData || period !== topSeasonLabel) return filtered;
+    for (const [playerId, leagues] of getCrownLeaguesByPlayer(gymLeadersData)) {
+      const keep = crownLeague === 'all' ? leagues : leagues.filter((lg) => lg === crownLeague);
+      if (keep.length > 0) filtered.set(playerId, keep);
+    }
+    return filtered;
+  }, [gymLeadersData, period, topSeasonLabel, crownLeague, leagueFilter]);
+  const crownMark = (playerId: string, size: 'sm' | 'md' = 'sm') => {
+    const leagues = crownLeaguesByPlayer.get(playerId);
+    if (!leagues || leagues.length === 0) return null;
+    const iconClass = size === 'md' ? 'w-3.5 h-3.5' : 'w-3 h-3';
+    return (
       <span
-        title={`${topSeasonLabel} 타이틀 홀더 (1위)`}
-        aria-label="타이틀 홀더"
-        className="shrink-0 text-[12px] leading-none"
+        data-testid="title-crowns"
+        data-crown-leagues={leagues.join(' ')}
+        className="inline-flex items-center gap-0.5 shrink-0 align-middle"
       >
-        👑
+        {leagues.map((lg) =>
+          lg === 'bukwon' ? (
+            <span
+              key={lg}
+              data-crown-league="bukwon"
+              title={crownTooltip(topSeasonLabel, 'bukwon')}
+              aria-label={`${topSeasonLabel} 북원 타이틀 홀더 (1위)`}
+              role="img"
+              className="inline-flex text-[#FACC15]"
+            >
+              <Crown className={`${iconClass} fill-[#FACC15]/25`} strokeWidth={2.25} aria-hidden="true" />
+            </span>
+          ) : (
+            <span
+              key={lg}
+              data-crown-league="yeongseo"
+              title={crownTooltip(topSeasonLabel, 'yeongseo')}
+              aria-label={`${topSeasonLabel} 영서 타이틀 홀더 (1위)`}
+              role="img"
+              className="inline-flex text-[#38BDF8]"
+            >
+              <Crown className={`${iconClass} fill-[#38BDF8]/25`} strokeWidth={2.25} aria-hidden="true" />
+            </span>
+          )
+        )}
       </span>
-    ) : null;
+    );
+  };
 
   // 평균자책 1위 배지(2026-12-27): 예전에는 era_eligible(규정이닝 + 1/2 이상 등판) 투수 전원에게 붙어
   // 영서 투수 8명이 모두 수상자처럼 보였다. 실제 방어율상은 '요건을 채운 투수 중 정규리그 평균자책 1위'이므로
@@ -817,7 +860,7 @@ function LeaderboardView({
               </div>
             </section>
 
-            {/* 👑 시즌 타이틀 — TOP 4 바로 아래 슬림 카드 (북원/영서 · 16개 타이틀) */}
+            {/* 시즌 타이틀 — TOP 4 바로 아래 슬림 카드 (북원/영서 · 16개 타이틀) */}
             <GymLeadersHomeCard openPlayerProfile={openPlayerProfile} />
 
             {/* 🏅 2027+ 월간 MVP — 시즌 타이틀 바로 아래 접이식 스트립 (2027년 3월 개막 전에는 대기 상태) */}
@@ -1803,15 +1846,7 @@ function LeaderboardView({
                             <div className="min-w-0">
                               <h3 className="text-base font-black text-white group-hover:text-brand-soft truncate transition-colors">
                                 {player.name}
-                                {crownHolderIds.has(player.id) && (
-                                  <span
-                                    title={`${topSeasonLabel} 타이틀 홀더 (1위)`}
-                                    aria-label="타이틀 홀더"
-                                    className="ml-1 align-middle text-[13px] leading-none"
-                                  >
-                                    👑
-                                  </span>
-                                )}
+                                {crownMark(player.id, 'md')}
                               </h3>
                               <div className="mt-1 flex flex-wrap items-center gap-1">
                                 <ArchetypeChip type={positionTab} stats={stats} />

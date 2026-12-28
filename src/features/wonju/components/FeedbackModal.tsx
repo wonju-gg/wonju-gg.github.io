@@ -26,6 +26,7 @@ import {
   type AnalyticsRankItem,
   type AnalyticsSummary,
 } from "../analytics";
+import { BaseballSpinner } from "./BaseballSpinner";
 
 // ============================================================================
 // 「기록 정정·의견 보내기」 — 익명 · 비공개 제보함 (Supabase REST INSERT 전용)
@@ -1474,7 +1475,7 @@ export default function FeedbackModal({ open, onClose }: FeedbackModalProps) {
 
                 {loadingRows && !rows && (
                   <div className="rounded-xl border border-line bg-card-2 px-4 py-8 text-center text-xs text-ink-2 inline-flex w-full items-center justify-center gap-2">
-                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                    <BaseballSpinner size={14} />
                     불러오는 중...
                   </div>
                 )}
@@ -1697,7 +1698,7 @@ export default function FeedbackModal({ open, onClose }: FeedbackModalProps) {
 
                     {analyticsLoading && !analytics && (
                       <div className="rounded-xl border border-line bg-card-2 px-4 py-8 text-center text-xs text-ink-2 inline-flex w-full items-center justify-center gap-2">
-                        <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                        <BaseballSpinner size={14} />
                         방문 통계 불러오는 중...
                       </div>
                     )}

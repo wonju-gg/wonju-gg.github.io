@@ -24,6 +24,7 @@ import {
 import { normalizeTeamKey, type EmblemManifest } from '../schedule';
 import { TeamEmblem } from './ScheduleGameCard';
 import { useDialogA11y } from './Shared';
+import { BaseballSpinner } from './BaseballSpinner';
 
 // ============================================================================
 // ★ 내 팀 선택 모달 — 북원 | 영서 로고 그리드에서 복수 선택(이중 등록 지원)
@@ -323,7 +324,8 @@ export default function MyTeamsModal({
         {/* 로고 그리드 */}
         <div className="flex-1 min-h-0 overflow-y-auto px-4 sm:px-5 py-3">
           {loadingChoices && choices.length === 0 ? (
-            <div className="py-10 text-center text-sm text-ink-2" role="status">
+            <div className="py-10 inline-flex w-full items-center justify-center gap-2 text-sm text-ink-2" role="status">
+              <BaseballSpinner size={16} />
               팀 목록을 불러오는 중...
             </div>
           ) : filtered.length === 0 ? (

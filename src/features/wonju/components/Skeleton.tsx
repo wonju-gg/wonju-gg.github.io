@@ -1,15 +1,22 @@
 import type { ReactNode } from 'react';
+import { BaseballSpinner } from './BaseballSpinner';
 
 /** 다크 네이비 쉬머 스켈레톤 기본 블록 (prefers-reduced-motion 존중은 style.css 에서 처리) */
 export function Skeleton({ className = '' }: { className?: string }) {
   return <div aria-hidden="true" className={`skeleton-shimmer rounded-lg ${className}`} />;
 }
 
-function SkeletonStatus({ text }: { text: string }) {
+/** 로딩 상태 1줄 — 28px 직구 야구공 스피너(잔상 2줄) + 라벨 (스크린리더 role=status) */
+export function SkeletonStatus({ text }: { text: string }) {
   return (
-    <span role="status" className="sr-only">
-      {text}
-    </span>
+    <div
+      role="status"
+      data-testid="skeleton-loading-status"
+      className="flex items-center gap-2.5 text-xs text-ink-3"
+    >
+      <BaseballSpinner size={28} showTrails />
+      <span className="min-w-0">{text}</span>
+    </div>
   );
 }
 
@@ -141,7 +148,7 @@ export function RecordsSkeleton({ label = '역대 시즌 기록을 불러오는 
       <SkeletonStatus text={label} />
       <div className="rounded-xl border border-line/70 bg-card p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
         <div className="space-y-2">
-          <p className="text-sm font-bold text-white">{label}</p>
+          <p className="text-sm font-bold text-white">역대 시즌 기록</p>
           <p className="text-xs text-ink-2">시즌별 순위표를 준비하고 있습니다.</p>
         </div>
         <div className="flex gap-2">
@@ -222,6 +229,7 @@ export function ViewSkeleton({ variant }: { variant?: string }) {
   } else {
     body = (
       <>
+        <SkeletonStatus text="화면을 불러오는 중..." />
         <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
           <Skeleton className="h-28 rounded-xl" />
           <Skeleton className="h-28 rounded-xl" />
@@ -237,7 +245,6 @@ export function ViewSkeleton({ variant }: { variant?: string }) {
       aria-busy="true"
       data-testid="view-skeleton"
     >
-      <SkeletonStatus text="화면을 불러오는 중..." />
       <div className="space-y-4">
         <Skeleton className="h-16 sm:h-20 rounded-2xl" />
         <div className="flex flex-wrap gap-2">

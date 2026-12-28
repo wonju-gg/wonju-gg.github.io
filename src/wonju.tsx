@@ -388,60 +388,43 @@ export default function App() {
       </ErrorBoundary>
 
       <footer className="border-t border-line/80 bg-canvas/85 mt-8 sm:mt-10">
-        <div className="max-w-[1500px] mx-auto px-3 sm:px-4 py-4 space-y-2 text-[11px] text-ink-3 text-center">
-          <div className="flex flex-col sm:flex-row flex-wrap items-center justify-center gap-x-1.5 gap-y-0.5">
-            <span className="whitespace-nowrap">WONJU.GG · 북원리그 2부 · 영서리그 3부</span>
+        {/* 초슬림 3줄형 푸터(2026-12-28): ① 브랜드·리그·조회수 ② 비공식 기록실·출처·기준일 ③ 의견·홈 화면에 추가 */}
+        <div className="max-w-[1500px] mx-auto px-3 sm:px-4 py-3.5 space-y-1.5 text-[11px] text-ink-3 text-center">
+          {/* 1줄: WONJU.GG · 북원·영서리그 · 오늘 / 누적 조회수 */}
+          <div
+            data-testid="footer-brand-line"
+            className="flex flex-wrap items-center justify-center gap-x-1.5 gap-y-1 text-[11px] text-ink-3"
+          >
+            <span className="whitespace-nowrap">WONJU.GG · 북원·영서리그</span>
+            <span aria-hidden="true" className="text-ink-3/60">·</span>
+            <DailyHitsBadge className="inline-flex" />
           </div>
-          <div className="flex flex-wrap items-center justify-center gap-x-3 gap-y-2">
-            {/* 모바일에서는 상단 헤더 대신 여기서 TODAY/ALL 조회수를 보여준다 */}
-            <DailyHitsBadge className="inline-flex sm:hidden" />
-            <span className="font-mono text-ink-3 tabular-nums">
-              {lastUpdated ? `최근 업데이트 ${lastUpdated.slice(0, 10)}` : '정적 기록 엔진'}
-            </span>
-          </div>
-          {/* 모바일(<sm): 구분자 `·` 를 숨기고 항목마다 한 줄로 중앙 정렬 — 줄 앞/줄 끝에 `·` 가 매달리지 않는다.
-              sm+ : 한 줄에 `·` 구분자로 이어 붙이고, 폭이 모자라면 항목 단위로만 줄바꿈한다. */}
+          {/* 2줄: 비공식 기록실 · 출처 게임원 (정규리그 범위 · 기준일) — 모바일은 괄호 앞에서 깔끔하게 줄바꿈 */}
           <p
             data-testid="footer-credit-line"
-            className="text-[11px] text-ink-3/85 leading-relaxed text-center max-w-2xl mx-auto flex flex-col sm:flex-row sm:flex-wrap items-center justify-center gap-y-0.5 sm:gap-x-1.5"
+            className="text-[11px] text-ink-3/85 leading-relaxed text-center max-w-2xl mx-auto flex flex-wrap items-center justify-center gap-x-1 gap-y-0.5"
           >
-            <span className="whitespace-nowrap">원주시야구소프트볼협회 비공식 기록실</span>
-            <span aria-hidden="true" className="hidden sm:inline text-ink-3/60">·</span>
-            <span className="whitespace-nowrap">출처: 게임원 공개 기록</span>
-            <span aria-hidden="true" className="hidden sm:inline text-ink-3/60">·</span>
+            <span className="whitespace-nowrap">비공식 기록실 · 출처 게임원</span>
+            <span className="whitespace-nowrap">
+              ({seasonSpanLabel} 정규리그{formatBasisDate(lastUpdated) ? ` · ${formatBasisDate(lastUpdated)} 기준` : ''})
+            </span>
+          </p>
+          {/* 3줄: [기록 정정·의견] · [홈 화면에 추가] — 버튼·이벤트·PWA 설치 시트 기존 그대로 */}
+          <div
+            data-testid="footer-actions-line"
+            className="flex flex-wrap items-center justify-center gap-x-1.5 gap-y-0.5 text-[11px]"
+          >
             <button
               type="button"
               onClick={openFeedbackModal}
               data-testid="footer-feedback-link"
               className="whitespace-nowrap -mx-1 px-1 rounded-md font-bold text-brand-soft underline underline-offset-2 decoration-brand/70 hover:text-white transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gold/70"
             >
-              기록 정정·의견 보내기
+              기록 정정·의견
             </button>
-            <span className="sm:inline-flex sm:items-center sm:gap-1.5">
-              <span aria-hidden="true" className="hidden sm:inline text-ink-3/60">
-                ·
-              </span>
-              <FooterInstallButton />
-            </span>
-          </p>
-          {/* 기준일 줄: `·` 구분자는 한 줄에 여유 있게 들어가는 md+ 에서만 보여 준다(그 아래 폭에선 숨김 + 항목별 한 줄). */}
-          <p
-            data-testid="footer-official-basis"
-            className="text-[11px] text-ink-3/80 leading-relaxed text-center max-w-3xl mx-auto flex flex-col md:flex-row md:flex-wrap items-center justify-center gap-y-0.5 md:gap-x-1.5"
-          >
-            <span className="whitespace-nowrap">
-              <strong className="font-bold text-amber-200/85">집계 기준</strong> = 원주시 정규리그 공식 시즌표 {seasonSpanLabel}
-            </span>
-            <span className="whitespace-nowrap">(2010 제외 · 몰수 제외)</span>
-            <span aria-hidden="true" className="hidden md:inline text-ink-3/60">·</span>
-            <span className="whitespace-nowrap">포스트시즌(2011~2026)은 별도 표기</span>
-            {formatBasisDate(lastUpdated) ? (
-              <>
-                <span aria-hidden="true" className="hidden md:inline text-ink-3/60">·</span>
-                <span className="whitespace-nowrap">기준일 {formatBasisDate(lastUpdated)}</span>
-              </>
-            ) : null}
-          </p>
+            <span aria-hidden="true" className="text-ink-3/60">·</span>
+            <FooterInstallButton />
+          </div>
         </div>
       </footer>
 

@@ -522,3 +522,98 @@ SQL 실행 후 https://wonju-gg.github.io/ 에서 **`기록 정정·의견 보�
 - **집계가 `최신 5,000건 기준 집계`로 표시돼요**: 최근 N일 기록이 5,000건을 넘었다는 뜻이며, 최신 5,000건만으로 집계합니다. `90일 지난 기록 정리` 로 오래된 기록을 줄이거나 기간을 7일로 좁혀 보세요.
 - **SQL 로 직접 정리(선택)**: `delete from public.analytics_events where created_at < now() - interval '90 days';`
 - **전체 삭제(선택)**: `truncate table public.analytics_events;`
+
+---
+
+## 선택: 공개 인기 검색어 RPC(`get_popular_players`) — 랭킹 홈 「🔥 인기」 칩 실시간 연동
+
+랭킹 홈 검색창 아래 **`🔥 인기` 칩**을 `analytics_events` 의 실제 선수 조회(`event_type = 'player'`)를
+최근 14일 집계한 **TOP 6** 으로 바꿔 줍니다. (기본값: 최근 14일 · 최대 6명)
+
+- 프론트엔드(`src/features/wonju/popularPlayers.ts`)는 Supabase 가 설정된 실서비스 빌드에서만,
+  **익명 `anon` 키로 `POST /rest/v1/rpc/get_popular_players` (`{ p_days: 14, p_limit: 6 }`) 만** 호출합니다.
+  응답은 `Array<{ player_id: string; hits: number }>` — **원본 로그·검색어 텍스트·시간·개인정보는 나가지 않습니다.**
+- **`sessionStorage` 10분 캐시(`wgg:popular-players:v1`)** 로 새로고침·탭 이동 시 중복 호출 0회.
+  실패(404 RPC 미생성 · 401/403 · 네트워크 · 타임아웃 · 비정상 응답)는 **콘솔 에러 없이 조용히 무시**하고,
+  실패는 캐시하지 않습니다.
+- 클릭 인기 선수가 먼저 앞에 오고, 데이터에 없거나 모자란 칸은 기존 성적 추천 칩(`buildFeaturedSearchChips`)으로
+  자동 폴백합니다(최대 6개 · 같은 선수 중복 0). RPC 가 아직 없어도 사이트는 그대로 동작합니다.
+- 로컬 개발(`import.meta.env.DEV`) 에서는 호출하지 않습니다.
+- 이 SQL 은 위의 **`analytics_events` 테이블 SQL** 을 이미 실행한 상태를 전제로 합니다.
+
+### 1) SQL Editor 에 붙여넣을 전체 SQL
+
+**SQL Editor → New query** 에 아래 SQL 전체를 붙여넣고 **Run**.
+
+```sql
+-- ============================================================
+-- WONJU.GG 공개 인기 선수 RPC — get_popular_players
+--   · anon/authenticated: EXECUTE 만 허용 (analytics_events 원본 SELECT 는 그대로 차단)
+--   · 반환: 최근 N일 선수 조회(event_type='player') player_id · hits 만
+--   · 보안 하드닝: security definer + search_path = public, pg_temp
+--                 p_days 1..30 · p_limit 1..10 강제
+-- ============================================================
+create or replace function public.get_popular_players(
+  p_days int default 14,
+  p_limit int default 6
+)
+returns table (
+  player_id text,
+  hits bigint
+)
+language sql
+stable
+security definer
+set search_path = public, pg_temp
+as $$
+  select
+    e.target_key as player_id,
+    count(*)::bigint as hits
+  from public.analytics_events e
+  where e.event_type = 'player'
+    and e.created_at >= now() - make_interval(days => greatest(1, least(coalesce(p_days, 14), 30)))
+    and e.target_key is not null
+    and length(e.target_key) between 1 and 120
+  group by e.target_key
+  order by count(*) desc, max(e.created_at) desc
+  limit greatest(1, least(coalesce(p_limit, 6), 10));
+$$;
+
+revoke all on function public.get_popular_players(int, int) from public;
+grant execute on function public.get_popular_players(int, int) to anon, authenticated;
+```
+
+> ℹ️ `security definer` 로 함수 소유자(관리자) 권한으로 집계하므로 `anon` 이 `analytics_events` 원본을
+> 읽지 못해도(RLS·권한 차단 유지) 선수 ID·클릭 수 집계만 돌려줍니다. `set search_path = public, pg_temp` 와
+> `p_days` 1..30 · `p_limit` 1..10 제한으로 임의 기간 대량 조회·search_path 주입을 막습니다.
+
+### 2) 확인 (터미널 · 같은 SQL Editor)
+
+```bash
+# 200 + JSON 배열(최대 6건 · { player_id, hits } 만) 이면 정상
+curl -s -i -X POST "$VITE_SUPABASE_URL/rest/v1/rpc/get_popular_players" \
+  -H "apikey: $VITE_SUPABASE_ANON_KEY" \
+  -H "Authorization: Bearer $VITE_SUPABASE_ANON_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{"p_days":14,"p_limit":6}'
+```
+
+```sql
+-- 함수 권한: anon/authenticated EXECUTE 가능(true) 이어야 정상
+select
+  has_function_privilege('anon', 'public.get_popular_players(int,int)', 'EXECUTE')          as anon_exec,   -- true
+  has_function_privilege('authenticated', 'public.get_popular_players(int,int)', 'EXECUTE') as auth_exec;   -- true
+```
+
+### 3) 확인
+
+SQL 실행 후 https://wonju-gg.github.io/ 랭킹 홈을 새로고침하면 `🔥 인기` 칩 앞쪽에 실제 클릭이 많은 선수가 나타납니다.
+(조회가 쌓이기 전에는 기존 성적 추천 칩 그대로 · 10분 캐시 후 갱신)
+
+### 문제가 생기면 (인기 검색어)
+
+- **칩이 그대로 성적 추천처럼 보여요**: 아직 14일 안에 `event_type='player'` 조회가 없거나, RPC 가 `404` 일 수 있습니다. 위 2) `curl` 로 상태를 확인하세요.
+- **`404` / `PGRST202` (Could not find the function)**: 위 1) SQL 이 실행되지 않았습니다. SQL Editor 에서 전체를 실행하세요.
+- **`401` / `403` / `42501 permission denied for function`**: `grant execute on function public.get_popular_players(int, int) to anon, authenticated;` 가 실행됐는지 확인하세요.
+- **`401` / `403` (Invalid API key)**: `.env.local` · GitHub Secrets 의 `VITE_SUPABASE_ANON_KEY` 가 `anon`(public) 키인지 확인하세요.
+- **바로 반영되지 않아요**: 브라우저 탭 `sessionStorage` 의 `wgg:popular-players:v1` 10분 캐시 때문입니다. 새 탭을 열거나 10분 뒤 새로고침하세요.

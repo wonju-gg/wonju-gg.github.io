@@ -23,6 +23,7 @@ import { LEAGUE_FILTER_OPTIONS } from './constants';
 import { getLatestSeason } from './season';
 import { isKnownQueryKey, isValidSeasonValue, isValidSortKey, LOCAL_QUERY_KEYS, VIEW_LOCAL_QUERY_KEYS } from './urlParams';
 import { setAnalyticsView, trackPlayerView, trackSearch, trackTabView } from './analytics';
+import { loadPopularPlayers, mergeFeaturedSearchChips, type PopularPlayer } from './popularPlayers';
 import { useWonjuData } from './useWonjuData';
 import { getMyTeams } from './myTeams';
 import {
@@ -574,6 +575,18 @@ export function useWonjuPage() {
   const setProfileTab = useCallback((tab: ProfileTabId) => setProfileTabState(tab), []);
   const [pinnedTeam, setPinnedTeamState] = useState<string | null>(() => loadPinnedTeam());
   const [recentTeams, setRecentTeams] = useState<string[]>(() => loadRecentTeams());
+  // 「🔥 인기」 실시간 인기 선수 — Supabase 공개 집계 RPC(최근 14일 TOP 6 · sessionStorage 10분 캐시).
+  // 조용히 비동기 로드하고, 실패·미설정·DEV → [] 라서 기존 성적 추천 칩이 그대로 보인다(UI 블로킹 0ms).
+  const [popularPlayers, setPopularPlayers] = useState<PopularPlayer[]>([]);
+  useEffect(() => {
+    let alive = true;
+    void loadPopularPlayers().then((list) => {
+      if (alive && list.length > 0) setPopularPlayers(list);
+    });
+    return () => {
+      alive = false;
+    };
+  }, []);
   // 팀 전력 기본 선택: URL 팀 → 고정(★) 팀 → ★ 내 팀 첫 번째 팀(사용자가 따로 고르지 않았을 때)
   const [selectedTeam, setSelectedTeamState] = useState(
     initialUrl.current.team || loadPinnedTeam() || getMyTeams()[0]?.name || ''
@@ -1680,6 +1693,15 @@ export function useWonjuPage() {
 
   const quickSeasons = useMemo(() => seasonOptions.slice(0, 4), [seasonOptions]);
 
+  // 「🔥 인기」 검색어 칩 — 기존 성적 추천 칩을 폴백으로 두고, 실제 클릭 인기 선수를 앞에 병합(최대 6개).
+  const fallbackFeaturedChips = useMemo(
+    () => buildFeaturedSearchChips(topHighlights, allPlayers),
+    [topHighlights, allPlayers]
+  );
+  const featuredSearchChips = useMemo(
+    () => mergeFeaturedSearchChips(fallbackFeaturedChips, popularPlayers, allPlayers),
+    [fallbackFeaturedChips, popularPlayers, allPlayers]
+  );
 
   return {
     batters,
@@ -1757,7 +1779,7 @@ export function useWonjuPage() {
     pinnedTeam,
     recentTeams,
     togglePinTeam,
-    featuredSearchChips: useMemo(() => buildFeaturedSearchChips(topHighlights, allPlayers), [topHighlights, allPlayers]),
+    featuredSearchChips,
     relatedSearchChips: useMemo(
       () => buildRelatedSearchChips(searchResults[0] || selectedPlayer || null, allPlayers, mlInsights),
       [searchResults, selectedPlayer, allPlayers, mlInsights]

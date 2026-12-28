@@ -8,6 +8,7 @@ import ErrorBoundary from './features/wonju/components/ErrorBoundary';
 import FeedbackFab, { openFeedbackModal } from './features/wonju/components/FeedbackFab';
 import InstallAppPrompt, { FooterInstallButton } from './features/wonju/components/InstallAppPrompt';
 import { ViewSkeleton } from './features/wonju/components/Skeleton';
+import { BaseballSpinner } from './features/wonju/components/BaseballSpinner';
 import MyTeamsModal from './features/wonju/components/MyTeamsModal';
 import { useMyTeams } from './features/wonju/myTeams';
 
@@ -155,11 +156,20 @@ export default function App() {
     return (
       <main className="min-h-screen bg-canvas flex items-center justify-center px-6">
         <section className="max-w-md w-full bg-card rounded-xl p-8 text-center">
-          <div className="w-12 h-12 rounded-xl bg-brand/15 border border-brand/35 flex items-center justify-center mx-auto mb-4">
-            <Trophy className="w-6 h-6 text-brand-soft" />
-          </div>
+          {dataStatus === 'loading' ? (
+            <div
+              data-testid="boot-fastball-spinner"
+              className="flex items-center justify-center mx-auto mb-4 h-12"
+            >
+              <BaseballSpinner size={44} showTrails />
+            </div>
+          ) : (
+            <div className="w-12 h-12 rounded-xl bg-brand/15 border border-brand/35 flex items-center justify-center mx-auto mb-4">
+              <Trophy className="w-6 h-6 text-brand-soft" />
+            </div>
+          )}
           <h1 className="text-xl font-black text-white">
-            {dataStatus === 'loading' ? 'WONJU.GG 데이터 불러오는 중' : '등록된 기록이 아직 없습니다'}
+            {dataStatus === 'loading' ? 'WONJU.GG 불러오는 중...' : '등록된 기록이 아직 없습니다'}
           </h1>
           <p className="mt-2 text-xs text-ink-2">
             {dataStatus === 'loading'

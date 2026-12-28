@@ -26,7 +26,9 @@ self.addEventListener('push', (event) => {
   const options = {
     body: body,
     icon: (payload && payload.icon) || '/icons/icon-192.png',
-    badge: (payload && payload.badge) || '/icons/icon-192.png',
+    // 안드로이드 상태바 배지 = 알파 마스크(단색 실루엣) — 투명 배경 + 흰 야구공 실루엣(96×96)
+    // (불투명 icon-192.png 를 주면 상태바에 꽉 찬 흰 네모가 뜬다)
+    badge: (payload && payload.badge) || '/icons/badge-96.png',
     tag: (payload && payload.tag) || 'wonju-gg-game',
     renotify: true,
     data: { url: url }

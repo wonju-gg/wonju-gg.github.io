@@ -134,6 +134,20 @@ export function AppHeader({
   const searchInputRef = useRef<HTMLInputElement>(null);
   const suppressSearchOpenRef = useRef(false);
 
+  // 모바일(<640px)은 우측 ★ 내 팀 버튼 때문에 검색창이 좁아져 긴 플레이스홀더가 .GG 배지와 겹친다.
+  // 640px 미만에서는 짧은 플레이스홀더('선수·팀 검색')를 쓰고 .GG 배지는 숨긴다 — sm+ 는 기존 그대로.
+  const [searchIsNarrow, setSearchIsNarrow] = useState(() => {
+    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return false;
+    return window.matchMedia('(max-width: 639px)').matches;
+  });
+  useEffect(() => {
+    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return;
+    const mq = window.matchMedia('(max-width: 639px)');
+    const onChange = () => setSearchIsNarrow(mq.matches);
+    mq.addEventListener('change', onChange);
+    return () => mq.removeEventListener('change', onChange);
+  }, []);
+
   // 검색 패널(드롭다운)이 열려 있을 때 Escape 로 즉시 닫고 검색창으로 포커스를 돌려준다.
   // (다른 모달의 Escape 닫기와 키보드 동작을 맞춘다 — Esc 후 포커스 복귀가 다시 패널을 열지 않도록 1회 억제)
   useEffect(() => {
@@ -284,8 +298,8 @@ export function AppHeader({
                 onOpenPlayer(first.id, first.type);
                 onSearchOpenChange(false);
               }}
-              placeholder="선수 이름, 팀 검색..."
-              className="w-full h-11 sm:h-12 bg-card-2 border border-line/80 focus:border-gold/70 focus:ring-2 focus:ring-gold/15 rounded-xl pl-10 sm:pl-11 pr-16 sm:pr-20 text-sm text-white placeholder:text-ink-3 outline-none transition-colors"
+              placeholder={searchIsNarrow ? '선수·팀 검색' : '선수 이름, 팀 검색...'}
+              className="w-full h-11 sm:h-12 bg-card-2 border border-line/80 focus:border-gold/70 focus:ring-2 focus:ring-gold/15 rounded-xl pl-10 sm:pl-11 pr-10 sm:pr-20 text-sm text-white placeholder:text-ink-3 outline-none transition-colors"
             />
             {searchQuery ? (
               <button
@@ -296,7 +310,7 @@ export function AppHeader({
                 <X className="w-4 h-4" />
               </button>
             ) : (
-              <span className="absolute right-3.5 sm:right-4 top-1/2 -translate-y-1/2 text-xs sm:text-sm font-bold text-gold/90 pointer-events-none tracking-tight">
+              <span className="hidden sm:block absolute right-3.5 sm:right-4 top-1/2 -translate-y-1/2 text-xs sm:text-sm font-bold text-gold/90 pointer-events-none tracking-tight">
                 .GG
               </span>
             )}

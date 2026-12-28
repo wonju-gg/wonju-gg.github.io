@@ -3,9 +3,8 @@ import { MapPin } from 'lucide-react';
 import { loadStadiums, type StadiumSummary } from '../../math/mathData';
 import { AccordionSection } from '../AccordionSection';
 
-/** 비교 대상은 태장 1~4구장만 — 우산·민사고·옛 구장 표기는 절대 섞지 않는다 */
+/** 비교 대상은 현재 운영 중인 태장 2~4구장만 — 우산·민사고·옛 구장·운영하지 않는 태장 1구장 표기는 절대 섞지 않는다 */
 const STADIUM_KEYS = [
-  { key: '태장1구장', label: '태장 1구장' },
   { key: '태장2구장', label: '태장 2구장' },
   { key: '태장3구장', label: '태장 3구장' },
   { key: '태장4구장', label: '태장 4구장' }
@@ -36,7 +35,7 @@ const BADGE_TONE_CLS: Record<BadgeTone, string> = {
 
 const isNum = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
 
-/** 4구장 중 최댓값을 가진 구장 키 (실측 1위만 배지·강조) */
+/** 3구장(운영 중) 중 최댓값을 가진 구장 키 (실측 1위만 배지·강조) */
 function leaderOf(rows: { key: string; value: number | null }[]): string | null {
   let best: string | null = null;
   let bestVal = -Infinity;
@@ -52,7 +51,7 @@ function leaderOf(rows: { key: string; value: number | null }[]): string | null 
 
 const fmtSigned = (v: number) => `${v > 0 ? '+' : ''}${v.toFixed(1)}%`;
 
-/** 역대 기록실 — 태장 1~4구장 비교 (파크 팩터) 보드 — 기본 접힘 요약 스트립 */
+/** 역대 기록실 — 태장 2~4구장 비교 (파크 팩터) 보드 — 기본 접힘 요약 스트립 */
 export function RecordsStadiumCompare() {
   const [stadiums, setStadiums] = useState<Record<string, StadiumSummary> | null>(null);
   const [loaded, setLoaded] = useState(false);
@@ -89,7 +88,7 @@ export function RecordsStadiumCompare() {
     }).filter((v): v is NonNullable<typeof v> => v !== null);
     if (base.length < 2) return [];
 
-    // 파크 팩터: 4구장 평균 7이닝 환산 득점 = 100 (이닝이 짧은 콜드 경기 왜곡을 걷어낸 비교)
+    // 파크 팩터: 운영 중인 3구장(태장 2~4구장) 평균 7이닝 환산 득점 = 100 (이닝이 짧은 콜드 경기 왜곡을 걷어낸 비교)
     const runsVals = base.map((b) => b.runs7).filter(isNum);
     const meanRuns = runsVals.length > 0 ? runsVals.reduce((a, b) => a + b, 0) / runsVals.length : null;
 
@@ -178,7 +177,7 @@ export function RecordsStadiumCompare() {
 
   if (loaded && rows.length === 0) return null;
 
-  // 접혀 있어도 4구장 파크 팩터가 한눈에: "PF 98·99·105·97 · 3구장 타자 친화"
+  // 접혀 있어도 3구장 파크 팩터가 한눈에: "PF 99·105·97 · 3구장 타자 친화"
   const topStadium = rows.find((r) => r.isTop)?.label.replace('태장 ', '') || '';
   const pfSummary = !loaded
     ? '구장별 기록을 불러오는 중...'
@@ -188,15 +187,15 @@ export function RecordsStadiumCompare() {
 
   return (
     <AccordionSection
-      title="태장 1~4구장 비교 (파크 팩터)"
+      title="태장 2~4구장 비교 (파크 팩터)"
       icon={<MapPin className="w-4 h-4 text-amber-300" />}
       summary={pfSummary}
       open={stadiumOpen}
       onOpenChange={setStadiumOpen}
-      ariaLabel="태장 1~4구장 비교 (파크 팩터)"
+      ariaLabel="태장 2~4구장 비교 (파크 팩터)"
       testId="stadium-compare"
     >
-      <p className="pb-3 text-[11px] sm:text-xs text-ink-3">파크 팩터 100 = 4구장 평균 · 높을수록 타자에게 유리</p>
+      <p className="pb-3 text-[11px] sm:text-xs text-ink-3">파크 팩터 100 = 태장 2~4구장 평균 · 높을수록 타자에게 유리</p>
 
       {!loaded ? (
         <div className="h-40 rounded-xl border border-line/60 bg-canvas/60 flex items-center justify-center text-xs text-ink-3">
@@ -308,7 +307,7 @@ export function RecordsStadiumCompare() {
           </div>
 
           <p className="pt-3 text-[11px] text-ink-3 leading-snug">
-            태장 1~4구장 기준 · 2010·몰수 경기 제외 · 파크 팩터는 4구장 평균 7이닝 득점 = 100
+            현재 운영 태장 2~4구장 기준 · 2010·몰수 경기 제외 · 파크 팩터는 3구장 평균 7이닝 득점 = 100
           </p>
         </>
       )}

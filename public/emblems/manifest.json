@@ -1,0 +1,447 @@
+{
+  "version": 1,
+  "season": 2026,
+  "seasons": [
+    2026
+  ],
+  "updatedAt": "2026-12-28T17:20:41+09:00",
+  "size": 96,
+  "source": "gameone.kr clubs.json latest_emblem_url → 96x96 webp (원본 디자인 유지)",
+  "count": 32,
+  "clubs": {
+    "39005": {
+      "clubId": "39005",
+      "name": "ABBA야구단",
+      "names": [
+        "ABBA야구단",
+        "라인업(LINE-UP)"
+      ],
+      "src": "/emblems/39005.webp",
+      "width": 96,
+      "height": 96,
+      "bytes": 1860
+    },
+    "32698": {
+      "clubId": "32698",
+      "name": "GF로얄스",
+      "names": [
+        "GF로얄스"
+      ],
+      "src": "/emblems/32698.webp",
+      "width": 96,
+      "height": 96,
+      "bytes": 1396
+    },
+    "8091": {
+      "clubId": "8091",
+      "name": "ROTC 다이아몬즈",
+      "names": [
+        "ROTC 다이아몬즈"
+      ],
+      "src": "/emblems/8091.webp",
+      "width": 96,
+      "height": 96,
+      "bytes": 4276
+    },
+    "42204": {
+      "clubId": "42204",
+      "name": "SexyGuys",
+      "names": [
+        "SexyGuys"
+      ],
+      "src": "/emblems/42204.webp",
+      "width": 96,
+      "height": 96,
+      "bytes": 2298
+    },
+    "32538": {
+      "clubId": "32538",
+      "name": "T. Athletics",
+      "names": [
+        "T. Athletics"
+      ],
+      "src": "/emblems/32538.webp",
+      "width": 96,
+      "height": 96,
+      "bytes": 3656
+    },
+    "37244": {
+      "clubId": "37244",
+      "name": "WJ휴먼스",
+      "names": [
+        "WJ휴먼스"
+      ],
+      "src": "/emblems/37244.webp",
+      "width": 96,
+      "height": 96,
+      "bytes": 2712
+    },
+    "7990": {
+      "clubId": "7990",
+      "name": "강원 풀베이스",
+      "names": [
+        "강원 풀베이스"
+      ],
+      "src": "/emblems/7990.webp",
+      "width": 96,
+      "height": 96,
+      "bytes": 3280
+    },
+    "39876": {
+      "clubId": "39876",
+      "name": "노블레스",
+      "names": [
+        "노블레스"
+      ],
+      "src": "/emblems/39876.webp",
+      "width": 96,
+      "height": 96,
+      "bytes": 3092
+    },
+    "12335": {
+      "clubId": "12335",
+      "name": "머스틴스",
+      "names": [
+        "머스틴스"
+      ],
+      "src": "/emblems/12335.webp",
+      "width": 96,
+      "height": 96,
+      "bytes": 3456
+    },
+    "1435": {
+      "clubId": "1435",
+      "name": "모라치기",
+      "names": [
+        "모라치기",
+        "명성 야구단"
+      ],
+      "src": "/emblems/1435.webp",
+      "width": 96,
+      "height": 96,
+      "bytes": 3328
+    },
+    "14602": {
+      "clubId": "14602",
+      "name": "스트라이크",
+      "names": [
+        "스트라이크",
+        "미르"
+      ],
+      "src": "/emblems/14602.webp",
+      "width": 96,
+      "height": 96,
+      "bytes": 3274
+    },
+    "16776": {
+      "clubId": "16776",
+      "name": "싹쓰리 야구단",
+      "names": [
+        "싹쓰리 야구단",
+        "비긴즈야구팀"
+      ],
+      "src": "/emblems/16776.webp",
+      "width": 96,
+      "height": 96,
+      "bytes": 1902
+    },
+    "19215": {
+      "clubId": "19215",
+      "name": "씨스포빌",
+      "names": [
+        "씨스포빌",
+        "명성S 야구단"
+      ],
+      "src": "/emblems/19215.webp",
+      "width": 96,
+      "height": 96,
+      "bytes": 3328
+    },
+    "37216": {
+      "clubId": "37216",
+      "name": "우리동네야구부",
+      "names": [
+        "우리동네야구부",
+        "원주 가디언즈"
+      ],
+      "src": "/emblems/37216.webp",
+      "width": 96,
+      "height": 96,
+      "bytes": 2246
+    },
+    "11752": {
+      "clubId": "11752",
+      "name": "원야회",
+      "names": [
+        "원야회",
+        "원야회 영서",
+        "원야회S"
+      ],
+      "src": "/emblems/11752.webp",
+      "width": 96,
+      "height": 96,
+      "bytes": 2760
+    },
+    "1319": {
+      "clubId": "1319",
+      "name": "원야회",
+      "names": [
+        "원야회",
+        "원야회 북원"
+      ],
+      "src": "/emblems/1319.webp",
+      "width": 96,
+      "height": 96,
+      "bytes": 4010
+    },
+    "2557": {
+      "clubId": "2557",
+      "name": "원주 라피즈",
+      "names": [
+        "원주 라피즈"
+      ],
+      "src": "/emblems/2557.webp",
+      "width": 96,
+      "height": 96,
+      "bytes": 3174
+    },
+    "3505": {
+      "clubId": "3505",
+      "name": "원주 블루윙스",
+      "names": [
+        "원주 블루윙스",
+        "원주 블루몬스터",
+        "원주블루윙스"
+      ],
+      "src": "/emblems/3505.webp",
+      "width": 96,
+      "height": 96,
+      "bytes": 2986
+    },
+    "37461": {
+      "clubId": "37461",
+      "name": "원주다저스",
+      "names": [
+        "원주다저스"
+      ],
+      "src": "/emblems/37461.webp",
+      "width": 96,
+      "height": 96,
+      "bytes": 3418
+    },
+    "3085": {
+      "clubId": "3085",
+      "name": "원주만도사회인야구단",
+      "names": [
+        "원주만도사회인야구단",
+        "WOLVES",
+        "원주 Wolves"
+      ],
+      "src": "/emblems/3085.webp",
+      "width": 96,
+      "height": 96,
+      "bytes": 3888
+    },
+    "16157": {
+      "clubId": "16157",
+      "name": "원주메디칼",
+      "names": [
+        "원주메디칼",
+        "브라더스",
+        "청춘야구단"
+      ],
+      "src": "/emblems/16157.webp",
+      "width": 96,
+      "height": 96,
+      "bytes": 1884
+    },
+    "3372": {
+      "clubId": "3372",
+      "name": "원주스타즈",
+      "names": [
+        "원주스타즈"
+      ],
+      "src": "/emblems/3372.webp",
+      "width": 96,
+      "height": 96,
+      "bytes": 2928
+    },
+    "24648": {
+      "clubId": "24648",
+      "name": "원주시리우스(Sirius)",
+      "names": [
+        "원주시리우스(Sirius)",
+        "레드베릴야구팀",
+        "레드베릴(RedBeryl)"
+      ],
+      "src": "/emblems/24648.webp",
+      "width": 96,
+      "height": 96,
+      "bytes": 5064
+    },
+    "3427": {
+      "clubId": "3427",
+      "name": "원주의대 MSC",
+      "names": [
+        "원주의대 MSC",
+        "MSC 의대"
+      ],
+      "src": "/emblems/3427.webp",
+      "width": 96,
+      "height": 96,
+      "bytes": 1946
+    },
+    "42133": {
+      "clubId": "42133",
+      "name": "원주트윈스",
+      "names": [
+        "원주트윈스",
+        "원주크레인스"
+      ],
+      "src": "/emblems/42133.webp",
+      "width": 96,
+      "height": 96,
+      "bytes": 3780
+    },
+    "14225": {
+      "clubId": "14225",
+      "name": "원주파이터스",
+      "names": [
+        "원주파이터스"
+      ],
+      "src": "/emblems/14225.webp",
+      "width": 96,
+      "height": 96,
+      "bytes": 3994
+    },
+    "3217": {
+      "clubId": "3217",
+      "name": "원주화이어",
+      "names": [
+        "원주화이어",
+        "WJ.화이어",
+        "청춘야구단A"
+      ],
+      "src": "/emblems/3217.webp",
+      "width": 96,
+      "height": 96,
+      "bytes": 1872
+    },
+    "466": {
+      "clubId": "466",
+      "name": "치악야구단",
+      "names": [
+        "치악야구단"
+      ],
+      "src": "/emblems/466.webp",
+      "width": 96,
+      "height": 96,
+      "bytes": 2200
+    },
+    "35150": {
+      "clubId": "35150",
+      "name": "태풍",
+      "names": [
+        "태풍"
+      ],
+      "src": "/emblems/35150.webp",
+      "width": 96,
+      "height": 96,
+      "bytes": 3938
+    },
+    "42267": {
+      "clubId": "42267",
+      "name": "파파특공대",
+      "names": [
+        "파파특공대"
+      ],
+      "src": "/emblems/42267.webp",
+      "width": 96,
+      "height": 96,
+      "bytes": 2300
+    },
+    "3290": {
+      "clubId": "3290",
+      "name": "평창쉬리야구단",
+      "names": [
+        "평창쉬리야구단"
+      ],
+      "src": "/emblems/3290.webp",
+      "width": 96,
+      "height": 96,
+      "bytes": 3920
+    },
+    "42361": {
+      "clubId": "42361",
+      "name": "한 팬서스",
+      "names": [
+        "한 팬서스",
+        "한"
+      ],
+      "src": "/emblems/42361.webp",
+      "width": 96,
+      "height": 96,
+      "bytes": 3056
+    }
+  },
+  "nameIndex": {
+    "abba야구단": "39005",
+    "라인업lineup": "39005",
+    "gf로얄스": "32698",
+    "rotc다이아몬즈": "8091",
+    "sexyguys": "42204",
+    "tathletics": "32538",
+    "wj휴먼스": "37244",
+    "강원풀베이스": "7990",
+    "노블레스": "39876",
+    "머스틴스": "12335",
+    "모라치기": "1435",
+    "명성야구단": "1435",
+    "스트라이크": "14602",
+    "미르": "14602",
+    "싹쓰리야구단": "16776",
+    "비긴즈야구팀": "16776",
+    "씨스포빌": "19215",
+    "명성s야구단": "19215",
+    "우리동네야구부": "37216",
+    "원주가디언즈": "37216",
+    "원야회영서": "11752",
+    "원야회s": "11752",
+    "원야회북원": "1319",
+    "원주라피즈": "2557",
+    "원주블루윙스": "3505",
+    "원주블루몬스터": "3505",
+    "원주다저스": "37461",
+    "원주만도사회인야구단": "3085",
+    "wolves": "3085",
+    "원주wolves": "3085",
+    "원주메디칼": "16157",
+    "브라더스": "16157",
+    "청춘야구단": "16157",
+    "원주스타즈": "3372",
+    "원주시리우스sirius": "24648",
+    "레드베릴야구팀": "24648",
+    "레드베릴redberyl": "24648",
+    "원주의대msc": "3427",
+    "msc의대": "3427",
+    "원주트윈스": "42133",
+    "원주크레인스": "42133",
+    "원주파이터스": "14225",
+    "원주화이어": "3217",
+    "wj화이어": "3217",
+    "청춘야구단a": "3217",
+    "치악야구단": "466",
+    "태풍": "35150",
+    "파파특공대": "42267",
+    "평창쉬리야구단": "3290",
+    "한팬서스": "42361",
+    "한": "42361"
+  },
+  "ambiguousNames": {
+    "원야회": [
+      "11752",
+      "1319"
+    ]
+  },
+  "skipped": []
+}

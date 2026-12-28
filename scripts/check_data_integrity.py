@@ -1193,12 +1193,13 @@ def check_gym_leaders() -> None:
 # ---------------------------------------------------------------------------
 # 2027 경기일정 (games/schedule_upcoming.json)
 #   · 공개 전 초기 상태(games: [])도 정상 통과한다.
-#   · 구장은 태장 1~4구장만 허용 — 우산구장 등 다른 구장은 즉시 실패.
+#   · 구장은 현재 운영 중인 태장 2~4구장만 허용 — 태장 1구장·우산구장 등은 즉시 실패.
 # ---------------------------------------------------------------------------
 SCHEDULE_SEASON = 2027
-SCHEDULE_STADIUMS = ("태장1구장", "태장2구장", "태장3구장", "태장4구장")
+SCHEDULE_STADIUMS = ("태장2구장", "태장3구장", "태장4구장")
 SCHEDULE_LEAGUES = ("bukwon", "yeongseo")
-SCHEDULE_STATUSES = ("scheduled", "canceled", "done")
+SCHEDULE_STATUSES = ("scheduled", "completed", "forfeit", "cancelled")
+SCHEDULE_LEGACY_STATUS = {"canceled": "cancelled", "done": "completed"}
 
 
 def check_schedule_upcoming() -> None:
@@ -1224,7 +1225,7 @@ def check_schedule_upcoming() -> None:
         return
 
     if "우산" in json.dumps(data, ensure_ascii=False):
-        fail(f"[{label}] '우산' 구장 관련 내용이 포함되어 있습니다 — 태장 1~4구장만 허용")
+        fail(f"[{label}] '우산' 구장 관련 내용이 포함되어 있습니다 — 태장 2~4구장만 허용")
 
     seen_ids: set[str] = set()
     prev_key: tuple[str, str] | None = None
@@ -1253,15 +1254,54 @@ def check_schedule_upcoming() -> None:
             fail(f"{where} time 이 HH:MM 형식이 아닙니다: {time_str!r}")
         stadium = g.get("stadium")
         if stadium not in SCHEDULE_STADIUMS:
-            fail(f"{where} stadium 이 태장 1~4구장이 아닙니다: {stadium!r}")
+            fail(f"{where} stadium 이 태장 2~4구장이 아닙니다: {stadium!r}")
         for team_key in ("home", "away"):
             team = g.get(team_key)
             if not isinstance(team, str) or not team.strip():
                 fail(f"{where} {team_key} 팀명이 비어 있습니다")
-        if g.get("status") not in SCHEDULE_STATUSES:
+        if g.get("status") not in SCHEDULE_STATUSES and SCHEDULE_LEGACY_STATUS.get(str(g.get("status"))) is None:
             fail(f"{where} status 가 올바르지 않습니다: {g.get('status')!r}")
         if "note" in g and g["note"] is not None and not isinstance(g.get("note"), str):
             fail(f"{where} note 는 문자열이어야 합니다")
+        status = SCHEDULE_LEGACY_STATUS.get(str(g.get("status")), g.get("status"))
+        for cid_key in ("home_club_id", "away_club_id"):
+            cid_val = g.get(cid_key)
+            if cid_val is not None and (not isinstance(cid_val, str) or not cid_val.strip().isdigit()):
+                fail(f"{where} {cid_key} 는 club_id 숫자 문자열이어야 합니다: {cid_val!r}")
+        for score_key in ("home_score", "away_score"):
+            score_val = g.get(score_key)
+            if score_val is not None and (isinstance(score_val, bool) or not isinstance(score_val, int) or score_val < 0):
+                fail(f"{where} {score_key} 는 0 이상의 정수여야 합니다: {score_val!r}")
+        for rec_key in ("home_record", "away_record"):
+            rec_val = g.get(rec_key)
+            if rec_val is not None and (not isinstance(rec_val, str) or not rec_val.strip()):
+                fail(f"{where} {rec_key} 는 비어 있지 않은 문자열이어야 합니다")
+        if status in ("completed", "forfeit"):
+            if g.get("home_score") is None or g.get("away_score") is None:
+                fail(f"{where} {status} 경기는 home_score·away_score 가 모두 있어야 합니다")
+        elif g.get("home_score") is not None or g.get("away_score") is not None:
+            fail(f"{where} {status} 경기에 점수가 들어 있습니다")
+        mvp = g.get("mvp_batter")
+        pitcher = g.get("winning_pitcher")
+        if mvp is not None:
+            if status != "completed":
+                fail(f"{where} {status} 경기에는 mvp_batter 를 넣을 수 없습니다")
+            elif not isinstance(mvp, dict) or not str(mvp.get("name") or "").strip() or not str(mvp.get("summary") or "").strip():
+                fail(f"{where} mvp_batter 에는 name·summary 가 필요합니다")
+            else:
+                if mvp.get("highlights") is not None and (
+                    not isinstance(mvp.get("highlights"), list)
+                    or not all(isinstance(x, str) and x.strip() for x in mvp.get("highlights"))
+                ):
+                    fail(f"{where} mvp_batter.highlights 는 문자열 배열이어야 합니다")
+        if pitcher is not None:
+            if status != "completed":
+                fail(f"{where} {status} 경기에는 winning_pitcher 를 넣을 수 없습니다")
+            elif not isinstance(pitcher, dict) or not str(pitcher.get("name") or "").strip() or not str(pitcher.get("summary") or "").strip():
+                fail(f"{where} winning_pitcher 에는 name·summary 가 필요합니다")
+        if "highlights" in g and g["highlights"] is not None:
+            if not isinstance(g["highlights"], list) or not all(isinstance(x, str) and x.strip() for x in g["highlights"]):
+                fail(f"{where} highlights 는 문자열 배열이어야 합니다")
         if isinstance(date, str) and isinstance(time_str, str):
             key = (date, time_str)
             if prev_key is not None and key < prev_key:
@@ -1271,7 +1311,7 @@ def check_schedule_upcoming() -> None:
     if not any(e.startswith(f"[{label}]") for e in errors):
         if games:
             checked.append(
-                f"{label}: {SCHEDULE_SEASON} 일정 {len(games)}경기 · 태장 1~4구장 전용 · 스키마 OK"
+                f"{label}: {SCHEDULE_SEASON} 일정 {len(games)}경기 · 태장 2~4구장 전용 · 스키마 OK"
             )
         else:
             checked.append(f"{label}: {SCHEDULE_SEASON} 일정 공지 대기(0경기) · 스키마 OK")

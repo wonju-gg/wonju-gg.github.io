@@ -90,7 +90,7 @@ export function LineupOptimizerPanel({
   const [stadiums, setStadiums] = useState<Record<string, StadiumSummary> | null>(null);
   const [sprayAll, setSprayAll] = useState<Record<string, Record<string, SprayBucket>> | null>(null);
   const [playersMetaMap, setPlayersMetaMap] = useState<Record<string, PlayerBoxMeta> | null>(null);
-  const [selectedStadium, setSelectedStadium] = useState<string>('태장1구장');
+  const [selectedStadium, setSelectedStadium] = useState<string>('태장2구장');
   const [selectedTimeBucket, setSelectedTimeBucket] = useState<'아침' | '낮' | '오후'>('낮');
   const [weInning, setWeInning] = useState<number>(5);
   const [weIsBottom, setWeIsBottom] = useState<boolean>(true);

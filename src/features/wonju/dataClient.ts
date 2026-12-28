@@ -21,7 +21,12 @@ import {
 import { loadPlayerSplit, type PlayerSplits } from './playerSplits';
 import { loadGoldGlove, type GoldGloveData } from './goldGlove';
 import { loadPlayerBadges, type PlayerBadgesRawData } from './badges';
-import { normalizeScheduleData, type ScheduleUpcomingData } from './schedule';
+import {
+  normalizeEmblemManifest,
+  normalizeScheduleData,
+  type EmblemManifest,
+  type ScheduleUpcomingData
+} from './schedule';
 import { dataFileUrl } from './dataCache';
 
 /** public/data/manifest.json — scripts/pipeline.py --manifest 산출 */
@@ -181,5 +186,22 @@ export function getScheduleUpcoming(): Promise<ScheduleUpcomingData | null> {
       return normalizeScheduleData(raw);
     })
   );
+}
+
+/** 게임원 팀 엠블럼 자체 저장 매핑 (public/emblems/manifest.json) — 실패 시 null → 이니셜 배지 폴백 */
+export function getEmblemManifest(): Promise<EmblemManifest | null> {
+  return memo('emblemManifest', async () => {
+    const base = (import.meta.env.BASE_URL || '/').replace(/\/?$/, '/');
+    const url = `${base}emblems/manifest.json`;
+    for (let attempt = 0; attempt < 2; attempt += 1) {
+      try {
+        const res = await fetch(url);
+        if (res.ok) return normalizeEmblemManifest(await res.json());
+      } catch {
+        // retry once
+      }
+    }
+    return null;
+  });
 }
 

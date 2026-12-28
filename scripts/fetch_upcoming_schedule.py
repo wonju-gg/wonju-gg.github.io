@@ -1,21 +1,26 @@
 #!/usr/bin/env python3
-"""WONJU.GG 2027 경기일정 수집 — 게임원 경기일정 게시판(북원 1032 · 영서 1038).
+"""WONJU.GG 2027 경기일정·결과 수집 — 게임원 경기일정 게시판(북원 1032 · 영서 1038) + 공식 일정/결과 페이지.
 
 매주 월요일 08:30 배치에서 실행하는 것을 전제로 한 가벼운 CLI다.
 
   python3 scripts/fetch_upcoming_schedule.py --check     # 로컬 JSON 스키마만 검사 (네트워크 0)
-  python3 scripts/fetch_upcoming_schedule.py --dry-run   # 게시판 확인·파싱만, 파일은 쓰지 않음
-  python3 scripts/fetch_upcoming_schedule.py             # 2027 일정이 있으면 JSON 갱신, 없으면 유지
+  python3 scripts/fetch_upcoming_schedule.py --dry-run   # 확인·파싱만, 파일은 쓰지 않음
+  python3 scripts/fetch_upcoming_schedule.py             # 2027 일정·결과가 있으면 JSON 갱신, 없으면 유지
 
 동작 원칙
-  · 요청은 한 번에 하나씩, 게시판/글 사이 1.2초 간격으로 천천히 보낸다 (동시 요청 금지).
+  · 요청은 한 번에 하나씩, 게시판/글/박스스코어 사이 1.2초 간격으로 천천히 보낸다 (동시 요청 금지).
   · 1차: 북원(1032) · 영서(1038) 경기일정 게시판 글/표.
   · 2차(공개 보강): 리그 공식 '일정과결과 > 전체보기' 페이지
     (/league/schedule/content/all?lig_idx=146&season=YYYY) — 비로그인으로 열리므로
     게시판이 로그인 벽으로 막혀 있어도 공식 일정이 등록되면 이 경로로 채운다.
+  · 공식 페이지 행에서 예정/종료/몰수/취소 상태 · 홈·원정 점수 · club_id(게임원 club_idx)를
+    파싱한다. 종료 경기는 박스스코어(BOX SCORE)를 받아 수훈 타자(자체 산정)·승리 투수를
+    계산해 카드용 필드(mvp_batter · winning_pitcher · highlights)로 붙인다.
   · 게시판이 비로그인 손님에게 열려 있지 않으면(권한안내) 아무것도 바꾸지 않고 안내만 출력한다.
   · 시즌 정규 일정 글/표가 없으면 기존 public/data/games/schedule_upcoming.json 을 그대로 둔다 (깨짐 0).
-  · 구장은 태장 1~4구장만 허용한다. 우산구장 등 다른 구장 행은 파싱 단계에서 버린다.
+  · 구장은 현재 운영 중인 태장 2~4구장만 허용한다 (태장 1구장·우산구장 등 다른 구장 행은 파싱 단계에서 버린다).
+  · **2027 시즌(기본값) 외의 연도는 절대 파일을 쓰지 않는다** — 2026 결과를 2027 일정 파일에 쓰지 않기 위한 가드.
+    (다른 연도 확인은 --dry-run 으로만)
 
 종료 코드
   0  성공 (갱신 또는 변경 없음)
@@ -38,6 +43,12 @@ from typing import Any
 from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
 
+SCRIPTS_DIR = Path(__file__).resolve().parent
+if str(SCRIPTS_DIR) not in sys.path:
+    sys.path.insert(0, str(SCRIPTS_DIR))
+
+import game_mvp  # noqa: E402  (같은 scripts/ — 수훈 타자 · 승리 투수 순수 함수)
+
 try:
     from bs4 import BeautifulSoup
 except ImportError:  # pragma: no cover
@@ -55,12 +66,16 @@ LIST_URL = BASE + "/league/board/list?lig_idx={lig_idx}&board_idx={board_idx}"
 VIEW_URL = BASE + "/league/board/view?lig_idx={lig_idx}&board_idx={board_idx}&post_idx={post_idx}"
 #: 공개 일정 페이지(비로그인 OK) — '일정과결과 > 전체보기' 내용 프레임 (page 당 30경기)
 SCHEDULE_PAGE_URL = BASE + "/league/schedule/content/all?lig_idx={lig_idx}&season={season}&month=all&year={season}&page={page}"
+#: 공개 박스스코어(비로그인 OK) — 종료 경기의 수훈 타자·승리 투수 산정용
+BOXSCORE_URL = BASE + "/league/schedule/content/boxscore?lig_idx={lig_idx}&game_idx={game_idx}&group_code=0&outside="
 
 #: (리그 코드, 게시판 번호) — 북원 경기일정 1032 · 영서 경기일정 1038
 BOARDS: tuple[tuple[str, int], ...] = (("bukwon", 1032), ("yeongseo", 1038))
 LEAGUE_DEFAULT_DAY = {"bukwon": "일", "yeongseo": "토"}
-STADIUMS = ("태장1구장", "태장2구장", "태장3구장", "태장4구장")
-STATUSES = ("scheduled", "canceled", "done")
+STADIUMS = ("태장2구장", "태장3구장", "태장4구장")
+STATUSES = ("scheduled", "completed", "forfeit", "cancelled")
+#: 이전 버전 파일(또는 옛 파서 출력)과의 하위 호환 — 읽을 때만 새 값으로 정규화
+LEGACY_STATUS_ALIASES = {"canceled": "cancelled", "done": "completed"}
 
 KST = timezone(timedelta(hours=9))
 USER_AGENT = (
@@ -79,7 +94,7 @@ WEEKDAYS_KO = ("월", "화", "수", "목", "금", "토", "일")
 DATE_RE = re.compile(r"(20\d{2})\s*[.\-/년]\s*(\d{1,2})\s*[.\-/월]\s*(\d{1,2})\s*일?")
 MD_RE = re.compile(r"(?<!\d)(\d{1,2})\s*월\s*(\d{1,2})\s*일")
 TIME_RE = re.compile(r"(?<!\d)(\d{1,2})\s*[:시]\s*(\d{2})?(?!\d)")
-STADIUM_RE = re.compile(r"태장\s*([1-4])\s*(?:야구장\s*)?구장")
+STADIUM_RE = re.compile(r"태장\s*([2-4])\s*(?:야구장\s*)?구장")
 
 
 class NetworkError(RuntimeError):
@@ -129,6 +144,43 @@ def fetch_html(url: str, timeout: float) -> str:
 # ── 검증 ────────────────────────────────────────────────────────────────────
 
 
+def _is_int(v: Any) -> bool:
+    return isinstance(v, int) and not isinstance(v, bool)
+
+
+def _validate_mvp_batter(mvp: Any, where: str, errors: list[str]) -> None:
+    if not isinstance(mvp, dict):
+        errors.append(f"{where} mvp_batter 는 객체 또는 null 이어야 합니다")
+        return
+    if not isinstance(mvp.get("name"), str) or not mvp["name"].strip():
+        errors.append(f"{where} mvp_batter.name 이 비어 있습니다")
+    if not isinstance(mvp.get("summary"), str) or not mvp["summary"].strip():
+        errors.append(f"{where} mvp_batter.summary 가 비어 있습니다")
+    if "back_number" in mvp and mvp["back_number"] is not None and not isinstance(mvp["back_number"], str):
+        errors.append(f"{where} mvp_batter.back_number 는 문자열이어야 합니다")
+    if "score" in mvp and mvp["score"] is not None and (isinstance(mvp["score"], bool) or not isinstance(mvp["score"], (int, float))):
+        errors.append(f"{where} mvp_batter.score 는 숫자여야 합니다")
+    _validate_highlight_list(mvp.get("highlights"), f"{where} mvp_batter.highlights", errors, optional=True)
+
+
+def _validate_highlight_list(value: Any, where: str, errors: list[str], optional: bool = False) -> None:
+    if value is None:
+        if not optional:
+            errors.append(f"{where} 가 없습니다")
+        return
+    if not isinstance(value, list) or not all(isinstance(x, str) and x.strip() for x in value):
+        errors.append(f"{where} 는 비어 있지 않은 문자열 배열이어야 합니다")
+
+
+def _validate_winning_pitcher(p: Any, where: str, errors: list[str]) -> None:
+    if not isinstance(p, dict):
+        errors.append(f"{where} winning_pitcher 는 객체 또는 null 이어야 합니다")
+        return
+    for key in ("name", "summary"):
+        if not isinstance(p.get(key), str) or not p[key].strip():
+            errors.append(f"{where} winning_pitcher.{key} 가 비어 있습니다")
+
+
 def validate_payload(data: Any, season: int = DEFAULT_SEASON) -> list[str]:
     """schedule_upcoming.json 규칙 — scripts/check_data_integrity.py 와 같은 기준."""
     errors: list[str] = []
@@ -154,32 +206,65 @@ def validate_payload(data: Any, season: int = DEFAULT_SEASON) -> list[str]:
         if not isinstance(g, dict):
             errors.append(f"games[{idx}] 객체가 아닙니다")
             continue
+        where = f"games[{idx}]"
         gid = g.get("id")
         if not isinstance(gid, str) or not gid:
-            errors.append(f"games[{idx}] id 없음")
+            errors.append(f"{where} id 없음")
         elif gid in seen:
-            errors.append(f"games[{idx}] id 중복: {gid}")
+            errors.append(f"{where} id 중복: {gid}")
         else:
             seen.add(gid)
         if g.get("league") not in ("bukwon", "yeongseo"):
-            errors.append(f"games[{idx}] league 오류: {g.get('league')!r}")
+            errors.append(f"{where} league 오류: {g.get('league')!r}")
         date_str = g.get("date")
         if not isinstance(date_str, str) or not re.match(rf"^{season}-\d{{2}}-\d{{2}}$", date_str):
-            errors.append(f"games[{idx}] date 오류: {date_str!r}")
+            errors.append(f"{where} date 오류: {date_str!r}")
         if g.get("dayLabel") not in ("토", "일"):
-            errors.append(f"games[{idx}] dayLabel 오류: {g.get('dayLabel')!r}")
+            errors.append(f"{where} dayLabel 오류: {g.get('dayLabel')!r}")
         time_str = g.get("time")
         if not isinstance(time_str, str) or not re.match(r"^\d{2}:\d{2}$", time_str):
-            errors.append(f"games[{idx}] time 오류: {time_str!r}")
+            errors.append(f"{where} time 오류: {time_str!r}")
         if g.get("stadium") not in STADIUMS:
-            errors.append(f"games[{idx}] stadium 오류: {g.get('stadium')!r}")
+            errors.append(f"{where} stadium 오류: {g.get('stadium')!r}")
         for key in ("home", "away"):
             if not isinstance(g.get(key), str) or not str(g.get(key)).strip():
-                errors.append(f"games[{idx}] {key} 비어 있음")
-        if g.get("status") not in STATUSES:
-            errors.append(f"games[{idx}] status 오류: {g.get('status')!r}")
+                errors.append(f"{where} {key} 비어 있음")
+        raw_status = g.get("status")
+        status = LEGACY_STATUS_ALIASES.get(raw_status, raw_status) if isinstance(raw_status, str) else raw_status
+        if status not in STATUSES:
+            errors.append(f"{where} status 오류: {g.get('status')!r}")
         if "note" in g and g["note"] is not None and not isinstance(g.get("note"), str):
-            errors.append(f"games[{idx}] note 는 문자열이어야 합니다")
+            errors.append(f"{where} note 는 문자열이어야 합니다")
+        if "highlights" in g:
+            _validate_highlight_list(g.get("highlights"), f"{where} highlights", errors, optional=True)
+        for key in ("away_club_id", "home_club_id"):
+            val = g.get(key)
+            if val is not None and (not isinstance(val, str) or not val.strip().isdigit()):
+                errors.append(f"{where} {key} 는 게임원 club_id 숫자 문자열이어야 합니다: {val!r}")
+        for key in ("away_score", "home_score"):
+            val = g.get(key)
+            if val is not None and (not _is_int(val) or val < 0):
+                errors.append(f"{where} {key} 는 0 이상의 정수여야 합니다: {val!r}")
+        for key in ("away_record", "home_record"):
+            val = g.get(key)
+            if val is not None and (not isinstance(val, str) or not val.strip()):
+                errors.append(f"{where} {key} 는 비어 있지 않은 문자열이어야 합니다")
+        has_home_score = g.get("home_score") is not None
+        has_away_score = g.get("away_score") is not None
+        if status in ("completed", "forfeit") and not (has_home_score and has_away_score):
+            errors.append(f"{where} {status} 경기는 home_score·away_score 가 모두 있어야 합니다")
+        if status == "scheduled" and (has_home_score or has_away_score):
+            errors.append(f"{where} scheduled 경기에 점수가 들어 있습니다")
+        mvp = g.get("mvp_batter")
+        pitcher = g.get("winning_pitcher")
+        if mvp is not None and status not in ("completed",):
+            errors.append(f"{where} {status} 경기에는 mvp_batter 를 넣을 수 없습니다")
+        if pitcher is not None and status not in ("completed",):
+            errors.append(f"{where} {status} 경기에는 winning_pitcher 를 넣을 수 없습니다")
+        if mvp is not None:
+            _validate_mvp_batter(mvp, where, errors)
+        if pitcher is not None:
+            _validate_winning_pitcher(pitcher, where, errors)
         if isinstance(date_str, str) and isinstance(time_str, str):
             key = (date_str, time_str)
             if prev_key is not None and key < prev_key:
@@ -334,7 +419,7 @@ def parse_schedule_table(html: str, board_idx: int, league: str, post_idx: str, 
         if not date_iso.startswith(f"{season}-"):
             continue
         if cell_has_other_stadium(row_text):
-            continue  # 태장 1~4구장 외 구장 행은 버린다
+            continue  # 태장 2~4구장 외 구장 행은 버린다
         teams = _team_tokens(cells)
         if len(teams) < 2:
             continue
@@ -345,10 +430,13 @@ def parse_schedule_table(html: str, board_idx: int, league: str, post_idx: str, 
         status = "scheduled"
         note = None
         if "취소" in row_text or "우천" in row_text:
-            status = "canceled"
+            status = "cancelled"
             note = "우천 취소" if "우천" in row_text else "취소"
+        elif "몰수" in row_text:
+            status = "forfeit"
+            note = "몰수"
         elif "종료" in row_text or "완료" in row_text:
-            status = "done"
+            status = "completed"
         game: dict[str, Any] = {
             "id": f"gameone-{post_idx}-{seq:02d}",
             "league": league,
@@ -367,7 +455,7 @@ def parse_schedule_table(html: str, board_idx: int, league: str, post_idx: str, 
 
 
 def cell_has_other_stadium(row_text: str) -> bool:
-    """'우산' 등 태장 1~4구장이 아닌 구장 이름이 있으면 True."""
+    """'우산' 등 태장 2~4구장이 아닌 구장 이름이 있으면 True."""
     if "우산" in row_text:
         return True
     for name in re.findall(r"[가-힣]{1,4}\s*\d?\s*구장", row_text):
@@ -406,6 +494,16 @@ def parse_schedule_lines(html: str, board_idx: int, league: str, post_idx: str, 
         if len(parts) < 2:
             continue
         seq += 1
+        line_status = "scheduled"
+        line_note = None
+        if "취소" in line or "우천" in line:
+            line_status = "cancelled"
+            line_note = "우천 취소" if "우천" in line else "취소"
+        elif "몰수" in line:
+            line_status = "forfeit"
+            line_note = "몰수"
+        elif "종료" in line:
+            line_status = "completed"
         game: dict[str, Any] = {
             "id": f"gameone-{post_idx}-{seq:02d}",
             "league": league,
@@ -415,10 +513,10 @@ def parse_schedule_lines(html: str, board_idx: int, league: str, post_idx: str, 
             "stadium": stadium,
             "home": parts[0][:40],
             "away": parts[1][:40],
-            "status": "canceled" if ("취소" in line or "우천" in line) else ("done" if "종료" in line else "scheduled"),
+            "status": line_status,
         }
-        if "우천" in line or "취소" in line:
-            game["note"] = "우천 취소" if "우천" in line else "취소"
+        if line_note:
+            game["note"] = line_note
         games.append(game)
     return games
 
@@ -430,8 +528,32 @@ def parse_schedule_post(html: str, board_idx: int, league: str, post_idx: str, s
     return games
 
 
+def _parse_team_block(block: Any) -> dict[str, Any]:
+    """공식 일정 페이지 경기 열의 team1/team2 블록 → 이름 · 점수 · club_id."""
+    name_el = block.select_one(".team_name")
+    name = _clean_cell(name_el.get_text(" ", strip=True)) if name_el else ""
+    score_el = block.select_one(".score")
+    score_txt = _clean_cell(score_el.get_text(" ", strip=True)) if score_el else ""
+    score = int(score_txt) if re.fullmatch(r"\d{1,3}", score_txt) else None
+    club_id = None
+    for a in block.find_all("a", href=True):
+        m = re.search(r"club_idx=(\d+)", str(a.get("href") or ""))
+        if m:
+            club_id = m.group(1)
+            break
+    exp_el = block.select_one(".exp_win")
+    exp_txt = _clean_cell(exp_el.get_text(" ", strip=True)) if exp_el else ""
+    is_exp = bool(exp_el) or "exp" in (block.get("class") or [])
+    return {"name": name, "score": score, "club_id": club_id, "exp_win": exp_txt, "is_exp": is_exp}
+
+
 def parse_schedule_page(html: str, season: int) -> list[dict[str, Any]]:
-    """공식 일정과결과 페이지(table.game_table)의 경기 행을 뽑는다. 비로그인 공개 페이지."""
+    """공식 일정과결과 페이지(table.game_table)의 경기 행을 뽑는다. 비로그인 공개 페이지.
+
+    예정(scheduled) · 종료(completed) · 몰수(forfeit) · 취소(cancelled) 상태와
+    홈·원정 점수 · club_id(게임원 club_idx) · 박스스코어 game_idx 를 함께 파싱한다.
+    game_idx 는 내부 키 `_game_idx` 로만 담고 최종 출력 전에 제거한다.
+    """
     soup = BeautifulSoup(html, "html.parser")
     table = soup.select_one("table.game_table")
     if table is None:
@@ -459,27 +581,44 @@ def parse_schedule_page(html: str, season: int) -> list[dict[str, Any]]:
             continue
         stadium = _parse_stadium_token(_clean_cell(tds[2].get_text(" ", strip=True)))
         if not stadium:
-            continue  # 태장 1~4구장이 아닌 행은 버린다
-        team_names = [
-            _clean_cell(span.get_text(" ", strip=True))
-            for span in tds[4].select(".team_name")
-        ]
-        team_names = [t for t in team_names if t]
-        if len(team_names) < 2:
+            continue  # 태장 2~4구장이 아닌 행은 버린다
+
+        game_cell = tds[4]
+        game_div = game_cell.select_one("div.game") or game_cell
+        blocks = game_div.find_all("div", recursive=False)
+        team_blocks = [b for b in blocks if "team1" in (b.get("class") or []) or "team2" in (b.get("class") or [])]
+        # `div.game.team1` 처럼 wrapper 자체가 team1 클래스를 가질 때도 있어 직접 자식을 우선한다.
+        team_blocks = [b for b in team_blocks if "game" not in (b.get("class") or [])]
+        parsed = [_parse_team_block(b) for b in team_blocks]
+        if len(parsed) < 2:
+            # 폴백: .team_name 스팬에서 순서대로
+            names = [_clean_cell(sp.get_text(" ", strip=True)) for sp in game_cell.select(".team_name")]
+            names = [t for t in names if t]
+            if len(names) < 2:
+                continue
+            parsed = [{"name": names[0], "score": None, "club_id": None, "exp_win": "", "is_exp": False}, {"name": names[1], "score": None, "club_id": None, "exp_win": "", "is_exp": False}]
+        home_tb, away_tb = parsed[0], parsed[1]
+        home, away = home_tb["name"], away_tb["name"]
+        if not home or not away or home == away:
             continue
-        home, away = team_names[0], team_names[1]
-        if home == away:
-            continue
-        has_score = bool(tds[4].select(".score")) or "BOX SCORE" in row_text.upper()
+
+        has_score = bool(game_cell.select(".score")) or "BOX SCORE" in row_text.upper()
+        has_boxscore = bool(tds[5].select("a.boxscore, a[href*='boxscore']")) if len(tds) > 5 else False
+        note: str | None = None
         if "취소" in row_text or "우천" in row_text:
-            status = "canceled"
+            status = "cancelled"
             note = "우천 취소" if "우천" in row_text else "취소"
-        elif has_score or "몰수" in row_text:
-            status = "done"
-            note = None
+        elif "몰수" in row_text or home_tb["exp_win"] or away_tb["exp_win"] or home_tb["is_exp"] or away_tb["is_exp"]:
+            status = "forfeit"
+            exp_txt = home_tb["exp_win"] or away_tb["exp_win"] or "몰수"
+            note = "몰수승" if ("승" in exp_txt or (home_tb["is_exp"] or away_tb["is_exp"])) else "몰수"
+        elif has_score and home_tb["score"] is not None and away_tb["score"] is not None and (has_boxscore or "BOX SCORE" in row_text.upper()):
+            status = "completed"
+            if "콜드" in row_text:
+                note = "콜드게임"
         else:
             status = "scheduled"
-            note = None
+
         seq += 1
         m = re.search(r"game_idx=(\d+)", str(tds[5])) if len(tds) > 5 else None
         gid = f"gameone-schedule-{m.group(1)}" if m else f"gameone-schedule-{date_iso}-{seq:02d}"
@@ -494,9 +633,137 @@ def parse_schedule_page(html: str, season: int) -> list[dict[str, Any]]:
             "away": away,
             "status": status,
         }
+        if home_tb["club_id"]:
+            game["home_club_id"] = home_tb["club_id"]
+        if away_tb["club_id"]:
+            game["away_club_id"] = away_tb["club_id"]
+        if status in ("completed", "forfeit") and home_tb["score"] is not None and away_tb["score"] is not None:
+            game["home_score"] = int(home_tb["score"])
+            game["away_score"] = int(away_tb["score"])
         if note:
             game["note"] = note
+        if m:
+            game["_game_idx"] = m.group(1)
         games.append(game)
+    return games
+
+
+def _norm_team_name(name: str) -> str:
+    return re.sub(r"[\s\-_.·()/]+", "", str(name or "")).lower()
+
+
+def parse_boxscore_result(
+    html: str,
+    *,
+    home_name: str,
+    away_name: str,
+    home_score: int | None,
+    away_score: int | None,
+    forfeit: bool = False,
+) -> dict[str, Any]:
+    """박스스코어 HTML → 수훈 타자 · 승리 투수 (완패 시 {}).
+
+    기존 `parse_boxscore_html.py` 의 표 파서를 그대로 재사용해 PA 분류(그라운드 홈런 ITPHR 구분 등)를
+    저장소 기준과 똑같이 맞춘다. boxscore 좌측 팀은 공식 일정 페이지의 첫 번째 팀(home)과 같다.
+    """
+    if forfeit:
+        return {}
+    try:
+        from parse_boxscore_html import parse_batting_table, parse_pitching_table
+    except Exception as exc:  # noqa: BLE001
+        print(f"[warn] 박스스코어 파서를 불러오지 못했습니다: {exc}", file=sys.stderr)
+        return {}
+    soup = BeautifulSoup(html, "html.parser")
+    bat_tables = [t for t in soup.select("table.record_table") if "inc_round" in (t.get("class") or [])]
+    pit_tables = [t for t in soup.select("table.record_table") if "inc_round" not in (t.get("class") or [])]
+    if len(bat_tables) < 2 or len(pit_tables) < 2:
+        return {}
+    bat_away, _ = parse_batting_table(bat_tables[0], "away")
+    bat_home, _ = parse_batting_table(bat_tables[1], "home")
+    pit_away = parse_pitching_table(pit_tables[0], "away")
+    pit_home = parse_pitching_table(pit_tables[1], "home")
+
+    left_dt = soup.select_one("dl.team.left dt")
+    left_name = _clean_cell(left_dt.get_text(" ", strip=True)) if left_dt else ""
+    left_is_home = True
+    if left_name and _norm_team_name(left_name) == _norm_team_name(away_name) and _norm_team_name(home_name) != _norm_team_name(away_name):
+        left_is_home = False
+    elif left_name and _norm_team_name(left_name) not in (_norm_team_name(home_name), _norm_team_name(away_name)):
+        left_is_home = True  # 기본: 공식 페이지 첫 팀 = 박스스코어 좌측
+
+    side_home = "away" if left_is_home else "home"  # parse_boxscore_html 의 side 라벨(좌측=away)
+    side_away = "home" if left_is_home else "away"
+    batters_by_side = {"away": bat_away, "home": bat_home}
+    pitchers_by_side = {"away": pit_away, "home": pit_home}
+
+    if home_score is None or away_score is None:
+        lscore = soup.select_one("dl.team.left dd.score")
+        rscore = soup.select_one("dl.team.right dd.score")
+        lv = to_int_safe(lscore.get_text(strip=True) if lscore else None)
+        rv = to_int_safe(rscore.get_text(strip=True) if rscore else None)
+        if lv is not None and rv is not None:
+            home_score, away_score = (lv, rv) if left_is_home else (rv, lv)
+    if home_score is None or away_score is None:
+        return {}
+
+    if home_score > away_score:
+        winner_sides = [side_home]
+    elif away_score > home_score:
+        winner_sides = [side_away]
+    else:
+        winner_sides = [side_home, side_away]
+    batters = [row for s in winner_sides for row in batters_by_side[s]]
+    pitchers = [row for s in winner_sides for row in pitchers_by_side[s]]
+    return game_mvp.build_game_result(batters, pitchers, forfeit=forfeit)
+
+
+def to_int_safe(text: Any) -> int | None:
+    m = re.search(r"\d+", str(text or ""))
+    return int(m.group(0)) if m else None
+
+
+def enrich_completed_games(games: list[dict[str, Any]], args: argparse.Namespace) -> None:
+    """종료 경기에 박스스코어를 받아 수훈 타자 · 승리 투수를 붙인다 (최대 --max-boxscores 건)."""
+    if args.max_boxscores <= 0:
+        return
+    done = [g for g in games if g.get("status") == "completed" and g.get("_game_idx")]
+    if not done:
+        return
+    fetched = 0
+    for g in done:
+        if fetched >= args.max_boxscores:
+            break
+        if g.get("mvp_batter") or g.get("winning_pitcher"):
+            continue
+        time.sleep(REQUEST_DELAY_SEC)
+        url = BOXSCORE_URL.format(lig_idx=LIG_IDX, game_idx=g["_game_idx"])
+        try:
+            html = fetch_html(url, args.timeout)
+        except NetworkError as exc:
+            print(f"[network] 박스스코어 {g['_game_idx']} 실패: {exc}", file=sys.stderr)
+            continue
+        fetched += 1
+        result = parse_boxscore_result(
+            html,
+            home_name=g.get("home", ""),
+            away_name=g.get("away", ""),
+            home_score=g.get("home_score"),
+            away_score=g.get("away_score"),
+            forfeit=False,
+        )
+        if result:
+            g.update(result)
+        tags = []
+        if g.get("mvp_batter"):
+            tags.append(f"수훈 {g['mvp_batter']['name']} ({g['mvp_batter'].get('score')})")
+        if g.get("winning_pitcher"):
+            tags.append(f"승리 {g['winning_pitcher']['name']}")
+        print(f"[boxscore] {g['_game_idx']} {g.get('home')} {g.get('home_score')}:{g.get('away_score')} {g.get('away')} → {', '.join(tags) or '수훈 없음'}")
+
+
+def strip_internal_fields(games: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    for g in games:
+        g.pop("_game_idx", None)
     return games
 
 
@@ -532,7 +799,7 @@ def cmd_check(path: Path, season: int) -> int:
         return EXIT_CHECK_FAILED
     games = data.get("games") or []
     state = f"{len(games)}경기" if games else "공지 대기(0경기)"
-    print(f"[check] OK · {path.relative_to(ROOT)} · season={data.get('season')} · {state} · 구장=태장 1~4구장")
+    print(f"[check] OK · {path.relative_to(ROOT)} · season={data.get('season')} · {state} · 구장=태장 2~4구장")
     return EXIT_OK
 
 
@@ -619,6 +886,10 @@ def run_fetch(args: argparse.Namespace, path: Path) -> int:
             return EXIT_LOGIN_REQUIRED
         return EXIT_OK
 
+    # 종료 경기 박스스코어 보강 — 수훈 타자(자체 산정) · 승리 투수 (몰수 경기는 제외)
+    enrich_completed_games(games, args)
+    strip_internal_fields(games)
+
     payload = {
         "season": args.season,
         "updatedAt": datetime.now(KST).isoformat(timespec="seconds"),
@@ -634,10 +905,29 @@ def run_fetch(args: argparse.Namespace, path: Path) -> int:
 
     if args.dry_run:
         print(f"[dry-run] {len(games)}경기 파싱됨 — 파일은 쓰지 않았습니다.")
-        for g in games[:5]:
-            print(f"  · {g['date']} ({g['dayLabel']}) {g['time']} {g['stadium']} {g['home']} vs {g['away']}")
-        if len(games) > 5:
-            print(f"  … 외 {len(games) - 5}경기")
+        for g in games[:8]:
+            score = ""
+            if g.get("home_score") is not None and g.get("away_score") is not None:
+                score = f" {g['home_score']}:{g['away_score']}"
+            extra = ""
+            if g.get("mvp_batter"):
+                hl = ",".join(g["mvp_batter"].get("highlights") or [])
+                extra += f" · 수훈 {g['mvp_batter']['name']}({g['mvp_batter'].get('score')}){(' ['+hl+']') if hl else ''}"
+            if g.get("winning_pitcher"):
+                extra += f" · 승리 {g['winning_pitcher']['name']}"
+            note = f" ({g['note']})" if g.get("note") else ""
+            print(
+                f"  · {g['date']} ({g['dayLabel']}) {g['time']} {g['stadium']} "
+                f"{g['home']}{score} vs {g['away']} [{g['status']}]{note}{extra}")
+        if len(games) > 8:
+            print(f"  … 외 {len(games) - 8}경기")
+        print("  상태 분포: " + ", ".join(f"{s}={sum(1 for g in games if g['status'] == s)}" for s in STATUSES))
+        return EXIT_OK
+
+    if args.season != DEFAULT_SEASON:
+        print(
+            f"[guard] {args.season} 시즌 데이터는 {OUT_PATH.name} 에 쓰지 않습니다 "
+            f"(2027 시즌 전용 · 다른 연도 확인은 --dry-run).")
         return EXIT_OK
 
     tmp = path.with_suffix(".json.tmp")
@@ -654,6 +944,7 @@ def main() -> int:
     parser.add_argument("--season", type=int, default=DEFAULT_SEASON, help="시즌 연도 (기본 2027)")
     parser.add_argument("--max-posts", type=int, default=3, help="게시판별로 확인할 후보 글 수 (기본 3)")
     parser.add_argument("--max-pages", type=int, default=12, help="공식 일정 페이지 최대 페이지 수 (기본 12 · 30경기/페이지)")
+    parser.add_argument("--max-boxscores", type=int, default=10, help="한 번에 받을 종료 경기 박스스코어 최대 건수 (기본 10 · 0이면 건너뜀)")
     parser.add_argument("--timeout", type=float, default=20.0, help="요청 타임아웃 초 (기본 20)")
     parser.add_argument("--path", type=Path, default=OUT_PATH, help="대상 JSON 경로 (기본 public/data/games/schedule_upcoming.json)")
     args = parser.parse_args()

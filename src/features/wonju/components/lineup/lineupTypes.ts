@@ -88,8 +88,8 @@ export function removeSavedLineup(key: string) {
   }
 }
 
-/** 경기 프리뷰·오더지에서 다루는 태장 1~3구장 */
-export const ACTIVE_STADIUMS = ['태장1구장', '태장2구장', '태장3구장'] as const;
+/** 경기 프리뷰·오더지에서 다루는 현재 운영 태장 2~4구장 (태장 1구장은 운영하지 않음) */
+export const ACTIVE_STADIUMS = ['태장2구장', '태장3구장', '태장4구장'] as const;
 
 /** 선수 참조 (오더지·로스터 공통) */
 export type LineupPlayerRef = { id: string; name: string; backNumber?: number | null };

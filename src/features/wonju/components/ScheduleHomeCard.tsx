@@ -72,7 +72,7 @@ export default function ScheduleHomeCard({ onOpenSchedule }: { onOpenSchedule: (
         <span className="flex items-center gap-1.5 min-w-0">
           <span className="text-sm font-extrabold text-white tracking-tight whitespace-nowrap">2027 시즌 경기일정</span>
           <span className="hidden sm:inline-flex items-center px-1.5 py-0.5 rounded bg-white/[0.06] border border-line text-[10px] font-bold text-ink-2 whitespace-nowrap">
-            태장 1~4구장
+            태장 2~4구장
           </span>
         </span>
         <span className="block mt-0.5 text-[11px] text-ink-2 truncate">{summary}</span>

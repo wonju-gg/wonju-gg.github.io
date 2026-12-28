@@ -1,9 +1,9 @@
 import { useEffect, useMemo, useState } from 'react';
 import { CalendarDays, CloudSun, Star } from 'lucide-react';
 import {
+  SCHEDULE_DEFAULT_LEAGUE_TAB,
   SCHEDULE_LEAGUE_LABEL,
   SCHEDULE_LEAGUE_TABS,
-  SCHEDULE_STATUS_LABEL,
   collectScheduleTeams,
   formatScheduleDateKo,
   groupScheduleGames,
@@ -11,8 +11,8 @@ import {
   pickNextGame,
   saveMyTeam,
   stadiumLabel,
+  type EmblemManifest,
   type ScheduleGame,
-  type ScheduleLeague,
   type ScheduleLeagueTab,
   type ScheduleUpcomingData
 } from '../schedule';
@@ -20,56 +20,27 @@ import {
   findCurrentWeather,
   findWeatherAt,
   formatCurrentWeatherLine,
-  formatWeatherChip,
   loadTaejangWeather,
   toWeatherSnapshot,
   type TaejangWeather,
   type WeatherSnapshot
 } from '../weather';
-import { getScheduleUpcoming } from '../dataClient';
+import { getEmblemManifest, getScheduleUpcoming } from '../dataClient';
 import { PageHero, Pill } from './Chrome';
 import { CustomSelectSheet } from './CustomSelectSheet';
+import { LeagueBadge, ScheduleGameCard, TeamEmblem, WeatherCell, type GameWeather } from './ScheduleGameCard';
 
 // ============================================================================
-// 2027 시즌 경기일정 — A안(하단 내비 5칸 유지 · 홈/헤더에서 진입하는 독립 화면)
-//   · 리그 탭 [전체 | 북원 | 영서]
+// 2027 시즌 경기일정 → 결과 (통합 카드 · 단일 타임라인)
+//   · 상단 리그 필터 [북원 | 영서] 2개 탭 (기본 북원 · 전체 없음)
+//   · 예정(scheduled) · 종료(completed) · 몰수(forfeit) · 취소(cancelled) 가 같은 카드에서 전환
 //   · 내 팀 고정(localStorage) → '내 팀 다음 경기' 하이라이트 카드
-//   · 구장은 태장 1~4구장만 (텍스트 표기)
-//   · 원주 태장동 날씨: Open-Meteo 16일 예보를 경기 시작 시각에 맞춰 표시
+//   · 구장은 현재 운영 중인 태장 2~4구장만 (텍스트 표기 · 태장 1구장 없음)
+//   · 원주 태장동 날씨: Open-Meteo 16일 예보를 예정 경기 시작 시각에 맞춰 표시
+//   · 팀 로고: 게임원 공식 로고 자체 저장(/emblems) — 없으면 이니셜 원형 배지
 //   · 실제 일정 데이터가 없으면 '2027 시즌 경기일정 공지 대기 중' 빈 상태만 보여준다
+//   · 예정|결과 토글 · 게임원 상세 링크 · 결과 카드 저장 버튼 없음
 // ============================================================================
-
-type GameWeather = WeatherSnapshot | 'none' | null;
-
-function LeagueBadge({ league }: { league: ScheduleLeague }) {
-  const cls =
-    league === 'bukwon'
-      ? 'bg-sky-500/15 text-sky-200 ring-1 ring-sky-400/30'
-      : 'bg-emerald-500/15 text-emerald-200 ring-1 ring-emerald-400/30';
-  return (
-    <span
-      data-testid="schedule-league-badge"
-      className={`inline-flex items-center px-1.5 py-0.5 rounded-md text-[11px] font-extrabold leading-none whitespace-nowrap ${cls}`}
-    >
-      {SCHEDULE_LEAGUE_LABEL[league]}
-    </span>
-  );
-}
-
-function StatusBadge({ game }: { game: ScheduleGame }) {
-  if (game.status === 'scheduled') return null;
-  const cls =
-    game.status === 'canceled'
-      ? 'bg-rose-500/15 text-rose-200 ring-1 ring-rose-400/30'
-      : 'bg-white/[0.06] text-ink-2 ring-1 ring-white/10';
-  return (
-    <span
-      className={`inline-flex items-center px-1.5 py-0.5 rounded-md text-[11px] font-extrabold leading-none whitespace-nowrap ${cls}`}
-    >
-      {SCHEDULE_STATUS_LABEL[game.status]}
-    </span>
-  );
-}
 
 function StadiumBadge({ stadium }: { stadium: string }) {
   return (
@@ -82,152 +53,14 @@ function StadiumBadge({ stadium }: { stadium: string }) {
   );
 }
 
-/** 날씨 칩 — 일반: 은은한 중립 칩 / 비·눈 또는 강수확률 60% 이상: 앰버(비)·블루(눈) 강조 칩 */
-function WeatherChip({
-  snap,
-  testId = 'schedule-weather-chip'
-}: {
-  snap: WeatherSnapshot;
-  testId?: string;
-}) {
-  const riskCls =
-    snap.riskKind === 'snow'
-      ? 'bg-sky-500/15 text-sky-100 ring-1 ring-sky-400/45'
-      : 'bg-amber-400/15 text-amber-100 ring-1 ring-amber-400/45';
-  return (
-    <span
-      data-testid={testId}
-      data-rain-risk={snap.rainRisk ? 'true' : 'false'}
-      data-weather-code={snap.code}
-      className={`inline-flex items-center px-2 py-1 rounded-lg text-[11px] sm:text-[11.5px] leading-none whitespace-nowrap tabular-nums ${
-        snap.rainRisk
-          ? `${riskCls} font-extrabold`
-          : 'bg-white/[0.05] text-slate-200 ring-1 ring-white/10 font-bold'
-      }`}
-    >
-      {formatWeatherChip(snap)}
-    </span>
-  );
-}
-
-function WeatherCell({ weather, testId = 'schedule-weather-chip' }: { weather: GameWeather; testId?: string }) {
-  if (weather === 'none') {
-    return (
-      <span
-        data-testid="schedule-weather-none"
-        className="inline-flex items-center text-[11px] font-bold text-ink-3 whitespace-nowrap"
-      >
-        예보 전
-      </span>
-    );
-  }
-  if (!weather) {
-    return (
-      <span aria-hidden="true" className="inline-flex items-center text-[11px] font-bold text-ink-3">
-        –
-      </span>
-    );
-  }
-  return <WeatherChip snap={weather} testId={testId} />;
-}
-
-/**
- * 컴팩트 경기 행
- *   · 모바일: 2줄 (1줄 시간 · 리그 · 대진 / 2줄 구장 · 날씨)
- *   · PC(lg+): 5열 표 — 시간 | 리그 | 대진 | 구장 | 날씨
- */
-function GameRow({
-  game,
-  myTeam,
-  weather
-}: {
-  game: ScheduleGame;
-  myTeam: string;
-  weather: GameWeather;
-}) {
-  const mineHome = Boolean(myTeam) && game.home === myTeam;
-  const mineAway = Boolean(myTeam) && game.away === myTeam;
-  const isMine = mineHome || mineAway;
-  const muted = game.status === 'canceled';
-
-  return (
-    <article
-      data-testid="schedule-game-card"
-      data-game-id={game.id}
-      data-stadium={game.stadium}
-      data-mine={isMine ? 'true' : 'false'}
-      className={`px-3 py-2.5 sm:px-4 sm:py-3 transition-colors lg:grid lg:grid-cols-[56px_76px_minmax(0,1fr)_92px_200px] lg:items-center lg:gap-3 ${
-        isMine ? 'bg-[rgba(229,184,75,0.07)]' : ''
-      }`}
-    >
-      {/* 1줄(모바일) / 시간 · 리그 · 대진 (PC) */}
-      <div className="flex items-center gap-2 min-w-0 lg:contents">
-        <span className="inline-flex items-center gap-1 shrink-0">
-          {isMine && (
-            <Star
-              className="w-3 h-3 fill-gold text-gold shrink-0"
-              aria-hidden="true"
-              data-testid="schedule-mine-star"
-            />
-          )}
-          <span className="text-[15px] sm:text-sm font-extrabold text-white tabular-nums whitespace-nowrap">
-            {game.time}
-          </span>
-        </span>
-        <span className="inline-flex items-center gap-1 shrink-0">
-          <LeagueBadge league={game.league} />
-          <StatusBadge game={game} />
-        </span>
-        <div
-          className={`flex items-center gap-1.5 min-w-0 flex-1 lg:justify-center ${
-            muted ? 'opacity-70' : ''
-          }`}
-        >
-          <span
-            className={`min-w-0 truncate text-sm sm:text-[14px] font-extrabold ${
-              mineHome ? 'text-gold-soft' : 'text-white'
-            } ${muted ? 'line-through' : ''}`}
-          >
-            {game.home}
-          </span>
-          <span className="shrink-0 text-[10px] font-bold text-ink-3 px-0.5">vs</span>
-          <span
-            className={`min-w-0 truncate text-sm sm:text-[14px] font-extrabold ${
-              mineAway ? 'text-gold-soft' : 'text-white'
-            } ${muted ? 'line-through' : ''}`}
-          >
-            {game.away}
-          </span>
-        </div>
-      </div>
-
-      {/* 2줄(모바일) / 구장 · 날씨 (PC) */}
-      <div className="mt-1 flex items-center gap-2 min-w-0 lg:contents">
-        <span
-          data-testid="schedule-stadium-badge"
-          className="inline-flex items-center text-[11px] font-bold text-ink-2 whitespace-nowrap"
-        >
-          {stadiumLabel(game.stadium)}
-        </span>
-        <span className="inline-flex items-center min-w-0">
-          <WeatherCell weather={weather} />
-        </span>
-      </div>
-
-      {game.note && (
-        <p className="mt-1 text-[11px] text-amber-200 leading-snug lg:col-span-5">{game.note}</p>
-      )}
-    </article>
-  );
-}
-
 export default function ScheduleView() {
   const [data, setData] = useState<ScheduleUpcomingData | null>(null);
   const [loading, setLoading] = useState(true);
-  const [leagueTab, setLeagueTab] = useState<ScheduleLeagueTab>('all');
+  const [leagueTab, setLeagueTab] = useState<ScheduleLeagueTab>(SCHEDULE_DEFAULT_LEAGUE_TAB);
   const [myTeam, setMyTeam] = useState<string>(() => loadMyTeam());
   const [weather, setWeather] = useState<TaejangWeather | null>(null);
   const [weatherReady, setWeatherReady] = useState(false);
+  const [emblems, setEmblems] = useState<EmblemManifest | null>(null);
 
   useEffect(() => {
     let alive = true;
@@ -242,6 +75,19 @@ export default function ScheduleView() {
         setData(null);
         setLoading(false);
       });
+    return () => {
+      alive = false;
+    };
+  }, []);
+
+  // 게임원 팀 엠블럼 자체 저장 매핑 (실패·없음 → 이니셜 원형 배지 폴백)
+  useEffect(() => {
+    let alive = true;
+    getEmblemManifest()
+      .then((m) => {
+        if (alive) setEmblems(m);
+      })
+      .catch(() => undefined);
     return () => {
       alive = false;
     };
@@ -272,10 +118,7 @@ export default function ScheduleView() {
 
   const games = useMemo<ScheduleGame[]>(() => data?.games ?? [], [data]);
   const teams = useMemo(() => collectScheduleTeams(games), [games]);
-  const teamOptions = useMemo(
-    () => [{ value: '', label: '선택 안 함' }, ...teams],
-    [teams]
-  );
+  const teamOptions = useMemo(() => [{ value: '', label: '선택 안 함' }, ...teams], [teams]);
   const groups = useMemo(() => groupScheduleGames(games, leagueTab), [games, leagueTab]);
   const nextGame = useMemo(() => pickNextGame(games, myTeam), [games, myTeam]);
   const isEmpty = !loading && games.length === 0;
@@ -312,10 +155,10 @@ export default function ScheduleView() {
     <>
       <PageHero
         title="2027 시즌 경기일정"
-        subtitle="북원 · 영서 주말 경기 일정과 태장동 날씨를 한눈에 확인하세요. 경기장은 태장 1~4구장입니다."
+        subtitle="북원 · 영서 주말 경기 일정과 결과를 한눈에 확인하세요. 경기장은 태장 2~4구장입니다."
       >
         <Pill tone="brand">2027 시즌</Pill>
-        <Pill>태장 1~4구장</Pill>
+        <Pill>태장 2~4구장</Pill>
       </PageHero>
 
       <main
@@ -374,13 +217,13 @@ export default function ScheduleView() {
           </section>
         ) : (
           <>
-            {/* 리그 탭 + 내 팀 고정 */}
+            {/* 리그 탭 [북원 | 영서] + 내 팀 고정 */}
             <section className="bg-card border border-line/70 rounded-2xl p-3 sm:p-4">
               <div className="flex flex-col sm:flex-row sm:items-center gap-2.5">
                 <div
                   role="tablist"
                   aria-label="리그 선택"
-                  className="grid grid-cols-3 gap-1 bg-card-2/70 border border-line/70 p-1 rounded-xl flex-1"
+                  className="grid grid-cols-2 gap-1 bg-card-2/70 border border-line/70 p-1 rounded-xl flex-1"
                 >
                   {SCHEDULE_LEAGUE_TABS.map((t) => {
                     const active = leagueTab === t.id;
@@ -392,10 +235,16 @@ export default function ScheduleView() {
                         aria-selected={active}
                         data-testid={`schedule-tab-${t.id}`}
                         onClick={() => setLeagueTab(t.id)}
-                        className={`h-11 sm:h-10 px-2 rounded-lg text-sm font-extrabold whitespace-nowrap transition-colors ${
+                        className={`h-11 sm:h-10 px-2 rounded-lg text-sm font-extrabold whitespace-nowrap transition-colors inline-flex items-center justify-center gap-1.5 ${
                           active ? 'bg-slate-100 text-slate-900 shadow-sm' : 'text-ink-2 hover:text-white'
                         }`}
                       >
+                        <span
+                          aria-hidden="true"
+                          className={`w-1.5 h-1.5 rounded-full ${
+                            t.id === 'bukwon' ? 'bg-gold' : 'bg-sky-400'
+                          } ${active ? 'opacity-100' : 'opacity-70'}`}
+                        />
                         {t.label}
                       </button>
                     );
@@ -459,21 +308,37 @@ export default function ScheduleView() {
                           </span>
                           <LeagueBadge league={nextGame.league} />
                         </div>
-                        <div className="mt-1.5 flex items-center gap-2 min-w-0 sm:max-w-xl">
-                          <span
-                            className={`min-w-0 flex-1 text-right text-base sm:text-lg font-black truncate ${
-                              nextGame.home === myTeam ? 'text-gold-soft' : 'text-white'
-                            }`}
-                          >
-                            {nextGame.home}
+                        <div className="mt-2 flex items-center justify-center gap-2 sm:gap-3 min-w-0 sm:max-w-xl">
+                          <span className="flex items-center gap-1.5 min-w-0 flex-1 justify-end">
+                            <span
+                              className={`min-w-0 text-right text-[15px] sm:text-lg font-black leading-snug break-words ${
+                                nextGame.home === myTeam ? 'text-gold-soft' : 'text-white'
+                              }`}
+                            >
+                              {nextGame.home}
+                            </span>
+                            <TeamEmblem
+                              name={nextGame.home}
+                              clubId={nextGame.homeClubId}
+                              manifest={emblems}
+                              size={30}
+                            />
                           </span>
-                          <span className="shrink-0 text-[11px] font-bold text-ink-3 px-1">vs</span>
-                          <span
-                            className={`min-w-0 flex-1 text-left text-base sm:text-lg font-black truncate ${
-                              nextGame.away === myTeam ? 'text-gold-soft' : 'text-white'
-                            }`}
-                          >
-                            {nextGame.away}
+                          <span className="shrink-0 text-[11px] font-bold text-ink-3 px-0.5">vs</span>
+                          <span className="flex items-center gap-1.5 min-w-0 flex-1 justify-start">
+                            <TeamEmblem
+                              name={nextGame.away}
+                              clubId={nextGame.awayClubId}
+                              manifest={emblems}
+                              size={30}
+                            />
+                            <span
+                              className={`min-w-0 text-left text-[15px] sm:text-lg font-black leading-snug break-words ${
+                                nextGame.away === myTeam ? 'text-gold-soft' : 'text-white'
+                              }`}
+                            >
+                              {nextGame.away}
+                            </span>
                           </span>
                         </div>
                         <div className="mt-2.5 flex flex-wrap items-center gap-2">
@@ -491,15 +356,17 @@ export default function ScheduleView() {
               )}
             </section>
 
-            {/* 날짜별 경기 목록 — 컴팩트 표 (PC 5열 / 모바일 2줄 행) */}
+            {/* 날짜별 통합 카드 타임라인 — 예정 → 결과(종료/몰수/취소) */}
             {groups.length === 0 ? (
               <section className="bg-card border border-line/70 rounded-2xl px-4 py-8 text-center">
-                <p className="text-sm text-ink-2">선택한 리그의 예정된 경기가 없습니다.</p>
+                <p className="text-sm text-ink-2">
+                  {SCHEDULE_LEAGUE_LABEL[leagueTab]} 리그 경기가 아직 없습니다.
+                </p>
               </section>
             ) : (
-              <div className="space-y-4">
+              <div className="space-y-5">
                 {groups.map((group) => (
-                  <section key={group.date} data-testid="schedule-date-group">
+                  <section key={group.date} data-testid="schedule-date-group" data-date={group.date}>
                     <div className="flex items-center gap-2 px-0.5 mb-2">
                       <CalendarDays className="w-4 h-4 text-gold shrink-0" aria-hidden="true" />
                       <h2 className="text-sm sm:text-[15px] font-extrabold text-white tracking-tight whitespace-nowrap">
@@ -511,28 +378,16 @@ export default function ScheduleView() {
                       <span className="flex-1 h-px bg-line/70" aria-hidden="true" />
                     </div>
 
-                    <div className="rounded-2xl border border-line/70 bg-card overflow-hidden">
-                      {/* PC 표 헤더 */}
-                      <div
-                        aria-hidden="true"
-                        className="hidden lg:grid lg:grid-cols-[56px_76px_minmax(0,1fr)_92px_200px] lg:items-center lg:gap-3 px-4 py-2 border-b border-line/60 bg-card-2/40 text-[11px] font-bold text-ink-3"
-                      >
-                        <span>시간</span>
-                        <span>리그</span>
-                        <span className="text-center">대진</span>
-                        <span>구장</span>
-                        <span>날씨</span>
-                      </div>
-                      <div className="divide-y divide-line/50">
-                        {group.games.map((game) => (
-                          <GameRow
-                            key={game.id}
-                            game={game}
-                            myTeam={myTeam}
-                            weather={weatherForGame(game)}
-                          />
-                        ))}
-                      </div>
+                    <div className="grid gap-2 sm:gap-2.5 lg:grid-cols-2">
+                      {group.games.map((game) => (
+                        <ScheduleGameCard
+                          key={game.id}
+                          game={game}
+                          myTeam={myTeam}
+                          manifest={emblems}
+                          weather={weatherForGame(game)}
+                        />
+                      ))}
                     </div>
                   </section>
                 ))}
@@ -545,10 +400,11 @@ export default function ScheduleView() {
         <section className="bg-card/60 border border-line/60 rounded-2xl px-3.5 py-3 text-[11px] text-ink-3 leading-relaxed">
           <p className="flex flex-wrap items-center gap-x-2 gap-y-1">
             <span>
-              매주 월요일 아침 자동 점검으로 2027 시즌 공식 일정을 반영합니다.{' '}
+              매주 월요일 아침 자동 점검으로 2027 시즌 공식 일정과 경기 결과를 반영합니다.{' '}
               {/* `구장·시간이` 는 한 덩어리(nowrap) — 줄이 바뀌어 `구장·` 처럼 `·` 가 줄 끝에 매달리지 않는다 */}
               <span className="whitespace-nowrap">구장·시간이</span> 변경되면 공식 공지가 기준이며, 날씨는 Open-Meteo 16일 예보 기준입니다.
             </span>
+            <span className="whitespace-nowrap">수훈 타자는 자체 산정입니다.</span>
             {updatedLabel && (
               <span className="text-ink-3 whitespace-nowrap">
                 <span aria-hidden="true" className="hidden sm:inline">· </span>

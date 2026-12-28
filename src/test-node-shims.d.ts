@@ -1,0 +1,11 @@
+/**
+ * 테스트 전용 Node 내장 모듈 최소 타입 선언.
+ * (@types/node 패키지 추가 없이 Vitest 테스트에서 `node:child_process` 만 쓰기 위한 shim)
+ */
+declare module 'node:child_process' {
+  export function execFileSync(
+    file: string,
+    args?: readonly string[],
+    options?: { cwd?: string; encoding?: string; stdio?: unknown }
+  ): string;
+}

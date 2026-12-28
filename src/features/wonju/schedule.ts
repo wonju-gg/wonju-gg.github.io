@@ -58,7 +58,6 @@ export interface ScheduleUpcomingData {
 
 export const SCHEDULE_SEASON = 2027;
 export const SCHEDULE_SOURCE_URL = 'https://www.gameone.kr/league/?lig_idx=146';
-export const SCHEDULE_MY_TEAM_KEY = 'wonju-gg-schedule-my-team';
 
 export const SCHEDULE_STADIUMS: readonly ScheduleStadium[] = [
   '태장2구장',
@@ -295,24 +294,6 @@ export function todayKstIso(now: Date = new Date()): string {
   ).padStart(2, '0')}`;
 }
 
-/** 내 팀의 다음 예정 경기(오늘 이후 · 취소·종료·몰수 제외) — 없으면 null */
-export function pickNextGame(
-  games: ScheduleGame[],
-  team: string,
-  today: string = todayKstIso()
-): ScheduleGame | null {
-  if (!team) return null;
-  const mine = games
-    .filter(
-      (g) =>
-        g.status === 'scheduled' &&
-        g.date >= today &&
-        (g.home === team || g.away === team)
-    )
-    .sort(compareGames);
-  return mine[0] ?? null;
-}
-
 /** 경기에 등장하는 팀 이름 목록(리그 표시와 함께, 가나다순) */
 export function collectScheduleTeams(games: ScheduleGame[]): { value: string; label: string }[] {
   const map = new Map<string, ScheduleLeague>();
@@ -470,23 +451,4 @@ export function teamInitials(name: string): string {
     return letters.slice(0, 2).toUpperCase();
   }
   return t.replace(/\s+/g, '').slice(0, 2);
-}
-
-// ── 내 팀 고정(localStorage) ──────────────────────────────────────────────
-
-export function loadMyTeam(): string {
-  try {
-    return (window.localStorage.getItem(SCHEDULE_MY_TEAM_KEY) || '').trim();
-  } catch {
-    return '';
-  }
-}
-
-export function saveMyTeam(team: string): void {
-  try {
-    if (team) window.localStorage.setItem(SCHEDULE_MY_TEAM_KEY, team);
-    else window.localStorage.removeItem(SCHEDULE_MY_TEAM_KEY);
-  } catch {
-    // 사파리 시크릿 모드 등 저장이 막힌 환경에서는 조용히 무시
-  }
 }

@@ -8,6 +8,8 @@
   · 시즌 중(3~12월) 휴식 주: 이번 주말 예정 경기가 0건이거나 내 팀 경기만 0건이면
       `⚾ {팀명} 이번 주 경기 없음` 안내를 보냅니다.
   · 비시즌(1~2월): 발송 0건으로 조용히 종료합니다.
+      시즌 판정은 기준일(실행일)이 아니라 **대상 주말(토·일)의 월만** 봅니다
+      (예: 화 2026-12-29 실행 → 대상 주말 2027-01-02·01-03 → 비시즌 · 발송 0건).
   · 더그아웃 기준(확정): 홈팀(말공) = 1루 · 원정팀(초공) = 3루.
   · 비밀키는 환경변수에서만 읽습니다(코드·문서·깃에 절대 하드코딩하지 않습니다).
       SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY,
@@ -115,11 +117,15 @@ def weekend_dates(base_date: date) -> tuple[str, str]:
 
 
 def weekend_in_season(base_date: date) -> bool:
-    """기준 날짜 또는 대상 주말(토·일) 중 하나라도 3~12월이면 시즌 중."""
+    """대상 주말(토·일) 중 하나라도 3~12월이면 시즌 중 — 기준일(실행일)의 월은 보지 않는다.
+
+    · 화 2026-12-29 실행 → 대상 주말 2027-01-02(토)·01-03(일) → False(비시즌 · 발송 0건)
+    · 금 2026-12-25 실행 → 대상 주말 2026-12-26(토)·12-27(일) → True(시즌 중)
+    """
     sat_s, sun_s = weekend_dates(base_date)
-    sat = parse_iso_date(sat_s) or base_date
-    sun = parse_iso_date(sun_s) or base_date
-    return any(d.month in SEASON_MONTHS for d in (base_date, sat, sun))
+    sat = parse_iso_date(sat_s)
+    sun = parse_iso_date(sun_s)
+    return any(d is not None and d.month in SEASON_MONTHS for d in (sat, sun))
 
 
 def load_team_names() -> dict[str, str]:

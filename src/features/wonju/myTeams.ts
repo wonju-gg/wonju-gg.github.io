@@ -249,6 +249,25 @@ export function pickNextGameForTeam(
   return mine[0] ?? null;
 }
 
+/**
+ * 내 팀 여러 팀(최대 2팀 · 북원 1 + 영서 1) 중 가장 빠른 다음 예정 경기 하나.
+ * · 홈 일정 진입 카드 요약용 — 날짜·시간이 같으면 먼저 선택한 팀을 쓴다.
+ * · 모든 팀에 예정 경기가 없으면 null.
+ */
+export function pickNextGameForMyTeams(
+  games: ScheduleGame[],
+  teams: MyTeam[],
+  today: string = todayKstIso()
+): { team: MyTeam; game: ScheduleGame } | null {
+  let best: { team: MyTeam; game: ScheduleGame } | null = null;
+  for (const team of teams.slice(0, MY_TEAMS_MAX)) {
+    const game = pickNextGameForTeam(games, team, today);
+    if (!game) continue;
+    if (!best || compareGames(game, best.game) < 0) best = { team, game };
+  }
+  return best;
+}
+
 // ── ★ 내 팀 선택 목록(실제 데이터 기반) ─────────────────────────────────────
 
 export interface TeamChoice {

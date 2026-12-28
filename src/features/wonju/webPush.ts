@@ -1,0 +1,384 @@
+// ============================================================================
+// WONJU.GG — Web Push(경기 알림) 프런트 헬퍼
+//   · 로그인 없음 · 개인정보 0 — 브라우저가 발급한 푸시 구독(endpoint · p256dh · auth)과
+//     선택한 팀 ID 배열(team_ids)만 Supabase push_subscriptions 테이블에 저장한다.
+//   · VAPID 공개키는 빌드 환경변수 VITE_VAPID_PUBLIC_KEY 에서 읽는다(비밀키는 절대 프런트에 없음).
+//   · 키 미설정 · 미지원 브라우저 · iOS 홈 화면 미설치 환경에서는 에러 없이 안내 문구만 돌려준다.
+//   · Service Worker(/sw.js)는 push · notificationclick 이벤트만 처리한다(캐시 가로채기 없음).
+// ============================================================================
+
+import { useEffect, useState } from 'react';
+import { detectStandalone, isIOSDevice } from './installApp';
+import { MY_TEAMS_KEY, type StorageLike } from './myTeams';
+
+export const PUSH_ENABLED_KEY = 'wgg_push_enabled_v1';
+export const PUSH_SW_PATH = '/sw.js';
+export const PUSH_EVENT = 'wgg:push-changed';
+export const PUSH_TABLE = 'push_subscriptions';
+export const PUSH_RPC_UPSERT = 'push_sub_upsert';
+export const PUSH_RPC_DELETE = 'push_sub_delete';
+
+export type PushPermissionState = 'granted' | 'denied' | 'default' | 'unsupported';
+export type PushNoticeKind = 'ready' | 'enabled' | 'unsupported' | 'ios-install' | 'not-configured' | 'denied';
+export type PushFailReason = 'unsupported' | 'ios-install' | 'not-configured' | 'denied' | 'subscribe-failed';
+
+export const PUSH_NOTICE: Record<PushNoticeKind, string> = {
+  ready: '선택한 팀의 다음 경기를 전날 저녁과 당일 아침에 알려드려요',
+  enabled: '선택한 팀 경기 알림이 켜져 있어요',
+  unsupported: '이 브라우저에서는 알림을 지원하지 않아요',
+  'ios-install': '홈 화면에 추가 후 알림을 켤 수 있어요',
+  'not-configured': '알림 서버 연결 준비 중 · 곧 오픈',
+  denied: '알림 권한이 꺼져 있어요. 브라우저 설정에서 알림을 허용해 주세요'
+};
+
+export interface PushEnvSnapshot {
+  supported: boolean;
+  permission: PushPermissionState;
+  iosNeedsInstall: boolean;
+  vapidKey: string;
+  enabledFlag: boolean;
+  supabaseReady: boolean;
+}
+
+export interface PushSetupState {
+  supported: boolean;
+  configured: boolean;
+  permission: PushPermissionState;
+  iosNeedsInstall: boolean;
+  /** 실제로 알림이 켜져 있는 상태(로컬 플래그 + 권한 허용 + 서버 설정 완료) */
+  enabled: boolean;
+  /** 지금 스위치를 켤 수 있는 상태인지 */
+  canEnable: boolean;
+  noticeKind: PushNoticeKind;
+  notice: string;
+}
+
+export interface PushActionResult {
+  ok: boolean;
+  reason?: PushFailReason;
+  notice: string;
+  saved?: boolean;
+  endpoint?: string;
+}
+
+function getDefaultStorage(): StorageLike {
+  if (typeof window === 'undefined') return null;
+  try {
+    return window.localStorage;
+  } catch {
+    return null;
+  }
+}
+
+// ── 환경 감지 ────────────────────────────────────────────────────────────────
+
+export function isPushSupported(): boolean {
+  if (typeof window === 'undefined' || typeof navigator === 'undefined') return false;
+  return (
+    'serviceWorker' in navigator &&
+    'PushManager' in window &&
+    typeof Notification !== 'undefined'
+  );
+}
+
+export function getPushPermission(): PushPermissionState {
+  if (!isPushSupported()) return 'unsupported';
+  try {
+    const p = Notification.permission;
+    if (p === 'granted' || p === 'denied') return p;
+    return 'default';
+  } catch {
+    return 'unsupported';
+  }
+}
+
+export function getVapidPublicKey(): string {
+  return String(import.meta.env.VITE_VAPID_PUBLIC_KEY ?? '').trim();
+}
+
+/** iOS 인데 홈 화면에 추가(PWA standalone)로 열린 상태가 아니면 Web Push 를 켤 수 없다. */
+export function isIOSPushNeedsInstall(): boolean {
+  if (typeof navigator === 'undefined') return false;
+  const ua = navigator.userAgent || '';
+  const platform = (navigator as Navigator & { platform?: string }).platform || '';
+  const touch = navigator.maxTouchPoints || 0;
+  if (!isIOSDevice(ua, platform, touch)) return false;
+  return !detectStandalone(typeof window !== 'undefined' ? window : undefined);
+}
+
+export function isPushEnabledLocally(storage: StorageLike = getDefaultStorage()): boolean {
+  try {
+    return storage?.getItem(PUSH_ENABLED_KEY) === '1';
+  } catch {
+    return false;
+  }
+}
+
+function getSupabaseRestConfig(): { url: string; anonKey: string } | null {
+  const url = String(import.meta.env.VITE_SUPABASE_URL ?? '')
+    .trim()
+    .replace(/\/+$/, '');
+  const anonKey = String(import.meta.env.VITE_SUPABASE_ANON_KEY ?? '').trim();
+  return url && anonKey ? { url, anonKey } : null;
+}
+
+export function detectPushEnv(): PushEnvSnapshot {
+  return {
+    supported: isPushSupported(),
+    permission: getPushPermission(),
+    iosNeedsInstall: isIOSPushNeedsInstall(),
+    vapidKey: getVapidPublicKey(),
+    enabledFlag: isPushEnabledLocally(),
+    supabaseReady: getSupabaseRestConfig() !== null
+  };
+}
+
+/** 환경 스냅샷 → 화면에 보여 줄 안내·가능 여부를 결정한다(순수 함수 · 테스트용). */
+export function resolvePushSetup(env: PushEnvSnapshot): PushSetupState {
+  const configured = Boolean(env.vapidKey && env.supabaseReady);
+  const enabled =
+    env.enabledFlag && env.permission === 'granted' && configured && !env.iosNeedsInstall;
+  let noticeKind: PushNoticeKind;
+  if (env.iosNeedsInstall) {
+    noticeKind = 'ios-install';
+  } else if (!env.supported) {
+    noticeKind = 'unsupported';
+  } else if (!configured) {
+    noticeKind = 'not-configured';
+  } else if (env.permission === 'denied') {
+    noticeKind = 'denied';
+  } else if (enabled) {
+    noticeKind = 'enabled';
+  } else {
+    noticeKind = 'ready';
+  }
+  const canEnable =
+    env.supported &&
+    !env.iosNeedsInstall &&
+    configured &&
+    env.permission !== 'denied';
+  return {
+    supported: env.supported,
+    configured,
+    permission: env.permission,
+    iosNeedsInstall: env.iosNeedsInstall,
+    enabled,
+    canEnable,
+    noticeKind,
+    notice: PUSH_NOTICE[noticeKind]
+  };
+}
+
+export function getPushSetupState(override: Partial<PushEnvSnapshot> = {}): PushSetupState {
+  return resolvePushSetup({ ...detectPushEnv(), ...override });
+}
+
+// ── VAPID 공개키 변환 ────────────────────────────────────────────────────────
+
+/** base64url VAPID 공개키 → Uint8Array (applicationServerKey) */
+export function urlBase64ToUint8Array(base64String: string): Uint8Array {
+  const padding = '='.repeat((4 - (base64String.length % 4)) % 4);
+  const base64 = (base64String + padding).replace(/-/g, '+').replace(/_/g, '/');
+  const raw = atob(base64);
+  const out = new Uint8Array(raw.length);
+  for (let i = 0; i < raw.length; i += 1) out[i] = raw.charCodeAt(i);
+  return out;
+}
+
+// ── 로컬 플래그 · 이벤트 ─────────────────────────────────────────────────────
+
+function writeFlag(on: boolean, storage: StorageLike = getDefaultStorage()): void {
+  try {
+    if (!storage) return;
+    if (on) storage.setItem(PUSH_ENABLED_KEY, '1');
+    else storage.removeItem?.(PUSH_ENABLED_KEY);
+  } catch {
+    // 저장소 차단 환경 — 이번 세션은 구독 자체로 동작
+  }
+  if (typeof window !== 'undefined' && typeof window.dispatchEvent === 'function') {
+    try {
+      window.dispatchEvent(new CustomEvent(PUSH_EVENT));
+    } catch {
+      // ignore
+    }
+  }
+}
+
+// ── Supabase 저장(anon 키 · RLS 로 insert/update/delete 만 허용) ──────────────
+
+function subscriptionPayload(sub: PushSubscription, teamIds: string[]) {
+  let json: { endpoint?: string; keys?: Record<string, string> } = {};
+  try {
+    json = (sub.toJSON ? sub.toJSON() : {}) as { endpoint?: string; keys?: Record<string, string> };
+  } catch {
+    json = {};
+  }
+  const endpoint = json.endpoint || sub.endpoint || '';
+  return {
+    p_endpoint: endpoint,
+    p_p256dh: json.keys?.p256dh ?? '',
+    p_auth: json.keys?.auth ?? '',
+    // 리그당 1팀 · 최대 2팀
+    p_team_ids: [...new Set(teamIds.map((t) => String(t || '').trim()).filter(Boolean))].slice(0, 2)
+  };
+}
+
+/**
+ * 구독 저장(익명 upsert) — 테이블에 대한 SELECT 권한 없이도 안전하게 동작하도록
+ * Supabase SECURITY DEFINER RPC(push_sub_upsert)를 호출한다. (docs/web-push-supabase-setup.md)
+ */
+async function saveSubscription(sub: PushSubscription, teamIds: string[]): Promise<boolean> {
+  const cfg = getSupabaseRestConfig();
+  if (!cfg) return false;
+  try {
+    const payload = subscriptionPayload(sub, teamIds);
+    if (!payload.p_endpoint || !payload.p_p256dh || !payload.p_auth) return false;
+    const res = await fetch(`${cfg.url}/rest/v1/rpc/${PUSH_RPC_UPSERT}`, {
+      method: 'POST',
+      headers: {
+        apikey: cfg.anonKey,
+        Authorization: `Bearer ${cfg.anonKey}`,
+        'Content-Type': 'application/json'
+      },
+      body: JSON.stringify(payload),
+      cache: 'no-store'
+    });
+    return res.ok;
+  } catch {
+    return false;
+  }
+}
+
+async function deleteSubscription(endpoint: string): Promise<void> {
+  const cfg = getSupabaseRestConfig();
+  if (!cfg || !endpoint) return;
+  try {
+    await fetch(`${cfg.url}/rest/v1/rpc/${PUSH_RPC_DELETE}`, {
+      method: 'POST',
+      headers: {
+        apikey: cfg.anonKey,
+        Authorization: `Bearer ${cfg.anonKey}`,
+        'Content-Type': 'application/json'
+      },
+      body: JSON.stringify({ p_endpoint: endpoint }),
+      cache: 'no-store'
+    });
+  } catch {
+    // 서버 삭제 실패는 조용히 무시(브라우저 구독 해제는 그대로 진행)
+  }
+}
+
+// ── 공개 API ─────────────────────────────────────────────────────────────────
+
+/**
+ * 선택한 팀(들)에 대해 Web Push 구독을 만들거나 갱신한다.
+ * · 미지원 · iOS 미설치 · VAPID/Supabase 미설정 · 권한 거부는 예외 없이 안내 결과로 반환한다.
+ */
+export async function subscribeTeamPush(
+  teamIds: string[],
+  vapidPublicKey: string = getVapidPublicKey()
+): Promise<PushActionResult> {
+  const env = detectPushEnv();
+  const setup = resolvePushSetup({ ...env, vapidKey: vapidPublicKey });
+  if (setup.iosNeedsInstall) {
+    return { ok: false, reason: 'ios-install', notice: PUSH_NOTICE['ios-install'] };
+  }
+  if (!setup.supported) {
+    return { ok: false, reason: 'unsupported', notice: PUSH_NOTICE.unsupported };
+  }
+  if (!vapidPublicKey || !env.supabaseReady) {
+    return { ok: false, reason: 'not-configured', notice: PUSH_NOTICE['not-configured'] };
+  }
+  if (setup.permission === 'denied') {
+    return { ok: false, reason: 'denied', notice: PUSH_NOTICE.denied };
+  }
+  let permission: PushPermissionState = setup.permission;
+  if (permission !== 'granted') {
+    try {
+      permission = await Notification.requestPermission();
+    } catch {
+      permission = 'denied';
+    }
+  }
+  if (permission !== 'granted') {
+    return { ok: false, reason: 'denied', notice: PUSH_NOTICE.denied };
+  }
+  try {
+    const registration = await navigator.serviceWorker.register(PUSH_SW_PATH, { scope: '/' });
+    await navigator.serviceWorker.ready;
+    let subscription = await registration.pushManager.getSubscription();
+    if (!subscription) {
+      subscription = await registration.pushManager.subscribe({
+        userVisibleOnly: true,
+        applicationServerKey: urlBase64ToUint8Array(vapidPublicKey) as BufferSource
+      });
+    }
+    const saved = await saveSubscription(subscription, teamIds);
+    writeFlag(true);
+    return {
+      ok: true,
+      saved,
+      endpoint: subscription.endpoint,
+      notice: saved
+        ? PUSH_NOTICE.enabled
+        : '알림은 켜졌지만 서버 저장에 실패했어요. 잠시 후 다시 시도해 주세요'
+    };
+  } catch {
+    return {
+      ok: false,
+      reason: 'subscribe-failed',
+      notice: '알림을 켜지 못했어요. 잠시 후 다시 시도해 주세요'
+    };
+  }
+}
+
+/** 브라우저 푸시 구독 해제 + 서버 행 삭제 · 로컬 플래그 끄기 */
+export async function unsubscribePush(): Promise<boolean> {
+  writeFlag(false);
+  try {
+    if (typeof navigator === 'undefined' || !('serviceWorker' in navigator)) return true;
+    const registration = await navigator.serviceWorker.getRegistration();
+    const subscription = await registration?.pushManager.getSubscription();
+    if (subscription) {
+      const endpoint = subscription.endpoint;
+      await deleteSubscription(endpoint);
+      await subscription.unsubscribe();
+    }
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** 이미 구독돼 있으면 team_ids 만 새로 저장한다(구독이 없으면 false). */
+export async function updatePushTeams(teamIds: string[]): Promise<boolean> {
+  try {
+    if (typeof navigator === 'undefined' || !('serviceWorker' in navigator)) return false;
+    const registration = await navigator.serviceWorker.getRegistration();
+    const subscription = await registration?.pushManager.getSubscription();
+    if (!subscription) return false;
+    return await saveSubscription(subscription, teamIds);
+  } catch {
+    return false;
+  }
+}
+
+/** 푸시 상태 구독 훅 — 토글/구독 변경 이벤트가 오면 다시 계산한다. */
+export function usePushSetupState(): [PushSetupState, () => void] {
+  const [state, setState] = useState<PushSetupState>(() => getPushSetupState());
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const sync = () => setState(getPushSetupState());
+    const onStorage = (e: StorageEvent) => {
+      if (e.key === null || e.key === PUSH_ENABLED_KEY || e.key === MY_TEAMS_KEY) sync();
+    };
+    window.addEventListener(PUSH_EVENT, sync);
+    window.addEventListener('storage', onStorage);
+    sync();
+    return () => {
+      window.removeEventListener(PUSH_EVENT, sync);
+      window.removeEventListener('storage', onStorage);
+    };
+  }, []);
+  return [state, () => setState(getPushSetupState())];
+}

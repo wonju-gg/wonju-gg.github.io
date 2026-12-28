@@ -32,6 +32,7 @@ import MonthlyMvpCard from './MonthlyMvpCard';
 import { TierChangeBadge, useTierSnapshot } from './TierChangeBadge';
 import { computeTierChange } from '../tierSnapshot';
 import ScheduleHomeCard from './ScheduleHomeCard';
+import MyTeamsHomeSection from './MyTeamsHomeSection';
 import { getCrownHolderIds, useGymLeaders } from '../gymLeaders';
 import { CustomSelectSheet } from './CustomSelectSheet';
 import {
@@ -115,6 +116,10 @@ export type LeaderboardViewProps = {
   openPlayerProfile: (id: string, type?: 'BATTER' | 'PITCHER') => void;
   /** 2027 경기일정(A안) 화면 열기 — 홈 1줄 진입 카드 */
   onOpenSchedule?: () => void;
+  /** ★ 내 팀 요약 카드 클릭 — 해당 팀 팀 전력 탭으로 이동 */
+  onOpenMyTeam?: (team: string) => void;
+  /** ★ 내 팀 선택 모달 열기 (홈 카드의 변경 · 알림 안내) */
+  onOpenMyTeams?: () => void;
   /** 데이터 기준일(meta.json lastUpdated) */
   basisDate?: string | null;
 };
@@ -294,6 +299,8 @@ function LeaderboardView({
   setPage,
   openPlayerProfile,
   onOpenSchedule,
+  onOpenMyTeam,
+  onOpenMyTeams,
   basisDate
 }: LeaderboardViewProps) {
   // TOP 4 카드 리그 — 하단 필터바 리그(leagueFilter: 북원리그/영서리그)와 하나의 상태를 공유한다.
@@ -668,6 +675,11 @@ function LeaderboardView({
 
   return (
           <>
+            {/* ★ 내 팀 — 선택한 사용자에게만 홈 최상단 요약 카드(0팀이면 null → 라이브 홈 UI 100% 유지) */}
+            {onOpenMyTeam && onOpenMyTeams && (
+              <MyTeamsHomeSection onOpenTeam={onOpenMyTeam} onOpenModal={onOpenMyTeams} />
+            )}
+
             {/* 📅 2027 경기일정 — 모바일 전용 1줄 진입 카드 (PC(sm+)는 상단 메뉴의 '일정' 버튼으로만 — 중복 제거) */}
             {onOpenSchedule && (
               <div className="sm:hidden">

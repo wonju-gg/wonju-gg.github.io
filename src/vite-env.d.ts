@@ -18,6 +18,8 @@ interface ImportMetaEnv {
   readonly VITE_SUPABASE_URL?: string;
   /** (선택) Supabase anon(public) 키. service_role 키는 절대 넣지 않는다. */
   readonly VITE_SUPABASE_ANON_KEY?: string;
+  /** (선택) Web Push VAPID 공개키(비밀키 아님). 미설정이면 UI 에 '알림 서버 연결 준비 중 · 곧 오픈' 안내만 표시한다. */
+  readonly VITE_VAPID_PUBLIC_KEY?: string;
 }
 
 interface ImportMeta {

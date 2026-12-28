@@ -99,6 +99,10 @@ type AppHeaderProps = {
   onOpenTeam?: (team: string) => void;
   /** 「기록 정정·의견 보내기」 열기 — PC(sm+)는 상단 고정 메뉴, 모바일(<640px)은 최상단 스트립 우측 💬 아이콘 버튼 */
   onOpenFeedback?: () => void;
+  /** ★ 내 팀 선택 모달 열기 — 조용한 진입 버튼 1개(선택 팀이 있으면 개수 표시) */
+  onOpenMyTeams?: () => void;
+  /** 저장된 내 팀 개수(0이면 기본 모습 · 1+이면 골드 강조 + 개수) */
+  myTeamCount?: number;
 };
 
 export function AppHeader({
@@ -122,7 +126,9 @@ export function AppHeader({
   pinnedTeam,
   recentTeams = [],
   onOpenTeam,
-  onOpenFeedback
+  onOpenFeedback,
+  onOpenMyTeams,
+  myTeamCount = 0
 }: AppHeaderProps) {
   const updated = formatUpdated(lastUpdated);
   const searchInputRef = useRef<HTMLInputElement>(null);
@@ -469,7 +475,53 @@ export function AppHeader({
             )}
           </div>
 
+          {/* 모바일(<640px): 검색창 오른쪽에 작은 ★ 내 팀 진입 버튼 1개 — 0팀이면 조용한 기본 톤 */}
+          {onOpenMyTeams && (
+            <button
+              type="button"
+              id="header-my-teams-button"
+              data-testid="header-my-teams-button"
+              onClick={onOpenMyTeams}
+              aria-label={myTeamCount > 0 ? `내 팀 관리 (${myTeamCount}팀 선택됨)` : '내 팀 선택'}
+              className={`sm:hidden shrink-0 inline-flex items-center gap-1 h-11 px-2.5 rounded-xl border text-xs font-extrabold whitespace-nowrap transition-colors active:scale-[0.98] motion-reduce:active:scale-100 ${
+                myTeamCount > 0
+                  ? 'border-gold/50 bg-gold/10 text-gold'
+                  : 'bg-card-2 border-line/80 text-slate-200 hover:border-gold/45 hover:text-white'
+              }`}
+            >
+              <span aria-hidden="true" className={myTeamCount > 0 ? 'text-gold' : 'text-gold-soft'}>★</span>
+              내 팀
+              {myTeamCount > 0 && (
+                <span className="inline-flex items-center justify-center min-w-[16px] h-4 px-1 rounded-full bg-gold text-[10px] font-black text-slate-950 tabular-nums leading-none">
+                  {myTeamCount}
+                </span>
+              )}
+            </button>
+          )}
+
           <div className="hidden sm:flex items-center gap-2 shrink-0 sm:ml-auto">
+            {onOpenMyTeams && (
+              <button
+                type="button"
+                id="header-my-teams-button-desktop"
+                data-testid="header-my-teams-button-desktop"
+                onClick={onOpenMyTeams}
+                aria-label={myTeamCount > 0 ? `내 팀 관리 (${myTeamCount}팀 선택됨)` : '내 팀 선택'}
+                className={`inline-flex h-11 items-center gap-1.5 px-3 rounded-xl border text-[13px] font-bold whitespace-nowrap transition-colors active:scale-[0.98] motion-reduce:active:scale-100 ${
+                  myTeamCount > 0
+                    ? 'bg-gold/10 border-gold/50 text-gold'
+                    : 'bg-white/[0.05] border-line text-slate-100 hover:bg-white/[0.1] hover:border-gold/45'
+                }`}
+              >
+                <span aria-hidden="true" className={myTeamCount > 0 ? 'text-gold' : 'text-gold-soft'}>★</span>
+                내 팀
+                {myTeamCount > 0 && (
+                  <span className="inline-flex items-center justify-center min-w-[18px] h-[18px] px-1 rounded-full bg-gold text-[10px] font-black text-slate-950 tabular-nums leading-none">
+                    {myTeamCount}
+                  </span>
+                )}
+              </button>
+            )}
             <button
               onClick={onOpenTierGuide}
               className="inline-flex h-11 items-center gap-1.5 px-4 rounded-xl bg-white/[0.05] border border-line hover:bg-white/[0.1] hover:border-white/20 text-sm font-semibold text-slate-100 transition-colors"

@@ -255,10 +255,26 @@ export interface ScheduleDateGroup {
   games: ScheduleGame[];
 }
 
-/** 리그(북원 | 영서) 필터를 적용한 뒤 날짜별로 묶어 정렬한다. 예정·종료·몰수·취소 모든 상태에 동일 적용. */
-export function groupScheduleGames(games: ScheduleGame[], league: ScheduleLeagueTab): ScheduleDateGroup[] {
+/**
+ * 리그(북원 | 영서) 필터를 적용한 뒤 날짜별로 묶어 정렬한다. 예정·종료·몰수·취소 모든 상태에 동일 적용.
+ * preferMine(선택) — 내 팀 경기면 같은 날짜 안에서 가장 먼저(최상단) 표시한다. 날짜 순서는 그대로 유지.
+ */
+export function groupScheduleGames(
+  games: ScheduleGame[],
+  league: ScheduleLeagueTab,
+  preferMine?: (game: ScheduleGame) => boolean
+): ScheduleDateGroup[] {
   const filtered = games.filter((g) => g.league === league);
-  const sorted = [...filtered].sort(compareGames);
+  const sorted = [...filtered].sort((a, b) => {
+    const dateCmp = a.date.localeCompare(b.date);
+    if (dateCmp !== 0) return dateCmp;
+    if (preferMine) {
+      const ma = preferMine(a) ? 0 : 1;
+      const mb = preferMine(b) ? 0 : 1;
+      if (ma !== mb) return ma - mb;
+    }
+    return compareGames(a, b);
+  });
   const groups: ScheduleDateGroup[] = [];
   for (const g of sorted) {
     const last = groups[groups.length - 1];

@@ -24,6 +24,7 @@ import { getLatestSeason } from './season';
 import { isKnownQueryKey, isValidSeasonValue, isValidSortKey, LOCAL_QUERY_KEYS, VIEW_LOCAL_QUERY_KEYS } from './urlParams';
 import { setAnalyticsView, trackPlayerView, trackSearch, trackTabView } from './analytics';
 import { useWonjuData } from './useWonjuData';
+import { getMyTeams } from './myTeams';
 import {
   buildFeaturedSearchChips,
   buildRelatedSearchChips,
@@ -573,7 +574,10 @@ export function useWonjuPage() {
   const setProfileTab = useCallback((tab: ProfileTabId) => setProfileTabState(tab), []);
   const [pinnedTeam, setPinnedTeamState] = useState<string | null>(() => loadPinnedTeam());
   const [recentTeams, setRecentTeams] = useState<string[]>(() => loadRecentTeams());
-  const [selectedTeam, setSelectedTeamState] = useState(initialUrl.current.team || loadPinnedTeam() || '');
+  // 팀 전력 기본 선택: URL 팀 → 고정(★) 팀 → ★ 내 팀 첫 번째 팀(사용자가 따로 고르지 않았을 때)
+  const [selectedTeam, setSelectedTeamState] = useState(
+    initialUrl.current.team || loadPinnedTeam() || getMyTeams()[0]?.name || ''
+  );
   const [teamYear, setTeamYearState] = useState(initialUrl.current.year || '');
 
   // 1:1 비교 상태 — 기본 비교 기간은 최신 시즌(latestSeason). 사용자가 드롭다운에서 고르기 전까지는

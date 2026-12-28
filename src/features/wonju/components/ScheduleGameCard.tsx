@@ -1,5 +1,4 @@
 import { useEffect, useState } from 'react';
-import { Star } from 'lucide-react';
 import {
   SCHEDULE_LEAGUE_LABEL,
   forfeitSideLabel,
@@ -18,6 +17,7 @@ import {
   type ScheduleLeague
 } from '../schedule';
 import { formatWeatherChip, type WeatherSnapshot } from '../weather';
+import { isMyTeamGame, sameTeam, type MyTeam } from '../myTeams';
 
 // ============================================================================
 // 2027 통합 '일정 → 결과' 카드
@@ -161,16 +161,16 @@ function TeamSide({
   side,
   game,
   manifest,
-  myTeam
+  mine
 }: {
   side: 'home' | 'away';
   game: ScheduleGame;
   manifest: EmblemManifest | null;
-  myTeam: string;
+  mine: boolean;
 }) {
   const name = side === 'home' ? game.home : game.away;
   const clubId = side === 'home' ? game.homeClubId : game.awayClubId;
-  const isMine = Boolean(myTeam) && name === myTeam;
+  const isMine = mine;
   const cancelled = game.status === 'cancelled';
   const forfeitTag = forfeitSideLabel(game, side);
   return (
@@ -218,16 +218,26 @@ function HighlightTag({ tag }: { tag: string }) {
 
 export function ScheduleGameCard({
   game,
-  myTeam,
+  myTeam = '',
+  myTeams,
   manifest,
   weather = null
 }: {
   game: ScheduleGame;
-  myTeam: string;
+  /** 옛 단일 내 팀(호환 유지) */
+  myTeam?: string;
+  /** ★ 내 팀 복수 선택(북원 + 영서 이중 등) — 모든 내 팀 경기를 골드 강조 */
+  myTeams?: MyTeam[];
   manifest: EmblemManifest | null;
   weather?: GameWeather;
 }) {
-  const isMine = Boolean(myTeam) && (game.home === myTeam || game.away === myTeam);
+  const multiMine = Boolean(myTeams && myTeams.length) && isMyTeamGame(game, myTeams || []);
+  const isMine = multiMine || (Boolean(myTeam) && (game.home === myTeam || game.away === myTeam));
+  const sideMine = (name: string, clubId?: string) =>
+    Boolean(myTeam) && name === myTeam
+      ? true
+      : Boolean(myTeams && myTeams.length) &&
+        (myTeams || []).some((t) => sameTeam(t, { clubId: clubId ?? '', name }));
   const scheduled = game.status === 'scheduled';
   const forfeit = isForfeitGame(game);
   const score = gameScore(game);
@@ -250,17 +260,20 @@ export function ScheduleGameCard({
       data-stadium={game.stadium}
       data-mine={isMine ? 'true' : 'false'}
       className={`rounded-xl border px-3 py-3 sm:px-4 sm:py-3.5 transition-colors ${
-        isMine ? 'border-gold/40 bg-[rgba(229,184,75,0.06)]' : 'border-line/70 bg-card'
+        isMine
+          ? 'border-gold/70 ring-1 ring-gold/25 bg-[rgba(229,184,75,0.08)]'
+          : 'border-line/70 bg-card'
       }`}
     >
       {/* 1줄: 시간 · 리그 · 상태 배지 · 구장 */}
       <div className="flex items-center gap-1.5 min-w-0">
         {isMine && (
-          <Star
-            className="w-3 h-3 fill-gold text-gold shrink-0"
-            aria-hidden="true"
-            data-testid="schedule-mine-star"
-          />
+          <span
+            data-testid="schedule-mine-chip"
+            className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-md bg-gold/15 border border-gold/50 text-[10px] font-extrabold text-gold leading-none whitespace-nowrap shrink-0"
+          >
+            ★ 내 팀
+          </span>
         )}
         <span className="text-[15px] sm:text-sm font-extrabold text-white tabular-nums whitespace-nowrap">
           {game.time}
@@ -285,7 +298,7 @@ export function ScheduleGameCard({
 
       {/* 2줄: 홈 엠블럼·팀명 — VS / 스코어 — 원정 엠블럼·팀명 */}
       <div className="mt-3 grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-start gap-2 sm:gap-3">
-        <TeamSide side="home" game={game} manifest={manifest} myTeam={myTeam} />
+        <TeamSide side="home" game={game} manifest={manifest} mine={sideMine(game.home, game.homeClubId)} />
 
         <div className="flex flex-col items-center justify-center self-center min-w-[64px] sm:min-w-[88px]">
           {scheduled ? (
@@ -318,7 +331,7 @@ export function ScheduleGameCard({
           )}
         </div>
 
-        <TeamSide side="away" game={game} manifest={manifest} myTeam={myTeam} />
+        <TeamSide side="away" game={game} manifest={manifest} mine={sideMine(game.away, game.awayClubId)} />
       </div>
 
       {/* 3줄: 상태별 안내 */}

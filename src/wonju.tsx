@@ -1,4 +1,4 @@
-import { lazy, Suspense } from 'react';
+import { lazy, Suspense, useCallback, useRef, useState } from 'react';
 import { Trophy } from 'lucide-react';
 import { useWonjuPage } from './features/wonju/useWonjuPage';
 import { AppHeader, DailyHitsBadge, MobileBottomNav } from './features/wonju/components/Chrome';
@@ -8,6 +8,8 @@ import ErrorBoundary from './features/wonju/components/ErrorBoundary';
 import FeedbackFab, { openFeedbackModal } from './features/wonju/components/FeedbackFab';
 import InstallAppPrompt, { FooterInstallButton } from './features/wonju/components/InstallAppPrompt';
 import { ViewSkeleton } from './features/wonju/components/Skeleton';
+import MyTeamsModal from './features/wonju/components/MyTeamsModal';
+import { useMyTeams } from './features/wonju/myTeams';
 
 const LeaderboardView = lazy(() => import('./features/wonju/components/LeaderboardView'));
 const RecordsView = lazy(() => import('./features/wonju/components/RecordsView'));
@@ -22,7 +24,12 @@ function ViewFallback({ view }: { view: string }) {
 }
 
 export default function App() {
+  const [myTeamsModalOpen, setMyTeamsModalOpen] = useState(false);
+  const openMyTeams = useCallback(() => setMyTeamsModalOpen(true), []);
+  const closeMyTeams = useCallback(() => setMyTeamsModalOpen(false), []);
+  const myTeams = useMyTeams();
   const {
+
     batters,
     pitchers,
     dataStatus,
@@ -137,6 +144,13 @@ export default function App() {
     quickSeasons
   } = useWonjuPage();
 
+  // ★ 내 팀 홈 카드 클릭 → 팀 전력 탭 (LeaderboardView memo 유지를 위해 안정 콜백)
+  const openTeamViewRef = useRef(openTeamView);
+  openTeamViewRef.current = openTeamView;
+  const handleOpenMyTeam = useCallback((team: string) => {
+    openTeamViewRef.current(team);
+  }, []);
+
   if (dataStatus === 'loading' || dataStatus === 'empty') {
     return (
       <main className="min-h-screen bg-canvas flex items-center justify-center px-6">
@@ -194,6 +208,8 @@ export default function App() {
         recentTeams={recentTeams}
         onOpenTeam={openTeamView}
         onOpenFeedback={openFeedbackModal}
+        onOpenMyTeams={openMyTeams}
+        myTeamCount={myTeams.length}
       />
 
       {/* 홈(랭킹)은 OP.GG처럼 히어로 배너 없이 바로 TOP 4부터 — 화면 낭독기용 페이지 제목만 시각적으로 숨겨 둔다 */}
@@ -205,7 +221,7 @@ export default function App() {
       <ErrorBoundary key={activeView} resetKey={activeView} inline>
         <Suspense fallback={<ViewFallback view={activeView} />}>
         {activeView === 'schedule' ? (
-          <ScheduleView />
+          <ScheduleView onOpenMyTeams={openMyTeams} />
         ) : activeView === 'records' ? (
           <RecordsView
             batters={batters}
@@ -290,6 +306,8 @@ export default function App() {
                 setPage={setPage}
                 openPlayerProfile={openPlayerProfile}
                 onOpenSchedule={openScheduleView}
+                onOpenMyTeam={handleOpenMyTeam}
+                onOpenMyTeams={openMyTeams}
                 basisDate={lastUpdated}
               />
             )}
@@ -430,6 +448,7 @@ export default function App() {
       <MobileBottomNav activeView={activeView} onChangeView={setActiveView} />
       <GlossaryModal open={showGlossary} onClose={() => setShowGlossary(false)} />
       <TierGuideModal open={showTierGuide} onClose={() => setShowTierGuide(false)} position={positionTab} />
+      <MyTeamsModal open={myTeamsModalOpen} onClose={closeMyTeams} />
       <InstallAppPrompt />
       <FeedbackFab />
     </div>

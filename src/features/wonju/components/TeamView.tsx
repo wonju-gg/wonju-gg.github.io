@@ -11,6 +11,7 @@ import { buildTeamLeaderboard, buildTeamSummary, getTeamDirectory, getTeamYears,
 import { TeamFilterBar } from './TeamFilterBar';
 import { loadGameMlInsights, loadTeamRankingsOfficial, type GameMlInsightsData } from '../math/mathData';
 import { getTeamLineage } from '../dataClient';
+import { sameTeam, useMyTeams } from '../myTeams';
 import { getLatestSeason } from '../season';
 import { trackTeamView } from '../analytics';
 import { PageHero, Pill } from './Chrome';
@@ -192,10 +193,44 @@ export default function TeamView({
     [batters, pitchers, activeYear, leagueFilter]
   );
 
-  const activeTeam =
-    selectedTeam && directory.some((d) => d.team === selectedTeam)
-      ? selectedTeam
+  // ★ 내 팀 기본 선택 — URL·수동 선택이 없으면 첫 번째 내 팀을 기본 팀으로, 내 팀 리그가 다르면 리그도 맞춘다
+  const myTeams = useMyTeams();
+  const selectedInDirectory = Boolean(selectedTeam) && directory.some((d) => d.team === selectedTeam);
+  const myTeamForSelected = selectedTeam
+    ? myTeams.find((t) => sameTeam(t, { name: selectedTeam }))
+    : undefined;
+  const defaultMyTeam = !selectedTeam ? myTeams[0] : undefined;
+  const preferredMyTeam = myTeamForSelected || defaultMyTeam;
+  const preferredInDirectory = preferredMyTeam
+    ? directory.some((d) => d.team === preferredMyTeam.name)
+    : false;
+  const canSwitchToPreferredLeague =
+    Boolean(preferredMyTeam) &&
+    !preferredInDirectory &&
+    yearReady &&
+    ((preferredMyTeam!.league === '영서' && yearLeagues.west) ||
+      (preferredMyTeam!.league === '북원' && yearLeagues.north));
+
+  const activeTeam = selectedInDirectory
+    ? selectedTeam
+    : preferredMyTeam && (preferredInDirectory || canSwitchToPreferredLeague)
+      ? preferredMyTeam.name
       : directory[0]?.team || '';
+
+  // 내 팀이 지금 리그 목록에 없으면 내 팀의 리그로 한 번만 안전하게 전환한다(그 해 데이터가 없으면 그대로)
+  const myLeagueSwitchRef = useRef('');
+  useEffect(() => {
+    const target = preferredMyTeam;
+    if (!target || !yearReady) return;
+    if (directory.some((d) => d.team === target.name)) return;
+    const want = target.league === '영서' ? '영서리그' : target.league === '북원' ? '북원리그' : null;
+    if (!want || want === leagueFilter) return;
+    if ((want === '영서리그' && !yearLeagues.west) || (want === '북원리그' && !yearLeagues.north)) return;
+    const key = `${target.name}|${want}`;
+    if (myLeagueSwitchRef.current === key) return;
+    myLeagueSwitchRef.current = key;
+    setLeagueFilter(want);
+  }, [preferredMyTeam, directory, leagueFilter, yearLeagues, yearReady]);
 
   // 리그/연도 전환으로 현재 선택 팀이 목록에 없으면 안전하게 첫 팀으로 이동한다
   useEffect(() => {

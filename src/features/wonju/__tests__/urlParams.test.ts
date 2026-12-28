@@ -10,8 +10,8 @@ import {
 
 describe('urlParams — URL 쿼리 검증 · 정규화 계약', () => {
   describe('APP_QUERY_KEYS · isKnownQueryKey', () => {
-    it('앱이 인식하는 29개 키를 모두 포함한다', () => {
-      expect(APP_QUERY_KEYS).toHaveLength(29);
+    it('앱이 인식하는 31개 키를 모두 포함한다', () => {
+      expect(APP_QUERY_KEYS).toHaveLength(31);
       for (const key of [
         'view',
         'player',
@@ -41,7 +41,9 @@ describe('urlParams — URL 쿼리 검증 · 정규화 계약', () => {
         'gmode',
         'gyear',
         'gview',
-        'ttab'
+        'ttab',
+        'sky',
+        'rain'
       ]) {
         expect(isKnownQueryKey(key)).toBe(true);
       }

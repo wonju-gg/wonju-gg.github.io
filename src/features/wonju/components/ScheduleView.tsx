@@ -29,7 +29,9 @@ import {
 } from '../weather';
 import { getEmblemManifest, getScheduleUpcoming } from '../dataClient';
 import { dugoutLabel } from '../webPush';
-import { PageHero, Pill } from './Chrome';
+import { useSkyAtmosphere } from '../skyAtmosphere';
+import { Pill } from './Chrome';
+import SkyBackdrop from './SkyBackdrop';
 import { LeagueBadge, ScheduleGameCard, TeamEmblem, WeatherCell, type GameWeather } from './ScheduleGameCard';
 
 // ============================================================================
@@ -63,6 +65,8 @@ export default function ScheduleView({ onOpenMyTeams }: { onOpenMyTeams?: () => 
     return first?.league === '영서' ? 'yeongseo' : SCHEDULE_DEFAULT_LEAGUE_TAB;
   });
   const myTeams = useMyTeams();
+  // 상단 배너 야구장 하늘 — 실제 현재 시각(원주 일출·일몰) + 현재 비 여부 (실패 시 계절 폴백)
+  const sky = useSkyAtmosphere();
   const [weather, setWeather] = useState<TaejangWeather | null>(null);
   const [weatherReady, setWeatherReady] = useState(false);
   const [emblems, setEmblems] = useState<EmblemManifest | null>(null);
@@ -153,13 +157,27 @@ export default function ScheduleView({ onOpenMyTeams }: { onOpenMyTeams?: () => 
 
   return (
     <>
-      <PageHero
-        title="2027 시즌 경기일정"
-        subtitle="북원 · 영서 주말 경기 일정과 결과를 한눈에 확인하세요. 경기장은 태장 2~4구장입니다."
+      {/* 상단 배너: 원주 태장동 하늘 4단계(새벽·낮·노을·밤) + 비 빗줄기 — 슬림(모바일 ~110px · PC ~140px) */}
+      <section
+        data-testid="schedule-sky-banner"
+        data-sky-phase={sky?.phase ?? ''}
+        data-sky-rain={sky?.raining ? 'true' : 'false'}
+        className="relative isolate overflow-hidden border-b border-line/70 min-h-[110px] sm:min-h-[140px] flex items-center bg-canvas"
       >
-        <Pill tone="brand">2027 시즌</Pill>
-        <Pill>태장 2~4구장</Pill>
-      </PageHero>
+        {sky && <SkyBackdrop phase={sky.phase} raining={sky.raining} variant="banner" />}
+        <div className="relative w-full max-w-[1500px] mx-auto px-4 py-4 sm:py-5">
+          <h1 className="text-[22px] sm:text-[30px] font-bold text-white tracking-tight leading-tight">
+            2027 시즌 경기일정
+          </h1>
+          <p className="hidden sm:block mt-1.5 text-[14px] text-ink-2 leading-snug">
+            북원 · 영서 주말 경기 일정과 결과를 한눈에 확인하세요. 경기장은 태장 2~4구장입니다.
+          </p>
+          <div className="mt-2 flex flex-wrap items-center gap-2">
+            <Pill tone="brand">2027 시즌</Pill>
+            <Pill>태장 2~4구장</Pill>
+          </div>
+        </div>
+      </section>
 
       <main
         className="flex-1 max-w-[1500px] w-full mx-auto px-3 py-4 sm:px-4 sm:py-6 space-y-4"

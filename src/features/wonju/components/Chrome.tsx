@@ -2,6 +2,8 @@ import { useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } 
 import { Award, BarChart3, BookOpen, CalendarDays, Clock, Eye, Flame, Medal, MessageSquarePlus, Search, Sparkles, Star, Swords, Trash2, Trophy, Users, X } from 'lucide-react';
 import { computeBatterStats, computePitcherStats, formatInnings, formatRate } from '../domain';
 import type { SearchChipItem } from '../searchSuggestions';
+import { useSkyAtmosphere } from '../skyAtmosphere';
+import SkyBackdrop from './SkyBackdrop';
 import { HelpTip, TeamBadge, TierBadge, useDialogA11y } from './Shared';
 
 // ============================================================================
@@ -134,6 +136,12 @@ export function AppHeader({
   const searchInputRef = useRef<HTMLInputElement>(null);
   const suppressSearchOpenRef = useRef(false);
 
+  // 야구장 하늘 배경(2026-12-28) — 티어 랭킹(홈) 활성 시에만 헤더 뒤에 현재 시각 단계 1장 + 비 빗줄기.
+  // 다른 탭에서는 조회·렌더하지 않는다(기존 bg 그대로 유지).
+  const skyEnabled = activeView === 'leaderboard';
+  const sky = useSkyAtmosphere(skyEnabled);
+  const showSky = skyEnabled && sky !== null;
+
   // 모바일(<640px)은 우측 ★ 내 팀 버튼 때문에 검색창이 좁아져 긴 플레이스홀더가 .GG 배지와 겹친다.
   // 640px 미만에서는 짧은 플레이스홀더('선수·팀 검색')를 쓰고 .GG 배지는 숨긴다 — sm+ 는 기존 그대로.
   const [searchIsNarrow, setSearchIsNarrow] = useState(() => {
@@ -190,8 +198,16 @@ export function AppHeader({
 
   return (
     <>
+      {/* 홈 활성 시 1·2단 헤더 뒤에 하늘 배경(이미지 + 다크 페이드 + 빗줄기).
+          PC 고정 nav(sm:sticky)는 overflow-hidden 안에 들어가면 sticky 가 깨지므로 이 블록 밖에 그대로 둔다. */}
+      <div
+        data-testid="header-sky-block"
+        data-sky-header={showSky ? 'true' : 'false'}
+        className={showSky ? 'relative isolate overflow-hidden' : undefined}
+      >
+      {showSky && <SkyBackdrop phase={sky.phase} raining={sky.raining} variant="header" />}
       {/* 1단: 상단 스트립 */}
-      <div className="bg-canvas/90 border-b border-line/70">
+      <div className={showSky ? 'border-b border-line/70' : 'bg-canvas/90 border-b border-line/70'}>
         <div className="max-w-[1500px] mx-auto px-3 sm:px-4 h-11 flex items-center justify-between gap-2 sm:gap-3 text-xs">
           <div className="flex items-center gap-2 sm:gap-3 min-w-0">
             <span className="text-[15px] font-extrabold tracking-tight text-white shrink-0">
@@ -252,7 +268,7 @@ export function AppHeader({
       </div>
 
       {/* 2단: 로고 + 검색 (+ 인기 검색어 A안: 검색창 아래 상시 1줄 칩) */}
-      <div className="bg-card/80 border-b border-line/70">
+      <div className={showSky ? 'border-b border-line/70' : 'bg-card/80 border-b border-line/70'}>
         <div className="max-w-[1500px] mx-auto px-3 sm:px-4 py-2.5 sm:py-3">
           <div className="relative flex items-center gap-2.5 sm:gap-3">
           <button
@@ -579,6 +595,7 @@ export function AppHeader({
             </div>
           )}
         </div>
+      </div>
       </div>
 
       {/* 3단: 메뉴 탭 (선택 탭 골드 2px 인디케이터) — 데스크톱 상단 고정, 모바일은 하단 고정 독만 표시 */}

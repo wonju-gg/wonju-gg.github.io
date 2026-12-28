@@ -434,6 +434,92 @@ tr.rank-one-row:hover > td.sticky-col {
 }
 
 /* ==========================================================================
+   ⚾ 야구장 하늘 빗줄기 (2026-12-28) — 0KB 순수 CSS · 새 이미지·패키지 0
+   · 대각선 가는 빗줄기 2겹(서로 다른 기울기·간격·굵기·속도)을 빗줄기 선 방향으로
+     평행 이동시켜 끊김 없는 무한 반복 — repeating-linear-gradient 패턴은
+     선 방향 이동에 그대로 불변이라 루프 이음새가 보이지 않는다.
+   · pointer-events: none · prefers-reduced-motion: reduce → 움직임 정지
+   ========================================================================== */
+.sky-rain {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+  opacity: 0.9;
+  -webkit-mask-image: linear-gradient(
+    180deg,
+    #000 0%,
+    rgba(0, 0, 0, 0.9) 48%,
+    rgba(0, 0, 0, 0.4) 82%,
+    transparent 100%
+  );
+  mask-image: linear-gradient(180deg, #000 0%, rgba(0, 0, 0, 0.9) 48%, rgba(0, 0, 0, 0.4) 82%, transparent 100%);
+}
+.sky-rain::before,
+.sky-rain::after {
+  content: "";
+  position: absolute;
+  inset: -340px -24%;
+  background-repeat: repeat;
+  will-change: transform;
+}
+/* 앞줄 — 굵고 빠른 빗줄기 (기울기 10° · 간격 72px · 0.52s) */
+.sky-rain::before {
+  background-image: repeating-linear-gradient(
+    100deg,
+    transparent 0px,
+    transparent 44px,
+    rgba(206, 228, 255, 0.3) 46px,
+    rgba(234, 244, 255, 0.52) 46.6px,
+    rgba(206, 228, 255, 0.3) 47.2px,
+    transparent 49px,
+    transparent 72px
+  );
+  animation: wgg-sky-rain-a 0.52s linear infinite;
+}
+/* 뒷줄 — 가늘고 느린 빗줄기 (기울기 7° · 간격 54px · 0.84s) */
+.sky-rain::after {
+  background-image: repeating-linear-gradient(
+    97deg,
+    transparent 0px,
+    transparent 32px,
+    rgba(190, 218, 252, 0.2) 34px,
+    rgba(214, 232, 255, 0.34) 34.4px,
+    rgba(190, 218, 252, 0.2) 34.8px,
+    transparent 36px,
+    transparent 54px
+  );
+  animation: wgg-sky-rain-b 0.84s linear infinite;
+}
+/* 이동 벡터 = 빗줄기 선 방향(cos θ, sin θ) × k — 패턴이 그대로 겹쳐 이음새 0 */
+@keyframes wgg-sky-rain-a {
+  from {
+    transform: translate3d(0, 0, 0);
+  }
+  to {
+    transform: translate3d(-34.7px, 197px, 0);
+  }
+}
+@keyframes wgg-sky-rain-b {
+  from {
+    transform: translate3d(0, 0, 0);
+  }
+  to {
+    transform: translate3d(-24.4px, 198.5px, 0);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .sky-rain::before,
+  .sky-rain::after {
+    animation: none;
+    will-change: auto;
+  }
+  .sky-rain {
+    opacity: 0.55;
+  }
+}
+
+/* ==========================================================================
    ⚾ 직구 야구공 로딩 스피너 (2026-12-28) — 0KB 순수 SVG + CSS (패키지 0)
    · 포심 직구 백스핀: 0.32s 선형 무한 회전 (reverse)
    · 스피드 잔상 2줄(showTrails)은 공 뒤에서 좌우로 살짝 흔들림

@@ -23,8 +23,8 @@ export type PushNoticeKind = 'ready' | 'enabled' | 'unsupported' | 'ios-install'
 export type PushFailReason = 'unsupported' | 'ios-install' | 'not-configured' | 'denied' | 'subscribe-failed';
 
 export const PUSH_NOTICE: Record<PushNoticeKind, string> = {
-  ready: '매주 금요일 09:00 · 구장/시간/1·3루 안내',
-  enabled: '선택한 팀 경기 알림이 켜져 있어요 (매주 금요일 09:00 · 일정 안내)',
+  ready: '매주 화·금 09:00 · 구장/시간/1·3루 안내',
+  enabled: '선택한 팀 경기 알림이 켜져 있어요 (매주 화·금 09:00 · 일정 안내)',
   unsupported: '이 브라우저에서는 알림을 지원하지 않아요',
   'ios-install': '홈 화면에 추가 후 알림을 켤 수 있어요',
   'not-configured': '알림 서버 연결 준비 중 · 곧 오픈',
@@ -53,10 +53,10 @@ export interface PushSetupState {
   notice: string;
 }
 
-/** 매주 금요일 09:00 발송 — 내 팀 주말 경기 '일정 안내'만(결과 알림 없음) */
-export const PUSH_SEND_WEEKDAY = 5; // Friday
+/** 매주 화·금 09:00 발송(cron '0 0 * * 2,5') — 다가오는 주말(토 영서·일 북원) 내 팀 경기 '일정 안내'만(결과 알림 없음) */
+export const PUSH_SEND_WEEKDAYS = [2, 5] as const; // 화요일 · 금요일
 export const PUSH_SEND_TIME = '09:00';
-export const PUSH_SCHEDULE_LABEL = '매주 금요일 09:00 · 구장/시간/1·3루 안내';
+export const PUSH_SCHEDULE_LABEL = '매주 화·금 09:00 · 구장/시간/1·3루 안내';
 
 /**
  * 더그아웃 기준(확정) — 홈팀(말공) = 1루 · 원정팀(초공) = 3루.

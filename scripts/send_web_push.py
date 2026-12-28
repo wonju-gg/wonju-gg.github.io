@@ -2,7 +2,8 @@
 """WONJU.GG — 내 팀 경기 일정 알림(Web Push) 발송 템플릿.
 
   · 알림은 오직 '내 팀 경기 일정 안내'만 보냅니다(경기 결과 알림 없음).
-  · 기본 발송: 매주 금요일 09:00 (KST) — 그 주의 토요일 영서 · 일요일 북원 내 팀 경기 일정.
+  · 기본 발송: 매주 화·금 09:00 (KST · cron '0 0 * * 2,5') — 다가오는 토요일 영서 · 일요일 북원 내 팀 경기 일정.
+      기준 날짜(화요일이든 금요일이든)와 무관하게 다음 토·일요일을 찾는다(화 3/9 → 토 3/13 · 일 3/14).
       날짜 · 시간 · 태장 2·3·4구장 · 1루(홈)/3루(원정) · 상대 팀
   · 시즌 중(3~11월) 휴식 주: 이번 주말 예정 경기가 0건이거나 내 팀 경기만 0건이면
       `⚾ {팀명} 이번 주 경기 없음` 안내를 보냅니다.
@@ -13,8 +14,8 @@
       VAPID_PUBLIC_KEY, VAPID_PRIVATE_KEY, VAPID_SUBJECT
   · 예시:
       python3 scripts/send_web_push.py --dry-run
-      python3 scripts/send_web_push.py            # 금요일 09:00 배치 실행
-      python3 scripts/send_web_push.py --friday 2027-03-12
+      python3 scripts/send_web_push.py            # 화·금 09:00 배치 실행
+      python3 scripts/send_web_push.py --friday 2027-03-12   # 기준 날짜 지정(화요일이어도 OK · --date 별칭)
 """
 
 from __future__ import annotations
@@ -99,18 +100,26 @@ def stadium_label(stadium: str) -> str:
     return STADIUM_LABEL.get(stadium, stadium)
 
 
-def weekend_dates(friday: date) -> tuple[str, str]:
-    """금요일 기준 → 그 주 토요일(영서) · 일요일(북원) 날짜."""
-    sat = friday + timedelta(days=1)
-    sun = friday + timedelta(days=2)
+def weekend_dates(base_date: date) -> tuple[str, str]:
+    """기준 날짜(화·금 등 어느 요일이든) → 다가오는 토요일(영서) · 일요일(북원) 날짜.
+
+    · 화~금 실행: 이번 주 토·일 (예: 화 2027-03-09 → 토 03-13 · 일 03-14)
+    · 토요일 실행: 그날 토 · 다음 날 일
+    · 일요일 실행: 다음 주 토요일 · 그 다음 날 일요일
+    (기존 `base_date + 1일/2일` 방식은 화요일 실행 시 수·목요일을 가리키는 버그가 있었다.)
+    """
+    days_until_sat = (5 - base_date.weekday()) % 7  # 월=0 … 토=5
+    sat = base_date + timedelta(days=days_until_sat)
+    sun = sat + timedelta(days=1)
     return sat.strftime("%Y-%m-%d"), sun.strftime("%Y-%m-%d")
 
 
-def weekend_in_season(friday: date) -> bool:
-    """대상 금요일 또는 그 주말(토·일) 중 하나라도 3~11월이면 시즌 중."""
-    sat = friday + timedelta(days=1)
-    sun = friday + timedelta(days=2)
-    return any(d.month in SEASON_MONTHS for d in (friday, sat, sun))
+def weekend_in_season(base_date: date) -> bool:
+    """기준 날짜 또는 대상 주말(토·일) 중 하나라도 3~11월이면 시즌 중."""
+    sat_s, sun_s = weekend_dates(base_date)
+    sat = parse_iso_date(sat_s) or base_date
+    sun = parse_iso_date(sun_s) or base_date
+    return any(d.month in SEASON_MONTHS for d in (base_date, sat, sun))
 
 
 def load_team_names() -> dict[str, str]:
@@ -300,7 +309,7 @@ def send_one(
             data=json.dumps(payload, ensure_ascii=False),
             vapid_private_key=vapid_private_key,
             vapid_claims={"sub": subject},
-            ttl=72 * 60 * 60,  # 금요일 09:00 → 주말 경기 전까지 유효
+            ttl=120 * 60 * 60,  # 화 09:00 → 일요일 경기까지 최대 5일이므로 120시간(넉넉히)
             timeout=15,
         )
         return True
@@ -316,28 +325,30 @@ def send_one(
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(description="WONJU.GG 내 팀 주말 경기 일정 Web Push (금요일 09:00)")
+    parser = argparse.ArgumentParser(description="WONJU.GG 내 팀 주말 경기 일정 Web Push (매주 화·금 09:00)")
     parser.add_argument(
         "--friday",
+        "--date",
+        dest="friday",
         default="",
-        help="기준 금요일 날짜 YYYY-MM-DD (기본: 오늘 KST — 금요일 09:00 배치)",
+        help="기준 날짜 YYYY-MM-DD (기본: 오늘 KST — 화·금 09:00 배치 · 어느 요일이든 다음 토·일요일 대상)",
     )
     parser.add_argument("--dry-run", action="store_true", help="발송 없이 대상만 출력")
     args = parser.parse_args(argv)
 
     now = datetime.now(KST)
-    friday = parse_iso_date(args.friday) if args.friday else now.date()
-    if not friday:
+    base_date = parse_iso_date(args.friday) if args.friday else now.date()
+    if not base_date:
         raise SystemExit("--friday 날짜 형식은 YYYY-MM-DD 입니다.")
-    sat, sun = weekend_dates(friday)
-    in_season = weekend_in_season(friday)
+    sat, sun = weekend_dates(base_date)
+    in_season = weekend_in_season(base_date)
     season_label = "시즌 중(3~11월)" if in_season else "비시즌(12~2월)"
     all_games = load_games()
     games = [g for g in all_games if is_weekend_target(g, sat, sun)]
 
     if args.dry_run:
         print(
-            f"[dry-run] 금요일 {friday.isoformat()} 09:00 배치 · 대상 주말 "
+            f"[dry-run] {base_date.isoformat()} ({WEEKDAYS[base_date.weekday()]}) 기준 · 화·금 09:00 배치 · 대상 주말 "
             f"토(영서) {sat} · 일(북원) {sun} · 예정 경기 {len(games)}건 · {season_label}"
         )
         if not in_season:

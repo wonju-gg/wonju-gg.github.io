@@ -3,6 +3,7 @@ import {
   DUGOUT_LABEL,
   PUSH_NOTICE,
   PUSH_SCHEDULE_LABEL,
+  PUSH_SEND_WEEKDAYS,
   buildScheduleNotification,
   dugoutLabel,
   formatNoticeDate,
@@ -70,15 +71,16 @@ describe('webPush — 미지원·미설정·iOS 비설치 안전 폴백', () => 
     const state = resolvePushSetup({ ...BASE, permission: 'granted', enabledFlag: true });
     expect(state.enabled).toBe(true);
     expect(state.noticeKind).toBe('enabled');
-    expect(state.notice).toContain('매주 금요일 09:00');
+    expect(state.notice).toContain('매주 화·금 09:00');
     expect(state.notice).toContain('일정 안내');
   });
 
-  it('대기 안내 문구는 금요일 09:00 · 1·3루 기준 (전날 20시·결과 알림 문구 없음)', () => {
+  it('대기 안내 문구는 화·금 09:00 · 1·3루 기준 (전날 20시·결과 알림 문구 없음)', () => {
     const state = resolvePushSetup({ ...BASE });
     expect(state.noticeKind).toBe('ready');
-    expect(state.notice).toBe('매주 금요일 09:00 · 구장/시간/1·3루 안내');
-    expect(PUSH_SCHEDULE_LABEL).toBe('매주 금요일 09:00 · 구장/시간/1·3루 안내');
+    expect(state.notice).toBe('매주 화·금 09:00 · 구장/시간/1·3루 안내');
+    expect(PUSH_SCHEDULE_LABEL).toBe('매주 화·금 09:00 · 구장/시간/1·3루 안내');
+    expect(PUSH_SEND_WEEKDAYS).toEqual([2, 5]);
     expect(state.notice).not.toContain('결과');
     expect(state.notice).not.toContain('20');
   });

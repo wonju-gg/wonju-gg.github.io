@@ -174,6 +174,33 @@ class SeasonNoGameNotificationTest(unittest.TestCase):
         self.assertEqual(payloads[0]["title"], "⚾ WOLVES 이번 주 경기 없음")
         self.assertIn("대상 아님/만료 정리: 5건", out)
 
+    def test_tuesday_run_targets_upcoming_saturday_and_sunday(self):
+        # 2027-03-09(화) 실행 → 토 03-13(영서) · 일 03-14(북원) — 수·목요일이 아니라 다가오는 주말을 가리킨다
+        tue = push.parse_iso_date("2027-03-09")
+        self.assertEqual(tue.weekday(), 1)
+        self.assertEqual(push.weekend_dates(tue), ("2027-03-13", "2027-03-14"))
+        # 금요일·토요일 기준도 같은 주말 (화·금 주 2회 발송 — 기준 날짜 어느 요일이든)
+        self.assertEqual(push.weekend_dates(push.parse_iso_date("2027-03-12")), ("2027-03-13", "2027-03-14"))
+        self.assertEqual(push.weekend_dates(push.parse_iso_date("2027-03-13")), ("2027-03-13", "2027-03-14"))
+        # 일요일 기준은 다음 주 토요일
+        self.assertEqual(push.weekend_dates(push.parse_iso_date("2027-03-14")), ("2027-03-20", "2027-03-21"))
+        # 화요일 배치에서도 실제 일요일(03-14) 북원 경기를 찾아 일정 알림을 보낸다
+        g = bukwon_game()
+        g["date"] = "2027-03-14"
+        code, payloads, _, _, _ = run_main(["--friday", "2027-03-09"], [g], [sub("a", ["3085"])])
+        self.assertEqual(code, 0)
+        self.assertEqual(len(payloads), 1)
+        self.assertEqual(payloads[0]["title"], "⚾ 이번 주말 WOLVES 경기 일정")
+        self.assertEqual(payloads[0]["body"], "3월 14일 (일) 09:00 · 태장 2구장 · 1루(홈) vs 노블레스")
+        self.assertEqual(payloads[0]["tag"], "wonju-gg-weekend-2027-03-14")
+        # 화요일 dry-run 도 토·일 대상 주말을 정확히 출력한다
+        buf = io.StringIO()
+        with mock.patch.object(push, "load_games", return_value=[g]), contextlib.redirect_stdout(buf):
+            code = push.main(["--dry-run", "--friday", "2027-03-09"])
+        out = buf.getvalue()
+        self.assertEqual(code, 0)
+        self.assertIn("토(영서) 2027-03-13 · 일(북원) 2027-03-14", out)
+
     def test_weekend_in_season_boundaries(self):
         self.assertEqual(list(push.SEASON_MONTHS), [3, 4, 5, 6, 7, 8, 9, 10, 11])
         # 3~11월 금요일 = 시즌 중 / 12~2월 금요일 = 비시즌

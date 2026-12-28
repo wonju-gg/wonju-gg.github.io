@@ -382,7 +382,7 @@ export default function MyTeamsModal({
                 선택한 팀 경기 알림 받기
               </p>
               <p data-testid="my-teams-push-schedule" className="mt-0.5 text-[11px] leading-snug text-ink-2">
-                매주 금요일 09:00 · 구장/시간/1·3루(홈/원정) 안내 · 결과 알림 없음
+                매주 화·금 09:00 · 구장/시간/1·3루(홈/원정) 안내 · 결과 알림 없음
               </p>
               <p
                 data-testid="my-teams-push-notice"

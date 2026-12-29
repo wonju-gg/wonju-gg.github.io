@@ -85,6 +85,8 @@ export type LineupDraft = {
   matchOpponent: string;
   /** 사용자가 「수동 수정」을 눌러 자동 매칭을 끈 상태 */
   manualOverride: boolean;
+  /** 팀원 전용 초대 코드 (예: WLV-4821 · 없으면 팀별 자동 생성) — 테스트용 로컬 저장 */
+  inviteCode?: string;
 };
 
 export type DraftStorage =
@@ -122,7 +124,8 @@ export function createEmptyLineupDraft(todayIso: string = todayKstIso()): Lineup
     scheduleAt: '',
     previewPlayer: '',
     matchOpponent: '',
-    manualOverride: false
+    manualOverride: false,
+    inviteCode: ''
   };
 }
 
@@ -159,6 +162,8 @@ export function normalizeLineupDraft(raw: unknown, todayIso: string = todayKstIs
   const scheduleAt = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(str(r.scheduleAt))
     ? str(r.scheduleAt).slice(0, 16)
     : '';
+  const rawInvite = str(r.inviteCode).toUpperCase();
+  const inviteCode = LINEUP_INVITE_CODE_PATTERN.test(rawInvite) ? rawInvite : '';
 
   return {
     team: str(r.team).slice(0, 40) || base.team,
@@ -172,7 +177,8 @@ export function normalizeLineupDraft(raw: unknown, todayIso: string = todayKstIs
     scheduleAt,
     previewPlayer: str(r.previewPlayer).slice(0, 30),
     matchOpponent: str(r.matchOpponent).slice(0, 40),
-    manualOverride: r.manualOverride === true
+    manualOverride: r.manualOverride === true,
+    inviteCode
   };
 }
 
@@ -648,6 +654,133 @@ export function sortTeamsForSelect(teams: RosterTeam[]): RosterTeam[] {
     if (lo !== 0) return lo;
     return a.name.localeCompare(b.name, 'ko');
   });
+}
+
+// ── 팀 초대 코드 · 공유 문구 · 텔레그램 발송 문구 (테스트용 로컬) ─────────────
+
+/** 초대 코드 형식 — 대문자 3글자 접두사 + 하이픈 + 4자리 숫자 (예: WLV-4821 · WGG-4821) */
+export const LINEUP_INVITE_CODE_PATTERN = /^[A-Z]{3}-\d{4}$/;
+
+/** 테스트 발송 대상 — 관리자 본인에게만(타 팀·팀원 발송 0건) */
+export const LINEUP_TEST_SEND_TARGET = 'admin_only' as const;
+
+/** 공유 문구 기본 URL */
+export const LINEUP_SHARE_URL = 'https://wonju-gg.github.io/';
+
+/**
+ * 팀명 → 초대 코드 접두사 3글자.
+ * 라틴 알파벳에서 모음을 뺀 자음 3글자를 쓴다(예: WOLVES → WLV).
+ * 한글 팀명 등 3글자를 만들 수 없으면 WGG.
+ */
+export function inviteCodePrefix(teamName: string): string {
+  const letters = String(teamName ?? '')
+    .toUpperCase()
+    .replace(/[^A-Z]/g, '');
+  const consonants = letters.replace(/[AEIOU]/g, '');
+  const pool = consonants.length >= 3 ? consonants : letters;
+  const prefix = pool.slice(0, 3);
+  return /^[A-Z]{3}$/.test(prefix) ? prefix : 'WGG';
+}
+
+/** 예: WOLVES → WLV-4821 (한글 팀명 → WGG-4821). random 은 테스트 주입용 */
+export function generateTeamInviteCode(
+  teamName: string,
+  random: () => number = Math.random
+): string {
+  const raw = Math.abs(Number(random()));
+  const value = Number.isFinite(raw) ? Math.floor(raw * 10000) % 10000 : 0;
+  return `${inviteCodePrefix(teamName)}-${String(value).padStart(4, '0')}`;
+}
+
+/** 저장된 초대 코드가 없거나 형식이 깨졌으면 팀명 기준으로 자동 생성한다 */
+export function ensureLineupInviteCode(
+  draft: LineupDraft,
+  random: () => number = Math.random
+): LineupDraft {
+  const code = String(draft.inviteCode ?? '').toUpperCase();
+  if (LINEUP_INVITE_CODE_PATTERN.test(code)) return draft;
+  return { ...draft, inviteCode: generateTeamInviteCode(draft.team, random) };
+}
+
+/** 단톡방 공유용 깔끔한 3줄 복사 문구 */
+export function formatInviteShareText(
+  teamName: string,
+  code: string,
+  url: string = LINEUP_SHARE_URL
+): string {
+  const team = String(teamName ?? '').trim() || LINEUP_DEFAULT_TEAM;
+  const invite = String(code ?? '').trim().toUpperCase() || '코드 없음';
+  const link = String(url ?? '').trim() || LINEUP_SHARE_URL;
+  return [
+    `⚾ ${team} 선발 오더지가 올라왔어요!`,
+    `🔒 초대 코드: ${invite}`,
+    `👉 ${link}`
+  ].join('\n');
+}
+
+function formatKstStamp(now: Date): string {
+  const d = now instanceof Date && !Number.isNaN(now.getTime()) ? now : new Date();
+  const parts = new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Asia/Seoul',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+    hourCycle: 'h23'
+  }).formatToParts(d);
+  const get = (type: string) => parts.find((p) => p.type === type)?.value ?? '';
+  return `${get('year')}-${get('month')}-${get('day')} ${get('hour')}:${get('minute')}`;
+}
+
+/**
+ * 텔레그램 테스트 발송 문구 — 전체 선발 오더(선발 P + 1~9번 + 일시/구장/1·3루 + 발송 시각)와
+ * 내 타순·포지션을 함께 담는다. 발송 시각은 KST 기준(now 주입은 테스트용).
+ */
+export function formatLineupTelegramText(
+  draft: LineupDraft,
+  myPlayerName: string,
+  now: Date = new Date()
+): string {
+  const team = String(draft.team ?? '').trim() || LINEUP_DEFAULT_TEAM;
+  const when = formatLineupDateTime(draft.date, draft.time);
+  const fieldLabel = String(draft.field ?? '').trim() || '구장 미정';
+  const sideLabel = draft.side || '1루/3루 미정';
+  const pitcher = String(draft.pitcher ?? '').trim() || '미정';
+  const slots = Array.isArray(draft.slots) ? draft.slots : [];
+  const slotLines = Array.from({ length: LINEUP_SPOT_COUNT }, (_, i) => {
+    const slot = slots[i];
+    const name = String(slot?.name ?? '').trim();
+    const pos = slot?.position || '';
+    if (!name && !pos) return `${i + 1}번 · 미정`;
+    if (name && pos) return `${i + 1}번 ${pos} · ${name}`;
+    return `${i + 1}번 · ${name || pos}`;
+  });
+
+  const me = String(myPlayerName ?? '').trim();
+  const idx = me ? slots.findIndex((s) => String(s?.name ?? '').trim() === me) : -1;
+  let myLine: string;
+  if (!me) {
+    myLine = '내 타순·포지션: 미지정';
+  } else if (idx >= 0) {
+    const pos = slots[idx].position;
+    myLine = `내 타순·포지션: ${idx + 1}번 · ${pos ? LINEUP_POSITION_LABELS[pos] : '포지션 미정'}`;
+  } else if (String(draft.pitcher ?? '').trim() === me) {
+    myLine = '내 타순·포지션: 선발 투수(P)';
+  } else {
+    myLine = '내 타순·포지션: 선발 명단에 없음';
+  }
+
+  return [
+    `⚾ ${team} 선발 오더지`,
+    `${when} · ${fieldLabel} · ${sideLabel}`,
+    '',
+    `선발 P · ${pitcher}`,
+    ...slotLines,
+    '',
+    myLine,
+    `발송 시각: ${formatKstStamp(now)}`
+  ].join('\n');
 }
 
 // ── 관리자 전용 노출 가드 ────────────────────────────────────────────────────

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { Check, ChevronDown, ChevronUp, Lock, RotateCcw, Save, X } from 'lucide-react';
+import { Check, ChevronDown, ChevronUp, Copy, Lock, RotateCcw, Save, Send, X } from 'lucide-react';
 import {
   ADMIN_LINEUP_STORAGE_KEY,
   LINEUP_DEFAULT_PREVIEW_PLAYER,
@@ -12,11 +12,17 @@ import {
   buildPlayerNotification,
   clearLineupDraft,
   createEmptyLineupDraft,
+  ensureLineupInviteCode,
   filterAvailablePlayers,
   filterAvailablePositions,
   findNextLineupGame,
+  formatInviteShareText,
+  formatLineupTelegramText,
+  generateTeamInviteCode,
   getLineupWarnings,
   isAdminLineupVisible,
+  LINEUP_SHARE_URL,
+  LINEUP_TEST_SEND_TARGET,
   lineupMatchBadgeText,
   loadLineupDraft,
   nextSlotButtonLabel,
@@ -51,18 +57,61 @@ export type AdminLineupTestTabProps = {
   rosters?: RosterTeam[];
   /** 관리자 세션이 확인된 상태인지 (true 가 아니면 절대 렌더하지 않는다) */
   isAdmin?: boolean;
+  /**
+   * 「나에게만 텔레그램 테스트 발송」 — 관리자 JWT 를 실어 send-lineup-test Edge Function 을 호출한다.
+   * 발송 대상은 항상 관리자 본인만(target: 'admin_only') — 타 팀·팀원 발송 0건.
+   */
+  onSendTest?: (payload: LineupTestSendPayload) => Promise<LineupTestSendOutcome>;
 };
+
+export type LineupTestSendPayload = { text: string; target: 'admin_only' };
+export type LineupTestSendOutcome = { ok: boolean; status?: number };
+
+type SendResult = 'sent' | 'fallback' | 'expired' | 'denied';
+
+/** 텍스트 복사 — Clipboard API 우선 · 막힌 환경은 textarea 폴백 · 실패도 예외 없이 false */
+async function copyText(text: string): Promise<boolean> {
+  if (typeof window === 'undefined' || typeof navigator === 'undefined') return false;
+  try {
+    if (navigator.clipboard?.writeText) {
+      await navigator.clipboard.writeText(text);
+      return true;
+    }
+  } catch {
+    // 아래 textarea 폴백 시도
+  }
+  try {
+    const ta = document.createElement('textarea');
+    ta.value = text;
+    ta.style.position = 'fixed';
+    ta.style.opacity = '0';
+    document.body.appendChild(ta);
+    ta.select();
+    const ok = document.execCommand('copy');
+    document.body.removeChild(ta);
+    return ok;
+  } catch {
+    return false;
+  }
+}
 
 // 통합 바텀시트 — 타순 행(선수 버튼·포지션 버튼 어느 쪽을 탭해도 같은 시트) 또는 선발 투수
 type PickerState = { kind: 'slot'; index: number } | { kind: 'pitcher' } | null;
 
-export default function AdminLineupTestTab({ rosters, isAdmin }: AdminLineupTestTabProps) {
+export default function AdminLineupTestTab({ rosters, isAdmin, onSendTest }: AdminLineupTestTabProps) {
   if (!isAdminLineupVisible(isAdmin)) return null;
-  return <AdminLineupTestTabBody rosters={rosters ?? []} />;
+  return <AdminLineupTestTabBody rosters={rosters ?? []} onSendTest={onSendTest} />;
 }
 
-function AdminLineupTestTabBody({ rosters }: { rosters: RosterTeam[] }) {
-  const [draft, setDraft] = useState<LineupDraft>(() => loadLineupDraft());
+function AdminLineupTestTabBody({
+  rosters,
+  onSendTest
+}: {
+  rosters: RosterTeam[];
+  onSendTest?: (payload: LineupTestSendPayload) => Promise<LineupTestSendOutcome>;
+}) {
+  // 저장된 초대 코드가 없으면 팀별로 자동 생성해 draft 에 담는다(로컬 저장)
+  const [draft, setDraft] = useState<LineupDraft>(() => ensureLineupInviteCode(loadLineupDraft()));
   const [picker, setPicker] = useState<PickerState>(null);
   const [pickerQuery, setPickerQuery] = useState('');
   // 통합 시트: 선수+포지션이 둘 다 완료되는 순간 잠깐 확인 후 자동 닫힘(끄면 다음 타순으로 이어서 입력)
@@ -71,7 +120,11 @@ function AdminLineupTestTabBody({ rosters }: { rosters: RosterTeam[] }) {
   const [savedToast, setSavedToast] = useState<string | null>(null);
   const [showPreview, setShowPreview] = useState(false);
   const [resetConfirm, setResetConfirm] = useState(false);
+  const [sendBusy, setSendBusy] = useState(false);
+  const [sendResult, setSendResult] = useState<SendResult | null>(null);
+  const [copyNotice, setCopyNotice] = useState<'invite' | 'lineup' | null>(null);
   const toastTimer = useRef<number | null>(null);
+  const copyTimer = useRef<number | null>(null);
   const closeTimer = useRef<number | null>(null);
 
   const sortedTeams = useMemo(() => sortTeamsForSelect(rosters), [rosters]);
@@ -145,6 +198,7 @@ function AdminLineupTestTabBody({ rosters }: { rosters: RosterTeam[] }) {
   useEffect(
     () => () => {
       if (toastTimer.current != null) window.clearTimeout(toastTimer.current);
+      if (copyTimer.current != null) window.clearTimeout(copyTimer.current);
       if (closeTimer.current != null) window.clearTimeout(closeTimer.current);
     },
     []
@@ -164,6 +218,53 @@ function AdminLineupTestTabBody({ rosters }: { rosters: RosterTeam[] }) {
     if (toastTimer.current != null) window.clearTimeout(toastTimer.current);
     toastTimer.current = window.setTimeout(() => setSavedToast(null), 2200);
   }, []);
+
+  const flashCopy = useCallback((kind: 'invite' | 'lineup') => {
+    setCopyNotice(kind);
+    if (copyTimer.current != null) window.clearTimeout(copyTimer.current);
+    copyTimer.current = window.setTimeout(() => setCopyNotice(null), 2200);
+  }, []);
+
+  const inviteCode = draft.inviteCode || generateTeamInviteCode(draft.team);
+
+  /** 초대 코드 재발급 — 팀 접두사는 유지하고 4자리 숫자를 새로 뽑는다 */
+  const regenerateInviteCode = useCallback(() => {
+    setDraft((prev) => ({ ...prev, inviteCode: generateTeamInviteCode(prev.team) }));
+  }, []);
+
+  const copyInviteShare = useCallback(async () => {
+    const code = draft.inviteCode || generateTeamInviteCode(draft.team);
+    const ok = await copyText(formatInviteShareText(draft.team, code, LINEUP_SHARE_URL));
+    if (ok) flashCopy('invite');
+  }, [draft.team, draft.inviteCode, flashCopy]);
+
+  const copyLineupText = useCallback(async () => {
+    const ok = await copyText(formatLineupTelegramText(draft, draft.previewPlayer));
+    if (ok) flashCopy('lineup');
+  }, [draft, flashCopy]);
+
+  /** 「나에게만 텔레그램 테스트 발송」 — 실패(미배포·에러·네트워크)해도 절대 크래시 없이 폴백 안내 */
+  const handleSendSelf = useCallback(async () => {
+    if (sendBusy) return;
+    setSendResult(null);
+    if (!onSendTest) {
+      setSendResult('fallback');
+      return;
+    }
+    const text = formatLineupTelegramText(draft, draft.previewPlayer);
+    setSendBusy(true);
+    try {
+      const res = await onSendTest({ text, target: LINEUP_TEST_SEND_TARGET });
+      if (res.ok) setSendResult('sent');
+      else if (res.status === 401) setSendResult('expired');
+      else if (res.status === 403) setSendResult('denied');
+      else setSendResult('fallback');
+    } catch {
+      setSendResult('fallback');
+    } finally {
+      setSendBusy(false);
+    }
+  }, [draft, onSendTest, sendBusy]);
 
   const patchDraft = useCallback((patch: Partial<LineupDraft>) => {
     setDraft((prev) => ({ ...prev, ...patch }));
@@ -339,7 +440,11 @@ function AdminLineupTestTabBody({ rosters }: { rosters: RosterTeam[] }) {
     const preferred = rosterPlayers.some((p) => p.name === LINEUP_DEFAULT_PREVIEW_PLAYER)
       ? LINEUP_DEFAULT_PREVIEW_PLAYER
       : rosterPlayers[0]?.name ?? '';
-    setDraft({ ...fresh, previewPlayer: preferred });
+    setDraft({
+      ...fresh,
+      previewPlayer: preferred,
+      inviteCode: generateTeamInviteCode(fresh.team)
+    });
     setShowPreview(false);
     setResetConfirm(false);
     closePicker();
@@ -392,7 +497,12 @@ function AdminLineupTestTabBody({ rosters }: { rosters: RosterTeam[] }) {
             data-testid="lineup-team-select"
             value={draft.team}
             onChange={(e) =>
-              patchDraft({ team: e.target.value, manualOverride: false, matchOpponent: '' })
+              patchDraft({
+                team: e.target.value,
+                inviteCode: generateTeamInviteCode(e.target.value),
+                manualOverride: false,
+                matchOpponent: ''
+              })
             }
             className="h-9 min-w-0 flex-1 rounded-lg border border-line bg-card-2 px-2 text-[13px] font-bold text-white outline-none focus:border-gold/60"
           >
@@ -638,9 +748,71 @@ function AdminLineupTestTabBody({ rosters }: { rosters: RosterTeam[] }) {
         )}
       </div>
 
+      {/* ── 팀원 전용 보안 · 초대 코드 (테스트 로컬 저장) ── */}
+      <div
+        data-testid="lineup-invite-card"
+        className="space-y-1.5 rounded-xl border border-line bg-card-2 p-2.5"
+      >
+        <div className="flex items-center justify-between gap-2">
+          <p className="flex min-w-0 items-center gap-1 truncate text-[11px] font-bold text-ink-2">
+            <span aria-hidden="true" className="shrink-0">
+              🔒
+            </span>
+            <span className="truncate">팀원 전용 보안 · 초대 코드</span>
+          </p>
+          <span
+            data-testid="lineup-invite-code"
+            className="shrink-0 rounded-md border border-gold/40 bg-gold/10 px-2 py-0.5 font-mono text-[12px] font-black tracking-wider text-gold tabular-nums"
+          >
+            {inviteCode}
+          </span>
+        </div>
+        <div className="flex items-center gap-1.5">
+          <button
+            type="button"
+            data-testid="lineup-invite-regenerate"
+            onClick={regenerateInviteCode}
+            className="inline-flex h-9 min-w-0 flex-1 items-center justify-center gap-1 rounded-lg border border-line bg-card px-2 text-[12px] font-bold text-ink-2 transition-colors hover:text-white active:scale-[0.98] motion-reduce:active:scale-100"
+          >
+            <RotateCcw className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+            코드 재발급
+          </button>
+          <button
+            type="button"
+            data-testid="lineup-invite-copy"
+            onClick={() => void copyInviteShare()}
+            className="inline-flex h-9 min-w-0 flex-1 items-center justify-center gap-1 rounded-lg border border-gold/40 bg-gold/10 px-2 text-[12px] font-bold text-gold transition-colors hover:bg-gold/20 active:scale-[0.98] motion-reduce:active:scale-100"
+          >
+            <Copy className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+            공유 문구 복사
+          </button>
+        </div>
+        {copyNotice === 'invite' && (
+          <p
+            role="status"
+            data-testid="lineup-invite-copied"
+            className="text-center text-[11px] font-bold text-emerald-300"
+          >
+            ✓ 복사됨
+          </p>
+        )}
+        <p data-testid="lineup-invite-note" className="text-[10.5px] leading-relaxed text-ink-3">
+          ※ 테스트용(로컬 저장) — 정식 오픈 시 코드 없는 타 팀은 오더지 열람 차단
+        </p>
+      </div>
+
       {/* ── 하단 발송 예약 설정 ── */}
       <div className="space-y-2 rounded-xl border border-line bg-card-2 p-3">
         <p className="text-[11px] font-bold text-ink-2">발송 예약</p>
+        <p
+          data-testid="lineup-send-safety-badge"
+          className="flex items-start gap-1.5 rounded-lg border border-emerald-400/35 bg-emerald-400/10 px-2 py-1.5 text-[11px] leading-snug font-bold text-emerald-200"
+        >
+          <span aria-hidden="true" className="shrink-0">
+            🔒
+          </span>
+          <span>발송 대상: 관리자 본인만 (타 팀·팀원 발송 0건)</span>
+        </p>
         <div className="grid grid-cols-2 gap-1.5" role="group" aria-label="발송 시점">
           <button
             type="button"
@@ -685,6 +857,70 @@ function AdminLineupTestTabBody({ rosters }: { rosters: RosterTeam[] }) {
         <p data-testid="lineup-preview-note" className="text-[11px] leading-relaxed text-ink-3">
           ※ 테스트 미리보기 — 실제 푸시 발송 없음
         </p>
+        <div className="space-y-1.5 border-t border-line pt-2">
+          <button
+            type="button"
+            data-testid="lineup-send-self-btn"
+            onClick={() => void handleSendSelf()}
+            disabled={sendBusy}
+            className="inline-flex min-h-[44px] w-full items-center justify-center gap-1.5 rounded-xl border border-gold/50 bg-gold/10 px-3 text-[12.5px] font-black text-gold transition-colors hover:bg-gold/20 disabled:opacity-60 active:scale-[0.99] motion-reduce:active:scale-100"
+          >
+            <Send className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+            {sendBusy ? '발송 중…' : '나에게만 텔레그램 테스트 발송'}
+          </button>
+          {sendResult === 'sent' && (
+            <p
+              role="status"
+              data-testid="lineup-send-self-result"
+              className="text-center text-[12px] font-bold text-emerald-300"
+            >
+              ✓ 내 텔레그램으로 테스트 발송됨!
+            </p>
+          )}
+          {sendResult === 'fallback' && (
+            <div className="space-y-1.5" data-testid="lineup-send-self-fallback">
+              <p role="status" className="text-[11px] leading-relaxed font-bold text-amber-200">
+                아직 테스트 발송 함수 연결 전이에요 — 위 미리보기·문구 복사는 정상 사용 가능
+              </p>
+              <button
+                type="button"
+                data-testid="lineup-copy-lineup-btn"
+                onClick={() => void copyLineupText()}
+                className="inline-flex h-9 w-full items-center justify-center gap-1.5 rounded-lg border border-line bg-card px-2 text-[12px] font-bold text-ink-2 transition-colors hover:text-white active:scale-[0.99] motion-reduce:active:scale-100"
+              >
+                <Copy className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                오더지 문구 복사
+              </button>
+            </div>
+          )}
+          {sendResult === 'expired' && (
+            <p
+              role="status"
+              data-testid="lineup-send-self-result"
+              className="text-[11px] leading-relaxed font-bold text-rose-300"
+            >
+              관리자 로그인이 만료됐어요 — 다시 로그인 후 시도해 주세요
+            </p>
+          )}
+          {sendResult === 'denied' && (
+            <p
+              role="status"
+              data-testid="lineup-send-self-result"
+              className="text-[11px] leading-relaxed font-bold text-rose-300"
+            >
+              관리자 권한이 확인되지 않아 테스트 발송을 보내지 않았어요
+            </p>
+          )}
+          {copyNotice === 'lineup' && (
+            <p
+              role="status"
+              data-testid="lineup-copy-lineup-toast"
+              className="text-center text-[11px] font-bold text-emerald-300"
+            >
+              ✓ 복사됨
+            </p>
+          )}
+        </div>
       </div>
 
       {/* ── 저장 · 내 알림 미리보기 ── */}

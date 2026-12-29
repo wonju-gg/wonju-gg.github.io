@@ -7,20 +7,28 @@ import {
   ADMIN_LINEUP_STORAGE_KEY,
   LINEUP_DEFAULT_TEAM,
   LINEUP_FIELDS,
+  LINEUP_INVITE_CODE_PATTERN,
   LINEUP_NO_SCHEDULE_NOTE,
   LINEUP_PICKER_AUTO_CLOSE_MS,
   LINEUP_POSITIONS,
+  LINEUP_SHARE_URL,
   LINEUP_SIDES,
+  LINEUP_TEST_SEND_TARGET,
   buildPlayerNotification,
   buildRosterTeams,
   clearLineupDraft,
   createEmptyLineupDraft,
   createEmptySlots,
+  ensureLineupInviteCode,
   filterAvailablePlayers,
   filterAvailablePositions,
   findNextLineupGame,
+  formatInviteShareText,
   formatLineupDateTime,
+  formatLineupTelegramText,
+  generateTeamInviteCode,
   getLineupWarnings,
+  inviteCodePrefix,
   isAdminLineupVisible,
   isSlotComplete,
   lineupMatchBadgeText,
@@ -453,7 +461,9 @@ describe('비관리자 미노출 가드', () => {
     expect(modal).toContain('data-testid="admin-tab-lineup"');
     expect(modal).toContain('{session && (\n                    <button');
     expect(modal).toContain('{adminTab === "lineup" && session && (');
-    expect(modal).toContain('<AdminLineupTestTab rosters={rosters} isAdmin={Boolean(session)} />');
+    expect(modal).toContain(
+      '<AdminLineupTestTab rosters={rosters} isAdmin={Boolean(session)} onSendTest={sendLineupTest} />'
+    );
     // 오더지 패널은 관리자 전용 pane(list) 안에서만 등장한다 — 일반 제보 작성(form) 구역에는 없다
     const formStart = modal.indexOf('{pane === "form" && (');
     const panelStart = formStart >= 0 ? modal.indexOf('data-testid="feedback-admin-panel"') : -1;
@@ -850,5 +860,164 @@ describe('통합 바텀시트 — 컴포넌트 소스 가드', () => {
       (tab.match(/border border-line bg-card text-ink-2 transition-colors hover:text-white disabled:opacity-30/g) || [])
         .length
     ).toBe(2);
+  });
+});
+
+// ── 팀 초대 코드 · 공유 문구 · 텔레그램 발송 문구 (테스트용 로컬) ───────────────
+
+describe('팀 초대 코드 — 생성 · 재발급 · 저장/복원', () => {
+  it('WOLVES → WLV-4821(대문자 3글자 접두사 + 하이픈 + 4자리 숫자) · 한글 팀명 → WGG-4821', () => {
+    expect(inviteCodePrefix('WOLVES')).toBe('WLV');
+    expect(generateTeamInviteCode('WOLVES', () => 0.4821)).toBe('WLV-4821');
+    expect(generateTeamInviteCode('노블레스', () => 0.4821)).toBe('WGG-4821');
+    expect(generateTeamInviteCode('원주다저스', () => 0)).toBe('WGG-0000');
+    expect(generateTeamInviteCode('', () => 0.9999)).toBe('WGG-9999');
+    expect(LINEUP_INVITE_CODE_PATTERN.test('WLV-4821')).toBe(true);
+    expect(LINEUP_INVITE_CODE_PATTERN.test('wlv-4821')).toBe(false);
+    expect(LINEUP_INVITE_CODE_PATTERN.test('WLV-482')).toBe(false);
+    expect(LINEUP_INVITE_CODE_PATTERN.test('WLVG-4821')).toBe(false);
+  });
+
+  it('생성한 코드는 항상 3글자 접두사 + 4자리 숫자 형식 · 다른 난수면 다른 코드', () => {
+    for (const team of ['WOLVES', '노블레스', 'LG Twins', 'A', '123', '원주 다저스']) {
+      expect(LINEUP_INVITE_CODE_PATTERN.test(generateTeamInviteCode(team, () => 0.1234))).toBe(true);
+    }
+    expect(generateTeamInviteCode('WOLVES', () => 0.1234)).not.toBe(
+      generateTeamInviteCode('WOLVES', () => 0.5678)
+    );
+  });
+
+  it('ensureLineupInviteCode — 없으면 팀별 자동 생성 · 유효한 코드는 유지 · 깨진 코드는 새로 생성', () => {
+    const base = createEmptyLineupDraft('2027-03-14');
+    expect(base.inviteCode).toBe('');
+    const generated = ensureLineupInviteCode({ ...base, team: 'WOLVES' }, () => 0.4821);
+    expect(generated.inviteCode).toBe('WLV-4821');
+    const kept = ensureLineupInviteCode(
+      { ...base, team: 'WOLVES', inviteCode: 'WLV-4821' },
+      () => 0.0001
+    );
+    expect(kept.inviteCode).toBe('WLV-4821');
+    const fixed = ensureLineupInviteCode({ ...base, team: 'WOLVES', inviteCode: 'bad' }, () => 0.1111);
+    expect(fixed.inviteCode).toBe('WLV-1111');
+  });
+
+  it('inviteCode 저장/복원 — 유효한 코드는 유지, 깨진 값·옛 저장값은 빈 문자열', () => {
+    const store = new MemoryStorage();
+    const draft = draftWith({ inviteCode: 'WLV-4821' });
+    saveLineupDraft(draft, store);
+    expect(loadLineupDraft(store, '2026-12-29').inviteCode).toBe('WLV-4821');
+    expect(normalizeLineupDraft({ inviteCode: 'wlv-4821' }).inviteCode).toBe('WLV-4821');
+    expect(normalizeLineupDraft({ inviteCode: 'WLV-12' }).inviteCode).toBe('');
+    expect(normalizeLineupDraft({ inviteCode: 1234 }).inviteCode).toBe('');
+    store.setItem(ADMIN_LINEUP_STORAGE_KEY, JSON.stringify({ team: 'WOLVES' }));
+    expect(loadLineupDraft(store, '2026-12-29').inviteCode).toBe('');
+  });
+});
+
+describe('초대 공유 문구 · 텔레그램 발송 문구', () => {
+  it('formatInviteShareText — 단톡방 공유용 정확히 3줄 · 팀명·코드·URL 포함 · 빈 값 안전', () => {
+    const text = formatInviteShareText('WOLVES', 'WLV-4821', LINEUP_SHARE_URL);
+    const lines = text.split('\n');
+    expect(lines).toHaveLength(3);
+    expect(lines[0]).toContain('WOLVES');
+    expect(lines[1]).toContain('초대 코드: WLV-4821');
+    expect(lines[2]).toContain('https://wonju-gg.github.io/');
+    const fallback = formatInviteShareText('', '', '').split('\n');
+    expect(fallback).toHaveLength(3);
+    expect(fallback[0]).toContain('WOLVES');
+    expect(fallback[2]).toContain('https://wonju-gg.github.io/');
+  });
+
+  it('formatLineupTelegramText — 선발 P·1~9번·일시/구장/1·3루·발송 시각 + 내 타순·포지션', () => {
+    const draft = draftWith({ inviteCode: 'WLV-4821' });
+    const now = new Date('2026-12-29T07:30:00Z'); // 16:30 KST
+    const text = formatLineupTelegramText(draft, '원영식', now);
+    const lines = text.split('\n');
+    expect(lines[0]).toBe('⚾ WOLVES 선발 오더지');
+    expect(text).toContain('3월 14일 (일) 10:00 · 태장 2구장 · 1루(홈)');
+    expect(text).toContain('선발 P · 이현우');
+    expect(text).toContain('1번 SS · 원영식');
+    expect(text).toContain('2번 CF · 김민범');
+    expect(text).toContain('3번 3B · 박종윤');
+    expect(text).toContain('4번 · 미정');
+    expect(text).toContain('9번 · 미정');
+    expect(text).toContain('내 타순·포지션: 1번 · 유격수(SS)');
+    expect(text).toContain('발송 시각: 2026-12-29 16:30');
+    for (let i = 1; i <= 9; i += 1) expect(text).toContain(`${i}번`);
+  });
+
+  it('내 타순·포지션 — 선발 투수 · 명단 밖 · 미지정 · 포지션 미정', () => {
+    const now = new Date('2026-12-29T07:30:00Z');
+    const draft = draftWith({});
+    expect(formatLineupTelegramText(draft, '이현우', now)).toContain(
+      '내 타순·포지션: 선발 투수(P)'
+    );
+    expect(formatLineupTelegramText(draft, '없는선수', now)).toContain(
+      '내 타순·포지션: 선발 명단에 없음'
+    );
+    expect(formatLineupTelegramText(draft, '', now)).toContain('내 타순·포지션: 미지정');
+    const noPos = draftWith({ slots: slotsFrom(['원영식']) });
+    expect(formatLineupTelegramText(noPos, '원영식', now)).toContain(
+      '내 타순·포지션: 1번 · 포지션 미정'
+    );
+  });
+});
+
+describe('초대 코드 · 나에게만 발송 — 소스 가드(관리자 전용 · 비로그인 미노출)', () => {
+  const tab = readFileSync('src/features/wonju/components/AdminLineupTestTab.tsx', 'utf8');
+  const modal = readFileSync('src/features/wonju/components/FeedbackModal.tsx', 'utf8');
+
+  it('초대 코드 카드 — 제목·코드 배지·재발급·공유 문구 복사·✓ 복사됨·안내 1줄', () => {
+    expect(tab).toContain('lineup-invite-card');
+    expect(tab).toContain('lineup-invite-code');
+    expect(tab).toContain('lineup-invite-regenerate');
+    expect(tab).toContain('lineup-invite-copy');
+    expect(tab).toContain('lineup-invite-copied');
+    expect(tab).toContain('팀원 전용 보안 · 초대 코드');
+    expect(tab).toContain('코드 재발급');
+    expect(tab).toContain('공유 문구 복사');
+    expect(tab).toContain('✓ 복사됨');
+    expect(tab).toContain('※ 테스트용(로컬 저장) — 정식 오픈 시 코드 없는 타 팀은 오더지 열람 차단');
+    expect(tab).toContain('ensureLineupInviteCode(');
+    expect(tab).toContain('generateTeamInviteCode(');
+    expect(tab).toContain('formatInviteShareText(');
+  });
+
+  it('나에게만 테스트 발송 — 안전 배지·버튼·admin_only·폴백 안내·오더지 문구 복사', () => {
+    expect(tab).toContain('lineup-send-safety-badge');
+    expect(tab).toContain('발송 대상: 관리자 본인만 (타 팀·팀원 발송 0건)');
+    expect(tab).toContain('lineup-send-self-btn');
+    expect(tab).toContain('나에게만 텔레그램 테스트 발송');
+    expect(tab).toContain('LINEUP_TEST_SEND_TARGET');
+    expect(tab).toContain('target: LINEUP_TEST_SEND_TARGET');
+    expect(tab).toContain('✓ 내 텔레그램으로 테스트 발송됨!');
+    expect(tab).toContain('아직 테스트 발송 함수 연결 전이에요 — 위 미리보기·문구 복사는 정상 사용 가능');
+    expect(tab).toContain('lineup-copy-lineup-btn');
+    expect(tab).toContain('오더지 문구 복사');
+    expect(tab).toContain('formatLineupTelegramText(');
+    // 실제 웹 푸시·DB 테이블을 건드리지 않는다
+    expect(tab).not.toContain('push_subscriptions');
+    expect(tab).not.toContain('send_web_push');
+    expect(LINEUP_TEST_SEND_TARGET).toBe('admin_only');
+  });
+
+  it('Edge Function 호출 — 관리자 JWT(adminFetch) · /functions/v1/send-lineup-test · body 그대로', () => {
+    expect(modal).toContain('/functions/v1/send-lineup-test');
+    expect(modal).toContain('adminFetch("/functions/v1/send-lineup-test"');
+    expect(modal).toContain('body: JSON.stringify(payload)');
+    expect(modal).toContain('onSendTest={sendLineupTest}');
+  });
+
+  it('기존 보안 경계 유지 — FeedbackModal 의 session 이 있을 때만 오더지 렌더 · 비로그인 미노출', () => {
+    expect(modal).toContain('{adminTab === "lineup" && session && (');
+    expect(modal).toMatch(/<AdminLineupTestTab[\s\S]*?isAdmin=\{Boolean\(session\)\}/);
+    const guest = renderToStaticMarkup(createElement(AdminLineupTestTab, { isAdmin: false }));
+    expect(guest).toBe('');
+    const noFlag = renderToStaticMarkup(createElement(AdminLineupTestTab, {}));
+    expect(noFlag).toBe('');
+    const admin = renderToStaticMarkup(createElement(AdminLineupTestTab, { isAdmin: true }));
+    expect(admin).toContain('lineup-invite-card');
+    expect(admin).toContain('발송 대상: 관리자 본인만 (타 팀·팀원 발송 0건)');
+    expect(admin).not.toContain('admin-tab-lineup');
   });
 });

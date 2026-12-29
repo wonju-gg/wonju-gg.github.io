@@ -89,7 +89,8 @@ class OverdispersionGammaTest(unittest.TestCase):
 
 @unittest.skipUnless(HAS_MATH_DEPS, SKIP_REASON)
 class MarkovGateTest(unittest.TestCase):
-    PROBS = np.array([0.22, 0.05, 0.02, 0.01, 0.15, 0.15, 0.40])
+    # 클래스 정의 시점에는 numpy 가 없을 수 있으므로(CI) 순수 리스트로 둔다
+    PROBS = [0.22, 0.05, 0.02, 0.01, 0.15, 0.15, 0.40]
 
     def test_transition_rows_are_probabilities(self):
         import build_math_lab as m

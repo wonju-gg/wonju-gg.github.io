@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Bell, Check, Search, Star, X } from 'lucide-react';
+import { Bell, BellOff, Check, Search, Star, X } from 'lucide-react';
 import {
   buildTeamChoices,
   countMyTeamsByLeague,
@@ -11,10 +11,20 @@ import {
   type MyTeam,
   type TeamChoice
 } from '../myTeams';
+import {
+  applyPushSync,
+  buildEffectiveNotifyMap,
+  describeAlertSummary,
+  getStoredNotifyMap,
+  planPushSync,
+  resolveTeamNotifyOn,
+  setTeamNotifyMap,
+  teamNotifyKey,
+  type TeamNotifyMap
+} from '../myTeamNotify';
 import { getEmblemManifest } from '../dataClient';
 import { loadTeamRankingsOfficial } from '../math/mathData';
 import {
-  PUSH_NOTICE,
   getPushSetupState,
   subscribeTeamPush,
   unsubscribePush,
@@ -31,7 +41,9 @@ import { isKakaoTalkInApp, openInExternalBrowser } from '../kakaoInApp';
 // ★ 내 팀 선택 모달 — 북원 | 영서 로고 그리드에서 복수 선택(이중 등록 지원)
 //   · 실제 게임원 공식 로고(public/emblems/*.webp) 96×96 WebP 재활용(TeamEmblem)
 //   · 선택한 팀은 localStorage(wgg_my_teams_v1)에 저장 · 로그인 없음 · 개인정보 0
-//   · 하단 🔔 선택한 팀 경기 알림 받기 스위치 — Web Push(미설정·미지원·iOS 미설치 안내 폴백)
+//   · 팀별 독립 알림 ON/OFF — 선택한 각 팀 행의 🔔 알림 ON/OFF 토글(wgg_my_teams_notify_v1)
+//     · 알림 ON 팀 ID 만 push_subscriptions.team_ids 로 전달(둘 다 ON = 1건 묶어 발송 · 모두 OFF = 구독 해제)
+//     · Web Push 미설정·미지원·iOS 미설치·카톡 인앱 안내 폴백 유지
 // ============================================================================
 
 type LeagueTab = '북원' | '영서';
@@ -55,7 +67,8 @@ export default function MyTeamsModal({
   const [selected, setSelected] = useState<MyTeam[]>(() => getMyTeams());
   const [tab, setTab] = useState<LeagueTab>('북원');
   const [query, setQuery] = useState('');
-  const [pushWanted, setPushWanted] = useState(false);
+  // 팀별 알림 초안(팀키 → boolean) — 저장 버튼을 누를 때 localStorage · Web Push 에 반영
+  const [notifyDraft, setNotifyDraft] = useState<TeamNotifyMap>({});
   const [noticeOverride, setNoticeOverride] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
 
@@ -76,7 +89,8 @@ export default function MyTeamsModal({
     setSaving(false);
     const push = getPushSetupState();
     refreshPush();
-    setPushWanted(push.enabled);
+    // 기존 사용자 승계: 저장된 팀별 값이 없으면 전체 푸시가 켜져 있던 팀만 기본 ON
+    setNotifyDraft(buildEffectiveNotifyMap(saved, getStoredNotifyMap(), push.enabled));
     const firstLeague = saved.find((t) => t.league === '영서') ? (saved.some((t) => t.league === '북원') || saved.every((t) => t.league !== '영서') ? '북원' : '영서') : '북원';
     setTab(firstLeague);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -122,11 +136,6 @@ export default function MyTeamsModal({
     });
   }, [choices]);
 
-  // 푸시 상태가 바뀌면(권한 허용 등) 토글 표시를 맞춘다
-  useEffect(() => {
-    if (!pushState.canEnable && pushWanted) setPushWanted(false);
-  }, [pushState.canEnable, pushWanted]);
-
   const filtered = useMemo(() => {
     const q = normalizeTeamKey(query);
     return choices.filter((c) => {
@@ -147,24 +156,29 @@ export default function MyTeamsModal({
   const toggleChoice = (choice: TeamChoice) => {
     setNoticeOverride(null);
     // 리그당 1팀 — 같은 리그의 다른 팀을 누르면 기존 팀이 새 팀으로 교체된다
-    setSelected((prev) => toggleMyTeamInList(prev, toMyTeam(choice)));
+    const next = toggleMyTeamInList(selected, toMyTeam(choice));
+    setSelected(next);
+    // 새로 추가된 팀은 저장값 → 없으면 전체 푸시가 켜져 있을 때만 ON, 아니면 OFF
+    setNotifyDraft((prev) =>
+      buildEffectiveNotifyMap(next, { ...getStoredNotifyMap(), ...prev }, getPushSetupState().enabled)
+    );
   };
 
-  const handlePushToggle = () => {
-    if (pushWanted) {
-      setPushWanted(false);
-      setNoticeOverride(null);
-      return;
-    }
-    const push = getPushSetupState();
-    if (!push.canEnable) {
-      // 미지원 · iOS 미설치 · 서버 미설정 · 권한 거부 → 켜지 않고 안내 문구만 보여 준다
-      refreshPush();
-      setNoticeOverride(push.notice);
-      return;
+  // 팀별 🔔 알림 ON/OFF — 켜려는데 켤 수 없는 환경이면 안내만 띄우고 OFF 유지
+  const toggleTeamNotify = (team: MyTeam) => {
+    const key = teamNotifyKey(team);
+    if (!key) return;
+    const cur = resolveTeamNotifyOn(team, notifyDraft, false);
+    if (!cur) {
+      const push = getPushSetupState();
+      if (!push.canEnable) {
+        refreshPush();
+        setNoticeOverride(push.notice);
+        return;
+      }
     }
     setNoticeOverride(null);
-    setPushWanted(true);
+    setNotifyDraft((prev) => ({ ...prev, [key]: !cur }));
   };
 
   const handleSave = async () => {
@@ -172,24 +186,23 @@ export default function MyTeamsModal({
     setSaving(true);
     const nextTeams = selected.map((t) => ({ ...t }));
     setMyTeams(nextTeams);
-    const teamIds = nextTeams.map((t) => t.clubId || t.name);
+    const effMap = buildEffectiveNotifyMap(nextTeams, notifyDraft, false);
+    const push = getPushSetupState();
+    const plan = planPushSync(nextTeams, effMap, { enabled: push.enabled, canEnable: push.canEnable });
 
     let shouldClose = true;
     try {
-      const push = getPushSetupState();
-      if (pushWanted && push.canEnable) {
-        let ok = push.enabled ? await updatePushTeams(teamIds) : false;
-        if (!ok) {
-          const result = await subscribeTeamPush(teamIds);
-          ok = result.ok;
-          if (!result.ok) {
-            setNoticeOverride(result.notice);
-            setPushWanted(false);
-            shouldClose = false;
-          }
-        }
-      } else if (!pushWanted && push.enabled) {
-        await unsubscribePush();
+      const res = await applyPushSync(plan, {
+        subscribe: (ids) => subscribeTeamPush(ids),
+        update: (ids) => updatePushTeams(ids),
+        unsubscribe: () => unsubscribePush(),
+        writeMap: (map) => setTeamNotifyMap(map)
+      });
+      if (!res.ok) {
+        setNoticeOverride(res.notice || push.notice);
+        // 저장 실패 → 화면 벨 상태를 실제 저장값으로 되돌린다
+        setNotifyDraft(buildEffectiveNotifyMap(nextTeams, getStoredNotifyMap(), false));
+        shouldClose = false;
       }
     } catch {
       // 알림 처리 실패가 팀 저장을 막지 않는다
@@ -203,7 +216,7 @@ export default function MyTeamsModal({
 
   const leagueCount = countMyTeamsByLeague(selected);
   const pushNotice = noticeOverride || pushState.notice;
-  const pushOn = pushWanted;
+  const alertSummary = describeAlertSummary(selected, notifyDraft);
 
   return (
     <div
@@ -364,6 +377,15 @@ export default function MyTeamsModal({
                     <span className="w-full text-center text-[11px] font-bold leading-tight text-slate-100 break-words">
                       {choice.name}
                     </span>
+                    {active && resolveTeamNotifyOn(choice, notifyDraft, false) && (
+                      <span
+                        aria-hidden="true"
+                        data-testid={`my-team-choice-notify-on-${choice.clubId || choice.name}`}
+                        className="absolute left-1.5 top-1.5 inline-flex h-5 w-5 items-center justify-center rounded-full bg-[#FACC15]/15 border border-[#FACC15]/50 text-[#FACC15]"
+                      >
+                        <Bell className="w-3 h-3" strokeWidth={2.6} />
+                      </span>
+                    )}
                     {active && (
                       <span
                         aria-hidden="true"
@@ -379,45 +401,92 @@ export default function MyTeamsModal({
           )}
         </div>
 
-        {/* 하단: 푸시 알림 스위치 + 저장 */}
-        <div className="border-t border-line/80 bg-[#0B1120] px-4 sm:px-5 pt-3 pb-[calc(0.875rem+env(safe-area-inset-bottom,0px))] sm:pb-4 space-y-3">
-          <div className="rounded-xl bg-card-2/80 border border-line/70 px-3 py-2.5 flex items-center gap-3">
-            <div className="min-w-0 flex-1">
-              <p id="my-teams-push-label" className="text-[13px] font-extrabold text-white leading-snug flex items-center gap-1.5">
-                <Bell className="w-3.5 h-3.5 text-[#FACC15] shrink-0" aria-hidden="true" />
-                선택한 팀 경기 알림 받기
-              </p>
-              <p data-testid="my-teams-push-schedule" className="mt-0.5 text-[11px] leading-snug text-ink-2">
-                매주 화·금 09:00 · 구장/시간/1·3루(홈/원정) 안내 · 결과 알림 없음
-              </p>
+        {/* 하단: 팀별 알림 ON/OFF + 안내 · 요약 + 저장 */}
+        <div className="border-t border-line/80 bg-[#0B1120] px-4 sm:px-5 pt-2.5 pb-[calc(0.875rem+env(safe-area-inset-bottom,0px))] sm:pb-4 space-y-2.5">
+          {selected.length > 0 && (
+            <div
+              data-testid="my-team-alert-list"
+              role="group"
+              aria-label="팀별 알림 ON/OFF"
+              className="rounded-xl bg-card-2/80 border border-line/70 p-2 space-y-1.5"
+            >
+              {selected.map((team) => {
+                const key = teamNotifyKey(team);
+                const tid = team.clubId || team.name;
+                const on = resolveTeamNotifyOn(team, notifyDraft, false);
+                return (
+                  <div
+                    key={tid}
+                    data-testid={`my-team-alert-row-${tid}`}
+                    data-notify-on={on ? 'true' : 'false'}
+                    className="flex items-center gap-2 min-h-[40px] rounded-lg bg-white/[0.03] border border-line/60 pl-2 pr-1.5 py-1"
+                  >
+                    <TeamEmblem name={team.name} clubId={team.clubId} manifest={manifest} size={26} />
+                    <span className="min-w-0 flex-1 truncate text-[13px] font-extrabold text-white">
+                      {team.name}
+                    </span>
+                    {team.league && (
+                      <span
+                        className={`shrink-0 text-[10px] font-extrabold px-1.5 py-0.5 rounded border ${
+                          team.league === '북원'
+                            ? 'text-[#FACC15] bg-[#FACC15]/10 border-[#FACC15]/30'
+                            : 'text-sky-300 bg-sky-400/10 border-sky-400/30'
+                        }`}
+                      >
+                        {team.league}
+                      </span>
+                    )}
+                    <button
+                      type="button"
+                      role="switch"
+                      aria-checked={on}
+                      aria-label={`${team.name} 알림 ${on ? '끄기' : '켜기'}`}
+                      data-testid={`my-team-alert-toggle-${tid}`}
+                      onClick={() => toggleTeamNotify(team)}
+                      className={`shrink-0 inline-flex items-center gap-1 h-9 px-2.5 rounded-lg border text-[11px] font-extrabold whitespace-nowrap touch-manipulation transition-colors active:scale-[0.98] motion-reduce:active:scale-100 ${
+                        on
+                          ? 'border-[#FACC15]/55 bg-[#FACC15]/15 text-[#FACC15]'
+                          : 'border-line/80 bg-white/[0.04] text-slate-300 hover:border-[#FACC15]/45 hover:text-white'
+                      }`}
+                    >
+                      {on ? (
+                        <Bell className="w-3.5 h-3.5" aria-hidden="true" />
+                      ) : (
+                        <BellOff className="w-3.5 h-3.5" aria-hidden="true" />
+                      )}
+                      {on ? '알림 ON' : '알림 OFF'}
+                    </button>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+
+          <div className="rounded-xl bg-card-2/80 border border-line/70 px-3 py-2 space-y-0.5">
+            <p data-testid="my-teams-push-schedule" className="text-[11px] leading-snug text-ink-2">
+              매주 화·금 09:00 · 구장/시간/1·3루(홈/원정) 안내 · 결과 알림 없음
+            </p>
+            <p
+              data-testid="my-teams-alert-summary"
+              data-alert-count={alertSummary.count}
+              className={`text-[12px] font-extrabold leading-snug tabular-nums ${
+                alertSummary.count > 0 ? 'text-[#FACC15]' : 'text-ink-3'
+              }`}
+            >
+              {alertSummary.label}
+              {alertSummary.count === 0 && selected.length > 0 && (
+                <span className="font-bold text-ink-3"> · 팀별 🔔를 켜면 알림을 받아요</span>
+              )}
+            </p>
+            {(noticeOverride || !pushState.canEnable) && (
               <p
                 data-testid="my-teams-push-notice"
                 data-notice-kind={noticeOverride ? 'override' : pushState.noticeKind}
-                className={`mt-0.5 text-[11px] leading-snug ${pushState.canEnable ? 'text-ink-3' : 'text-amber-200'}`}
+                className="text-[11px] leading-snug text-amber-200"
               >
                 {pushNotice}
               </p>
-            </div>
-            <button
-              type="button"
-              role="switch"
-              aria-checked={pushOn}
-              aria-labelledby="my-teams-push-label"
-              data-testid="my-teams-push-toggle"
-              onClick={handlePushToggle}
-              className={`relative shrink-0 w-[52px] h-[30px] rounded-full border transition-colors ${
-                pushOn
-                  ? 'bg-[#FACC15] border-[#FACC15]'
-                  : 'bg-white/[0.08] border-line/90 hover:border-white/25'
-              }`}
-            >
-              <span
-                aria-hidden="true"
-                className={`absolute top-1/2 -translate-y-1/2 w-[22px] h-[22px] rounded-full shadow transition-all ${
-                  pushOn ? 'left-[26px] bg-[#0B1120]' : 'left-[3px] bg-slate-300'
-                }`}
-              />
-            </button>
+            )}
           </div>
 
           {kakaoInApp && (

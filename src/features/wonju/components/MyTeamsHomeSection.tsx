@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Bell, CalendarDays, ChevronRight, Star } from 'lucide-react';
+import { Bell, BellOff, CalendarDays, ChevronRight, Star } from 'lucide-react';
 import {
   MY_TEAMS_MAX,
   pickNextGameForTeam,
@@ -7,6 +7,16 @@ import {
   type MyTeam
 } from '../myTeams';
 import { useMyTeams } from '../myTeams';
+import {
+  applyPushSync,
+  buildEffectiveNotifyMap,
+  describeAlertSummary,
+  planPushSync,
+  resolveTeamNotifyOn,
+  setTeamNotifyMap,
+  teamNotifyKey,
+  useTeamNotifyMap
+} from '../myTeamNotify';
 import { getEmblemManifest, getScheduleUpcoming } from '../dataClient';
 import { loadTeamRankingsOfficial } from '../math/mathData';
 import {
@@ -16,7 +26,13 @@ import {
   type ScheduleGame
 } from '../schedule';
 import { LeagueBadge, TeamEmblem } from './ScheduleGameCard';
-import { PUSH_SCHEDULE_LABEL, subscribeTeamPush, unsubscribePush, usePushSetupState } from '../webPush';
+import {
+  PUSH_SCHEDULE_LABEL,
+  subscribeTeamPush,
+  unsubscribePush,
+  updatePushTeams,
+  usePushSetupState
+} from '../webPush';
 
 // ============================================================================
 // 홈 상단 ★ 내 팀 요약 섹션
@@ -24,7 +40,7 @@ import { PUSH_SCHEDULE_LABEL, subscribeTeamPush, unsubscribePush, usePushSetupSt
 //   · 1팀: 요약 카드 1장(최대 폭 균형) · 2팀+: 모바일 세로 · PC 2열 그리드
 //   · 실제 데이터: team_rankings_official.json(최신 시즌 공식 순위·전적·OPS·ERA)
 //                 + emblems/manifest.json(게임원 공식 로고) + schedule_upcoming.json(다음 경기)
-//   · 카드 클릭 → 해당 팀 팀 전력 탭 · 🔔 알림 켜기/켜짐 · 변경 → 내 팀 선택 모달
+//   · 카드 클릭 → 해당 팀 팀 전력 탭 · 팀별 🔔 알림 켜기/끄기(독립 notify 상태) · 변경 → 내 팀 선택 모달
 // ============================================================================
 
 export default function MyTeamsHomeSection({
@@ -35,6 +51,7 @@ export default function MyTeamsHomeSection({
   onOpenModal: () => void;
 }) {
   const teams = useMyTeams().slice(0, MY_TEAMS_MAX);
+  const notifyStore = useTeamNotifyMap();
   const [manifest, setManifest] = useState<EmblemManifest | null>(null);
   const [games, setGames] = useState<ScheduleGame[]>([]);
   const [official, setOfficial] = useState<unknown>(null);
@@ -76,6 +93,10 @@ export default function MyTeamsHomeSection({
 
   if (teams.length === 0) return null;
 
+  // 팀별 유효 알림 상태 — 저장값 우선, 없으면 전체 푸시가 켜져 있을 때만 ON(기존 구독자 승계)
+  const notifyOnMap = buildEffectiveNotifyMap(teams, notifyStore, pushState.enabled);
+  const alertSummary = describeAlertSummary(teams, notifyOnMap);
+
   const handlePush = async (team: MyTeam) => {
     if (pushBusy) return;
     if (!pushState.canEnable) {
@@ -85,12 +106,20 @@ export default function MyTeamsHomeSection({
     }
     setPushBusy(true);
     try {
-      if (pushState.enabled) {
-        await unsubscribePush();
-      } else {
-        const ids = teams.map((t) => t.clubId || t.name);
-        await subscribeTeamPush(ids.length ? ids : [team.clubId || team.name]);
-      }
+      const key = teamNotifyKey(team);
+      const nextMap = { ...notifyOnMap, [key]: !resolveTeamNotifyOn(team, notifyOnMap, false) };
+      const plan = planPushSync(teams, nextMap, {
+        enabled: pushState.enabled,
+        canEnable: pushState.canEnable
+      });
+      await applyPushSync(plan, {
+        subscribe: (ids) => subscribeTeamPush(ids),
+        update: (ids) => updatePushTeams(ids),
+        unsubscribe: () => unsubscribePush(),
+        writeMap: (map) => setTeamNotifyMap(map)
+      });
+    } catch {
+      // 알림 처리 실패는 조용히 무시(다음 토글·모달에서 다시 시도)
     } finally {
       setPushBusy(false);
     }
@@ -123,6 +152,7 @@ export default function MyTeamsHomeSection({
       </div>
       <p
         data-testid="my-teams-alarm-caption"
+        data-alert-count={alertSummary.count}
         className="px-0.5 -mt-1 text-[11px] font-bold text-ink-3 leading-snug"
       >
         🔔 알림은 {PUSH_SCHEDULE_LABEL} (결과 알림 없음)
@@ -131,6 +161,7 @@ export default function MyTeamsHomeSection({
       <div className={gridCls}>
         {cards.map(({ team, stat, nextGame }) => {
           const key = team.clubId || team.name;
+          const alertOn = resolveTeamNotifyOn(team, notifyOnMap, false);
           const league =
             stat?.league || team.league
               ? (stat?.league || team.league) === '영서'
@@ -282,17 +313,22 @@ export default function MyTeamsHomeSection({
                     }}
                     disabled={pushBusy}
                     data-testid={`my-team-push-${key}`}
-                    data-push-on={pushState.enabled ? 'true' : 'false'}
-                    aria-pressed={pushState.enabled}
-                    title={`${PUSH_SCHEDULE_LABEL} (결과 알림 없음)`}
-                    className={`pointer-events-auto relative z-10 ml-auto inline-flex items-center gap-1 min-h-[36px] px-2.5 rounded-lg border text-[11px] font-extrabold whitespace-nowrap transition-colors ${
-                      pushState.enabled
+                    data-push-on={alertOn ? 'true' : 'false'}
+                    aria-pressed={alertOn}
+                    aria-label={`${team.name} 알림 ${alertOn ? '끄기' : '켜기'}`}
+                    title={`${team.name} 알림 ${alertOn ? '켜짐 — 눌러서 끄기' : '꺼짐 — 눌러서 켜기'} · ${PUSH_SCHEDULE_LABEL} (결과 알림 없음)`}
+                    className={`pointer-events-auto relative z-10 ml-auto inline-flex items-center gap-1 min-h-[36px] px-2.5 rounded-lg border text-[11px] font-extrabold whitespace-nowrap touch-manipulation transition-colors ${
+                      alertOn
                         ? 'border-[#FACC15]/55 bg-[#FACC15]/15 text-[#FACC15]'
-                        : 'border-line/80 bg-white/[0.04] text-slate-200 hover:border-[#FACC15]/45 hover:text-white'
+                        : 'border-line/80 bg-white/[0.04] text-slate-300 hover:border-[#FACC15]/45 hover:text-white'
                     }`}
                   >
-                    <Bell className="w-3.5 h-3.5" aria-hidden="true" />
-                    {pushState.enabled ? '알림 켜짐' : '알림 켜기'}
+                    {alertOn ? (
+                      <Bell className="w-3.5 h-3.5" aria-hidden="true" />
+                    ) : (
+                      <BellOff className="w-3.5 h-3.5" aria-hidden="true" />
+                    )}
+                    {alertOn ? '알림 켜짐' : '알림 꺼짐'}
                   </button>
                 </div>
               </div>

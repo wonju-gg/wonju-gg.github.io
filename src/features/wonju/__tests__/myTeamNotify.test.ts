@@ -1,0 +1,338 @@
+import { describe, expect, it, vi } from 'vitest';
+import {
+  MY_TEAM_NOTIFY_KEY,
+  applyPushSync,
+  buildEffectiveNotifyMap,
+  describeAlertSummary,
+  getAlertTeamIds,
+  getStoredNotifyMap,
+  planPushSync,
+  resolveTeamNotifyOn,
+  setTeamNotifyMap,
+  teamAlertId,
+  teamNotifyKey,
+  type PushSyncDeps,
+  type PushSyncPlan,
+  type TeamNotifyMap
+} from '../myTeamNotify';
+import { getMyTeams, setMyTeams, type MyTeam } from '../myTeams';
+import { PUSH_ENABLED_KEY, isPushEnabledLocally } from '../webPush';
+
+class MemoryStorage {
+  data = new Map<string, string>();
+  getItem(key: string): string | null {
+    return this.data.has(key) ? (this.data.get(key) as string) : null;
+  }
+  setItem(key: string, value: string): void {
+    this.data.set(key, String(value));
+  }
+  removeItem(key: string): void {
+    this.data.delete(key);
+  }
+}
+
+class ThrowingStorage {
+  getItem(): string | null {
+    throw new Error('storage blocked');
+  }
+  setItem(): void {
+    throw new Error('storage blocked');
+  }
+  removeItem(): void {
+    throw new Error('storage blocked');
+  }
+}
+
+const WOLVES: MyTeam = { clubId: '3085', name: 'WOLVES', league: '북원', src: '/emblems/3085.webp' };
+const DODGERS: MyTeam = { clubId: '37461', name: '원주다저스', league: '영서', src: '/emblems/37461.webp' };
+const BOTH = [WOLVES, DODGERS];
+
+function effective(teams: MyTeam[], map: TeamNotifyMap): TeamNotifyMap {
+  return buildEffectiveNotifyMap(teams, map, false);
+}
+
+describe('★ 내 팀 팀별 알림 — 저장소 · 키 · 기본값', () => {
+  it('저장 키는 wgg_my_teams_notify_v1 (팀 목록 키와 분리 — 기존 wgg_my_teams_v1 스키마 무변경)', () => {
+    expect(MY_TEAM_NOTIFY_KEY).toBe('wgg_my_teams_notify_v1');
+  });
+
+  it('팀키 = 정규화 팀명(club_id 가 나중에 채워져도 유지) · team_id = club_id 우선', () => {
+    expect(teamNotifyKey({ name: ' WOLVES ' })).toBe('wolves');
+    expect(teamNotifyKey(WOLVES)).toBe('wolves');
+    expect(teamNotifyKey({ clubId: '3085', name: '' })).toBe('3085');
+    expect(teamAlertId({ clubId: '3085', name: 'WOLVES' })).toBe('3085');
+    expect(teamAlertId({ clubId: '', name: 'WOLVES' })).toBe('WOLVES');
+  });
+
+  it('저장된 맵이 없거나 깨져 있어도 예외 없이 {}', () => {
+    const store = new MemoryStorage();
+    expect(getStoredNotifyMap(store)).toEqual({});
+    store.setItem(MY_TEAM_NOTIFY_KEY, 'not-json');
+    expect(getStoredNotifyMap(store)).toEqual({});
+    store.setItem(MY_TEAM_NOTIFY_KEY, JSON.stringify([true, false]));
+    expect(getStoredNotifyMap(store)).toEqual({});
+    store.setItem(MY_TEAM_NOTIFY_KEY, JSON.stringify({ wolves: true, bad: 'yes', ' ': true, dodgers: false }));
+    expect(getStoredNotifyMap(store)).toEqual({ wolves: true, dodgers: false });
+    expect(getStoredNotifyMap(null)).toEqual({});
+    expect(() => getStoredNotifyMap(new ThrowingStorage())).not.toThrow();
+    expect(getStoredNotifyMap(new ThrowingStorage())).toEqual({});
+  });
+
+  it('setTeamNotifyMap → 저장 · 다시 읽기 · boolean 이 아닌 값은 버린다', () => {
+    const store = new MemoryStorage();
+    const saved = setTeamNotifyMap({ wolves: true, 원주다저스: false, junk: 'x' as unknown as boolean }, store);
+    expect(saved).toEqual({ wolves: true, 원주다저스: false });
+    expect(JSON.parse(store.getItem(MY_TEAM_NOTIFY_KEY) as string)).toEqual({
+      wolves: true,
+      원주다저스: false
+    });
+    expect(getStoredNotifyMap(store)).toEqual({ wolves: true, 원주다저스: false });
+  });
+
+  it('localStorage 가 막혀 있어도 set/get 모두 예외 없이 동작한다', () => {
+    const blocked = new ThrowingStorage();
+    expect(() => setTeamNotifyMap({ wolves: true }, blocked)).not.toThrow();
+    expect(setTeamNotifyMap({ wolves: true }, blocked)).toEqual({ wolves: true });
+    expect(getStoredNotifyMap(blocked)).toEqual({});
+  });
+});
+
+describe('★ 내 팀 팀별 알림 — 기존 사용자 승계 · 독립 제어', () => {
+  it('기존 푸시 구독자(전체 플래그 ON · 저장 맵 없음): 저장된 모든 팀이 기본 ON 으로 승계된다', () => {
+    const store = new MemoryStorage();
+    setMyTeams(BOTH, store);
+    store.setItem(PUSH_ENABLED_KEY, '1');
+    const teams = getMyTeams(store);
+    const map = buildEffectiveNotifyMap(teams, getStoredNotifyMap(store), isPushEnabledLocally(store));
+    expect(map).toEqual({ wolves: true, 원주다저스: true });
+    expect(getAlertTeamIds(teams, map)).toEqual(['3085', '37461']);
+  });
+
+  it('푸시를 켠 적 없는 사용자(플래그 OFF · 저장 맵 없음): 기본 OFF', () => {
+    const store = new MemoryStorage();
+    setMyTeams(BOTH, store);
+    const teams = getMyTeams(store);
+    const map = buildEffectiveNotifyMap(teams, getStoredNotifyMap(store), isPushEnabledLocally(store));
+    expect(map).toEqual({ wolves: false, 원주다저스: false });
+    expect(getAlertTeamIds(teams, map)).toEqual([]);
+  });
+
+  it('명시 저장값은 기본값보다 우선한다 — 북원 ON + 영서 OFF', () => {
+    const map = effective(BOTH, { wolves: true, 원주다저스: false });
+    expect(resolveTeamNotifyOn(WOLVES, map, true)).toBe(true);
+    expect(resolveTeamNotifyOn(DODGERS, map, true)).toBe(false);
+    expect(getAlertTeamIds(BOTH, map)).toEqual(['3085']);
+  });
+
+  it('기존 구독자가 영서만 OFF 로 저장하면: 북원 ON 승계 유지 · 영서만 빠진다', () => {
+    const store = new MemoryStorage();
+    store.setItem(PUSH_ENABLED_KEY, '1');
+    setTeamNotifyMap({ 원주다저스: false }, store);
+    const teams = BOTH;
+    const map = buildEffectiveNotifyMap(teams, getStoredNotifyMap(store), isPushEnabledLocally(store));
+    expect(map).toEqual({ wolves: true, 원주다저스: false });
+    expect(getAlertTeamIds(teams, map)).toEqual(['3085']);
+  });
+
+  it('요약 문구 — 알림 꺼짐 / 알림 1팀: WOLVES / 알림 2팀: 북원·영서 1건으로 묶어 발송', () => {
+    expect(describeAlertSummary(BOTH, effective(BOTH, {}))).toEqual({
+      count: 0,
+      ids: [],
+      label: '알림 꺼짐'
+    });
+    expect(describeAlertSummary(BOTH, effective(BOTH, { wolves: true }))).toEqual({
+      count: 1,
+      ids: ['3085'],
+      label: '알림 1팀: WOLVES'
+    });
+    expect(describeAlertSummary(BOTH, effective(BOTH, { wolves: true, 원주다저스: true }))).toEqual({
+      count: 2,
+      ids: ['3085', '37461'],
+      label: '알림 2팀: 북원·영서 1건으로 묶어 발송'
+    });
+  });
+});
+
+describe('★ 내 팀 팀별 알림 — push_subscriptions.team_ids 동기화 플랜', () => {
+  it('북원 ON + 영서 OFF → team_ids 에 북원(club_id)만 전달', () => {
+    const map = effective(BOTH, { wolves: true, 원주다저스: false });
+    const plan = planPushSync(BOTH, map, { enabled: true, canEnable: true });
+    expect(plan.action).toBe('update');
+    expect(plan.teamIds).toEqual(['3085']);
+    expect(plan.notifyMap).toEqual({ wolves: true, 원주다저스: false });
+
+    const fresh = planPushSync(BOTH, map, { enabled: false, canEnable: true });
+    expect(fresh.action).toBe('subscribe');
+    expect(fresh.teamIds).toEqual(['3085']);
+  });
+
+  it('둘 다 ON → team_ids 2개 모두 전달(서버가 1건으로 묶어 발송)', () => {
+    const map = effective(BOTH, { wolves: true, 원주다저스: true });
+    expect(planPushSync(BOTH, map, { enabled: true, canEnable: true })).toMatchObject({
+      action: 'update',
+      teamIds: ['3085', '37461']
+    });
+    expect(planPushSync(BOTH, map, { enabled: false, canEnable: true })).toMatchObject({
+      action: 'subscribe',
+      teamIds: ['3085', '37461']
+    });
+  });
+
+  it('둘 다 OFF → 구독 해제(unsubscribe) · 미구독이면 none', () => {
+    const map = effective(BOTH, { wolves: false, 원주다저스: false });
+    expect(planPushSync(BOTH, map, { enabled: true, canEnable: true })).toEqual({
+      action: 'unsubscribe',
+      teamIds: [],
+      notifyMap: { wolves: false, 원주다저스: false }
+    });
+    expect(planPushSync(BOTH, map, { enabled: false, canEnable: true })).toEqual({
+      action: 'none',
+      teamIds: [],
+      notifyMap: { wolves: false, 원주다저스: false }
+    });
+  });
+
+  it('켤 수 없는 환경(canEnable=false)에서 ON 요청 → 저장 맵을 모두 OFF 로 정리하고 네트워크 동작 없음', () => {
+    const map = effective(BOTH, { wolves: true, 원주다저스: true });
+    expect(planPushSync(BOTH, map, { enabled: false, canEnable: false })).toEqual({
+      action: 'none',
+      teamIds: [],
+      notifyMap: { wolves: false, 원주다저스: false }
+    });
+  });
+
+  it('applyPushSync — 성공했을 때만 알림 맵을 저장한다', async () => {
+    const written: TeamNotifyMap[] = [];
+    const deps = (over: Partial<PushSyncDeps> = {}): PushSyncDeps & {
+      subscribe: ReturnType<typeof vi.fn>;
+      update: ReturnType<typeof vi.fn>;
+      unsubscribe: ReturnType<typeof vi.fn>;
+    } => {
+      const subscribe = vi.fn(async () => ({ ok: true }));
+      const update = vi.fn(async () => true);
+      const unsubscribe = vi.fn(async () => true);
+      return {
+        subscribe,
+        update,
+        unsubscribe,
+        writeMap: (m: TeamNotifyMap) => written.push(m),
+        ...over
+      } as never;
+    };
+
+    // 1) 북원 ON + 영서 OFF (구독 중) → update(['3085']) 후 맵 저장
+    written.length = 0;
+    let d = deps();
+    let res = await applyPushSync(
+      { action: 'update', teamIds: ['3085'], notifyMap: { wolves: true, 원주다저스: false } },
+      d
+    );
+    expect(res.ok).toBe(true);
+    expect(d.update).toHaveBeenCalledWith(['3085']);
+    expect(d.subscribe).not.toHaveBeenCalled();
+    expect(written).toEqual([{ wolves: true, 원주다저스: false }]);
+
+    // 2) 둘 다 ON (미구독) → subscribe(['3085','37461'])
+    written.length = 0;
+    d = deps();
+    res = await applyPushSync(
+      { action: 'subscribe', teamIds: ['3085', '37461'], notifyMap: { wolves: true, 원주다저스: true } },
+      d
+    );
+    expect(res.ok).toBe(true);
+    expect(d.subscribe).toHaveBeenCalledWith(['3085', '37461']);
+    expect(written).toEqual([{ wolves: true, 원주다저스: true }]);
+
+    // 3) update 실패 → subscribe 폴백
+    written.length = 0;
+    d = deps({ update: vi.fn(async () => false) });
+    res = await applyPushSync(
+      { action: 'update', teamIds: ['3085'], notifyMap: { wolves: true, 원주다저스: false } },
+      d
+    );
+    expect(res.ok).toBe(true);
+    expect(d.subscribe).toHaveBeenCalledWith(['3085']);
+
+    // 4) 구독 실패 → 맵을 저장하지 않는다(화면이 실제 구독 상태와 어긋나지 않음)
+    written.length = 0;
+    d = deps({ subscribe: vi.fn(async () => ({ ok: false, notice: '권한 거부' })) });
+    res = await applyPushSync(
+      { action: 'subscribe', teamIds: ['3085'], notifyMap: { wolves: true, 원주다저스: false } },
+      d
+    );
+    expect(res).toEqual({ ok: false, notice: '권한 거부' });
+    expect(written).toEqual([]);
+
+    // 5) 둘 다 OFF → unsubscribe 후 맵 저장
+    written.length = 0;
+    d = deps();
+    res = await applyPushSync(
+      { action: 'unsubscribe', teamIds: [], notifyMap: { wolves: false, 원주다저스: false } },
+      d
+    );
+    expect(res.ok).toBe(true);
+    expect(d.unsubscribe).toHaveBeenCalled();
+    expect(d.subscribe).not.toHaveBeenCalled();
+    expect(d.update).not.toHaveBeenCalled();
+    expect(written).toEqual([{ wolves: false, 원주다저스: false }]);
+
+    // 6) none → 네트워크 0 · 맵만 저장
+    written.length = 0;
+    d = deps();
+    res = await applyPushSync(
+      { action: 'none', teamIds: [], notifyMap: { wolves: false, 원주다저스: false } },
+      d
+    );
+    expect(res.ok).toBe(true);
+    expect(d.subscribe).not.toHaveBeenCalled();
+    expect(d.update).not.toHaveBeenCalled();
+    expect(d.unsubscribe).not.toHaveBeenCalled();
+    expect(written).toEqual([{ wolves: false, 원주다저스: false }]);
+  });
+});
+
+describe('★ 내 팀 팀별 알림 — 소스 가드(모달 · 홈 카드 연동)', () => {
+  it('MyTeamsModal — 팀별 알림 토글·요약·플랜 실행 연결 · 기존 안내 폴백 유지', async () => {
+    const { readFileSync } = await import('node:fs');
+    const src = readFileSync('src/features/wonju/components/MyTeamsModal.tsx', 'utf8');
+    // 팀별 ON/OFF 토글(선택한 각 팀 행)
+    expect(src).toContain('my-team-alert-list');
+    expect(src).toContain('my-team-alert-row-');
+    expect(src).toContain('my-team-alert-toggle-');
+    expect(src).toContain('알림 ON');
+    expect(src).toContain('알림 OFF');
+    // 요약 · 안내
+    expect(src).toContain('my-teams-alert-summary');
+    expect(src).toContain('my-teams-push-schedule');
+    expect(src).toContain('my-teams-push-notice');
+    expect(src).toContain('매주 화·금 09:00 · 구장/시간/1·3루(홈/원정) 안내 · 결과 알림 없음');
+    // 플랜 실행 · 카톡 안내 폴백 유지
+    expect(src).toContain('planPushSync');
+    expect(src).toContain('applyPushSync');
+    expect(src).toContain('isKakaoTalkInApp');
+    expect(src).toContain('외부 브라우저(Chrome/Safari)로 열기');
+    // 전역 스위치(my-teams-push-toggle)는 팀별 토글로 대체
+    expect(src).not.toContain('my-teams-push-toggle');
+  });
+
+  it('MyTeamsHomeSection — 카드별 알림 상태가 팀별 notify 와 연동된다', async () => {
+    const { readFileSync } = await import('node:fs');
+    const src = readFileSync('src/features/wonju/components/MyTeamsHomeSection.tsx', 'utf8');
+    expect(src).toContain('useTeamNotifyMap');
+    expect(src).toContain('buildEffectiveNotifyMap');
+    expect(src).toContain('resolveTeamNotifyOn');
+    expect(src).toContain('planPushSync');
+    expect(src).toContain('data-push-on={alertOn ? \'true\' : \'false\'}');
+    expect(src).toContain('알림 켜짐');
+    expect(src).toContain('알림 꺼짐');
+    expect(src).toContain('teamNotifyKey');
+  });
+
+  it('금지 파일(스크립트·워크플로)은 이 기능에서 수정하지 않는다 — team_ids 계약 그대로', async () => {
+    const { readFileSync } = await import('node:fs');
+    const push = readFileSync('scripts/send_web_push.py', 'utf8');
+    // 서버는 여전히 push_subscriptions.team_ids 배열만 읽는다
+    expect(push).toContain('select\": \"endpoint,p256dh,auth,team_ids\"');
+    expect(push).toContain('tids = [str(t).strip() for t in team_ids if str(t or \"\").strip()]');
+  });
+});

@@ -181,6 +181,16 @@ class MainGuardTest(GymLeadersFixture):
         self.assertIn("0개", out)
         self.assertEqual(self.out.read_bytes(), before)
 
+    def test_zero_gyms_with_allow_empty_skips_and_returns_0(self):
+        self.write_data(*self.standard())
+        self.assertEqual(self._main()[0], 0)
+        before = self.out.read_bytes()
+        self.write_data([brow("X", "무기록", h=0, ab=0, qualified=False)], [])
+        code, out = self._main(("--quiet", "--allow-empty"))
+        self.assertEqual(code, 0)
+        self.assertIn("[skip]", out)
+        self.assertEqual(self.out.read_bytes(), before)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -23,8 +23,10 @@
 from __future__ import annotations
 
 import argparse
+from concurrent.futures import ThreadPoolExecutor
 import json
 import os
+import re
 import sys
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
@@ -234,8 +236,20 @@ def is_weekend_target(game: dict[str, Any], sat: str, sun: str) -> bool:
     return league in ("yeongseo", "bukwon") and day in (sat, sun)
 
 
-def team_side_in_game(game: dict[str, Any], team_id: str) -> tuple[str, str, str] | None:
-    """구독 team_id(club_id 또는 팀명)가 그 경기에 있으면 (팀명, 상대팀, 1루(홈)|3루(원정)) 반환."""
+def _norm_team_key(name: str) -> str:
+    return re.sub(r"[\s\-_.·()/]+", "", str(name or "").strip().lower())
+
+
+def team_side_in_game(
+    game: dict[str, Any],
+    team_id: str,
+    team_names: dict[str, str] | None = None,
+) -> tuple[str, str, str] | None:
+    """구독 team_id(club_id 또는 팀명)가 그 경기에 있으면 (팀명, 상대팀, 1루(홈)|3루(원정)) 반환.
+
+    게시판 보완 일정처럼 home_club_id/away_club_id 가 비어 있는 경기에서도
+    team_names(club_id→팀명) 폴백 + 정규화 팀명 비교로 오누락('경기 없음' 오발송)을 차단한다.
+    """
     tid = str(team_id or "").strip()
     if not tid:
         return None
@@ -247,6 +261,15 @@ def team_side_in_game(game: dict[str, Any], team_id: str) -> tuple[str, str, str
         return home, away, DUGOUT_HOME
     if tid in (away, away_id):
         return away, home, DUGOUT_AWAY
+
+    # 폴백: team_id 를 표시 팀명으로 환산 + 정규화 키 비교 (게시판 보완 경기 club_id 누락 대응)
+    resolved = resolve_team_name(tid, team_names) or tid
+    key = _norm_team_key(resolved)
+    if key:
+        if key == _norm_team_key(home):
+            return home, away, DUGOUT_HOME
+        if key == _norm_team_key(away):
+            return away, home, DUGOUT_AWAY
     return None
 
 
@@ -257,7 +280,12 @@ def game_line(game: dict[str, Any], team_name: str, opponent: str, dugout: str) 
     return f"{when} {time_str} · {stadium} · {dugout} vs {opponent}"
 
 
-def build_notification(games: list[dict[str, Any]], team_ids: list[str], sat: str) -> dict[str, str] | None:
+def build_notification(
+    games: list[dict[str, Any]],
+    team_ids: list[str],
+    sat: str,
+    team_names: dict[str, str] | None = None,
+) -> dict[str, str] | None:
     """구독 1개(팀 최대 2개)에 보낼 일정 알림 1건을 만든다. 해당 경기가 없으면 None.
 
     · 같은 (game_idx · 팀명 · 경기 줄) 중복은 1줄로 합친다 (club_id·팀명 이중 등록 대비).
@@ -265,10 +293,10 @@ def build_notification(games: list[dict[str, Any]], team_ids: list[str], sat: st
     """
     entries: list[tuple[str, str]] = []  # (팀명, 경기 줄)
     seen_keys: set[tuple[Any, str, str]] = set()
-    team_names: list[str] = []
+    matched_names: list[str] = []
     for tid in team_ids:
         for game in games:
-            hit = team_side_in_game(game, tid)
+            hit = team_side_in_game(game, tid, team_names)
             if not hit:
                 continue
             name, opponent, dugout = hit
@@ -277,13 +305,13 @@ def build_notification(games: list[dict[str, Any]], team_ids: list[str], sat: st
             if key in seen_keys:
                 continue
             seen_keys.add(key)
-            if name not in team_names:
-                team_names.append(name)
+            if name not in matched_names:
+                matched_names.append(name)
             entries.append((name, line))
     if not entries:
         return None
-    multi = len(team_names) > 1
-    title = f"⚾ 이번 주말 {' · '.join(team_names)} 경기 일정"
+    multi = len(matched_names) > 1
+    title = f"⚾ 이번 주말 {' · '.join(matched_names)} 경기 일정"
     lines = [f"{name} · {line}" if multi else line for name, line in entries]
     return {
         "title": title,
@@ -335,18 +363,22 @@ def fetch_subscriptions(base_url: str, service_key: str, page_size: int = 1000) 
 
 
 def delete_stale(endpoint: str, base_url: str, service_key: str) -> bool:
-    """만료(404/410) 구독을 RPC 로 삭제한다. HTTP 상태를 검증하고 실패 시 stderr 로 경고한다."""
+    """만료(404/410) 구독을 service_role 테이블 DELETE 로 직접 삭제한다.
+
+    (push_sub_delete RPC 는 anon/authenticated 전용 GRANT 만 있어 service_role 호출 시
+    403 permission denied 위험이 있으므로, service_role 이 직접 권한을 가진 테이블에 DELETE 한다.)
+    """
     import requests
 
+    headers = {
+        "apikey": service_key,
+        "Authorization": f"Bearer {service_key}",
+    }
     try:
-        res = requests.post(
-            f"{base_url}/rest/v1/rpc/push_sub_delete",
-            headers={
-                "apikey": service_key,
-                "Authorization": f"Bearer {service_key}",
-                "Content-Type": "application/json",
-            },
-            json={"p_endpoint": endpoint},
+        res = requests.delete(
+            f"{base_url}/rest/v1/push_subscriptions",
+            params={"endpoint": f"eq.{endpoint}"},
+            headers=headers,
             timeout=10,
         )
         status = getattr(res, "status_code", 200)
@@ -493,6 +525,7 @@ def main(argv: list[str] | None = None) -> int:
     expired_deleted = 0
     ttl = compute_ttl(sun, now)
     topic = f"wgg-{sat}"[:32]
+    tasks: list[tuple[str, dict[str, Any], dict[str, str], bool]] = []
     for row in subscriptions:
         endpoint = str(row.get("endpoint") or "")
         p256dh = str(row.get("p256dh") or "")
@@ -505,27 +538,41 @@ def main(argv: list[str] | None = None) -> int:
         if not tids:
             skipped += 1
             continue
-        payload = build_notification(games, tids, sat)
+        payload = build_notification(games, tids, sat, team_names=team_names)
         is_no_game = False
         if not payload:
             payload = build_no_game_notification(tids, sat, sun, team_names)
             is_no_game = True
-        result = send_one(
-            {"endpoint": endpoint, "keys": {"p256dh": p256dh, "auth": auth}},
-            payload,
+        sub_info = {"endpoint": endpoint, "keys": {"p256dh": p256dh, "auth": auth}}
+        tasks.append((endpoint, sub_info, payload, is_no_game))
+
+    def _dispatch(item: tuple[str, dict[str, Any], dict[str, str], bool]) -> tuple[str, str, bool]:
+        ep, sub_info, pl, no_game = item
+        res = send_one(
+            sub_info,
+            pl,
             vapid_private_key,
             subject,
             ttl=ttl,
             topic=topic,
         )
+        return ep, res, no_game
+
+    if len(tasks) > 4:
+        with ThreadPoolExecutor(max_workers=8) as pool:
+            results = list(pool.map(_dispatch, tasks))
+    else:
+        results = [_dispatch(item) for item in tasks]
+
+    for endpoint, result, is_no_game in results:
         if result == "ok":
             sent += 1
             if is_no_game:
                 no_game_sent += 1
         elif result == "expired":
             # 404/410 Gone 만료 구독 → Supabase push_subscriptions 에서 자동 삭제
-            delete_stale(endpoint, base_url, service_key)
-            expired_deleted += 1
+            if delete_stale(endpoint, base_url, service_key) is not False:
+                expired_deleted += 1
         else:
             failed += 1
     print(

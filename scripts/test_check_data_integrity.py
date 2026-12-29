@@ -155,6 +155,33 @@ class IntegrityHardeningTest(unittest.TestCase):
         self.assertTrue(any("8개 필요" in e for e in cdi.errors), cdi.errors)
         self.assertTrue(any("16개 필요" in e for e in cdi.errors), cdi.errors)
 
+    def test_hall_of_fame_completed_season_excludes_in_progress_year_before_nov(self):
+        from datetime import datetime, timedelta, timezone
+
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        data_dir = Path(tmp.name)
+        (data_dir / "batter_seasons.json").write_text(
+            json.dumps([{"season": 2026}, {"season": 2027}]), encoding="utf-8"
+        )
+        (data_dir / "pitcher_seasons.json").write_text("[]", encoding="utf-8")
+
+        class FakeDatetime(datetime):
+            @classmethod
+            def now(cls, tz=None):
+                return datetime(2027, 3, 14, 21, 0, tzinfo=tz or timezone(timedelta(hours=9)))
+
+        with mock.patch.object(cdi, "DATA", data_dir), mock.patch("datetime.datetime", FakeDatetime):
+            self.assertEqual(cdi._completed_hall_of_fame_season(), 2026)
+
+        class FakeNovDatetime(datetime):
+            @classmethod
+            def now(cls, tz=None):
+                return datetime(2027, 11, 5, 9, 0, tzinfo=tz or timezone(timedelta(hours=9)))
+
+        with mock.patch.object(cdi, "DATA", data_dir), mock.patch("datetime.datetime", FakeNovDatetime):
+            self.assertEqual(cdi._completed_hall_of_fame_season(), 2027)
+
 
 if __name__ == "__main__":
     unittest.main()

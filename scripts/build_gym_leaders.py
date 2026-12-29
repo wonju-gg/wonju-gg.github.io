@@ -566,6 +566,11 @@ class Builder:
 def main() -> int:
     parser = argparse.ArgumentParser(description="WONJU.GG 시즌 타이틀(1위·2위 배지) JSON 빌더")
     parser.add_argument("--quiet", action="store_true", help="요약 출력 생략")
+    parser.add_argument(
+        "--allow-empty",
+        action="store_true",
+        help="개막 초반 타이틀 0개일 때 실패(exit 1) 대신 기존 파일을 보존하고 정상 스킵(exit 0)",
+    )
     args = parser.parse_args()
 
     try:
@@ -578,6 +583,9 @@ def main() -> int:
     # Fail-Closed: 타이틀 0개면 기존 파일을 덮어쓰지 않는다.
     if int(data["meta"].get("totalGyms") or 0) <= 0:
         kept = "기존 파일 유지" if OUT_PATH.exists() else "저장 안 함"
+        if args.allow_empty:
+            print(f"[skip] 시즌 타이틀 0개 — 개막 초반 자격자 없음 ({kept})")
+            return 0
         print(f"❌ 시즌 타이틀 0개 — 덮어쓰지 않습니다 ({kept})", file=sys.stderr)
         return 1
 
@@ -600,7 +608,7 @@ def main() -> int:
 
     OUT_PATH.parent.mkdir(parents=True, exist_ok=True)
     tmp = OUT_PATH.with_suffix(".json.tmp")
-    tmp.write_text(json.dumps(data, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
+    tmp.write_text(json.dumps(data, ensure_ascii=False, separators=(",", ":"), allow_nan=False), encoding="utf-8")
     os.replace(tmp, OUT_PATH)
 
     if not args.quiet:

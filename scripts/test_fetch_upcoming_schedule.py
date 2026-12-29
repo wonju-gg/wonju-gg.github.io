@@ -553,6 +553,34 @@ class ScheduleHardeningTest(unittest.TestCase):
         games = fetch.parse_schedule_page(merged, 2027)
         self.assertEqual([(g["home"], g["away"]) for g in games], [("B", "A")])
 
+    def test_parse_schedule_page_excludes_local_cup_tournaments(self):
+        for cup in ("원주시장기", "북원리그 협회장기", "연합회장기"):
+            html = _schedule_row_html("A", "1", "B", "2", league=cup, date="2027-05-02")
+            self.assertEqual(fetch.parse_schedule_page(html, 2027), [], f"{cup} must be excluded")
+
+    def test_enrich_club_ids_from_clubs_fills_unique_and_skips_ambiguous(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        clubs_path = Path(tmp.name) / "clubs.json"
+        clubs_path.write_text(
+            json.dumps({
+                "3085": {"club_id": "3085", "latest_name": "WOLVES", "names_seen": ["울브즈"]},
+                "1001": {"club_id": "1001", "latest_name": "중복팀", "names_seen": []},
+                "1002": {"club_id": "1002", "latest_name": "중복팀", "names_seen": []},
+            }, ensure_ascii=False),
+            encoding="utf-8",
+        )
+        games = [
+            {"home": "WOLVES", "away": "중복팀"},
+            {"home": "울브즈", "away": "미등록팀"},
+        ]
+        filled = fetch.enrich_club_ids_from_clubs(games, clubs_path=clubs_path)
+        self.assertEqual(filled, 2)
+        self.assertEqual(games[0].get("home_club_id"), "3085")
+        self.assertIsNone(games[0].get("away_club_id"))
+        self.assertEqual(games[1].get("home_club_id"), "3085")
+        self.assertIsNone(games[1].get("away_club_id"))
+
 
 if __name__ == "__main__":
     unittest.main()

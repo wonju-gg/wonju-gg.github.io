@@ -91,8 +91,8 @@ $$;
 
 revoke all on function public.push_sub_upsert(text, text, text, text[]) from public;
 revoke all on function public.push_sub_delete(text) from public;
-grant execute on function public.push_sub_upsert(text, text, text, text[]) to anon, authenticated;
-grant execute on function public.push_sub_delete(text) to anon, authenticated;
+grant execute on function public.push_sub_upsert(text, text, text, text[]) to anon, authenticated, service_role;
+grant execute on function public.push_sub_delete(text) to anon, authenticated, service_role;
 ```
 
 > 실행 후 확인: `select count(*) from public.push_subscriptions;` → `0` 이면 정상.

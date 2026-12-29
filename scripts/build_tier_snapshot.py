@@ -167,6 +167,11 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="티어 변동 스냅샷 → public/data/tier_snapshot_prev.json")
     parser.add_argument("--print", dest="print_only", action="store_true", help="파일 저장 없이 계산 결과만 출력")
     parser.add_argument("--force", action="store_true", help="같은 anchorWeek 이어도 강제로 덮어쓴다")
+    parser.add_argument(
+        "--allow-empty-season",
+        action="store_true",
+        help="개막 초반 규정 충족자 0명일 때 실패(exit 1) 대신 기존 파일을 보존하고 정상 스킵(exit 0)",
+    )
     args = parser.parse_args(argv)
 
     now_dt = _now_kst()
@@ -217,13 +222,16 @@ def main(argv: list[str] | None = None) -> int:
     }
 
     if args.print_only:
-        print(json.dumps(payload, ensure_ascii=False, indent=1)[:4000])
+        print(json.dumps(payload, ensure_ascii=False, indent=1, allow_nan=False)[:4000])
         print(f"… (총 {total_players}명 · anchorWeek={anchor})")
         return 0
 
     # Fail-Closed: 0명이면 기존 파일을 절대 덮어쓰지 않는다.
     if total_players <= 0:
         kept = "기존 파일 유지" if OUT_PATH.exists() else "저장 안 함"
+        if args.allow_empty_season:
+            print(f"[skip] 티어 스냅샷 0명 — {season} 시즌 초반 규정 충족자 없음 ({kept})")
+            return 0
         print(
             f"❌ 티어 스냅샷 0명 — {season} 시즌 규정 충족자가 없어 덮어쓰지 않습니다 ({kept})",
             file=sys.stderr,
@@ -242,7 +250,7 @@ def main(argv: list[str] | None = None) -> int:
             print(f"[noop] 티어 스냅샷 변경 없음 — {season} 시즌 · {total_players}명 · anchorWeek={anchor}")
             return 0
 
-    text = json.dumps(payload, ensure_ascii=False, separators=(",", ":"))
+    text = json.dumps(payload, ensure_ascii=False, separators=(",", ":"), allow_nan=False)
     write_atomic(OUT_PATH, text + "\n")
     print(
         f"✅ 티어 스냅샷 저장: public/data/tier_snapshot_prev.json "

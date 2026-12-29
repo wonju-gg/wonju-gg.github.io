@@ -114,8 +114,8 @@ DATE_RE = re.compile(r"(20\d{2})\s*[.\-/년]\s*(\d{1,2})\s*[.\-/월]\s*(\d{1,2})
 MD_RE = re.compile(r"(?<!\d)(\d{1,2})\s*월\s*(\d{1,2})\s*일")
 TIME_RE = re.compile(r"(?<!\d)(\d{1,2})\s*(?:[:]|시(?!즌))\s*(\d{2})?(?!\d)")
 STADIUM_RE = re.compile(r"태장\s*([2-4])\s*(?:야구장\s*)?구장")
-#: 공식 일정 페이지에서 제외하는 대회 키워드 (정규리그만 수집)
-EXCLUDED_EVENT_KEYWORDS = ("컵대회", "친선", "교류", "시범")
+#: 공식 일정 페이지에서 제외하는 대회 키워드 (정규리그만 수집 · core/loader.CUP_KEYWORDS 동기화)
+EXCLUDED_EVENT_KEYWORDS = ("컵대회", "시장기", "협회장기", "연합회장기", "친선", "교류", "시범")
 
 
 class NetworkError(RuntimeError):
@@ -889,6 +889,48 @@ def enrich_completed_games(games: list[dict[str, Any]], args: argparse.Namespace
         print(f"[boxscore] {g['_game_idx']} {g.get('home')} {g.get('home_score')}:{g.get('away_score')} {g.get('away')} → {', '.join(tags) or '수훈 없음'}")
 
 
+CLUBS_PATH = ROOT / "public" / "data" / "games" / "clubs.json"
+
+
+def enrich_club_ids_from_clubs(games: list[dict[str, Any]], clubs_path: Path = CLUBS_PATH) -> int:
+    """게시판 보완 경기처럼 home_club_id/away_club_id 가 비어 있으면 clubs.json 의 유일 팀명으로 보강한다."""
+    if not games or not clubs_path.exists():
+        return 0
+    try:
+        clubs = json.loads(clubs_path.read_text(encoding="utf-8"))
+    except Exception:  # noqa: BLE001
+        return 0
+    if not isinstance(clubs, dict):
+        return 0
+
+    name_to_ids: dict[str, set[str]] = {}
+    for cid_key, info in clubs.items():
+        if not isinstance(info, dict):
+            continue
+        cid = str(info.get("club_id") or cid_key).strip()
+        if not cid:
+            continue
+        names = [info.get("latest_name"), *(info.get("names_seen") or [])]
+        for nm in names:
+            k = _norm_team_name(str(nm or ""))
+            if k:
+                name_to_ids.setdefault(k, set()).add(cid)
+    unique_map = {k: next(iter(ids)) for k, ids in name_to_ids.items() if len(ids) == 1}
+
+    filled = 0
+    for g in games:
+        for side in ("home", "away"):
+            id_key = f"{side}_club_id"
+            if g.get(id_key):
+                continue
+            k = _norm_team_name(str(g.get(side) or ""))
+            cid = unique_map.get(k)
+            if cid:
+                g[id_key] = cid
+                filled += 1
+    return filled
+
+
 def merge_board_supplement(
     official_games: list[dict[str, Any]], board_games: list[dict[str, Any]], today_iso: str
 ) -> tuple[list[dict[str, Any]], int]:
@@ -1069,6 +1111,9 @@ def run_fetch(args: argparse.Namespace, path: Path) -> int:
     today_iso = datetime.now(KST).date().isoformat()
     games, board_added = merge_board_supplement(official, board_games, today_iso)
     games = sort_and_dedupe(games)
+    club_filled = enrich_club_ids_from_clubs(games)
+    if club_filled:
+        print(f"[clubs] 게시판/미기재 경기 club_id {club_filled}건 보강 (clubs.json 매핑)")
     if board_added:
         print(f"[merge] 게시판 미등재 미래 일정 {board_added}경기 보완 병합 (공식 {len(official)}경기)")
     board_status["board_supplement"] = f"added={board_added}"
@@ -1162,7 +1207,7 @@ def run_fetch(args: argparse.Namespace, path: Path) -> int:
         return EXIT_OK
 
     tmp = path.with_suffix(".json.tmp")
-    tmp.write_text(json.dumps(payload, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    tmp.write_text(json.dumps(payload, ensure_ascii=False, indent=2, allow_nan=False) + "\n", encoding="utf-8")
     tmp.replace(path)
     try:
         shown = path.relative_to(ROOT)
@@ -1179,7 +1224,7 @@ def main() -> int:
     parser.add_argument("--season", type=int, default=DEFAULT_SEASON, help="시즌 연도 (기본 2027)")
     parser.add_argument("--max-posts", type=int, default=3, help="게시판별로 확인할 후보 글 수 (기본 3)")
     parser.add_argument("--max-pages", type=int, default=12, help="공식 일정 페이지 최대 페이지 수 (기본 12 · 30경기/페이지)")
-    parser.add_argument("--max-boxscores", type=int, default=10, help="한 번에 받을 종료 경기 박스스코어 최대 건수 (기본 10 · 0이면 건너뜀)")
+    parser.add_argument("--max-boxscores", type=int, default=24, help="한 번에 받을 종료 경기 박스스코어 최대 건수 (기본 24 · 0이면 건너뜀)")
     parser.add_argument("--timeout", type=float, default=20.0, help="요청 타임아웃 초 (기본 20)")
     parser.add_argument("--path", type=Path, default=OUT_PATH, help="대상 JSON 경로 (기본 public/data/games/schedule_upcoming.json)")
     args = parser.parse_args()

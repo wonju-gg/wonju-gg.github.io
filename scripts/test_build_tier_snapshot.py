@@ -163,6 +163,16 @@ class MainGuardTest(unittest.TestCase):
         self.assertFalse(self.out.exists())
         self.assertIn("0명", err)
 
+    def test_zero_players_with_allow_empty_season_skips_and_returns_0(self):
+        comp = {"season": "2026", "leagues": sample_leagues()}
+        self.assertEqual(self._run(kst(2026, 12, 26, 21, 0), [], comp)[0], 0)
+        before = self.out.read_bytes()
+        empty = {"season": "2027", "leagues": {"북원리그": {"BATTER": {}, "PITCHER": {}}, "영서리그": {"BATTER": {}, "PITCHER": {}}}}
+        code, out, _ = self._run(kst(2027, 3, 20, 21, 0), ["--allow-empty-season"], empty)
+        self.assertEqual(code, 0)
+        self.assertIn("[skip]", out)
+        self.assertEqual(self.out.read_bytes(), before)
+
     def test_mjs_excludes_2010_and_handles_empty_latest_season_file(self):
         src = (SCRIPTS / "build_tier_snapshot.mjs").read_text(encoding="utf-8")
         self.assertIn("f !== '2010.json'", src)

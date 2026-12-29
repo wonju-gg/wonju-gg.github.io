@@ -564,17 +564,58 @@ class HardeningTest(unittest.TestCase):
         class FakeRes:
             status_code = 500
 
+        seen_calls: list[tuple] = []
+
+        def fake_delete(url, params=None, headers=None, timeout=None):
+            seen_calls.append((url, params))
+            return FakeRes()
+
         fake_requests = types.ModuleType("requests")
-        fake_requests.post = lambda *a, **k: FakeRes()
+        fake_requests.delete = fake_delete
         err = io.StringIO()
         with mock.patch.dict(sys.modules, {"requests": fake_requests}), contextlib.redirect_stderr(err):
             ok = push.delete_stale("https://push.example/a", "https://x.supabase.co", "key")
         self.assertFalse(ok)
         self.assertIn("HTTP 500", err.getvalue())
+        self.assertTrue(seen_calls[0][0].endswith("/rest/v1/push_subscriptions"))
+        self.assertEqual(seen_calls[0][1], {"endpoint": "eq.https://push.example/a"})
 
-        fake_requests.post = lambda *a, **k: type("R", (), {"status_code": 204})()
+        fake_requests.delete = lambda *a, **k: type("R", (), {"status_code": 204})()
         with mock.patch.dict(sys.modules, {"requests": fake_requests}):
             self.assertTrue(push.delete_stale("https://push.example/a", "https://x.supabase.co", "key"))
+
+    def test_board_game_without_club_id_matches_club_id_subscriber_via_team_names(self):
+        board_game = {
+            "id": "gameone-99-01",
+            "league": "bukwon",
+            "date": "2027-04-11",
+            "time": "09:00",
+            "stadium": "태장2구장",
+            "home": "WOLVES",
+            "away": "노블레스",
+            "status": "scheduled",
+        }
+        payload = push.build_notification([board_game], ["3085"], "2027-04-10", team_names={"3085": "WOLVES"})
+        self.assertIsNotNone(payload)
+        self.assertEqual(payload["title"], "⚾ 이번 주말 WOLVES 경기 일정")
+        self.assertIn("1루(홈) vs 노블레스", payload["body"])
+
+    def test_failed_delete_stale_does_not_increment_expired_deleted_and_parallel_dispatch_works(self):
+        rows = [sub(f"u{i}", ["3085"]) for i in range(6)]
+        out = io.StringIO()
+        with mock.patch.object(push, "load_games", return_value=[]), mock.patch.object(
+            push, "load_team_names", return_value=TEAM_NAMES
+        ), mock.patch.object(push, "fetch_subscriptions", return_value=rows), mock.patch.object(
+            push, "send_one", side_effect=lambda info, *a, **k: "expired" if info["endpoint"].endswith("/u0") else "ok"
+        ), mock.patch.object(
+            push, "delete_stale", return_value=False
+        ), mock.patch.object(
+            push, "env", mock.Mock(side_effect=lambda name: f"test-{name}")
+        ), contextlib.redirect_stdout(out):
+            code = push.main(["--friday", "2027-03-12"])
+        self.assertEqual(code, 0)
+        self.assertIn("일정 알림 발송 완료: 5건", out.getvalue())
+        self.assertIn("만료 삭제 0건", out.getvalue())
 
     def test_off_season_sends_lightweight_supabase_ping_once_when_env_present(self):
         pings: list[tuple] = []

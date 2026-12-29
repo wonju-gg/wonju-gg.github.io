@@ -943,8 +943,34 @@ def _latest_official_season() -> int:
     return latest
 
 
+def _completed_hall_of_fame_season() -> int:
+    """build_hall_of_fame.completed_max_season 과 동일 기준 — 11월 이전 진행 중 시즌(2027 3~10월 등)은 제외."""
+    from datetime import datetime, timedelta, timezone
+
+    kst = timezone(timedelta(hours=9))
+    now = datetime.now(kst)
+    years: set[int] = set()
+    for name in ("batter_seasons.json", "pitcher_seasons.json"):
+        rows = load_json(DATA / name, name)
+        if not isinstance(rows, list):
+            continue
+        for r in rows:
+            if not isinstance(r, dict) or is_excluded_season(r.get("season")):
+                continue
+            try:
+                yr = int(r.get("season"))
+                if yr >= 2000:
+                    years.add(yr)
+            except (TypeError, ValueError):
+                continue
+    if not years:
+        return 0
+    valid = [y for y in years if y <= now.year and not (y == now.year and now.month < 11)]
+    return max(valid) if valid else min(years)
+
+
 def check_hall_of_fame() -> None:
-    """원주 야구 명예의 전당 (games/hall_of_fame.json) — 2008~최신 전체 시즌, 2010 제외."""
+    """원주 야구 명예의 전당 (games/hall_of_fame.json) — 2008~완료된 최신 시즌, 2010 제외."""
     label = "hall_of_fame.json"
     data = load_json(GAMES / "hall_of_fame.json", label)
     if not isinstance(data, dict):
@@ -955,8 +981,8 @@ def check_hall_of_fame() -> None:
     seasons = [str(s) for s in (meta.get("seasons") or [])]
     if EXCLUDED_SEASON in seasons:
         fail(f"[{label}] meta.seasons 에 제외 시즌 {EXCLUDED_SEASON} 이 있습니다")
-    # 원천 최신 시즌 동적 — 2027 데이터가 들어오면 2008~2027 로 자동 확장
-    latest_hof = _latest_official_season()
+    # 완료된 최대 시즌 기준(build_hall_of_fame.completed_max_season SSOT) — 2027 3~10월 진행 중 시즌으로 배포가 막히지 않게 일치
+    latest_hof = _completed_hall_of_fame_season()
     if not latest_hof:
         latest_hof = max((int(x) for x in seasons if str(x).isdigit() and str(x) != EXCLUDED_SEASON), default=2026)
     expected_span = f"2008~{latest_hof}"

@@ -709,7 +709,7 @@ describe('모바일 스크롤 — 선택 시트 포털 · 모달 본문 단일 �
     expect(block).not.toContain('translateY(0) scale(1)');
     // 끝 상태를 유지하는 both/forwards 로 두면 identity matrix 가 남아 fixed 기준이 바뀐다
     const popRule = css.slice(css.indexOf('.wgg-pop-in {'));
-    const firstRule = popRule.slice(0, popRule.indexOf('}'));
+    const firstRule = popRule.slice(0, popRule.indexOf('}')).replace(/\/\*[\s\S]*?\*\//g, '');
     expect(firstRule).toContain('backwards');
     expect(firstRule).not.toMatch(/\b(both|forwards)\b/);
   });

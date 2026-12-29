@@ -7,6 +7,7 @@ import {
   LINEUP_NO_SCHEDULE_NOTE,
   LINEUP_POSITIONS,
   LINEUP_POSITION_SHORT_LABELS,
+  LINEUP_PICKER_AUTO_CLOSE_MS,
   LINEUP_SPOT_COUNT,
   buildPlayerNotification,
   clearLineupDraft,
@@ -18,8 +19,13 @@ import {
   isAdminLineupVisible,
   lineupMatchBadgeText,
   loadLineupDraft,
+  nextSlotButtonLabel,
+  nextSlotIndex,
   resolveTeamClubId,
   saveLineupDraft,
+  shouldAutoCloseSlot,
+  slotSheetSummary,
+  slotSheetTitle,
   sortTeamsForSelect,
   swapLineupSlot,
   updateLineupSlot,
@@ -47,11 +53,8 @@ export type AdminLineupTestTabProps = {
   isAdmin?: boolean;
 };
 
-type PickerState =
-  | { kind: 'player'; index: number }
-  | { kind: 'position'; index: number }
-  | { kind: 'pitcher' }
-  | null;
+// 통합 바텀시트 — 타순 행(선수 버튼·포지션 버튼 어느 쪽을 탭해도 같은 시트) 또는 선발 투수
+type PickerState = { kind: 'slot'; index: number } | { kind: 'pitcher' } | null;
 
 export default function AdminLineupTestTab({ rosters, isAdmin }: AdminLineupTestTabProps) {
   if (!isAdminLineupVisible(isAdmin)) return null;
@@ -62,10 +65,14 @@ function AdminLineupTestTabBody({ rosters }: { rosters: RosterTeam[] }) {
   const [draft, setDraft] = useState<LineupDraft>(() => loadLineupDraft());
   const [picker, setPicker] = useState<PickerState>(null);
   const [pickerQuery, setPickerQuery] = useState('');
+  // 통합 시트: 선수+포지션이 둘 다 완료되는 순간 잠깐 확인 후 자동 닫힘(끄면 다음 타순으로 이어서 입력)
+  const [autoClose, setAutoClose] = useState(true);
+  const [closePending, setClosePending] = useState(false);
   const [savedToast, setSavedToast] = useState<string | null>(null);
   const [showPreview, setShowPreview] = useState(false);
   const [resetConfirm, setResetConfirm] = useState(false);
   const toastTimer = useRef<number | null>(null);
+  const closeTimer = useRef<number | null>(null);
 
   const sortedTeams = useMemo(() => sortTeamsForSelect(rosters), [rosters]);
   const currentTeam = useMemo(
@@ -138,6 +145,7 @@ function AdminLineupTestTabBody({ rosters }: { rosters: RosterTeam[] }) {
   useEffect(
     () => () => {
       if (toastTimer.current != null) window.clearTimeout(toastTimer.current);
+      if (closeTimer.current != null) window.clearTimeout(closeTimer.current);
     },
     []
   );
@@ -215,12 +223,46 @@ function AdminLineupTestTabBody({ rosters }: { rosters: RosterTeam[] }) {
     );
   }, []);
 
-  const openPicker = useCallback((next: PickerState, query = '') => {
-    setPickerQuery(query);
-    setPicker(next);
+  const clearPendingClose = useCallback(() => {
+    if (closeTimer.current != null) {
+      window.clearTimeout(closeTimer.current);
+      closeTimer.current = null;
+    }
+    setClosePending(false);
   }, []);
 
-  const closePicker = useCallback(() => setPicker(null), []);
+  /** 1~9번 타순 행 — 선수 버튼·포지션 버튼 어느 쪽을 탭해도 같은 통합 시트가 열린다 */
+  const openSlotPicker = useCallback(
+    (index: number) => {
+      clearPendingClose();
+      setPickerQuery('');
+      setPicker({ kind: 'slot', index });
+    },
+    [clearPendingClose]
+  );
+
+  const openPitcherPicker = useCallback(() => {
+    clearPendingClose();
+    setPickerQuery(draft.pitcher);
+    setPicker({ kind: 'pitcher' });
+  }, [clearPendingClose, draft.pitcher]);
+
+  const closePicker = useCallback(() => {
+    clearPendingClose();
+    setPicker(null);
+    setPickerQuery('');
+  }, [clearPendingClose]);
+
+  /** 둘 다 완료된 순간 잠깐 확인을 보여준 뒤 자동 닫힘 */
+  const armAutoClose = useCallback(() => {
+    if (closeTimer.current != null) window.clearTimeout(closeTimer.current);
+    setClosePending(true);
+    closeTimer.current = window.setTimeout(() => {
+      closeTimer.current = null;
+      setClosePending(false);
+      setPicker(null);
+    }, LINEUP_PICKER_AUTO_CLOSE_MS);
+  }, []);
 
   const applyPlayerName = useCallback(
     (rawName: string) => {
@@ -228,28 +270,54 @@ function AdminLineupTestTabBody({ rosters }: { rosters: RosterTeam[] }) {
       if (!picker) return;
       if (picker.kind === 'pitcher') {
         patchDraft({ pitcher: name });
-      } else if (picker.kind === 'player') {
-        setDraft((prev) => ({
-          ...prev,
-          slots: updateLineupSlot(prev.slots, picker.index, { name })
-        }));
+        closePicker();
+        return;
       }
-      setPicker(null);
+      const index = picker.index;
+      const before = draft.slots[index];
+      if (!before) return;
+      clearPendingClose();
+      setDraft((prev) => ({
+        ...prev,
+        slots: updateLineupSlot(prev.slots, index, { name })
+      }));
+      setPickerQuery('');
+      // 새로 비어 있던 칸이 차면서 둘 다 완료된 경우에만 자동 닫힘
+      if (autoClose && shouldAutoCloseSlot(before, { ...before, name })) armAutoClose();
     },
-    [picker, patchDraft]
+    [picker, draft.slots, patchDraft, closePicker, clearPendingClose, autoClose, armAutoClose]
   );
 
   const applyPosition = useCallback(
     (position: LineupPosition | '') => {
-      if (!picker || picker.kind !== 'position') return;
+      if (!picker || picker.kind !== 'slot') return;
+      const index = picker.index;
+      const before = draft.slots[index];
+      if (!before) return;
+      clearPendingClose();
       setDraft((prev) => ({
         ...prev,
-        slots: updateLineupSlot(prev.slots, picker.index, { position })
+        slots: updateLineupSlot(prev.slots, index, { position })
       }));
-      setPicker(null);
+      if (autoClose && shouldAutoCloseSlot(before, { ...before, position })) armAutoClose();
     },
-    [picker]
+    [picker, draft.slots, clearPendingClose, autoClose, armAutoClose]
   );
+
+  /** 시트를 닫지 않고 다음 타순으로 이동 (1 → 2 → … → 9 연속 입력) */
+  const goNextSlot = useCallback(() => {
+    if (!picker || picker.kind !== 'slot') return;
+    const next = nextSlotIndex(picker.index);
+    clearPendingClose();
+    setPickerQuery('');
+    if (next == null) return;
+    setPicker({ kind: 'slot', index: next });
+  }, [picker, clearPendingClose]);
+
+  const toggleAutoClose = useCallback(() => {
+    if (autoClose) clearPendingClose();
+    setAutoClose(!autoClose);
+  }, [autoClose, clearPendingClose]);
 
   const handleSave = useCallback(() => {
     let next = draft;
@@ -274,42 +342,36 @@ function AdminLineupTestTabBody({ rosters }: { rosters: RosterTeam[] }) {
     setDraft({ ...fresh, previewPlayer: preferred });
     setShowPreview(false);
     setResetConfirm(false);
-    setPicker(null);
+    closePicker();
     flashToast('오더지를 초기화했어요');
-  }, [rosterPlayers, flashToast]);
+  }, [rosterPlayers, flashToast, closePicker]);
+
+  // ── 통합 바텀시트 파생값 ──
+  const slotPicker = picker?.kind === 'slot' ? picker : null;
+  const slot = slotPicker ? draft.slots[slotPicker.index] : undefined;
+  const nextSlot = slotPicker ? nextSlotIndex(slotPicker.index) : null;
 
   const pickerTitle =
-    picker?.kind === 'pitcher'
-      ? '선발 투수 선택'
-      : picker?.kind === 'player'
-        ? `타순 ${picker.index + 1}번 선수 선택`
-        : picker?.kind === 'position'
-          ? `타순 ${picker.index + 1}번 포지션 선택`
-          : '';
+    picker?.kind === 'pitcher' ? '선발 투수 선택' : slotPicker ? slotSheetTitle(slotPicker.index) : '';
 
-  const selectedName =
-    picker?.kind === 'pitcher'
-      ? draft.pitcher
-      : picker?.kind === 'player'
-        ? draft.slots[picker.index]?.name ?? ''
-        : '';
-  const selectedPosition =
-    picker?.kind === 'position' ? draft.slots[picker.index]?.position ?? '' : '';
+  const selectedName = picker?.kind === 'pitcher' ? draft.pitcher : slot ? slot.name : '';
+  const selectedPosition = slot ? slot.position : '';
 
   // 선택 시트 중복 숨김 — 다른 타순에 이미 선택된 포지션·팀원은 목록에서 제외(현재 행 선택은 유지)
+  // 선발 투수 시트는 타순과 별개 — 전체 로스터를 그대로 보여준다.
   const availablePositions = useMemo(
     () =>
-      picker?.kind === 'position'
-        ? filterAvailablePositions(LINEUP_POSITIONS, draft.slots, picker.index)
+      slotPicker
+        ? filterAvailablePositions(LINEUP_POSITIONS, draft.slots, slotPicker.index)
         : [],
-    [picker, draft.slots]
+    [slotPicker, draft.slots]
   );
   const availablePlayers = useMemo(
     () =>
-      picker?.kind === 'player'
-        ? filterAvailablePlayers(rosterPlayers, draft.slots, picker.index)
+      slotPicker
+        ? filterAvailablePlayers(rosterPlayers, draft.slots, slotPicker.index)
         : rosterPlayers,
-    [picker, rosterPlayers, draft.slots]
+    [slotPicker, rosterPlayers, draft.slots]
   );
 
   const pitcherBackNumber = draft.pitcher ? backNumberFor(draft.pitcher) : null;
@@ -483,7 +545,7 @@ function AdminLineupTestTabBody({ rosters }: { rosters: RosterTeam[] }) {
         <button
           type="button"
           data-testid="lineup-pitcher-change"
-          onClick={() => openPicker({ kind: 'pitcher' }, draft.pitcher)}
+          onClick={openPitcherPicker}
           className="h-9 shrink-0 rounded-lg border border-gold/40 bg-gold/10 px-2.5 text-[12px] font-bold text-gold transition-colors hover:bg-gold/20 active:scale-[0.98] motion-reduce:active:scale-100"
         >
           투수 변경
@@ -494,7 +556,7 @@ function AdminLineupTestTabBody({ rosters }: { rosters: RosterTeam[] }) {
       <div className="space-y-1.5">
         <div className="flex items-center justify-between gap-2">
           <p className="text-[11px] font-bold text-ink-2">타순 라인업 (1~9번)</p>
-          <p className="text-[10.5px] text-ink-3">이름 · 포지션을 탭하세요</p>
+          <p className="text-[10.5px] text-ink-3">행을 탭하면 선수·포지션을 한 번에 설정</p>
         </div>
 
         <ol className="space-y-1.5" data-testid="lineup-slot-list">
@@ -510,8 +572,8 @@ function AdminLineupTestTabBody({ rosters }: { rosters: RosterTeam[] }) {
               <button
                 type="button"
                 data-testid={`lineup-slot-player-${i + 1}`}
-                aria-label={`${i + 1}번 타자 선수 선택`}
-                onClick={() => openPicker({ kind: 'player', index: i }, slot.name)}
+                aria-label={`${i + 1}번 타자 설정 (선수 선택)`}
+                onClick={() => openSlotPicker(i)}
                 className={`h-9 min-w-0 flex-1 truncate rounded-lg border px-2 text-left text-[13px] font-bold transition-colors active:scale-[0.99] motion-reduce:active:scale-100 ${
                   slot.name
                     ? 'border-line bg-canvas/60 text-white hover:border-gold/50'
@@ -523,8 +585,8 @@ function AdminLineupTestTabBody({ rosters }: { rosters: RosterTeam[] }) {
               <button
                 type="button"
                 data-testid={`lineup-slot-position-${i + 1}`}
-                aria-label={`${i + 1}번 타자 포지션 선택`}
-                onClick={() => openPicker({ kind: 'position', index: i })}
+                aria-label={`${i + 1}번 타자 설정 (포지션 선택)`}
+                onClick={() => openSlotPicker(i)}
                 className={`h-9 min-w-[42px] shrink-0 rounded-lg border px-1 text-center text-[12px] font-black transition-colors active:scale-[0.98] motion-reduce:active:scale-100 ${
                   slot.position
                     ? 'border-gold/40 bg-gold/10 text-gold'
@@ -770,7 +832,8 @@ function AdminLineupTestTabBody({ rosters }: { rosters: RosterTeam[] }) {
         </p>
       </div>
 
-      {/* ───────────────────────── 선택 시트 (선수 · 포지션) ─────────────────────────
+      {/* ───────────────────────── 통합 선택 시트 (선수 + 포지션) ─────────────────────────
+          · 1~9번 행의 선수 버튼·포지션 버튼 어느 쪽을 탭해도 이 하나의 바텀시트가 열린다.
           · document.body 로 포털 — 모달(wgg-pop-in transform) 안에 갇혀 위치·스크롤이
             어긋나던 문제를 없앤다. 모달 본문 스크롤과 완전히 분리된 오버레이. */}
       {picker &&
@@ -788,16 +851,28 @@ function AdminLineupTestTabBody({ rosters }: { rosters: RosterTeam[] }) {
           >
             <div
               data-testid="lineup-picker-sheet"
+              data-slot-picker={slotPicker ? 'true' : 'false'}
+              data-close-pending={closePending ? 'true' : 'false'}
               className="flex max-h-[82dvh] w-full flex-col rounded-t-2xl border-t border-line bg-card sm:max-w-lg sm:rounded-2xl"
             >
               <div className="flex shrink-0 items-center justify-between gap-2 px-4 pt-4 pb-2">
-                <h3 className="text-sm font-black text-white">{pickerTitle}</h3>
+                <div className="min-w-0 flex-1">
+                  <h3 className="truncate text-sm font-black text-white">{pickerTitle}</h3>
+                  {slotPicker && (
+                    <p
+                      data-testid="lineup-picker-summary"
+                      className="truncate text-[11px] font-bold text-ink-3"
+                    >
+                      {slotSheetSummary(slot)}
+                    </p>
+                  )}
+                </div>
                 <button
                   type="button"
                   data-testid="lineup-picker-close"
                   aria-label="선택 닫기"
                   onClick={closePicker}
-                  className="inline-flex h-9 w-9 items-center justify-center rounded-lg text-ink-2 hover:bg-white/10 hover:text-white"
+                  className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-ink-2 hover:bg-white/10 hover:text-white"
                 >
                   <X className="h-4 w-4" aria-hidden="true" />
                 </button>
@@ -805,95 +880,200 @@ function AdminLineupTestTabBody({ rosters }: { rosters: RosterTeam[] }) {
 
               <div
                 data-testid="lineup-picker-body"
-                className="min-h-0 flex-1 touch-pan-y space-y-3 overflow-y-auto overscroll-contain px-4 pb-[calc(1rem+env(safe-area-inset-bottom))]"
+                className="min-h-0 flex-1 touch-pan-y space-y-3 overflow-y-auto overscroll-contain px-4 pb-3"
                 style={{ WebkitOverflowScrolling: 'touch' }}
               >
-                {picker.kind === 'position' ? (
+                {slotPicker ? (
                   <>
-                    <div className="grid grid-cols-5 gap-1.5" role="group" aria-label="포지션 선택">
-                      {availablePositions.map((pos) => {
-                        const active = selectedPosition === pos;
-                        return (
-                          <button
-                            key={pos}
-                            type="button"
-                            data-testid={`lineup-position-option-${pos}`}
-                            aria-pressed={active}
-                            onClick={() => applyPosition(pos)}
-                            className={`flex min-h-[48px] flex-col items-center justify-center gap-0.5 rounded-xl border px-1 py-1 transition-colors active:scale-[0.97] motion-reduce:active:scale-100 ${
-                              active
-                                ? 'border-gold/70 bg-gold/20 text-gold'
-                                : 'border-line bg-card-2 text-white hover:border-gold/40'
-                            }`}
-                          >
-                            <span className="text-[13px] leading-none font-black">
-                              {pos}
-                              {active && <Check className="ml-0.5 inline h-3 w-3" aria-hidden="true" />}
-                            </span>
-                            <span className="text-[10px] leading-none text-ink-3">
-                              {LINEUP_POSITION_SHORT_LABELS[pos]}
-                            </span>
-                          </button>
-                        );
-                      })}
-                    </div>
-                    <button
-                      type="button"
-                      data-testid="lineup-position-clear"
-                      onClick={() => applyPosition('')}
-                      className="h-10 w-full rounded-xl border border-line bg-card-2 text-[12px] font-bold text-ink-2 hover:text-white"
+                    {/* ── 상단: 포지션 ── */}
+                    <section data-testid="lineup-sheet-position-section" className="space-y-1.5">
+                      <div className="flex items-center justify-between gap-2">
+                        <h4 className="text-[12px] font-black text-gold-soft">포지션</h4>
+                        <button
+                          type="button"
+                          data-testid="lineup-position-clear"
+                          onClick={() => applyPosition('')}
+                          className="h-9 shrink-0 rounded-lg border border-line bg-card-2 px-2.5 text-[11px] font-bold text-ink-2 hover:text-white"
+                        >
+                          포지션 비우기
+                        </button>
+                      </div>
+                      <div className="grid grid-cols-5 gap-1.5" role="group" aria-label="포지션 선택">
+                        {availablePositions.map((pos) => {
+                          const active = selectedPosition === pos;
+                          return (
+                            <button
+                              key={pos}
+                              type="button"
+                              data-testid={`lineup-position-option-${pos}`}
+                              aria-pressed={active}
+                              onClick={() => applyPosition(pos)}
+                              className={`flex min-h-[48px] flex-col items-center justify-center gap-0.5 rounded-xl border px-1 py-1 transition-colors active:scale-[0.97] motion-reduce:active:scale-100 ${
+                                active
+                                  ? 'border-gold/70 bg-gold/20 text-gold'
+                                  : 'border-line bg-card-2 text-white hover:border-gold/40'
+                              }`}
+                            >
+                              <span className="text-[13px] leading-none font-black">
+                                {pos}
+                                {active && (
+                                  <Check className="ml-0.5 inline h-3 w-3" aria-hidden="true" />
+                                )}
+                              </span>
+                              <span className="text-[10px] leading-none text-ink-3">
+                                {LINEUP_POSITION_SHORT_LABELS[pos]}
+                              </span>
+                            </button>
+                          );
+                        })}
+                      </div>
+                      <p className="text-[11px] leading-snug text-ink-3">
+                        다른 타순에 넣은 포지션은 숨김 · 탭 한 번으로 선택
+                      </p>
+                    </section>
+
+                    {/* ── 하단: 선수 ── */}
+                    <section
+                      data-testid="lineup-sheet-player-section"
+                      className="space-y-1.5 border-t border-line pt-3"
                     >
-                      포지션 비우기
-                    </button>
+                      <div className="flex items-center justify-between gap-2">
+                        <h4 className="text-[12px] font-black text-gold-soft">선수</h4>
+                        <button
+                          type="button"
+                          data-testid="lineup-picker-clear"
+                          onClick={() => applyPlayerName('')}
+                          className="h-9 shrink-0 rounded-lg border border-line bg-card-2 px-2.5 text-[11px] font-bold text-ink-2 hover:text-white"
+                        >
+                          선수 비우기
+                        </button>
+                      </div>
+                      {rosterPlayers.length > 0 ? (
+                        <>
+                          <p className="text-[11px] leading-snug text-ink-3">
+                            {draft.team} · 다른 타순에 넣은 선수는 숨김 · 탭 한 번으로 선택
+                          </p>
+                          {availablePlayers.length > 0 ? (
+                            <div
+                              className="grid grid-cols-2 gap-1.5"
+                              role="group"
+                              aria-label="로스터 선수"
+                            >
+                              {availablePlayers.map((p) => {
+                                const active = selectedName === p.name;
+                                return (
+                                  <button
+                                    key={p.name}
+                                    type="button"
+                                    data-testid={`lineup-picker-option-${p.name}`}
+                                    aria-pressed={active}
+                                    onClick={() => applyPlayerName(p.name)}
+                                    className={`flex min-h-[44px] items-center justify-between gap-1 rounded-xl border px-2.5 py-1 text-left transition-colors active:scale-[0.98] motion-reduce:active:scale-100 ${
+                                      active
+                                        ? 'border-gold/70 bg-gold/20 text-gold'
+                                        : 'border-line bg-card-2 text-white hover:border-gold/40'
+                                    }`}
+                                  >
+                                    <span className="min-w-0 truncate text-[13px] font-bold">
+                                      {p.name}
+                                    </span>
+                                    <span className="shrink-0 font-mono text-[11px] font-bold text-ink-3 tabular-nums">
+                                      {p.backNumber ? `#${p.backNumber}` : p.pitcher ? 'P' : ''}
+                                    </span>
+                                  </button>
+                                );
+                              })}
+                            </div>
+                          ) : (
+                            <p
+                              data-testid="lineup-picker-empty"
+                              className="text-[12px] leading-relaxed text-ink-3"
+                            >
+                              선택 가능한 선수가 없어요. 아래에 이름을 직접 입력할 수 있어요.
+                            </p>
+                          )}
+                        </>
+                      ) : (
+                        <p
+                          data-testid="lineup-picker-no-roster"
+                          className="text-[12px] leading-relaxed text-ink-3"
+                        >
+                          로스터를 불러오지 못했어요. 아래에 선수 이름을 직접 입력해 주세요.
+                        </p>
+                      )}
+
+                      <div className="space-y-1.5 rounded-xl border border-line bg-card-2 p-2.5">
+                        <label
+                          htmlFor="lineup-picker-input"
+                          className="block text-[11px] font-bold text-ink-2"
+                        >
+                          직접 입력
+                        </label>
+                        <div className="flex items-center gap-1.5">
+                          <input
+                            id="lineup-picker-input"
+                            data-testid="lineup-picker-input"
+                            type="text"
+                            maxLength={30}
+                            value={pickerQuery}
+                            onChange={(e) => setPickerQuery(e.target.value)}
+                            placeholder="선수 이름"
+                            className="h-10 min-w-0 flex-1 rounded-lg border border-line bg-canvas/60 px-2.5 text-[13px] font-bold text-white outline-none placeholder:text-ink-3 focus:border-gold/60"
+                          />
+                          <button
+                            type="button"
+                            data-testid="lineup-picker-apply"
+                            onClick={() => applyPlayerName(pickerQuery)}
+                            disabled={!pickerQuery.trim()}
+                            className="h-10 shrink-0 rounded-lg bg-gold px-3 text-[12px] font-black text-[#17120a] disabled:opacity-40"
+                          >
+                            적용
+                          </button>
+                        </div>
+                      </div>
+                    </section>
                   </>
                 ) : (
                   <>
                     {rosterPlayers.length > 0 ? (
                       <>
-                        <p className="text-[11px] text-ink-3">
-                          {draft.team} ·{' '}
-                          {picker.kind === 'player'
-                            ? '다른 타순에 넣은 선수는 숨김 · 탭 한 번으로 선택'
-                            : '탭 한 번으로 선택'}
-                        </p>
-                        {availablePlayers.length > 0 ? (
-                          <div className="grid grid-cols-2 gap-1.5" role="group" aria-label="로스터 선수">
-                            {availablePlayers.map((p) => {
-                              const active = selectedName === p.name;
-                              return (
-                                <button
-                                  key={p.name}
-                                  type="button"
-                                  data-testid={`lineup-picker-option-${p.name}`}
-                                  aria-pressed={active}
-                                  onClick={() => applyPlayerName(p.name)}
-                                  className={`flex min-h-[44px] items-center justify-between gap-1 rounded-xl border px-2.5 py-1 text-left transition-colors active:scale-[0.98] motion-reduce:active:scale-100 ${
-                                    active
-                                      ? 'border-gold/70 bg-gold/20 text-gold'
-                                      : 'border-line bg-card-2 text-white hover:border-gold/40'
-                                  }`}
-                                >
-                                  <span className="min-w-0 truncate text-[13px] font-bold">
-                                    {p.name}
-                                  </span>
-                                  <span className="shrink-0 font-mono text-[11px] font-bold text-ink-3 tabular-nums">
-                                    {p.backNumber ? `#${p.backNumber}` : p.pitcher ? 'P' : ''}
-                                  </span>
-                                </button>
-                              );
-                            })}
-                          </div>
-                        ) : (
-                          <p
-                            data-testid="lineup-picker-empty"
-                            className="text-[12px] leading-relaxed text-ink-3"
-                          >
-                            선택 가능한 선수가 없어요. 아래에 이름을 직접 입력할 수 있어요.
-                          </p>
-                        )}
+                        <p className="text-[11px] text-ink-3">{draft.team} · 탭 한 번으로 선택</p>
+                        <div
+                          className="grid grid-cols-2 gap-1.5"
+                          role="group"
+                          aria-label="로스터 선수"
+                        >
+                          {availablePlayers.map((p) => {
+                            const active = selectedName === p.name;
+                            return (
+                              <button
+                                key={p.name}
+                                type="button"
+                                data-testid={`lineup-picker-option-${p.name}`}
+                                aria-pressed={active}
+                                onClick={() => applyPlayerName(p.name)}
+                                className={`flex min-h-[44px] items-center justify-between gap-1 rounded-xl border px-2.5 py-1 text-left transition-colors active:scale-[0.98] motion-reduce:active:scale-100 ${
+                                  active
+                                    ? 'border-gold/70 bg-gold/20 text-gold'
+                                    : 'border-line bg-card-2 text-white hover:border-gold/40'
+                                }`}
+                              >
+                                <span className="min-w-0 truncate text-[13px] font-bold">
+                                  {p.name}
+                                </span>
+                                <span className="shrink-0 font-mono text-[11px] font-bold text-ink-3 tabular-nums">
+                                  {p.backNumber ? `#${p.backNumber}` : p.pitcher ? 'P' : ''}
+                                </span>
+                              </button>
+                            );
+                          })}
+                        </div>
                       </>
                     ) : (
-                      <p data-testid="lineup-picker-no-roster" className="text-[12px] leading-relaxed text-ink-3">
+                      <p
+                        data-testid="lineup-picker-no-roster"
+                        className="text-[12px] leading-relaxed text-ink-3"
+                      >
                         로스터를 불러오지 못했어요. 아래에 선수 이름을 직접 입력해 주세요.
                       </p>
                     )}
@@ -938,6 +1118,74 @@ function AdminLineupTestTabBody({ rosters }: { rosters: RosterTeam[] }) {
                   </>
                 )}
               </div>
+
+              {/* ── 하단 고정 바: 자동 닫힘 토글 · 완료 · 다음 타순 ── */}
+              <div
+                data-testid="lineup-picker-footer"
+                className="shrink-0 space-y-1.5 border-t border-line bg-card px-4 pt-2 pb-[calc(0.625rem+env(safe-area-inset-bottom))]"
+              >
+                {slotPicker ? (
+                  <>
+                    <div className="flex items-center justify-between gap-2">
+                      <button
+                        type="button"
+                        data-testid="lineup-picker-autoclose"
+                        aria-pressed={autoClose}
+                        onClick={toggleAutoClose}
+                        className={`inline-flex h-7 shrink-0 items-center rounded-full border px-2 text-[11px] font-bold transition-colors ${
+                          autoClose
+                            ? 'border-gold/50 bg-gold/15 text-gold'
+                            : 'border-line bg-card-2 text-ink-2'
+                        }`}
+                      >
+                        완료 시 자동 닫힘 {autoClose ? 'ON' : 'OFF'}
+                      </button>
+                      <span
+                        data-testid="lineup-picker-confirm"
+                        role="status"
+                        className="min-w-0 truncate text-[11px] font-bold text-emerald-300"
+                      >
+                        {closePending
+                          ? '✓ 선택 완료 · 곧 닫혀요'
+                          : autoClose
+                            ? ''
+                            : '다음 타순으로 이어서 입력'}
+                      </span>
+                    </div>
+                    <div className="flex items-center gap-1.5">
+                      <button
+                        type="button"
+                        data-testid="lineup-picker-done"
+                        onClick={closePicker}
+                        className={`h-11 rounded-xl border border-line bg-card-2 text-[13px] font-bold text-ink-2 transition-colors hover:text-white active:scale-[0.99] motion-reduce:active:scale-100 ${
+                          nextSlot == null ? 'w-full' : 'flex-1'
+                        }`}
+                      >
+                        완료
+                      </button>
+                      {nextSlot != null && (
+                        <button
+                          type="button"
+                          data-testid="lineup-picker-next"
+                          onClick={goNextSlot}
+                          className="h-11 flex-[1.7] rounded-xl bg-gold text-[13px] font-black text-[#17120a] transition-[filter] hover:brightness-110 active:scale-[0.99] motion-reduce:active:scale-100"
+                        >
+                          {nextSlotButtonLabel(slotPicker.index)}
+                        </button>
+                      )}
+                    </div>
+                  </>
+                ) : (
+                  <button
+                    type="button"
+                    data-testid="lineup-picker-done"
+                    onClick={closePicker}
+                    className="h-11 w-full rounded-xl border border-line bg-card-2 text-[13px] font-bold text-ink-2 transition-colors hover:text-white active:scale-[0.99] motion-reduce:active:scale-100"
+                  >
+                    완료
+                  </button>
+                )}
+              </div>
             </div>
           </div>,
           document.body
@@ -945,4 +1193,3 @@ function AdminLineupTestTabBody({ rosters }: { rosters: RosterTeam[] }) {
     </div>
   );
 }
-

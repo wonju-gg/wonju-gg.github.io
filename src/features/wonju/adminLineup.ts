@@ -231,6 +231,51 @@ export function updateLineupSlot(slots: LineupSlot[], index: number, patch: Part
   return slots.map((s, i) => (i === index ? { ...s, ...patch } : s));
 }
 
+// ── 통합 바텀시트(선수 + 포지션 한 화면) — 순수 로직 ──────────────────────────
+
+/** 통합 시트 자동 닫힘 지연(ms) — 선택 완료를 잠깐 확인시킨 뒤 닫는다 */
+export const LINEUP_PICKER_AUTO_CLOSE_MS = 420;
+
+/** 타순 칸의 선수·포지션이 둘 다 채워졌는지 */
+export function isSlotComplete(slot: LineupSlot | undefined): boolean {
+  return Boolean(slot?.name.trim()) && Boolean(slot?.position);
+}
+
+/**
+ * 통합 바텀시트에서 한 칸(선수 또는 포지션)을 바꾼 뒤 자동으로 닫아야 하는지.
+ * · 방금 비어 있던 칸이 채워지며 선수+포지션이 둘 다 완료된 경우에만 true.
+ * · 이미 둘 다 차 있던 행에서 한쪽만 바꾼 경우(완료 상태 유지)는 false —
+ *   하단 「완료」·「다음 타순」 버튼으로 언제든 제어한다.
+ * · 한쪽만 채워진 상태·비우기는 false.
+ */
+export function shouldAutoCloseSlot(before: LineupSlot | undefined, after: LineupSlot): boolean {
+  return !isSlotComplete(before) && isSlotComplete(after);
+}
+
+/** 통합 바텀시트 헤더 — `{N}번 타자 설정` */
+export function slotSheetTitle(index: number): string {
+  return `${index + 1}번 타자 설정`;
+}
+
+/** 다음 타순 번호(0-based) — 마지막 타순이면 null */
+export function nextSlotIndex(index: number, count: number = LINEUP_SPOT_COUNT): number | null {
+  if (!Number.isInteger(index) || index < 0 || index >= count - 1) return null;
+  return index + 1;
+}
+
+/** 「다음 타순 (N+1번) →」 버튼 문구 — 다음 타순이 없으면 빈 문자열 */
+export function nextSlotButtonLabel(index: number, count: number = LINEUP_SPOT_COUNT): string {
+  const next = nextSlotIndex(index, count);
+  return next == null ? '' : `다음 타순 (${next + 1}번) →`;
+}
+
+/** 통합 바텀시트 헤더 보조줄 — `원영식 · SS` / `선수 미선택 · 포지션 미선택` */
+export function slotSheetSummary(slot: LineupSlot | undefined): string {
+  const name = slot?.name.trim() || '선수 미선택';
+  const pos = slot?.position || '포지션 미선택';
+  return `${name} · ${pos}`;
+}
+
 // ── 선택 시트 중복 숨김 — 다른 타순에 이미 선택된 포지션·팀원은 아예 노출하지 않는다 ──
 
 /**

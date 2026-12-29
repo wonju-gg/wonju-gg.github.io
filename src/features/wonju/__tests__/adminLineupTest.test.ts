@@ -8,6 +8,7 @@ import {
   LINEUP_DEFAULT_TEAM,
   LINEUP_FIELDS,
   LINEUP_NO_SCHEDULE_NOTE,
+  LINEUP_PICKER_AUTO_CLOSE_MS,
   LINEUP_POSITIONS,
   LINEUP_SIDES,
   buildPlayerNotification,
@@ -21,11 +22,17 @@ import {
   formatLineupDateTime,
   getLineupWarnings,
   isAdminLineupVisible,
+  isSlotComplete,
   lineupMatchBadgeText,
   loadLineupDraft,
+  nextSlotButtonLabel,
+  nextSlotIndex,
   normalizeLineupDraft,
   resolveTeamClubId,
   saveLineupDraft,
+  shouldAutoCloseSlot,
+  slotSheetSummary,
+  slotSheetTitle,
   sortTeamsForSelect,
   swapLineupSlot,
   updateLineupSlot,
@@ -712,5 +719,136 @@ describe('모바일 스크롤 — 선택 시트 포털 · 모달 본문 단일 �
     const firstRule = popRule.slice(0, popRule.indexOf('}')).replace(/\/\*[\s\S]*?\*\//g, '');
     expect(firstRule).toContain('backwards');
     expect(firstRule).not.toMatch(/\b(both|forwards)\b/);
+  });
+});
+
+// ── 통합 바텀시트(선수 + 포지션) — 자동 닫힘 · 다음 타순 · 헤더 문구 ──────────
+
+describe('통합 바텀시트(선수 + 포지션) — 순수 로직', () => {
+  const slot = (name: string, position: LineupSlot['position'] = ''): LineupSlot => ({
+    name,
+    position
+  });
+
+  it('헤더 — {N}번 타자 설정', () => {
+    expect(slotSheetTitle(0)).toBe('1번 타자 설정');
+    expect(slotSheetTitle(4)).toBe('5번 타자 설정');
+    expect(slotSheetTitle(8)).toBe('9번 타자 설정');
+  });
+
+  it('isSlotComplete — 선수·포지션 둘 다 있어야 완료(공백만 있으면 미완료)', () => {
+    expect(isSlotComplete(slot('원영식', 'SS'))).toBe(true);
+    expect(isSlotComplete(slot('원영식'))).toBe(false);
+    expect(isSlotComplete(slot('', 'SS'))).toBe(false);
+    expect(isSlotComplete(slot('   ', 'SS'))).toBe(false);
+    expect(isSlotComplete(slot('', ''))).toBe(false);
+    expect(isSlotComplete(undefined)).toBe(false);
+  });
+
+  it('shouldAutoCloseSlot — 비어 있던 칸이 채워져 둘 다 완료된 순간에만 자동 닫힘', () => {
+    // 선수 먼저 → 포지션 추가 → 완료 → true
+    expect(shouldAutoCloseSlot(slot('원영식'), slot('원영식', 'SS'))).toBe(true);
+    // 포지션 먼저 → 선수 추가 → 완료 → true
+    expect(shouldAutoCloseSlot(slot('', 'SS'), slot('원영식', 'SS'))).toBe(true);
+    // 둘 다 비어 있다가 선수만 채움 → 아직 미완료 → false
+    expect(shouldAutoCloseSlot(slot('', ''), slot('원영식'))).toBe(false);
+    // 한쪽만 채워진 행에서 다른 한쪽을 비움 → false
+    expect(shouldAutoCloseSlot(slot('원영식', 'SS'), slot('원영식', ''))).toBe(false);
+    // 이미 완료된 행에서 선수 교체·포지션 교체 → 완료 상태 유지, 자동 닫힘 없음
+    expect(shouldAutoCloseSlot(slot('원영식', 'SS'), slot('김민범', 'SS'))).toBe(false);
+    expect(shouldAutoCloseSlot(slot('원영식', 'SS'), slot('원영식', 'CF'))).toBe(false);
+    // 직접 입력으로 빈 선수 칸을 채운 경우도 같은 규칙
+    expect(shouldAutoCloseSlot(slot('', 'SS'), slot('홍길동', 'SS'))).toBe(true);
+    // 완료된 행의 한 칸을 비우면 다시 미완료 → 다음에 채울 때 자동 닫힘
+    expect(shouldAutoCloseSlot(slot('원영식', 'SS'), slot('', 'SS'))).toBe(false);
+    expect(shouldAutoCloseSlot(slot('', 'SS'), slot('원영식', 'SS'))).toBe(true);
+    expect(shouldAutoCloseSlot(undefined, slot('원영식', 'SS'))).toBe(true);
+  });
+
+  it('다음 타순 — 1→2 … 8→9, 9번에서는 null · 버튼 문구', () => {
+    expect(nextSlotIndex(0)).toBe(1);
+    expect(nextSlotIndex(7)).toBe(8);
+    expect(nextSlotIndex(8)).toBeNull();
+    expect(nextSlotIndex(-1)).toBeNull();
+    expect(nextSlotIndex(1.5)).toBeNull();
+    expect(nextSlotButtonLabel(0)).toBe('다음 타순 (2번) →');
+    expect(nextSlotButtonLabel(7)).toBe('다음 타순 (9번) →');
+    expect(nextSlotButtonLabel(8)).toBe('');
+  });
+
+  it('헤더 보조줄 — 선택 상태 요약', () => {
+    expect(slotSheetSummary(slot('원영식', 'SS'))).toBe('원영식 · SS');
+    expect(slotSheetSummary(slot('원영식'))).toBe('원영식 · 포지션 미선택');
+    expect(slotSheetSummary(slot('', 'SS'))).toBe('선수 미선택 · SS');
+    expect(slotSheetSummary(slot('', ''))).toBe('선수 미선택 · 포지션 미선택');
+    expect(slotSheetSummary(undefined)).toBe('선수 미선택 · 포지션 미선택');
+  });
+
+  it('자동 닫힘 지연은 짧은 확인 시간(0.3~0.8초)', () => {
+    expect(LINEUP_PICKER_AUTO_CLOSE_MS).toBeGreaterThanOrEqual(300);
+    expect(LINEUP_PICKER_AUTO_CLOSE_MS).toBeLessThanOrEqual(800);
+  });
+});
+
+describe('통합 바텀시트 — 컴포넌트 소스 가드', () => {
+  const tab = readFileSync('src/features/wonju/components/AdminLineupTestTab.tsx', 'utf8');
+
+  it('선수 버튼·포지션 버튼 모두 같은 openSlotPicker(i) 로 하나의 시트를 연다', () => {
+    expect((tab.match(/openSlotPicker\(i\)/g) || []).length).toBe(2);
+    expect(tab).not.toContain("kind: 'player'");
+    expect(tab).not.toContain("kind: 'position'");
+    expect(tab).toContain("kind: 'slot'");
+  });
+
+  it('통합 시트 — 헤더 {N}번 타자 설정 · 상단 포지션 · 하단 선수 · 비우기 2종 · 직접 입력 폴백', () => {
+    expect(tab).toContain('slotSheetTitle(');
+    expect(tab).toContain('lineup-sheet-position-section');
+    expect(tab).toContain('lineup-sheet-player-section');
+    expect(tab).toContain('포지션 비우기');
+    expect(tab).toContain('선수 비우기');
+    expect(tab).toContain('lineup-position-clear');
+    expect(tab).toContain('lineup-picker-clear');
+    expect(tab).toContain('lineup-picker-input');
+    expect(tab).toContain('lineup-picker-apply');
+    // 포지션 섹션이 선수 섹션보다 먼저(상단)
+    expect(tab.indexOf('lineup-sheet-position-section')).toBeLessThan(
+      tab.indexOf('lineup-sheet-player-section')
+    );
+  });
+
+  it('스마트 닫힘·연속 입력 — shouldAutoCloseSlot · 자동 닫힘 토글 · 완료 · 다음 타순 버튼', () => {
+    expect(tab).toContain('shouldAutoCloseSlot(');
+    expect(tab).toContain('LINEUP_PICKER_AUTO_CLOSE_MS');
+    expect(tab).toContain('lineup-picker-autoclose');
+    expect(tab).toContain('lineup-picker-done');
+    expect(tab).toContain('lineup-picker-next');
+    expect(tab).toContain('nextSlotButtonLabel(');
+    expect(tab).toContain('goNextSlot');
+    expect(tab).toContain('완료 시 자동 닫힘');
+    expect(tab).toContain('다음 타순');
+  });
+
+  it('선발 투수 시트는 그대로 — 전체 로스터(타순 필터 없음) · 선수만 원탭', () => {
+    expect(tab).toContain("'선발 투수 선택'");
+    expect(tab).toContain('openPitcherPicker');
+    // 포지션·선수 필터는 slotPicker 일 때만 적용된다
+    expect(tab).toContain('? filterAvailablePositions(LINEUP_POSITIONS, draft.slots, slotPicker.index)');
+    expect(tab).toContain('? filterAvailablePlayers(rosterPlayers, draft.slots, slotPicker.index)');
+    expect(tab).toContain(': rosterPlayers,');
+  });
+
+  it('단일 스크롤 유지 — overflow-y-auto 1개(시트 본문) · 시트는 body 포털', () => {
+    expect((tab.match(/overflow-y-auto/g) || []).length).toBe(1);
+    expect(tab).toContain('createPortal(');
+    expect(tab).toContain('document.body');
+  });
+
+  it('↑/↓ 순서 교체 버튼은 행에 그대로(36×36) 유지', () => {
+    expect(tab).toContain('lineup-slot-up-${i + 1}');
+    expect(tab).toContain('lineup-slot-down-${i + 1}');
+    expect(
+      (tab.match(/border border-line bg-card text-ink-2 transition-colors hover:text-white disabled:opacity-30/g) || [])
+        .length
+    ).toBe(2);
   });
 });

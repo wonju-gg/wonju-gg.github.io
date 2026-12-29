@@ -1,6 +1,6 @@
 {
   "meta": {
-    "generatedAt": "2026-12-29T02:48:33+00:00",
+    "generatedAt": "2026-12-29T03:46:06+00:00",
     "latestYear": 2026,
     "outcomes": [
       "1B",
@@ -2918,11 +2918,11 @@
   },
   "fipContext": {
     "hrBreakdown": {
-      "total": 3564,
-      "overTheFence": 737,
-      "ground": 2827,
-      "overTheFenceShare": 0.2068,
-      "groundShare": 0.7932
+      "total": 3428,
+      "overTheFence": 706,
+      "ground": 2722,
+      "overTheFenceShare": 0.206,
+      "groundShare": 0.794
     },
     "mlbFip9Coeffs": {
       "HR": 13.0,
@@ -2936,38 +2936,50 @@
     },
     "wonjuMarkovRunValueVsOut": {
       "2026|37": {
-        "HR": 2.4613,
-        "BB_HBP": 1.5612,
-        "SO": -0.0075,
-        "1B": 1.7087,
-        "2B": 1.9561,
-        "3B": 2.1745
+        "HR": 2.3047,
+        "BB_HBP": 1.4045,
+        "SO": -0.1642,
+        "1B": 1.552,
+        "2B": 1.7994,
+        "3B": 2.0178
       },
       "2026|38": {
-        "HR": 2.5763,
-        "BB_HBP": 1.766,
-        "SO": -0.0072,
-        "1B": 1.9105,
-        "2B": 2.1326,
-        "3B": 2.3354
+        "HR": 2.344,
+        "BB_HBP": 1.5337,
+        "SO": -0.2395,
+        "1B": 1.6782,
+        "2B": 1.9003,
+        "3B": 2.1031
+      }
+    },
+    "wonjuWfip7Raw": {
+      "2026|37": {
+        "HR": 10.977,
+        "BB_HBP": 4.676,
+        "SO": -6.305
+      },
+      "2026|38": {
+        "HR": 10.672,
+        "BB_HBP": 5.001,
+        "SO": -7.412
       }
     },
     "wonjuWfip7HrMatched": {
       "2026|37": {
         "HR": 10.111,
-        "BB_HBP": 6.413,
-        "SO": -0.031
+        "BB_HBP": 4.307,
+        "SO": -5.808
       },
       "2026|38": {
         "HR": 10.111,
-        "BB_HBP": 6.931,
-        "SO": -0.028
+        "BB_HBP": 4.738,
+        "SO": -7.023
       }
     },
     "notes": {
-      "homeRunSplit": "박스스코어 홈런의 79.3%가 그라운드 홈런이라 타구 과정에 수비가 개입한다 — 일반 FIP의 '수비 무관' 가정이 약해지므로 장외 홈런(hr_breakdown.otf)만 분리해 볼 필요가 있다.",
-      "wonjuWfip7": "MLB FIP7 계수(HR 10.11·BB 2.33·SO -1.56, 7이닝)를 원주 7이닝 마르코프 RE24 실행가치로 환산하면 HR 기준을 10.111에 맞출 때 BB가 약 6~7(MLB의 2.7~3.0배)·SO는 약 0(전이행렬이 삼진과 범타 아웃을 사실상 동일 취급)이다. 원본 사이트 FIP7 수치는 훼손하지 않고 참고치로만 기록.",
-      "hrBreakdownSource": "data/out/games/hr_breakdown.json (전체 시즌 키 합산 · 공식 기록은 2010 제외)"
+      "homeRunSplit": "박스스코어 홈런의 79.4%가 그라운드 홈런이라 타구 과정에 수비가 개입한다 — 일반 FIP의 '수비 무관' 가정이 약해지므로 장외 홈런(hr_breakdown.otf)만 분리해 볼 필요가 있다.",
+      "wonjuWfip7": "MLB FIP7 계수(HR 10.11·BB 2.33·SO -1.56, 7이닝)를 원주 7이닝 마르코프 평균 타석 기준(zero-mean RE24, p_roe·BABIP 반영)으로 환산하면 HR 기준을 10.111에 맞출 때 BB는 약 4.3~4.8(MLB의 약 1.9~2.0배), SO는 약 -5.8~-7.0(높은 인플레이 출루·실책률 탓에 MLB보다 3.7~4.5배 큰 억제 가치)이다. 원본 사이트 FIP7 수치는 훼손하지 않고 참고치로만 기록.",
+      "hrBreakdownSource": "data/out/games/hr_breakdown.json (2010 제외 · 공식 기록 기준 일치)"
     }
   },
   "validation": {

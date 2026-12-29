@@ -123,6 +123,70 @@ export function compareBetaWithRope(
   return { pAWin, pTie, pBWin, logBF10, bfLabel: label, bfTone: tone };
 }
 
+/** Regularized lower incomplete gamma P(a, x) = γ(a, x) / Γ(a) to ~1e-12 precision */
+export function gammaincP(a: number, x: number): number {
+  if (!Number.isFinite(a) || !Number.isFinite(x) || a <= 0 || x <= 0) return 0;
+  const ITMAX = 300;
+  const EPS = 3e-12;
+  const FPMIN = 1e-30;
+  const gln = lgamma(a);
+  if (x < a + 1) {
+    // Series representation
+    let ap = a;
+    let sum = 1 / a;
+    let del = sum;
+    for (let n = 1; n <= ITMAX; n++) {
+      ap += 1;
+      del *= x / ap;
+      sum += del;
+      if (Math.abs(del) < Math.abs(sum) * EPS) break;
+    }
+    const v = sum * Math.exp(-x + a * Math.log(x) - gln);
+    return Math.min(1, Math.max(0, Number.isFinite(v) ? v : 0));
+  }
+  // Continued fraction representation for Q(a, x) = 1 - P(a, x)
+  let b = x + 1 - a;
+  let c = 1 / FPMIN;
+  let d = 1 / Math.max(Math.abs(b), FPMIN);
+  let h = d;
+  for (let i = 1; i <= ITMAX; i++) {
+    const an = -i * (i - a);
+    b += 2;
+    d = an * d + b;
+    if (Math.abs(d) < FPMIN) d = FPMIN;
+    c = b + an / c;
+    if (Math.abs(c) < FPMIN) c = FPMIN;
+    d = 1 / d;
+    const del = d * c;
+    h *= del;
+    if (Math.abs(del - 1) < EPS) break;
+  }
+  const q = Math.exp(-x + a * Math.log(x) - gln) * h;
+  const p = 1 - (Number.isFinite(q) ? q : 0);
+  return Math.min(1, Math.max(0, p));
+}
+
+/** Exact quantile (inverse CDF) of Gamma(shape=a, rate=b) for q in (0, 1) */
+export function gammaQuantile(q: number, a: number, b: number): number {
+  if (!Number.isFinite(a) || !Number.isFinite(b) || a <= 0 || b <= 0) return 0;
+  if (q <= 0) return 0;
+  if (q >= 1) return Infinity;
+  const mean = a / b;
+  const sd = Math.sqrt(a) / b;
+  let lo = 0;
+  let hi = Math.max(mean + 4 * sd, 1 / b, 1e-3);
+  while (gammaincP(a, b * hi) < q && hi < 1e9) {
+    hi *= 2;
+  }
+  for (let i = 0; i < 60; i++) {
+    const mid = 0.5 * (lo + hi);
+    if (gammaincP(a, b * mid) < q) lo = mid;
+    else hi = mid;
+    if (hi - lo <= 1e-10 * Math.max(1, hi)) break;
+  }
+  return 0.5 * (lo + hi);
+}
+
 /**
  * 실측 투수 과분산 계수 (2008~2026 · 2010 제외 · pitcher_seasons ≥10이닝 N≈1,986):
  *  · 자책점(ER) 총 분산비(리그·시즌 평균 대비) φ≈8.45 — 선수 간 실제 실력 차이 포함
@@ -144,47 +208,34 @@ export function compareGammaWithRope(
   bfInputs?: { yA: number; eA: number; yB: number; eB: number; a0: number; b0: number },
   phi = 1.0,
 ): { pAWin: number; pTie: number; pBWin: number; logBF10: number; bfLabel: string; bfTone: 'strong' | 'moderate' | 'weak' } {
-  const phiEff = Math.max(1e-6, phi);
+  const phiEff = Number.isFinite(phi) && phi > 0 ? phi : 1.0;
   const aAe = aA / phiEff, bAe = bA / phiEff, aBe = aB / phiEff, bBe = bB / phiEff;
-  // Numerical integration on [0, maxX] via Simpson grid
   const meanA = aAe / Math.max(bAe, 1e-6);
   const sdA = Math.sqrt(aAe) / Math.max(bAe, 1e-6);
-  const meanB = aBe / Math.max(bBe, 1e-6);
-  const sdB = Math.sqrt(aBe) / Math.max(bBe, 1e-6);
-  const maxX = Math.max(meanA + 6 * sdA, meanB + 6 * sdB, 15);
+  const maxX = Math.max(gammaQuantile(0.999999, aAe, bAe), meanA + 8 * sdA, 15);
+
+  // Exact CDF of B via regularized incomplete gamma (accurate even when aBe < 1)
+  const cdfB = (x: number) => (x <= 0 ? 0 : gammaincP(aBe, bBe * x));
+
+  // Power substitution x = u^p with p*aAe >= 2 removes the x^(a-1) integrable singularity at 0+
+  // when aAe < 1 (e.g. low-IP strata with phi=3.5), keeping Simpson integration C^1-smooth.
+  const p = aAe < 1.5 ? Math.max(2, Math.ceil(2 / Math.max(aAe, 0.05))) : 1;
+  const maxU = Math.pow(maxX, 1 / p);
   const grid = 240;
-  const h = maxX / grid;
-
-  const gammaPdf = (x: number, a: number, b: number) => {
-    if (x <= 0) return 0;
-    return Math.exp(a * Math.log(b) - lgamma(a) + (a - 1) * Math.log(x) - b * x);
-  };
-
-  // Build CDF of B on the grid via trapezoidal integration
-  const pdfB = new Float64Array(grid + 1);
-  const cdfB = new Float64Array(grid + 1);
-  for (let i = 0; i <= grid; i++) {
-    pdfB[i] = gammaPdf(i * h, aBe, bBe);
-    if (i > 0) cdfB[i] = cdfB[i - 1] + 0.5 * h * (pdfB[i - 1] + pdfB[i]);
-  }
-  const normB = Math.max(cdfB[grid], 1e-12);
-  const lookupCdfB = (x: number) => {
-    if (x <= 0) return 0;
-    if (x >= maxX) return 1;
-    const f = x / h;
-    const i0 = Math.floor(f);
-    const t = f - i0;
-    const v = cdfB[i0] + t * (cdfB[Math.min(grid, i0 + 1)] - cdfB[i0]);
-    return Math.min(1, Math.max(0, v / normB));
-  };
+  const h = maxU / grid;
+  const logNormA = aAe * Math.log(bAe) - lgamma(aAe) + Math.log(p);
+  const expPow = p * aAe - 1;
 
   let pAGt = 0, pBGt = 0;
   for (let i = 0; i <= grid; i++) {
-    const x = i * h;
-    const w = i === 0 || i === grid ? 1 : i % 2 === 1 ? 4 : 2;
-    const pa = gammaPdf(x, aAe, bAe);
-    pAGt += w * pa * lookupCdfB(x - rope);
-    pBGt += w * pa * (1 - lookupCdfB(x + rope));
+    const u = i * h;
+    if (u <= 0) continue;
+    const x = p === 1 ? u : Math.pow(u, p);
+    const w = i === grid ? 1 : i % 2 === 1 ? 4 : 2;
+    const densityU = Math.exp(logNormA + expPow * Math.log(u) - bAe * x);
+    if (!Number.isFinite(densityU) || densityU <= 0) continue;
+    pAGt += w * densityU * cdfB(x - rope);
+    pBGt += w * densityU * (1 - cdfB(x + rope));
   }
   pAGt = Math.min(1, Math.max(0, (pAGt * h) / 3));
   pBGt = Math.min(1, Math.max(0, (pBGt * h) / 3));
@@ -599,7 +650,7 @@ export function comparePitcherFipWithRope(params: {
     seedKey,
     nSamples = 2500,
   } = params;
-  const phiEff = Math.max(1e-6, phi);
+  const phiEff = Number.isFinite(phi) && phi > 0 ? phi : 1.0;
 
   const cacheKey = JSON.stringify([
     hrA, bbA, soA, ipA, cFip7A, hrB, bbB, soB, ipB, cFip7B, priors, multA, multB, rope, phi, seedKey, nSamples,

@@ -142,6 +142,7 @@ class OddsRatioAndFipContextTest(unittest.TestCase):
         self.assertGreater(m.odds_ratio_matchup(bat_hr, pit, lg)[3], mix[3])
 
     def test_fip_context_marks_ground_hr_and_reference_wfip7(self):
+        import json
         import build_math_lab as m
 
         ctx = m.compute_fip_context(
@@ -150,15 +151,42 @@ class OddsRatioAndFipContextTest(unittest.TestCase):
         )
         hb = ctx["hrBreakdown"]
         self.assertIsNotNone(hb)
-        self.assertEqual(hb["total"], 3564)
-        self.assertEqual(hb["overTheFence"], 737)
-        self.assertEqual(hb["ground"], 2827)
-        self.assertAlmostEqual(hb["groundShare"], 0.7932, places=4)
+        # 2010년 키는 공식 기록 원칙대로 제외되어야 한다 (고정 하드코딩 대신 원본 JSON과 일치 검증)
+        raw_hb = json.loads((m.OUT_GAMES / "hr_breakdown.json").read_text(encoding="utf-8"))
+        exp_otf = sum(int(v.get("otf", 0)) for k, v in raw_hb.items() if k.split("|")[1] != "2010")
+        exp_g = sum(int(v.get("g", 0)) for k, v in raw_hb.items() if k.split("|")[1] != "2010")
+        self.assertEqual(hb["overTheFence"], exp_otf)
+        self.assertEqual(hb["ground"], exp_g)
+        self.assertEqual(hb["total"], exp_otf + exp_g)
+        self.assertAlmostEqual(hb["groundShare"], round(exp_g / (exp_otf + exp_g), 4), places=4)
+        self.assertIn(f"{hb['groundShare'] * 100:.1f}%", ctx["notes"]["homeRunSplit"])
         self.assertIn("그라운드", ctx["notes"]["homeRunSplit"])
+
+        # 평균 타석 기준(zero-mean RE24) wFIP7: MLB(BB 2.333, SO -1.556) 대비 볼넷·삼진 모두 억제 가치가 더 큼
         ref = ctx["wonjuWfip7HrMatched"]["2026|37"]
         self.assertAlmostEqual(ref["HR"], 10.111, places=3)
-        # MLB FIP7 볼넷 계수 2.333 대비 원주 마르코프 볼넷 가치가 훨씬 큼
-        self.assertGreater(ref["BB_HBP"], 2.333 * 2.0)
+        self.assertGreater(ref["BB_HBP"], 2.333 * 1.5)
+        self.assertLess(ref["SO"], -1.556 * 2.0)
+
+        # 평균 타석 기준 RE24 델타의 기댓값은 0(항등식)이어야 하며, p_roe 반영으로 SO < OUT_BIP(0) 이다
+        v_out = ctx["wonjuMarkovRunValueVsOut"]["2026|37"]
+        self.assertLess(v_out["SO"], -0.05)
+
+    def test_invalid_phi_falls_back_to_poisson(self):
+        import build_math_lab as m
+
+        p1 = m.exact_prob_gamma_gt(30.0, 5.5, 22.0, 4.8, phi=1.0)
+        for bad in (0.0, -2.5, float("nan"), float("inf")):
+            self.assertAlmostEqual(m.exact_prob_gamma_gt(30.0, 5.5, 22.0, 4.8, phi=bad), p1, places=12)
+
+    def test_veteran_conditional_survival_applies_symmetric_tail_decay(self):
+        import build_math_lab as m
+
+        km = {t: max(14.3, 100.0 - 5.5 * (t - 1)) for t in range(1, 17)}
+        # t_cur=19 (2008년 데뷔 현역)의 1년 생존율은 0.88**4(~0.60)가 아니라 정확히 0.88 이어야 한다
+        self.assertAlmostEqual(m.conditional_survival_prob(km, 19, 1), 0.88, places=6)
+        self.assertAlmostEqual(m.conditional_survival_prob(km, 19, 2), 0.88 ** 2, places=6)
+        self.assertAlmostEqual(m.conditional_survival_prob(km, 16, 1), 0.88, places=6)
 
 
 @unittest.skipUnless(HAS_MATH_DEPS, SKIP_REASON)

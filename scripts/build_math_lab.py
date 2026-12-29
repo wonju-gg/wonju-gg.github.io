@@ -10,6 +10,8 @@ from __future__ import annotations
 import gzip
 import json
 import math
+import os
+import tempfile
 from collections import defaultdict
 from datetime import datetime, timezone
 from pathlib import Path
@@ -245,8 +247,9 @@ def exact_prob_gamma_gt(aA: float, bA: float, aB: float, bB: float, phi: float =
     inflating the Gamma posterior variance by phi while keeping its mean:
     Gamma(a, b) -> Gamma(a / phi, b / phi). At phi = 1.0 this is the pure Poisson-Gamma case.
     """
-    phi = max(float(phi), 1e-6)
-    aA_s, bA_s, aB_s, bB_s = aA / phi, bA / phi, aB / phi, bB / phi
+    phi_f = float(phi)
+    phi_eff = phi_f if (math.isfinite(phi_f) and phi_f > 0.0) else 1.0
+    aA_s, bA_s, aB_s, bB_s = aA / phi_eff, bA / phi_eff, aB / phi_eff, bB / phi_eff
     return float(scipy_betainc(aB_s, aA_s, bB_s / (bA_s + bB_s)))
 
 
@@ -618,11 +621,20 @@ def _league_family_name(name: str) -> str:
     return n or "기타"
 
 
-def markov_event_run_values(probs: np.ndarray, adv: float, p_roe: float, sb_wp: float = 0.0) -> dict[str, float]:
-    """RE24 event run values relative to a BIP out from the calibrated 7-inning Markov chain.
+def markov_event_run_values(
+    probs: np.ndarray,
+    adv: float,
+    p_roe: float,
+    sb_wp: float = 0.0,
+    baseline: str = "out",
+) -> dict[str, float]:
+    """RE24 event run values from the calibrated 7-inning Markov chain.
 
-    Uses the same occupancy-weighted RE24 deltas as wonju_linear_weights(), but includes the
-    sac-fly branch of a BIP out (0.25·adv on 3B with <2 outs) so SO vs OUT is honest.
+    Uses the exact transition semantics of build_transitions() — including both the sac-fly
+    branch (0.25·adv on 3B with <2 outs) and reach-on-error branch (p_roe) of OUT_BIP.
+    - baseline="out": relative to OUT_BIP (wOBA linear-weights convention).
+    - baseline="pa": zero-mean RE24 delta relative to an average PA (FIP convention;
+      in MLB, 9 * delta ≈ (HR=13, BB=3, SO=-2)).
     """
     Q, _, e = build_transitions(probs, adv, p_roe, sb_wp)
     re = np.linalg.solve(np.eye(24) - Q, e)
@@ -646,9 +658,12 @@ def markov_event_run_values(probs: np.ndarray, adv: float, p_roe: float, sb_wp: 
             if kind == "OUT_BIP":
                 if o < 2 and b3:
                     sf = 0.25 * adv
-                    tot += occ[s] * ((1.0 - sf) * post_re(o + 1, b) + sf * (1.0 + post_re(o + 1, b & 3)) - re[s])
+                    d_true_out = (1.0 - sf) * post_re(o + 1, b) + sf * (1.0 + post_re(o + 1, b & 3)) - re[s]
                 else:
-                    tot += occ[s] * (post_re(o + 1, b) - re[s])
+                    d_true_out = post_re(o + 1, b) - re[s]
+                nb_e, re_runs = ((b << 1) | 1) & 7, (b >> 2) & 1
+                d_roe = post_re(o, nb_e, re_runs) - re[s]
+                tot += occ[s] * ((1.0 - p_roe) * d_true_out + p_roe * d_roe)
             elif kind == "SO":
                 tot += occ[s] * (post_re(o + 1, b) - re[s])
             elif kind == "BB_HBP":
@@ -674,9 +689,9 @@ def markov_event_run_values(probs: np.ndarray, adv: float, p_roe: float, sb_wp: 
                 tot += occ[s] * (post_re(o, 4, b1 + b2 + b3) - re[s])
         return tot
 
-    d_out = delta("OUT_BIP")
+    ref = delta("OUT_BIP") if baseline == "out" else 0.0
     return {
-        k: round(float(delta(k) - d_out), 4)
+        k: round(float(delta(k) - ref), 4)
         for k in ("HR", "BB_HBP", "SO", "1B", "2B", "3B")
     }
 
@@ -688,53 +703,81 @@ def compute_fip_context(batter_priors: dict[str, Any], markov_models: dict[str, 
         "mlbFip9Coeffs": {"HR": 13.0, "BB_HBP": 3.0, "SO": -2.0},
         "mlbFip7Coeffs": {"HR": round(13.0 * 7.0 / 9.0, 3), "BB_HBP": round(3.0 * 7.0 / 9.0, 3), "SO": round(-2.0 * 7.0 / 9.0, 3)},
         "wonjuMarkovRunValueVsOut": {},
+        "wonjuWfip7Raw": {},
         "wonjuWfip7HrMatched": {},
         "notes": {
             "homeRunSplit": (
-                "박스스코어 홈런의 79.3%가 그라운드 홈런이라 타구 과정에 수비가 개입한다 — "
+                "박스스코어 홈런 대부분이 그라운드 홈런이라 타구 과정에 수비가 개입한다 — "
                 "일반 FIP의 '수비 무관' 가정이 약해지므로 장외 홈런(hr_breakdown.otf)만 분리해 볼 필요가 있다."
             ),
             "wonjuWfip7": (
-                "MLB FIP7 계수(HR 10.11·BB 2.33·SO -1.56, 7이닝)를 원주 7이닝 마르코프 RE24 실행가치로 "
-                "환산하면 HR 기준을 10.111에 맞출 때 BB가 약 6~7(MLB의 2.7~3.0배)·SO는 약 0(전이행렬이 "
-                "삼진과 범타 아웃을 사실상 동일 취급)이다. 원본 사이트 FIP7 수치는 훼손하지 않고 참고치로만 기록."
+                "MLB FIP7 계수(HR 10.11·BB 2.33·SO -1.56, 7이닝)를 원주 7이닝 마르코프 평균 타석 기준(zero-mean RE24, "
+                "p_roe·BABIP 반영)으로 환산하면 HR 기준을 10.111에 맞출 때 BB는 약 4.3~4.8(MLB의 약 1.9~2.0배), "
+                "SO는 약 -5.8~-7.0(높은 인플레이 출루·실책률 탓에 MLB보다 3.7~4.5배 큰 억제 가치)이다. "
+                "원본 사이트 FIP7 수치는 훼손하지 않고 참고치로만 기록."
             ),
-            "hrBreakdownSource": "data/out/games/hr_breakdown.json (전체 시즌 키 합산 · 공식 기록은 2010 제외)",
+            "hrBreakdownSource": "data/out/games/hr_breakdown.json (2010 제외 · 공식 기록 기준 일치)",
         },
     }
     hb_path = OUT_GAMES / "hr_breakdown.json"
     if hb_path.exists():
         try:
             hb = json.loads(hb_path.read_text(encoding="utf-8"))
-            tot = sum(int(v.get("otf", 0)) + int(v.get("g", 0)) for v in hb.values())
-            otf = sum(int(v.get("otf", 0)) for v in hb.values())
-            g = sum(int(v.get("g", 0)) for v in hb.values())
+            tot = otf = g = 0
+            for k, v in hb.items():
+                parts = str(k).split("|")
+                if len(parts) >= 2 and parts[1] == "2010":
+                    continue
+                v_otf = int(v.get("otf", 0))
+                v_g = int(v.get("g", 0))
+                otf += v_otf
+                g += v_g
+                tot += v_otf + v_g
             if tot > 0:
+                g_share = round(g / tot, 4)
                 ctx["hrBreakdown"] = {
                     "total": tot,
                     "overTheFence": otf,
                     "ground": g,
                     "overTheFenceShare": round(otf / tot, 4),
-                    "groundShare": round(g / tot, 4),
+                    "groundShare": g_share,
                 }
+                ctx["notes"]["homeRunSplit"] = (
+                    f"박스스코어 홈런의 {g_share * 100:.1f}%가 그라운드 홈런이라 타구 과정에 수비가 개입한다 — "
+                    "일반 FIP의 '수비 무관' 가정이 약해지므로 장외 홈런(hr_breakdown.otf)만 분리해 볼 필요가 있다."
+                )
         except (OSError, ValueError):
             pass
 
-    latest_year = max(int(sk.split("|")[0]) for sk in batter_priors)
-    for sk in sorted(s for s in batter_priors if s.startswith(f"{latest_year}|")):
-        mk = markov_models.get(sk)
-        pi = batter_priors[sk].get("pi")
-        if not mk or not pi:
-            continue
+    common_strata = [
+        sk for sk in batter_priors
+        if sk in markov_models and batter_priors[sk].get("pi")
+    ]
+    if not common_strata:
+        return ctx
+    latest_year = max(int(sk.split("|")[0]) for sk in common_strata)
+    for sk in sorted(s for s in common_strata if s.startswith(f"{latest_year}|")):
+        mk = markov_models[sk]
+        pi = batter_priors[sk]["pi"]
         probs = np.array(pi, dtype=np.float64)
         probs = probs / max(float(probs.sum()), EPS)
-        v = markov_event_run_values(probs, float(mk["adv"]), float(mk["pRoe"]), float(mk.get("sbWp", 0.0)))
-        ctx["wonjuMarkovRunValueVsOut"][sk] = v
-        hr_v = v["HR"] if abs(v["HR"]) > EPS else EPS
+        adv = float(mk["adv"])
+        p_roe = float(mk["pRoe"])
+        sb_wp = float(mk.get("sbWp", 0.0))
+        v_out = markov_event_run_values(probs, adv, p_roe, sb_wp, baseline="out")
+        v_pa = markov_event_run_values(probs, adv, p_roe, sb_wp, baseline="pa")
+        ctx["wonjuMarkovRunValueVsOut"][sk] = v_out
+        ctx["wonjuWfip7Raw"][sk] = {
+            "HR": round(float(v_pa["HR"]) * 7.0, 3),
+            "BB_HBP": round(float(v_pa["BB_HBP"]) * 7.0, 3),
+            "SO": round(float(v_pa["SO"]) * 7.0, 3),
+        }
+        hr_v = v_pa["HR"] if abs(v_pa["HR"]) > EPS else EPS
+        hr7_target = 13.0 * 7.0 / 9.0
         ctx["wonjuWfip7HrMatched"][sk] = {
-            "HR": round(13.0 * 7.0 / 9.0, 3),
-            "BB_HBP": round(float(v["BB_HBP"]) / hr_v * (13.0 * 7.0 / 9.0), 3),
-            "SO": round(float(v["SO"]) / hr_v * (13.0 * 7.0 / 9.0), 3),
+            "HR": round(hr7_target, 3),
+            "BB_HBP": round(float(v_pa["BB_HBP"]) / hr_v * hr7_target, 3),
+            "SO": round(float(v_pa["SO"]) / hr_v * hr7_target, 3),
         }
     return ctx
 
@@ -757,7 +800,13 @@ def load_boxscore_stratum_rates(batters: list[dict]) -> tuple[dict[str, dict[str
 
     g_meta: dict[int, tuple[str, str]] = {}
     for fp in sorted(OUT_GAMES.glob("games_*.json")):
+        if fp.stem == "games_2010":
+            continue
         for g in json.loads(fp.read_text(encoding="utf-8")):
+            if str(g.get("season") or "") == "2010":
+                continue
+            if g.get("is_forfeit") or g.get("forfeit") or g.get("status") == "forfeit":
+                continue
             g_meta[int(g["game_idx"])] = (
                 str(g["season"]),
                 _league_family_name(str(g.get("league_norm") or g.get("league_label") or "")),
@@ -765,6 +814,8 @@ def load_boxscore_stratum_rates(batters: list[dict]) -> tuple[dict[str, dict[str
 
     fam_acc: dict[tuple[str, str], dict[str, float]] = defaultdict(lambda: defaultdict(float))
     for fp in sorted(OUT_GAMES.glob("game_bat_*.json")):
+        if fp.stem == "game_bat_2010":
+            continue
         for r in json.loads(fp.read_text(encoding="utf-8")):
             yf = g_meta.get(int(r["game_idx"]))
             if not yf:
@@ -774,6 +825,8 @@ def load_boxscore_stratum_rates(batters: list[dict]) -> tuple[dict[str, dict[str
                 d[k] += float(r.get(k) or 0)
 
     for fp in sorted(OUT_GAMES.glob("game_pit_*.json")):
+        if fp.stem == "game_pit_2010":
+            continue
         for r in json.loads(fp.read_text(encoding="utf-8")):
             yf = g_meta.get(int(r["game_idx"]))
             if not yf:
@@ -1214,12 +1267,29 @@ def build_dynasty_graph(batter_rows: list[dict], pitcher_rows: list[dict]) -> di
     return {"continuity": continuity, "edges": edge_list, "oneClubTop": one_club[:100]}
 
 
+def _atomic_write_bytes(path: Path, data: bytes) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    fd, tmp_name = tempfile.mkstemp(prefix=f".{path.name}.", suffix=".tmp", dir=str(path.parent))
+    tmp_path = Path(tmp_name)
+    try:
+        with os.fdopen(fd, "wb") as fh:
+            fh.write(data)
+            fh.flush()
+            os.fsync(fh.fileno())
+        os.replace(tmp_path, path)
+    except Exception:
+        try:
+            tmp_path.unlink(missing_ok=True)
+        except OSError:
+            pass
+        raise
+
+
 def write_pair(name: str, payload: Any) -> dict[str, Any]:
-    OUT_MATH.mkdir(parents=True, exist_ok=True)
-    PUB_MATH.mkdir(parents=True, exist_ok=True)
-    (OUT_MATH / name).write_text(json.dumps(payload, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
-    compact = (json.dumps(payload, ensure_ascii=False, separators=(",", ":")) + "\n").encode("utf-8")
-    (PUB_MATH / name).write_bytes(compact)
+    pretty = (json.dumps(payload, ensure_ascii=False, indent=2, allow_nan=False) + "\n").encode("utf-8")
+    compact = (json.dumps(payload, ensure_ascii=False, separators=(",", ":"), allow_nan=False) + "\n").encode("utf-8")
+    _atomic_write_bytes(OUT_MATH / name, pretty)
+    _atomic_write_bytes(PUB_MATH / name, compact)
     gz = gzip.compress(compact, compresslevel=9)
     return {
         "file": f"public/data/math/{name}",
@@ -1395,13 +1465,15 @@ def run_verification_gates(
     trans_pass = trans_total > 0 and trans_ok == trans_total
 
     mc_checks: dict[str, Any] = {}
-    if batter_priors:
-        latest_year = max(int(sk.split("|")[0]) for sk in batter_priors)
-        for sk in sorted(s for s in batter_priors if s.startswith(f"{latest_year}|")):
-            mk = markov_models.get(sk)
-            pi = batter_priors[sk].get("pi")
-            if not mk or not pi:
-                continue
+    common_mc = [
+        sk for sk in (batter_priors or {})
+        if sk in markov_models and (batter_priors or {})[sk].get("pi")
+    ]
+    if common_mc:
+        latest_year = max(int(sk.split("|")[0]) for sk in common_mc)
+        for sk in sorted(s for s in common_mc if s.startswith(f"{latest_year}|")):
+            mk = markov_models[sk]
+            pi = (batter_priors or {})[sk]["pi"]
             probs = np.array(pi, dtype=np.float64)
             probs = probs / max(float(probs.sum()), EPS)
             exact_half = expected_runs_7_homogeneous(probs, float(mk["adv"]), float(mk["pRoe"]), float(mk.get("sbWp", 0.0)))[0] / 7.0
@@ -1526,6 +1598,29 @@ def compute_carleton_stabilization(batters: list[dict], pitchers: list[dict]) ->
     }
 
 
+def conditional_survival_prob(km_survival: dict[int, float], t_cur: int, k_ahead: int, tail_retention: float = 0.88) -> float:
+    """Conditional survival P(T >= t_cur + k_ahead | T >= t_cur) from KM curve (1..16yr) + constant tail hazard.
+
+    Applies tail_retention**(max(0, t - 16)) symmetrically to BOTH t_cur and t_cur + k_ahead so veterans
+    past tenure 16 (e.g. 2008 debut active in 2026, t_cur=19) get the exact annual retention (0.88)
+    rather than being penalized by 0.88**(t_cur + k - 16) in a single year.
+    """
+    if k_ahead <= 0:
+        return 1.0
+    max_t = max(km_survival.keys()) if km_survival else 16
+    cap_t = min(16, max_t)
+
+    def _surv(t: int) -> float:
+        t_clamped = min(cap_t, max(1, t))
+        base = float(km_survival.get(t_clamped, km_survival.get(cap_t, 15.0))) / 100.0
+        extra = max(0, t - cap_t)
+        return max(1e-6, base) * (tail_retention ** extra)
+
+    s_now = _surv(t_cur)
+    s_fut = _surv(t_cur + k_ahead)
+    return float(min(1.0, max(0.0, s_fut / max(s_now, 1e-9))))
+
+
 def compute_career_dynamics_and_milestones(
     batters: list[dict],
     pitchers: list[dict],
@@ -1632,10 +1727,7 @@ def compute_career_dynamics_and_milestones(
     ms_forecasts: dict[str, dict[str, Any]] = {}
 
     def surv_prob(t_cur: int, k_ahead: int) -> float:
-        s_now = max(0.05, km_survival.get(min(16, max(1, t_cur)), 15.0) / 100.0)
-        s_fut = km_survival.get(min(16, max(1, t_cur + k_ahead)), 12.0) / 100.0
-        extra = max(0, (t_cur + k_ahead) - 16)
-        return min(1.0, (s_fut * (0.88 ** extra)) / s_now)
+        return conditional_survival_prob(km_survival, t_cur, k_ahead)
 
     def forecast_for_player(pid: str, cur_totals: dict[str, float], by_yr_map: dict[int, dict[str, float]], defs: list[dict]) -> dict[str, Any] | None:
         ten_info = tenure_by_pid.get(pid)
@@ -1714,7 +1806,7 @@ def compute_career_dynamics_and_milestones(
     career_dynamics = {
         "kmSurvival": km_survival,
         "deltaAging": delta_aging,
-        "rulesNote": "생년 미기재로 데뷔 연차(Tenure) 기준 · 2시즌 이상 미출전 시 종료 간주 (2025~2026 현역 우측 중도절단)",
+        "rulesNote": f"생년 미기재로 데뷔 연차(Tenure) 기준 · 2시즌 이상 미출전 시 종료 간주 ({latest_year - 1}~{latest_year} 현역 우측 중도절단)",
         "attritionNote": (
             "마일스톤 달성 확률은 Kaplan-Meier 생존곡선(연 이탈 약 11~14%) 반영 — k시즌 전 이탈 시 k-1시즌 "
             "누적 페이스로만 인정. estYears 는 이탈 미반영 페이스 기준 소요 시즌."
@@ -2006,9 +2098,14 @@ def main() -> int:
     # ---- L8: Temporal Dynasty Graph
     graph = build_dynasty_graph(batters, pitchers)
 
-    # ---- Phase 1 Verification Gates
+    # ---- Phase 1 Verification Gates (Fail-Closed: 게이트 실패 시 산출물 덮어쓰기 금지)
     gates = run_verification_gates(markov_models, batter_priors)
     fip_context = compute_fip_context(batter_priors, markov_models)
+
+    if not gates.get("allPassed"):
+        failed = {k: v for k, v in gates.items() if isinstance(v, dict) and not v.get("pass")}
+        print(f"ERROR: verification gates failed — aborting without writing outputs: {failed}")
+        return 1
 
     # ---- Save compact artifacts
     sizes = [

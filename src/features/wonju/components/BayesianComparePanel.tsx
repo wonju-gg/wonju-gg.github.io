@@ -7,6 +7,7 @@ import {
   compareBetaWithRope,
   compareGammaWithRope,
   comparePitcherFipWithRope,
+  gammaQuantile,
   jsDistance,
   oddsRatioMatchup,
   sampleBetaCurve,
@@ -295,8 +296,8 @@ export function BayesianSameRolePanel({
         cmp,
         meanA,
         meanB,
-        ci90A: [Math.max(0, meanA - 1.645 * sdA), meanA + 1.645 * sdA] as [number, number],
-        ci90B: [Math.max(0, meanB - 1.645 * sdB), meanB + 1.645 * sdB] as [number, number],
+        ci90A: [gammaQuantile(0.05, postAA / phi, postBA / phi), gammaQuantile(0.95, postAA / phi, postBA / phi)] as [number, number],
+        ci90B: [gammaQuantile(0.05, postAB / phi, postBB / phi), gammaQuantile(0.95, postAB / phi, postBB / phi)] as [number, number],
         nA: Math.round(((statsA.outs || 0) / 3) * 10) / 10,
         nB: Math.round(((statsB.outs || 0) / 3) * 10) / 10,
         unit: '이닝',
@@ -433,8 +434,14 @@ export function BayesianSameRolePanel({
       cmp,
       meanA: meanA * basisScale,
       meanB: meanB * basisScale,
-      ci90A: [Math.max(0, meanA - 1.645 * sdA) * basisScale, (meanA + 1.645 * sdA) * basisScale] as [number, number],
-      ci90B: [Math.max(0, meanB - 1.645 * sdB) * basisScale, (meanB + 1.645 * sdB) * basisScale] as [number, number],
+      ci90A: [
+        gammaQuantile(0.05, postAA / phi, postBA / phi) * basisScale,
+        gammaQuantile(0.95, postAA / phi, postBA / phi) * basisScale,
+      ] as [number, number],
+      ci90B: [
+        gammaQuantile(0.05, postAB / phi, postBB / phi) * basisScale,
+        gammaQuantile(0.95, postAB / phi, postBB / phi) * basisScale,
+      ] as [number, number],
       nA: Math.round(((statsA.outs || 0) / 3) * 10) / 10,
       nB: Math.round(((statsB.outs || 0) / 3) * 10) / 10,
       unit: '이닝',
@@ -1004,7 +1011,7 @@ export function BayesianSameRolePanel({
           • 사후분포 모형: {analysis.modelLabel} · 동급 허용 범위(ROPE) {analysis.ropeLabel} — 두 선수의 차이가 이 범위 안이면
           '사실상 동급'으로 봅니다.
         </p>
-        {compareType === 'PITCHER' && (
+        {compareType === 'PITCHER' && pitcherMetric !== 'fip' && (
           <p>
             • 과분산 보정: 실제 자책점·WHIP는 포아송 분산보다 커서(같은 투수 시즌 간 잔차 분산비 ER φ≈3.0~3.5 · WHIP φ≈2.35)
             사후분포 분산을 φ배로 키우고 베이즈 팩터는 1/φ로 감쇠해 확률을 보수적으로 봅니다 — 자책점 φ={PITCHER_ER_OVERDISPERSION_PHI} · WHIP φ={PITCHER_WHIP_OVERDISPERSION_PHI}.

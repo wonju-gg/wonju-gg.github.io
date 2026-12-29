@@ -4,6 +4,8 @@ import {
   PITCHER_WHIP_OVERDISPERSION_PHI,
   compareGammaWithRope,
   comparePitcherFipWithRope,
+  gammaQuantile,
+  gammaincP,
   oddsRatioMatchup,
 } from '../math/bayesianCompare';
 
@@ -45,6 +47,35 @@ describe('투수 비교 과분산 보정 (φ) — 3단계 수학 정확도 패�
     const r1 = compareGammaWithRope(postA, postB, postA2, postB2, 0.5, true, bfInputs, 1.0);
     const r35 = compareGammaWithRope(postA, postB, postA2, postB2, 0.5, true, bfInputs, 3.5);
     expect(r35.pAWin).toBeLessThan(r1.pAWin);
+  });
+
+  it('소표본 a/φ < 1 특이점(2008|1 층 a0=3.038, φ=3.5)에서도 pTie 유실 없이 정확히 적분한다', () => {
+    // MC 20만회 참값: pAWin ≈ 0.8104, pTie ≈ 0.0323, pBWin ≈ 0.1573
+    const res = compareGammaWithRope(3.038, 0.6, 8.038, 0.6, 0.5, true, undefined, 3.5);
+    expect(res.pAWin).toBeCloseTo(0.8104, 2);
+    expect(res.pTie).toBeCloseTo(0.0323, 2);
+    expect(res.pBWin).toBeCloseTo(0.1573, 2);
+    expect(res.pAWin + res.pTie + res.pBWin).toBeCloseTo(1, 6);
+  });
+
+  it('잘못된 φ(NaN, 0, 음수)는 안전하게 포아송(φ=1)으로 폴백한다', () => {
+    const base = compareGammaWithRope(postA, postB, postA2, postB2, 0.5, true, bfInputs, 1.0);
+    for (const bad of [NaN, 0, -2, Infinity]) {
+      const r = compareGammaWithRope(postA, postB, postA2, postB2, 0.5, true, bfInputs, bad);
+      expect(r.pAWin).toBeCloseTo(base.pAWin, 10);
+      expect(r.pTie).toBeCloseTo(base.pTie, 10);
+      expect(r.logBF10).toBeCloseTo(base.logBF10, 10);
+    }
+  });
+
+  it('gammaincP · gammaQuantile 은 a < 1 포함 전 구간에서 역함수 정확도를 유지한다', () => {
+    for (const [a, b] of [[0.868, 0.171], [2.5, 0.5], [12.0, 2.0]]) {
+      for (const q of [0.05, 0.5, 0.95]) {
+        const x = gammaQuantile(q, a, b);
+        expect(x).toBeGreaterThan(0);
+        expect(gammaincP(a, b * x)).toBeCloseTo(q, 6);
+      }
+    }
   });
 
   it('φ>1 이면 확인한 차이의 확률은 줄고 양쪽 확률이 0.5 쪽으로 완화된다', () => {

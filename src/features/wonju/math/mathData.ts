@@ -21,7 +21,14 @@ export interface MarkovStratum {
 }
 
 export interface MathPriorsData {
-  meta: { generatedAt: string; latestYear: number; outcomes: string[] };
+  meta: {
+    generatedAt: string;
+    latestYear: number;
+    outcomes: string[];
+    huberDelta?: number;
+    overdispersionPhi?: { er: number; whip: number };
+    modelNotes?: Record<string, string>;
+  };
   batterPriors: Record<
     string,
     { dirAlpha: number[]; pi: number[]; avgBeta: [number, number]; obpBeta: [number, number]; nPlayers: number }
@@ -52,8 +59,10 @@ export interface MathPriorsData {
   /** 원주형 FIP7 참고 문맥 — 그라운드 홈런 비중 한계 + 마르코프 기반 wFIP7 계수 비교치 (참고용). */
   fipContext?: {
     hrBreakdown?: { total: number; overTheFence: number; ground: number; overTheFenceShare: number; groundShare: number } | null;
+    mlbFip9Coeffs?: { HR: number; BB_HBP: number; SO: number };
     mlbFip7Coeffs?: { HR: number; BB_HBP: number; SO: number };
-    wonjuMarkovRunValueVsOut?: Record<string, { HR: number; BB_HBP: number; SO: number }>;
+    wonjuMarkovRunValueVsOut?: Record<string, { HR: number; BB_HBP: number; SO: number; '1B'?: number; '2B'?: number; '3B'?: number }>;
+    wonjuWfip7Raw?: Record<string, { HR: number; BB_HBP: number; SO: number }>;
     wonjuWfip7HrMatched?: Record<string, { HR: number; BB_HBP: number; SO: number }>;
     notes?: Record<string, string>;
   };

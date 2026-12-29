@@ -79,3 +79,20 @@ jobs:
               exit 1
               ;;
           esac
+
+      - name: Notify Telegram on push batch failure
+        if: failure()
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          RUN_MODE: ${{ github.event_name == 'schedule' && 'live' || github.event.inputs.mode }}
+        run: |
+          if [ -n "$TELEGRAM_BOT_TOKEN" ] && [ -n "$TELEGRAM_CHAT_ID" ]; then
+            MSG="🚨 [WONJU.GG] 웹 푸시 배치 실패!
+          - 모드: ${RUN_MODE}
+          - 로그: $RUN_URL"
+            curl -sS --max-time 10 -X POST "https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/sendMessage" \
+              -d "chat_id=${TELEGRAM_CHAT_ID}" \
+              --data-urlencode "text=${MSG}" || true
+          fi

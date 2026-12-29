@@ -42,7 +42,7 @@ import { LeagueBadge, ScheduleGameCard, TeamEmblem, WeatherCell, type GameWeathe
 //   · 구장은 현재 운영 중인 태장 2~4구장만 (텍스트 표기 · 태장 1구장 없음)
 //   · 원주 태장동 날씨: Open-Meteo 16일 예보를 예정 경기 시작 시각에 맞춰 표시
 //   · 팀 로고: 게임원 공식 로고 자체 저장(/emblems) — 없으면 이니셜 원형 배지
-//   · 실제 일정 데이터가 없으면 '2027 시즌 경기일정 공지 대기 중' 빈 상태만 보여준다
+//   · 실제 일정 데이터가 없으면 '2027 시즌 경기일정 대기 중' 1줄 빈 상태만 보여준다
 //   · 예정|결과 토글 · 게임원 상세 링크 · 결과 카드 저장 버튼 없음
 // ============================================================================
 
@@ -145,16 +145,6 @@ export default function ScheduleView({ onOpenMyTeams }: { onOpenMyTeams?: () => 
     return sample ? toWeatherSnapshot(sample) : 'none';
   };
 
-  const updatedLabel = useMemo(() => {
-    if (!data?.updatedAt) return null;
-    const t = Date.parse(data.updatedAt);
-    if (!Number.isFinite(t)) return null;
-    const kst = new Date(t + 9 * 60 * 60 * 1000);
-    return `${kst.getUTCFullYear()}. ${String(kst.getUTCMonth() + 1).padStart(2, '0')}. ${String(
-      kst.getUTCDate()
-    ).padStart(2, '0')}.`;
-  }, [data]);
-
   return (
     <>
       {/* 상단 배너: 원주 태장동 하늘 4단계(새벽·낮·노을·밤) + 비 빗줄기 — 슬림(모바일 ~110px · PC ~140px) */}
@@ -229,11 +219,8 @@ export default function ScheduleView({ onOpenMyTeams }: { onOpenMyTeams?: () => 
               <CalendarDays className="w-6 h-6 text-gold-soft" aria-hidden="true" />
             </div>
             <h2 className="text-lg sm:text-xl font-extrabold text-white tracking-tight">
-              2027 시즌 경기일정 공지 대기 중
+              2027 시즌 경기일정 대기 중
             </h2>
-            <p className="text-xs sm:text-sm text-ink-2 max-w-md mx-auto leading-relaxed">
-              2027 시즌 공식 경기일정이 공지되면 이 화면에 자동으로 표시됩니다. 일정이 등록되기 전까지는 실제 경기가 표시되지 않습니다.
-            </p>
           </section>
         ) : (
           <>
@@ -442,24 +429,6 @@ export default function ScheduleView({ onOpenMyTeams }: { onOpenMyTeams?: () => 
             )}
           </>
         )}
-
-        {/* 하단 안내 */}
-        <section className="bg-card/60 border border-line/60 rounded-2xl px-3.5 py-3 text-[11px] text-ink-3 leading-relaxed">
-          <p className="flex flex-wrap items-center gap-x-2 gap-y-1">
-            <span>
-              매주 월요일 아침 자동 점검으로 2027 시즌 공식 일정과 경기 결과를 반영합니다.{' '}
-              {/* `구장·시간이` 는 한 덩어리(nowrap) — 줄이 바뀌어 `구장·` 처럼 `·` 가 줄 끝에 매달리지 않는다 */}
-              <span className="whitespace-nowrap">구장·시간이</span> 변경되면 공식 공지가 기준이며, 날씨는 Open-Meteo 16일 예보 기준입니다.
-            </span>
-            <span className="whitespace-nowrap">수훈 타자는 자체 산정입니다.</span>
-            {updatedLabel && (
-              <span className="text-ink-3 whitespace-nowrap">
-                <span aria-hidden="true" className="hidden sm:inline">· </span>
-                최근 반영 {updatedLabel}
-              </span>
-            )}
-          </p>
-        </section>
       </main>
     </>
   );

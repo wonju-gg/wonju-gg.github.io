@@ -382,3 +382,37 @@ describe('금지 UI 회귀 방지 — 단일 타임라인', () => {
     expect(source).not.toContain('태장1구장');
   });
 });
+
+describe('경기일정 안내 문구 다이어트 — 비시즌 1줄 대기 · 하단 안내 제거', () => {
+  const modules = import.meta.glob('../components/ScheduleView.tsx', {
+    query: '?raw',
+    import: 'default',
+    eager: true
+  }) as Record<string, string>;
+  const stripComments = (text: string) =>
+    text.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:])\/\/.*$/gm, '$1');
+  const source = Object.values(modules).map(stripComments).join('\n');
+
+  it('빈 상태는 2027 시즌 경기일정 대기 중 1줄만 (긴 설명 캡션 없음)', () => {
+    expect(source).toContain('2027 시즌 경기일정 대기 중');
+    expect(source).not.toContain('2027 시즌 경기일정 공지 대기 중');
+    expect(source).not.toContain('공식 경기일정이 공지되면');
+    expect(source).not.toContain('자동으로 표시됩니다');
+    expect(source).not.toContain('실제 경기가 표시되지 않습니다');
+  });
+
+  it('하단 안내 섹션(자동 점검·공식 공지 기준·Open-Meteo 기준·수훈 자체 산정·최근 반영)이 없다', () => {
+    expect(source).not.toContain('매주 월요일 아침');
+    expect(source).not.toContain('공식 공지가 기준');
+    expect(source).not.toContain('Open-Meteo 16일 예보 기준');
+    expect(source).not.toContain('자체 산정입니다');
+    expect(source).not.toContain('최근 반영');
+    expect(source).not.toContain('updatedLabel');
+  });
+
+  it('일정 카드·북원|영서 2탭·내 팀 다음 경기 로직은 그대로 유지된다', () => {
+    expect(source).toContain('SCHEDULE_LEAGUE_TABS');
+    expect(source).toContain('schedule-my-team-card');
+    expect(source).toContain('ScheduleGameCard');
+  });
+});

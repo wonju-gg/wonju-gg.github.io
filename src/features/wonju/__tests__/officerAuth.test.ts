@@ -45,6 +45,7 @@ import {
   OFFICER_SUBMIT_ERROR_MESSAGE,
   OFFICER_APPLICATION_STATUSES,
   OfficerAuthError,
+  addOfficerTeamToMyTeams,
   buildKakaoLoginUrl,
   canOfferOfficerPush,
   clearKakaoSession,
@@ -65,10 +66,13 @@ import {
   normalizeOfficerApplication,
   normalizePushSubscription,
   officerBadgeText,
+  officerMyTeamAutoAddedNote,
   officerStatusText,
   parseApplyParam,
   parseAuthHash,
+  pickOfficerDefaultMyTeam,
   readCurrentPushSubscription,
+  resolveOfficerInitialTeam,
   resolveOfficerTeamId,
   saveKakaoSession,
   sortApplicationsForAdmin,
@@ -76,6 +80,7 @@ import {
   type KakaoSession,
   type OfficerApplication
 } from '../officerAuth';
+import { MY_TEAMS_KEY, getMyTeams, setMyTeams, type MyTeam } from '../myTeams';
 
 // ── 공통 헬퍼 ────────────────────────────────────────────────────────────────
 
@@ -1837,5 +1842,196 @@ describe('OfficerApplyModal — 앱 복귀 자동 새로고침·`↻ 새로고�
     expect(comp).toContain('officer-my-app-reapply-${app.id}');
     expect(comp).toContain('createPortal(teamSheet, document.body)');
     expect(comp).toContain('data-testid="officer-push-ready"');
+  });
+});
+
+// ── 12) `★ 내 팀` ↔ 권한 신청 양방향 자동 연동 ──────────────────────────────
+
+describe('★ 내 팀 ↔ 권한 신청 — 기본값 자동 선택 · 신청 성공 시 자동 등록 (순수 헬퍼)', () => {
+  const WOLVES: MyTeam = { clubId: '3085', name: 'WOLVES', league: '북원' };
+  const NOBLESSE: MyTeam = { clubId: '39876', name: '노블레스', league: '북원' };
+  const DODGERS: MyTeam = { clubId: '37461', name: '원주다저스', league: '영서' };
+
+  it('pickOfficerDefaultMyTeam — 북원 우선 · 없으면 영서 · 내 팀 없으면 null', () => {
+    expect(pickOfficerDefaultMyTeam([])).toBeNull();
+    expect(pickOfficerDefaultMyTeam(null)).toBeNull();
+    expect(pickOfficerDefaultMyTeam(undefined)).toBeNull();
+    expect(pickOfficerDefaultMyTeam([{ name: '   ', league: '북원' }])).toBeNull();
+    // 영서 1팀만 있으면 영서가 기본값
+    expect(pickOfficerDefaultMyTeam([DODGERS])?.name).toBe('원주다저스');
+    // 영서가 먼저 저장돼 있어도 북원이 있으면 북원 우선
+    expect(pickOfficerDefaultMyTeam([DODGERS, WOLVES])?.name).toBe('WOLVES');
+    // 북원끼리는 먼저 저장된 팀
+    expect(pickOfficerDefaultMyTeam([WOLVES, NOBLESSE])?.name).toBe('WOLVES');
+    // 리그를 알 수 없는 옛 항목('')은 북원으로 본다
+    expect(pickOfficerDefaultMyTeam([{ clubId: '', name: 'WOLVES', league: '' }])?.name).toBe('WOLVES');
+  });
+
+  it('resolveOfficerInitialTeam — 내 팀 있음 → 기본값 자동 선택(팀 목록과 club_id·이름 맞춤)', () => {
+    // 내 팀 없음 → 기본값 없음
+    expect(resolveOfficerInitialTeam([], [WOLVES])).toBeNull();
+    expect(resolveOfficerInitialTeam(null, [WOLVES])).toBeNull();
+    // 팀 목록이 비어 있어도 내 팀 이름 그대로 기본값
+    expect(resolveOfficerInitialTeam([WOLVES], [])).toEqual({ name: 'WOLVES', league: '북원' });
+    // 영서 내 팀만 있으면 영서가 기본값
+    expect(resolveOfficerInitialTeam([DODGERS], [WOLVES, DODGERS])).toEqual({
+      name: '원주다저스',
+      league: '영서'
+    });
+    // 북원·영서 둘 다 있으면 북원 우선
+    expect(resolveOfficerInitialTeam([DODGERS, WOLVES], [WOLVES, DODGERS])).toEqual({
+      name: 'WOLVES',
+      league: '북원'
+    });
+    // 내 팀 이름 표기가 달라도 club_id 가 같으면 팀 목록의 이름·리그로 맞춘다
+    expect(
+      resolveOfficerInitialTeam(
+        [{ clubId: '39876', name: '노블레스 옛이름', league: '' }],
+        [{ name: '노블레스', clubId: '39876', league: '북원' }]
+      )
+    ).toEqual({ name: '노블레스', league: '북원' });
+    // club_id 가 없으면 정규화 팀명으로 맞춘다
+    expect(
+      resolveOfficerInitialTeam(
+        [{ clubId: '', name: 'wolves', league: '' }],
+        [{ name: 'WOLVES', clubId: '3085', league: '북원' }]
+      )
+    ).toEqual({ name: 'WOLVES', league: '북원' });
+  });
+
+  it('addOfficerTeamToMyTeams — 내 팀 없음 → 신청 성공한 팀 자동 추가', () => {
+    const res = addOfficerTeamToMyTeams([], {
+      clubId: '39876',
+      name: '노블레스',
+      league: '북원',
+      src: '/emblems/39876.webp'
+    });
+    expect(res.added).toBe(true);
+    expect(res.teams).toEqual([
+      { clubId: '39876', name: '노블레스', league: '북원', src: '/emblems/39876.webp' }
+    ]);
+    // 잘못된 입력 — 추가 없음
+    expect(addOfficerTeamToMyTeams(null, { name: '  ' }).added).toBe(false);
+  });
+
+  it('addOfficerTeamToMyTeams — 다른 리그 내 팀은 유지하고 해당 리그 슬롯에 추가', () => {
+    const res = addOfficerTeamToMyTeams([DODGERS], {
+      clubId: '3085',
+      name: 'WOLVES',
+      league: '북원'
+    });
+    expect(res.added).toBe(true);
+    expect(res.teams.map((t) => t.name).sort()).toEqual(['WOLVES', '원주다저스'].sort());
+    expect(res.teams.find((t) => t.name === '원주다저스')).toEqual(DODGERS);
+    expect(res.teams.find((t) => t.name === 'WOLVES')).toEqual({
+      clubId: '3085',
+      name: 'WOLVES',
+      league: '북원'
+    });
+  });
+
+  it('addOfficerTeamToMyTeams — 같은 리그의 기존 다른 팀은 그 슬롯에서 교체 · 다른 리그는 유지', () => {
+    const res = addOfficerTeamToMyTeams([WOLVES, DODGERS], {
+      clubId: '39876',
+      name: '노블레스',
+      league: '북원'
+    });
+    expect(res.added).toBe(true);
+    expect(res.teams.map((t) => t.name).sort()).toEqual(['노블레스', '원주다저스'].sort());
+    expect(res.teams.find((t) => t.name === '원주다저스')).toEqual(DODGERS);
+  });
+
+  it('addOfficerTeamToMyTeams — 이미 있는 팀이면 무변경(중복 방지) · 원본 불변', () => {
+    const current: MyTeam[] = [WOLVES, DODGERS];
+    const snapshot = JSON.stringify(current);
+    const same = addOfficerTeamToMyTeams(current, { clubId: '3085', name: 'WOLVES', league: '북원' });
+    expect(same.added).toBe(false);
+    expect(same.teams).toEqual(current);
+    // club_id 가 다르게 비어도 정규화 팀명이 같으면 같은 팀
+    const byName = addOfficerTeamToMyTeams(current, { clubId: '', name: 'wolves', league: '북원' });
+    expect(byName.added).toBe(false);
+    expect(byName.teams).toEqual(current);
+    expect(JSON.stringify(current)).toBe(snapshot);
+  });
+
+  it('officerMyTeamAutoAddedNote — `★ 내 팀에도 {팀명}이(가) 자동으로 등록됐어요.`', () => {
+    expect(officerMyTeamAutoAddedNote('노블레스')).toBe(
+      '★ 내 팀에도 노블레스이(가) 자동으로 등록됐어요.'
+    );
+    expect(officerMyTeamAutoAddedNote(' WOLVES ')).toBe(
+      '★ 내 팀에도 WOLVES이(가) 자동으로 등록됐어요.'
+    );
+  });
+
+  it('저장소 통합 — getMyTeams → addOfficerTeamToMyTeams → setMyTeams(wgg_my_teams_v1) 왕복', () => {
+    const store = new MemoryStorage();
+    setMyTeams([DODGERS], store);
+    const result = addOfficerTeamToMyTeams(getMyTeams(store), {
+      clubId: '39876',
+      name: '노블레스',
+      league: '북원'
+    });
+    expect(result.added).toBe(true);
+    setMyTeams(result.teams, store);
+    const saved = JSON.parse(store.getItem(MY_TEAMS_KEY) as string) as MyTeam[];
+    expect(saved.map((t) => t.name).sort()).toEqual(['노블레스', '원주다저스'].sort());
+    // 다시 신청해도 중복 추가 없음
+    expect(
+      addOfficerTeamToMyTeams(getMyTeams(store), {
+        clubId: '39876',
+        name: '노블레스',
+        league: '북원'
+      }).added
+    ).toBe(false);
+  });
+});
+
+describe('OfficerApplyModal — `★ 내 팀` ↔ 권한 신청 양방향 자동 연동 소스 가드', () => {
+  const comp = readFileSync('src/features/wonju/components/OfficerApplyModal.tsx', 'utf8');
+
+  it('모달을 열 때 `★ 내 팀`(wgg_my_teams_v1)을 읽어 기본값 1회 세팅 · 사용자가 바꾸면 유지', () => {
+    expect(comp).toContain("import { getMyTeams, setMyTeams, type MyTeam } from '../myTeams';");
+    expect(comp).toContain('const initial = resolveOfficerInitialTeam(myTeams, sortedTeams);');
+    expect(comp).toContain('const myTeams = getMyTeams();');
+    expect(comp).toContain('autoMyTeamsRef.current = initial ? myTeams : null;');
+    expect(comp).toContain('userPickedTeamRef.current = false;');
+    expect(comp).toContain('setTeamName(initial ? initial.name : \'\');');
+    expect(comp).toContain("setLeagueTab(initial ? initial.league : '북원');");
+    // 모달 오픈([open]) 시 1회 초기화 — 렌더마다 덮어쓰지 않는다
+    const openEff = comp.slice(comp.indexOf('if (!open) return;\n    const myTeams = getMyTeams();'));
+    expect(openEff).toContain('}, [open]);');
+    // 사용자가 직접 팀을 고르면 userPickedTeamRef = true → 자동 기본값 재적용 없음
+    const chooseIdx = comp.indexOf('const chooseTeam = useCallback(');
+    expect(comp.slice(chooseIdx, chooseIdx + 320)).toContain('userPickedTeamRef.current = true;');
+    expect(comp).toContain('if (!open || userPickedTeamRef.current) return;');
+    // 팀 목록이 늦게 준비되면 club_id·정규화 팀명으로 맞춘다
+    expect(comp).toContain('}, [open, sortedTeams]);');
+  });
+
+  it('신청 성공(ok) 시에만 `★ 내 팀` 자동 저장 · 새로 등록됐을 때만 조용한 1줄', () => {
+    // 성공 분기 안에서 addOfficerTeamToMyTeams(getMyTeams(), …) → added 일 때만 setMyTeams
+    const okIdx = comp.indexOf('if (res.ok) {');
+    const elseIdx = comp.indexOf('} else {\n        if (res.code === \'unauthorized\')', okIdx);
+    expect(okIdx).toBeGreaterThan(-1);
+    expect(elseIdx).toBeGreaterThan(okIdx);
+    const okBody = comp.slice(okIdx, elseIdx);
+    expect(okBody).toContain('addOfficerTeamToMyTeams(getMyTeams(), {');
+    expect(okBody).toContain('clubId: selectedTeam?.clubId || teamId,');
+    expect(okBody).toContain('name: teamName,');
+    expect(okBody).toContain('league: selectedTeam ? leagueOfTeam(selectedTeam) : leagueTab,');
+    expect(okBody).toContain('if (added) {');
+    expect(okBody).toContain('setMyTeams(nextMyTeams);');
+    expect(okBody).toContain('setMyTeamNote(officerMyTeamAutoAddedNote(teamName));');
+    // 자동 저장은 성공 안내 아래 조용한 1줄 — 성공(ok)이고 새로 등록됐을 때만
+    expect(comp).toContain('{submitMessage?.kind === \'ok\' && myTeamNote && (');
+    expect(comp).toContain('data-testid="officer-my-team-auto-note"');
+    expect(comp.indexOf('data-testid="officer-my-team-auto-note"')).toBeGreaterThan(
+      comp.indexOf('data-testid="officer-submit-message"')
+    );
+    expect(comp.indexOf('data-testid="officer-my-team-auto-note"')).toBeLessThan(
+      comp.indexOf('{/* 신청 결과 알림 상태 1줄')
+    );
+    // 실패 분기에는 자동 저장 없음
+    expect(okBody).not.toContain('submitMessage.kind = \'error\'');
   });
 });

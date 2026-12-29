@@ -28,6 +28,7 @@ import {
   OFFICER_ROLES,
   OFFICER_ROLE_LABELS,
   OFFICER_SESSION_EVENT,
+  addOfficerTeamToMyTeams,
   buildKakaoLoginUrl,
   clearKakaoSession,
   deleteOfficerApplication,
@@ -38,18 +39,21 @@ import {
   loadKakaoSession,
   canOfferOfficerPush,
   officerBadgeText,
+  officerMyTeamAutoAddedNote,
   officerStatusText,
   readCurrentPushSubscription,
+  resolveOfficerInitialTeam,
   resolveOfficerTeamId,
   submitOfficerApplication,
   type KakaoSession,
   type OfficerApplication,
   type OfficerRole
 } from '../officerAuth';
+import { getMyTeams, setMyTeams, type MyTeam } from '../myTeams';
 import { ensurePushSubscription } from '../webPush';
 import { getEmblemManifest } from '../dataClient';
 import { sortTeamsForSelect, type RosterTeam } from '../adminLineup';
-import type { EmblemManifest } from '../schedule';
+import { resolveEmblemSrc, type EmblemManifest } from '../schedule';
 import { useDialogA11y } from './Shared';
 
 // ============================================================================
@@ -117,6 +121,12 @@ export default function OfficerApplyModal({ open, teams, onClose }: OfficerApply
     text: string;
   } | null>(null);
   const [lineupNote, setLineupNote] = useState(false);
+  // `★ 내 팀` → 권한 신청 기본값 자동 세팅 · 신청 성공 → `★ 내 팀` 자동 등록 1줄 안내
+  const [myTeamNote, setMyTeamNote] = useState<string | null>(null);
+  // 이번에 연 모달에서 `★ 내 팀` 기본값으로 채운 팀 — 팀 목록이 늦게 와도 이어서 맞춘다
+  const autoMyTeamsRef = useRef<MyTeam[] | null>(null);
+  // 사용자가 직접 팀을 바꾼 뒤에는 자동 기본값으로 덮어쓰지 않는다
+  const userPickedTeamRef = useRef(false);
   const [manifest, setManifest] = useState<EmblemManifest | null>(null);
   // 신청자 기기 Web Push 구독 — 있으면 신청 본문 push_subscription 에 함께 저장된다.
   const [pushSub, setPushSub] = useState<Record<string, unknown> | null>(null);
@@ -179,14 +189,21 @@ export default function OfficerApplyModal({ open, teams, onClose }: OfficerApply
   }, []);
 
   // 열릴 때마다 폼을 비우고 저장된 카카오 세션을 다시 읽는다.
+  // `★ 내 팀`(wgg_my_teams_v1)이 저장돼 있으면 첫 팀(북원 우선, 없으면 영서)을 팀 선택 기본값으로 1회 세팅한다.
+  // · 모달이 열린 뒤 사용자가 직접 팀을 바꾼 선택은 그대로 유지된다(렌더마다 덮어쓰지 않음).
   useEffect(() => {
     if (!open) return;
-    setTeamName('');
+    const myTeams = getMyTeams();
+    const initial = resolveOfficerInitialTeam(myTeams, sortedTeams);
+    autoMyTeamsRef.current = initial ? myTeams : null;
+    userPickedTeamRef.current = false;
+    setTeamName(initial ? initial.name : '');
     setPickerOpen(false);
-    setLeagueTab('북원');
+    setLeagueTab(initial ? initial.league : '북원');
     setRole('');
     setApplicantName('');
     setSubmitMessage(null);
+    setMyTeamNote(null);
     setLineupNote(false);
     setAppsError(null);
     setDeleteError(null);
@@ -195,6 +212,19 @@ export default function OfficerApplyModal({ open, teams, onClose }: OfficerApply
     setPushMessage(null);
     setPushEnabling(false);
   }, [open]);
+
+  // `★ 내 팀` 기본값이 팀 목록보다 먼저 읽혔거나 이름 표기가 조금 다르면, 팀 목록이 준비됐을 때
+  // club_id(또는 정규화 팀명)로 같은 팀을 찾아 실제 목록의 이름·리그로 맞춘다.
+  // · 사용자가 직접 고른 뒤에는 건드리지 않는다.
+  useEffect(() => {
+    if (!open || userPickedTeamRef.current) return;
+    const myTeams = autoMyTeamsRef.current;
+    if (!myTeams) return;
+    const initial = resolveOfficerInitialTeam(myTeams, sortedTeams);
+    if (!initial) return;
+    setTeamName((prev) => (prev === initial.name ? prev : initial.name));
+    setLeagueTab(initial.league);
+  }, [open, sortedTeams]);
 
   const openPicker = useCallback(() => {
     setLeagueTab(leagueOfTeam(sortedTeams.find((t) => t.name === teamName) ?? null));
@@ -207,8 +237,10 @@ export default function OfficerApplyModal({ open, teams, onClose }: OfficerApply
   }, []);
 
   const chooseTeam = useCallback((team: RosterTeam) => {
+    userPickedTeamRef.current = true;
     setTeamName(team.name);
     setSubmitMessage(null);
+    setMyTeamNote(null);
     setPickerOpen(false);
     pickerTriggerRef.current?.focus({ preventScroll: true });
   }, []);
@@ -404,7 +436,10 @@ export default function OfficerApplyModal({ open, teams, onClose }: OfficerApply
     setRole('');
     setApplicantName('');
     setSubmitMessage(null);
+    setMyTeamNote(null);
     setLineupNote(false);
+    autoMyTeamsRef.current = null;
+    userPickedTeamRef.current = false;
   }, []);
 
   const handleSubmit = useCallback(async () => {
@@ -446,6 +481,21 @@ export default function OfficerApplyModal({ open, teams, onClose }: OfficerApply
           void loadMyApplications(active);
         }
         dispatchOfficerChanged();
+        // ── `권한 신청` → `★ 내 팀` 자동 저장 ──
+        // 신청한 팀이 내 팀에 아직 없으면 해당 리그 슬롯에 자동 추가한다(다른 리그 내 팀은 유지 · 중복 0).
+        const { teams: nextMyTeams, added } = addOfficerTeamToMyTeams(getMyTeams(), {
+          // teamId 는 신청 행의 team_id 와 같은 값 — 게임원 club_id(매니페스트에서 해석)
+          clubId: selectedTeam?.clubId || teamId,
+          name: teamName,
+          league: selectedTeam ? leagueOfTeam(selectedTeam) : leagueTab,
+          src: resolveEmblemSrc(manifest, teamName, selectedTeam?.clubId || teamId)
+        });
+        if (added) {
+          setMyTeams(nextMyTeams);
+          setMyTeamNote(officerMyTeamAutoAddedNote(teamName));
+        } else {
+          setMyTeamNote(null);
+        }
       } else {
         if (res.code === 'unauthorized') {
           clearKakaoSession();
@@ -464,6 +514,7 @@ export default function OfficerApplyModal({ open, teams, onClose }: OfficerApply
     manifest,
     role,
     applicantName,
+    leagueTab,
     loadMyApplications
   ]);
 
@@ -1006,6 +1057,15 @@ export default function OfficerApplyModal({ open, teams, onClose }: OfficerApply
                     }`}
                   >
                     {submitMessage.text}
+                  </p>
+                )}
+                {/* 신청 성공 → `★ 내 팀` 자동 등록이 새로 일어났을 때만 조용한 1줄 */}
+                {submitMessage?.kind === 'ok' && myTeamNote && (
+                  <p
+                    data-testid="officer-my-team-auto-note"
+                    className="px-1 text-[12.5px] leading-relaxed font-bold text-ink-2"
+                  >
+                    {myTeamNote}
                   </p>
                 )}
 

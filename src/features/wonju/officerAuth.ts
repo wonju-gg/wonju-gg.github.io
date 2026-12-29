@@ -16,6 +16,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { normalizePathname } from './urlParams';
 import { normalizeTeamKey, type EmblemManifest } from './schedule';
+import { normalizeMyTeams, pickMyTeamInList, sameTeam, type MyTeam } from './myTeams';
 import { isKakaoTalkInApp } from './kakaoInApp';
 import { getPushSetupState } from './webPush';
 
@@ -359,6 +360,76 @@ export function resolveOfficerTeamId(
     if (matched) return matched;
   }
   return key;
+}
+
+// ── `★ 내 팀` ↔ 권한 신청 양방향 자동 연동 (순수 헬퍼) ────────────────────────
+
+/**
+ * `★ 내 팀` 목록에서 권한 신청 폼의 기본 팀으로 고를 1팀.
+ *   · 북원 우선, 없으면 영서(등록 순서 유지) — 리그를 알 수 없는 옛 항목('')은 북원으로 본다.
+ *   · 내 팀이 없거나 이름이 비어 있으면 null.
+ */
+export function pickOfficerDefaultMyTeam<T extends { name?: string; league?: string }>(
+  myTeams: readonly T[] | null | undefined
+): T | null {
+  const list = Array.isArray(myTeams)
+    ? myTeams.filter((t) => t && String(t.name ?? '').trim())
+    : [];
+  if (list.length === 0) return null;
+  return list.find((t) => t.league !== '영서') ?? list[0];
+}
+
+/**
+ * 권한 신청 모달을 열었을 때의 팀 선택 기본값 — `★ 내 팀`에서 고른 1팀을 팀 목록(있으면)과 맞춘다.
+ *   · 팀 목록에 같은 팀(club_id 우선, 없으면 정규화 팀명)이 있으면 그 목록의 이름·리그를 쓴다.
+ *   · 팀 목록이 아직 비어 있거나 없으면 내 팀에 저장된 이름·리그를 그대로 쓴다(리그 ''는 북원).
+ *   · 내 팀이 없으면 null → 기본값 없음(사용자가 직접 팀을 고른다).
+ */
+export function resolveOfficerInitialTeam(
+  myTeams: readonly MyTeam[] | null | undefined,
+  rosterTeams?: readonly { name: string; clubId?: string; league?: string }[] | null | undefined
+): { name: string; league: '북원' | '영서' } | null {
+  const def = pickOfficerDefaultMyTeam(myTeams);
+  if (!def) return null;
+  const list = Array.isArray(rosterTeams)
+    ? rosterTeams.filter((t) => t && String(t.name ?? '').trim())
+    : [];
+  const cid = String(def.clubId ?? '').trim();
+  const key = normalizeTeamKey(def.name);
+  const byClub = cid ? list.find((t) => String(t.clubId ?? '').trim() === cid) : null;
+  const byName = key ? list.find((t) => normalizeTeamKey(t.name) === key) : null;
+  const match = byClub ?? byName ?? null;
+  return {
+    name: match ? String(match.name).trim() : String(def.name ?? '').trim(),
+    league: (match ? match.league : def.league) === '영서' ? '영서' : '북원'
+  };
+}
+
+/** 권한 신청 성공으로 `★ 내 팀`에 자동 등록됐을 때 조용히 보여 주는 1줄 */
+export function officerMyTeamAutoAddedNote(teamName: string): string {
+  return `★ 내 팀에도 ${String(teamName ?? '').trim()}이(가) 자동으로 등록됐어요.`;
+}
+
+/**
+ * 권한 신청 성공 팀을 `★ 내 팀` 목록에 반영한 결과(순수 함수).
+ *   · 이미 같은 팀(club_id 또는 정규화 팀명)이 있으면 무변경 · added: false (중복 방지)
+ *   · 없으면 해당 리그 슬롯에 추가 — 같은 리그의 기존 다른 팀은 그 슬롯에서 교체,
+ *     다른 리그 내 팀은 절대 지우거나 덮어쓰지 않는다(최대 북원 1 + 영서 1).
+ */
+export function addOfficerTeamToMyTeams(
+  current: readonly MyTeam[] | null | undefined,
+  applied: { clubId?: string; name?: string; league?: string; src?: string | null }
+): { teams: MyTeam[]; added: boolean } {
+  const base = normalizeMyTeams(Array.isArray(current) ? current : []);
+  const name = String(applied?.name ?? '').trim();
+  if (!name) return { teams: base, added: false };
+  const clubId = String(applied?.clubId ?? '').trim();
+  const league = applied?.league === '영서' ? '영서' : applied?.league === '북원' ? '북원' : '';
+  const candidate: MyTeam = { clubId, name, league };
+  const src = typeof applied?.src === 'string' ? applied.src.trim() : '';
+  if (src) candidate.src = src;
+  if (base.some((t) => sameTeam(t, candidate))) return { teams: base, added: false };
+  return { teams: pickMyTeamInList(base, candidate), added: true };
 }
 
 /** Supabase row → OfficerApplication (형식이 깨지면 null) */

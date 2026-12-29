@@ -6,7 +6,14 @@
 //   · 화면 노출은 반드시 관리자 세션이 확인된 상태에서만(isAdminLineupVisible).
 // ============================================================================
 
-import { formatScheduleDateKo, todayKstIso } from './schedule';
+import {
+  compareGames,
+  formatScheduleDateKo,
+  normalizeTeamKey,
+  stadiumLabel,
+  todayKstIso,
+  type ScheduleGame
+} from './schedule';
 
 export const ADMIN_LINEUP_STORAGE_KEY = 'wgg_lineup_draft_v1';
 export const LINEUP_SPOT_COUNT = 9;
@@ -74,6 +81,10 @@ export type LineupDraft = {
   scheduleAt: string;
   /** 「나로 볼 선수」 미리보기 대상 */
   previewPlayer: string;
+  /** 경기일정 자동 매칭 상대팀 (빈 문자열이면 자동 매칭 없음) */
+  matchOpponent: string;
+  /** 사용자가 「수동 수정」을 눌러 자동 매칭을 끈 상태 */
+  manualOverride: boolean;
 };
 
 export type DraftStorage =
@@ -109,7 +120,9 @@ export function createEmptyLineupDraft(todayIso: string = todayKstIso()): Lineup
     slots: createEmptySlots(),
     sendMode: 'now',
     scheduleAt: '',
-    previewPlayer: ''
+    previewPlayer: '',
+    matchOpponent: '',
+    manualOverride: false
   };
 }
 
@@ -157,7 +170,9 @@ export function normalizeLineupDraft(raw: unknown, todayIso: string = todayKstIs
     slots,
     sendMode,
     scheduleAt,
-    previewPlayer: str(r.previewPlayer).slice(0, 30)
+    previewPlayer: str(r.previewPlayer).slice(0, 30),
+    matchOpponent: str(r.matchOpponent).slice(0, 40),
+    manualOverride: r.manualOverride === true
   };
 }
 
@@ -214,6 +229,155 @@ export function swapLineupSlot(slots: LineupSlot[], index: number, direction: -1
 
 export function updateLineupSlot(slots: LineupSlot[], index: number, patch: Partial<LineupSlot>): LineupSlot[] {
   return slots.map((s, i) => (i === index ? { ...s, ...patch } : s));
+}
+
+// ── 선택 시트 중복 숨김 — 다른 타순에 이미 선택된 포지션·팀원은 아예 노출하지 않는다 ──
+
+/**
+ * 포지션 선택 시트에 노출할 포지션 — 다른 타순(현재 행 제외)에 이미 선택된 포지션은 제외.
+ * 현재 행 자신이 선택 중인 포지션은 선택 표시를 유지하기 위해 남긴다.
+ */
+export function filterAvailablePositions(
+  positions: readonly LineupPosition[],
+  slots: LineupSlot[],
+  currentIndex: number
+): LineupPosition[] {
+  const taken = new Set<string>();
+  slots.forEach((slot, i) => {
+    if (i === currentIndex) return;
+    const pos = slot.position;
+    if (pos) taken.add(pos);
+  });
+  const currentPos = slots[currentIndex]?.position ?? '';
+  return positions.filter((pos) => !taken.has(pos) || pos === currentPos);
+}
+
+/**
+ * 팀원 선택 시트에 노출할 선수 — 다른 타순(현재 행 제외)에 이미 선택된 팀원은 리스트에서 제거.
+ * 현재 행 자신이 선택 중인 선수는 선택 표시를 유지하기 위해 남긴다.
+ * (선발 투수 P 선택 시트는 타순과 별개 — 이 필터를 쓰지 않고 전체 로스터를 보여준다)
+ */
+export function filterAvailablePlayers<T extends { name: string }>(
+  roster: readonly T[],
+  slots: LineupSlot[],
+  currentIndex: number
+): T[] {
+  const taken = new Set<string>();
+  slots.forEach((slot, i) => {
+    if (i === currentIndex) return;
+    const name = slot.name.trim();
+    if (name) taken.add(name);
+  });
+  const currentName = slots[currentIndex]?.name.trim() ?? '';
+  return roster.filter((player) => {
+    const name = player.name.trim();
+    return !taken.has(name) || name === currentName;
+  });
+}
+
+// ── 경기일정(schedule_upcoming.json) 자동 매칭 — 순수 로직 ───────────────────
+
+/** 예정 경기가 없을 때 1줄 안내 */
+export const LINEUP_NO_SCHEDULE_NOTE = '예정 경기 없음 · 수동 입력 가능';
+
+export const LINEUP_AUTO_MATCH_LABEL = '자동 매칭';
+
+/** 자동 매칭 배지 문구 — `자동 매칭: 상대팀` */
+export function lineupMatchBadgeText(opponent: string): string {
+  const opp = String(opponent ?? '').trim();
+  return opp ? `${LINEUP_AUTO_MATCH_LABEL}: ${opp}` : '';
+}
+
+export type LineupTeamRef = {
+  /** 팀명 (드롭다운 값) */
+  name: string;
+  /** 게임원 club_id (있으면 팀명보다 우선) */
+  clubId?: string;
+};
+
+export type LineupMatchedGame = {
+  gameId: string;
+  /** YYYY-MM-DD */
+  date: string;
+  /** HH:MM */
+  time: string;
+  /** 화면 표기용 구장 — '태장 2구장' · '태장 3구장' · '태장 4구장' */
+  field: string;
+  /** 홈 = 1루(홈) · 원정 = 3루(원정) */
+  side: LineupSide;
+  /** 상대팀명 */
+  opponent: string;
+  home: string;
+  away: string;
+};
+
+function sideMatchesTeam(
+  sideName: string,
+  sideClubId: string | undefined,
+  team: LineupTeamRef
+): boolean {
+  const tc = String(team.clubId ?? '').trim();
+  const sc = String(sideClubId ?? '').trim();
+  // club_id 우선 — 양쪽 모두 있으면 club_id 로만 비교한다
+  if (tc && sc) return tc === sc;
+  const tn = normalizeTeamKey(team.name);
+  const sn = normalizeTeamKey(sideName);
+  return Boolean(tn) && tn === sn;
+}
+
+/**
+ * 선택한 팀의 다가오는 예정 경기(오늘 KST 포함 이후 · status === 'scheduled')를 가장 빠른 순으로 하나 고른다.
+ * 팀 매칭은 club_id 우선, 없으면 정규화 팀명 폴백. 예정 경기가 없으면 null.
+ */
+export function findNextLineupGame(
+  games: readonly ScheduleGame[],
+  team: LineupTeamRef,
+  todayIso: string = todayKstIso()
+): LineupMatchedGame | null {
+  const teamName = String(team?.name ?? '').trim();
+  const teamClubId = String(team?.clubId ?? '').trim();
+  if (!teamName && !teamClubId) return null;
+  const list = Array.isArray(games) ? games : [];
+  const today = /^\d{4}-\d{2}-\d{2}$/.test(String(todayIso)) ? todayIso : todayKstIso();
+  const upcoming = list
+    .filter(
+      (g) =>
+        g &&
+        g.status === 'scheduled' &&
+        /^\d{4}-\d{2}-\d{2}$/.test(g.date) &&
+        g.date >= today
+    )
+    .filter(
+      (g) =>
+        sideMatchesTeam(g.home, g.homeClubId, { name: teamName, clubId: teamClubId }) ||
+        sideMatchesTeam(g.away, g.awayClubId, { name: teamName, clubId: teamClubId })
+    )
+    .sort(compareGames);
+  const game = upcoming[0];
+  if (!game) return null;
+  const isHome = sideMatchesTeam(game.home, game.homeClubId, { name: teamName, clubId: teamClubId });
+  return {
+    gameId: game.id,
+    date: game.date,
+    time: game.time,
+    field: stadiumLabel(game.stadium),
+    side: isHome ? '1루(홈)' : '3루(원정)',
+    opponent: isHome ? game.away : game.home,
+    home: game.home,
+    away: game.away
+  };
+}
+
+/** 일정 데이터에서 팀명과 같은 경기 행의 club_id 를 찾아 팀 참조에 채운다(없으면 빈 문자열) */
+export function resolveTeamClubId(games: readonly ScheduleGame[], teamName: string): string {
+  const key = normalizeTeamKey(teamName);
+  if (!key) return '';
+  for (const g of Array.isArray(games) ? games : []) {
+    if (!g) continue;
+    if (normalizeTeamKey(g.home) === key && g.homeClubId) return g.homeClubId;
+    if (normalizeTeamKey(g.away) === key && g.awayClubId) return g.awayClubId;
+  }
+  return '';
 }
 
 // ── 중복 경고 (막지 않고 부드럽게 안내) ─────────────────────────────────────
@@ -346,6 +510,8 @@ export type RosterTeam = {
   name: string;
   /** '북원' | '영서' | '' */
   league: string;
+  /** 게임원 club_id (알고 있으면 — 경기일정 매칭에서 팀명보다 우선) */
+  clubId?: string;
   players: RosterPlayer[];
 };
 

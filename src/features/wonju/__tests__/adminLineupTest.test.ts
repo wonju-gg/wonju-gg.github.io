@@ -7,6 +7,7 @@ import {
   ADMIN_LINEUP_STORAGE_KEY,
   LINEUP_DEFAULT_TEAM,
   LINEUP_FIELDS,
+  LINEUP_NO_SCHEDULE_NOTE,
   LINEUP_POSITIONS,
   LINEUP_SIDES,
   buildPlayerNotification,
@@ -14,18 +15,26 @@ import {
   clearLineupDraft,
   createEmptyLineupDraft,
   createEmptySlots,
+  filterAvailablePlayers,
+  filterAvailablePositions,
+  findNextLineupGame,
   formatLineupDateTime,
   getLineupWarnings,
   isAdminLineupVisible,
+  lineupMatchBadgeText,
   loadLineupDraft,
   normalizeLineupDraft,
+  resolveTeamClubId,
   saveLineupDraft,
   sortTeamsForSelect,
   swapLineupSlot,
   updateLineupSlot,
   type LineupDraft,
-  type LineupSlot
+  type LineupPosition,
+  type LineupSlot,
+  type RosterPlayer
 } from '../adminLineup';
+import type { ScheduleGame } from '../schedule';
 
 // ── 관리자 전용 오더지(테스트) — 순수 로직 + 비관리자 미노출 가드 ─────────────
 
@@ -458,5 +467,250 @@ describe('비관리자 미노출 가드', () => {
     expect(logic).toContain("'wgg_lineup_draft_v1'");
     expect(logic).toContain('localStorage');
     expect(logic).not.toContain('fetch(');
+  });
+});
+
+// ── 경기일정(schedule_upcoming.json) 자동 매칭 — 순수 로직 ───────────────────
+
+function scheduleGame(
+  over: Partial<ScheduleGame> & { id: string; date: string; home: string; away: string }
+): ScheduleGame {
+  return {
+    league: 'bukwon',
+    dayLabel: '토',
+    time: '10:00',
+    stadium: '태장2구장',
+    status: 'scheduled',
+    ...over
+  };
+}
+
+const GAMES: ScheduleGame[] = [
+  scheduleGame({
+    id: 'g-past',
+    date: '2027-03-06',
+    time: '10:00',
+    home: 'WOLVES',
+    away: '노블레스',
+    homeClubId: '3085',
+    awayClubId: '1001'
+  }),
+  scheduleGame({
+    id: 'g-done',
+    date: '2027-03-13',
+    time: '10:00',
+    home: 'WOLVES',
+    away: '원주다저스',
+    status: 'completed',
+    homeScore: 5,
+    awayScore: 3
+  }),
+  scheduleGame({
+    id: 'g-cancel',
+    date: '2027-03-14',
+    time: '10:00',
+    home: 'WOLVES',
+    away: '노블레스',
+    status: 'cancelled'
+  }),
+  scheduleGame({
+    id: 'g-home',
+    date: '2027-03-20',
+    time: '14:30',
+    stadium: '태장3구장',
+    home: 'WOLVES',
+    away: '노블레스',
+    homeClubId: '3085',
+    awayClubId: '1001'
+  }),
+  scheduleGame({
+    id: 'g-away',
+    date: '2027-03-27',
+    time: '10:00',
+    stadium: '태장4구장',
+    home: '원주다저스',
+    away: 'WOLVES',
+    homeClubId: '2002',
+    awayClubId: '3085'
+  }),
+  scheduleGame({
+    id: 'g-other',
+    date: '2027-03-20',
+    time: '09:00',
+    home: '노블레스',
+    away: '원주다저스',
+    homeClubId: '1001',
+    awayClubId: '2002'
+  })
+];
+
+describe('경기일정 자동 매칭 — 날짜·시간·구장·1루(홈)/3루(원정)', () => {
+  it('홈 경기 → 1루(홈) · 가장 빠른 예정 경기 · 상대팀 = 원정팀', () => {
+    const m = findNextLineupGame(GAMES, { name: 'WOLVES', clubId: '3085' }, '2027-03-07');
+    expect(m).not.toBeNull();
+    expect(m!.gameId).toBe('g-home');
+    expect(m!.date).toBe('2027-03-20');
+    expect(m!.time).toBe('14:30');
+    expect(m!.field).toBe('태장 3구장');
+    expect(m!.side).toBe('1루(홈)');
+    expect(m!.opponent).toBe('노블레스');
+  });
+
+  it('원정 경기 → 3루(원정) · 상대팀 = 홈팀', () => {
+    const m = findNextLineupGame(GAMES, { name: 'WOLVES', clubId: '3085' }, '2027-03-21');
+    expect(m).not.toBeNull();
+    expect(m!.gameId).toBe('g-away');
+    expect(m!.field).toBe('태장 4구장');
+    expect(m!.side).toBe('3루(원정)');
+    expect(m!.opponent).toBe('원주다저스');
+  });
+
+  it('지난 날짜 · 종료(completed) · 우천취소(cancelled)는 건너뛴다', () => {
+    const m = findNextLineupGame(GAMES, { name: 'WOLVES' }, '2027-03-14');
+    expect(m!.gameId).toBe('g-home');
+    // 오늘(KST) 날짜의 예정 경기는 포함
+    const today = findNextLineupGame(GAMES, { name: 'WOLVES' }, '2027-03-20');
+    expect(today!.gameId).toBe('g-home');
+  });
+
+  it('club_id 우선 매칭 — 팀명이 달라도 club_id 가 같으면 매칭, 다르면 팀명이 같아도 매칭하지 않는다', () => {
+    const byId = findNextLineupGame(GAMES, { name: '울브스', clubId: '3085' }, '2027-03-07');
+    expect(byId!.gameId).toBe('g-home');
+    expect(byId!.side).toBe('1루(홈)');
+    const wrongId = findNextLineupGame(GAMES, { name: 'WOLVES', clubId: '9999' }, '2027-03-07');
+    expect(wrongId).toBeNull();
+  });
+
+  it('club_id 가 없으면 정규화 팀명 폴백(대소문자·공백 무시)', () => {
+    const m = findNextLineupGame(GAMES, { name: ' wolves ' }, '2027-03-07');
+    expect(m!.gameId).toBe('g-home');
+  });
+
+  it('예정 경기 없음(빈 배열 · 비시즌 · 상대 없음) → null + 1줄 안내 문구', () => {
+    expect(findNextLineupGame([], { name: 'WOLVES' }, '2027-03-01')).toBeNull();
+    expect(findNextLineupGame(GAMES, { name: '없는팀' }, '2027-03-01')).toBeNull();
+    expect(findNextLineupGame(GAMES, { name: 'WOLVES' }, '2027-04-01')).toBeNull();
+    expect(findNextLineupGame(null as unknown as ScheduleGame[], { name: 'WOLVES' }, '2027-03-01')).toBeNull();
+    expect(LINEUP_NO_SCHEDULE_NOTE).toBe('예정 경기 없음 · 수동 입력 가능');
+  });
+
+  it('자동 매칭 배지 문구 · 팀명으로 club_id 찾기', () => {
+    expect(lineupMatchBadgeText('노블레스')).toBe('자동 매칭: 노블레스');
+    expect(lineupMatchBadgeText('')).toBe('');
+    expect(resolveTeamClubId(GAMES, 'WOLVES')).toBe('3085');
+    expect(resolveTeamClubId(GAMES, '원주다저스')).toBe('2002');
+    expect(resolveTeamClubId(GAMES, '없는팀')).toBe('');
+  });
+
+  it('draft 에 자동 매칭 상대·수동 설정이 저장·복원된다(기본값은 빈 값·false)', () => {
+    expect(createEmptyLineupDraft('2026-12-29').matchOpponent).toBe('');
+    expect(createEmptyLineupDraft('2026-12-29').manualOverride).toBe(false);
+    const store = new MemoryStorage();
+    const draft = draftWith({ matchOpponent: '노블레스', manualOverride: true });
+    saveLineupDraft(draft, store);
+    expect(loadLineupDraft(store, '2026-12-29')).toEqual(draft);
+    // 옛 저장값(필드 없음)은 안전 기본값
+    store.setItem(ADMIN_LINEUP_STORAGE_KEY, JSON.stringify({ team: 'WOLVES' }));
+    const old = loadLineupDraft(store, '2026-12-29');
+    expect(old.matchOpponent).toBe('');
+    expect(old.manualOverride).toBe(false);
+  });
+});
+
+// ── 선택 시트 중복 숨김 — 이미 선택된 포지션·팀원은 목록에서 제외 ─────────────
+
+describe('선택 시트 중복 숨김 — 포지션·팀원 필터', () => {
+  const ROSTER: RosterPlayer[] = [
+    { name: '원영식', backNumber: '17', pitcher: false },
+    { name: '김민범', backNumber: '7', pitcher: false },
+    { name: '박종윤', backNumber: '3', pitcher: true }
+  ];
+
+  it('포지션 시트 — 다른 타순이 고른 포지션은 숨기고, 현재 행의 선택은 유지', () => {
+    const slots = slotsFrom(['원영식', '김민범'], ['SS', 'CF']);
+    const forSecond = filterAvailablePositions(LINEUP_POSITIONS, slots, 1);
+    expect(forSecond).not.toContain('SS');
+    expect(forSecond).toContain('CF'); // 현재 행 선택 표시 유지
+    expect(forSecond).toEqual(['P', 'C', '1B', '2B', '3B', 'LF', 'CF', 'RF', 'DH'] as LineupPosition[]);
+    const forFirst = filterAvailablePositions(LINEUP_POSITIONS, slots, 0);
+    expect(forFirst).toContain('SS');
+    expect(forFirst).not.toContain('CF');
+    // 다 제거되진 않는다(10 포지션 − 9 최대 행)
+    const nineTaken = slotsFrom([], ['P', 'C', '1B', '2B', '3B', 'SS', 'LF', 'CF', 'RF']);
+    // 현재 행(1번)이 이미 P 를 고른 상태 → P 는 선택 표시 유지, 나머지 8개는 숨김
+    expect(filterAvailablePositions(LINEUP_POSITIONS, nineTaken, 0)).toEqual(['P', 'DH']);
+    // 빈 현재 행 기준이면 8개가 모두 숨고 P·DH 만 남는다
+    const blankCurrent = slotsFrom([], ['', 'C', '1B', '2B', '3B', 'SS', 'LF', 'CF', 'RF']);
+    expect(filterAvailablePositions(LINEUP_POSITIONS, blankCurrent, 0)).toEqual(['P', 'DH']);
+  });
+
+  it('팀원 시트 — 1번=원영식·SS 선택 시 2번 시트에서 원영식·SS 제외', () => {
+    const slots = slotsFrom(['원영식'], ['SS']);
+    expect(filterAvailablePlayers(ROSTER, slots, 0).map((p) => p.name)).toEqual(['원영식', '김민범', '박종윤']);
+    const forSecond = filterAvailablePlayers(ROSTER, slots, 1);
+    expect(forSecond.map((p) => p.name)).toEqual(['김민범', '박종윤']);
+    expect(forSecond.some((p) => p.name === '원영식')).toBe(false);
+  });
+
+  it('1번에서 원영식→김민범으로 교체하면 2번 시트에 원영식이 다시 나타난다', () => {
+    const before = slotsFrom(['원영식'], ['SS']);
+    expect(filterAvailablePlayers(ROSTER, before, 1).map((p) => p.name)).toEqual(['김민범', '박종윤']);
+    const after = updateLineupSlot(before, 0, { name: '김민범' });
+    expect(filterAvailablePlayers(ROSTER, after, 1).map((p) => p.name)).toEqual(['원영식', '박종윤']);
+  });
+
+  it('현재 행 자신이 고른 선수는 중복이어도 계속 보여 선택 표시를 유지한다', () => {
+    const dup = slotsFrom(['원영식', '원영식'], ['', '']);
+    const list = filterAvailablePlayers(ROSTER, dup, 1).map((p) => p.name);
+    expect(list).toContain('원영식');
+    expect(list).toEqual(['원영식', '김민범', '박종윤']);
+  });
+
+  it('로스터·슬롯이 비어도 예외 없이 안전', () => {
+    expect(filterAvailablePlayers([], createEmptySlots(), 0)).toEqual([]);
+    expect(filterAvailablePlayers(ROSTER, createEmptySlots(), 0)).toHaveLength(3);
+    expect(filterAvailablePositions(LINEUP_POSITIONS, createEmptySlots(), 0)).toHaveLength(10);
+  });
+});
+
+// ── 스크롤 낑김 수정 가드 — 선택 시트는 body로 포털 · 모달 본문 단일 스크롤 ──
+
+describe('모바일 스크롤 — 선택 시트 포털 · 모달 본문 단일 스크롤', () => {
+  it('AdminLineupTestTab — 선택 시트는 createPortal 로 document.body 에 렌더 · 선택 시 중복 숨김 필터 사용', () => {
+    const tab = readFileSync('src/features/wonju/components/AdminLineupTestTab.tsx', 'utf8');
+    expect(tab).toContain('createPortal(');
+    expect(tab).toContain('document.body');
+    expect(tab).toContain('filterAvailablePositions(');
+    expect(tab).toContain('filterAvailablePlayers(');
+    expect(tab).toContain('getScheduleUpcoming()');
+    expect(tab).toContain('lineup-auto-match-badge');
+    expect(tab).toContain('lineup-schedule-note');
+    expect(tab).toContain('lineup-manual-toggle');
+    // 시트 바깥(모달 본문)에는 overflow-y-auto 중첩 스크롤이 없다 — 시트 내부 1곳만
+    expect((tab.match(/overflow-y-auto/g) || []).length).toBe(1);
+  });
+
+  it('FeedbackModal — 모달 본문은 dvh 높이 · touch-pan-y · 모멘텀 스크롤 · 스크롤 컨테이너 1개', () => {
+    const modal = readFileSync('src/features/wonju/components/FeedbackModal.tsx', 'utf8');
+    expect(modal).toContain('data-testid="feedback-modal-body"');
+    expect(modal).toContain('max-h-[88dvh]');
+    expect(modal).not.toContain('max-h-[88vh]');
+    expect(modal).toContain('touch-pan-y');
+    expect(modal).toContain('WebkitOverflowScrolling');
+    expect((modal.match(/overflow-y-auto/g) || []).length).toBe(1);
+  });
+
+  it('style.css — wgg-pop-in 끝 상태는 transform:none (모달에 transform 이 남지 않는다)', () => {
+    const css = readFileSync('src/style.css', 'utf8');
+    const idx = css.indexOf('@keyframes wgg-pop-in');
+    expect(idx).toBeGreaterThanOrEqual(0);
+    const block = css.slice(idx, idx + 400);
+    expect(block).toContain('transform: none;');
+    expect(block).not.toContain('translateY(0) scale(1)');
+    // 끝 상태를 유지하는 both/forwards 로 두면 identity matrix 가 남아 fixed 기준이 바뀐다
+    const popRule = css.slice(css.indexOf('.wgg-pop-in {'));
+    const firstRule = popRule.slice(0, popRule.indexOf('}'));
+    expect(firstRule).toContain('backwards');
+    expect(firstRule).not.toMatch(/\b(both|forwards)\b/);
   });
 });

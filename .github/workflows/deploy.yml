@@ -90,7 +90,7 @@ jobs:
           - 단계: build
           - 커밋: ${SHORT_SHA:0:7}
           - 로그: $RUN_URL"
-            curl -sS --max-time 10 -X POST "https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/sendMessage" \
+            curl -sS -o /dev/null --max-time 10 -X POST "https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/sendMessage" \
               -d "chat_id=${TELEGRAM_CHAT_ID}" \
               --data-urlencode "text=${MSG}" || true
           fi
@@ -123,7 +123,7 @@ jobs:
           - 단계: deploy
           - 커밋: ${SHORT_SHA:0:7}
           - 로그: $RUN_URL"
-            curl -sS --max-time 10 -X POST "https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/sendMessage" \
+            curl -sS -o /dev/null --max-time 10 -X POST "https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/sendMessage" \
               -d "chat_id=${TELEGRAM_CHAT_ID}" \
               --data-urlencode "text=${MSG}" || true
           fi

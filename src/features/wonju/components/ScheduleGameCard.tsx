@@ -146,14 +146,44 @@ export function TeamEmblem({
     );
   }
 
+  // 2026-12-29: 매니페스트에 없는 신생/개명 팀 · 이미지 로드 실패 → 깨진 이미지 대신
+  // 단색 방패 + 야구공 실밥 SVG + 팀 이니셜 폴백 배지.
   return (
     <span
       data-testid="schedule-team-initials"
+      data-emblem-fallback="shield-svg"
       aria-label={`${name} 이니셜 배지`}
-      className="shrink-0 inline-flex items-center justify-center rounded-full bg-gold/10 ring-1 ring-gold/35 text-gold-soft font-extrabold leading-none"
-      style={{ width: size, height: size, fontSize: size <= 30 ? 11 : 12 }}
+      className="relative shrink-0 inline-flex items-center justify-center leading-none bg-white/[0.04] rounded-full ring-1 ring-line/70 overflow-hidden"
+      style={{ width: size, height: size }}
     >
-      {teamInitials(name)}
+      <svg
+        viewBox="0 0 40 40"
+        className="absolute inset-0 w-full h-full"
+        aria-hidden="true"
+        focusable="false"
+      >
+        <path
+          d="M20 2.5 34.5 7.5V19c0 9.4-6 15.4-14.5 18.5C11.5 34.4 5.5 28.4 5.5 19V7.5L20 2.5Z"
+          fill="rgba(229,184,75,0.12)"
+          stroke="rgba(229,184,75,0.45)"
+          strokeWidth="1.4"
+          strokeLinejoin="round"
+        />
+        <circle cx="20" cy="17.5" r="7.4" fill="none" stroke="rgba(241,213,140,0.30)" strokeWidth="1" />
+        <path
+          d="M14.9 13.4c2.5 2.1 2.5 6.3 0 8.4M25.1 13.4c-2.5 2.1-2.5 6.3 0 8.4"
+          fill="none"
+          stroke="rgba(241,213,140,0.30)"
+          strokeWidth="1"
+          strokeLinecap="round"
+        />
+      </svg>
+      <span
+        className="relative z-[1] font-extrabold leading-none text-gold-soft"
+        style={{ fontSize: size <= 28 ? 9 : size <= 40 ? 11 : 13 }}
+      >
+        {teamInitials(name)}
+      </span>
     </span>
   );
 }

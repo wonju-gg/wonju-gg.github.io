@@ -320,7 +320,7 @@ export function Wrapped2026Modal({
     <div
       role="presentation"
       onClick={onClose}
-      className="fixed inset-0 z-[90] bg-black/80 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-5 overflow-y-auto wgg-fade-in"
+      className="fixed inset-0 z-[90] bg-black/80 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-5 overflow-y-auto overscroll-contain wgg-fade-in"
     >
       <div
         ref={panelRef}
@@ -365,7 +365,7 @@ export function Wrapped2026Modal({
 
         {/* 스토리 카드 (스와이프) */}
         <div
-          className="flex-1 overflow-y-auto"
+          className="flex-1 overflow-y-auto overscroll-contain"
           onTouchStart={onTouchStart}
           onTouchEnd={onTouchEnd}
         >

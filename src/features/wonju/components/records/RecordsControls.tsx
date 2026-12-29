@@ -71,7 +71,7 @@ export function RecordsControls({
                 onClick={() => {
                   if (available) setFamily(f);
                 }}
-                className={`min-h-[42px] rounded-xl px-1 sm:px-3 text-[13px] sm:text-sm font-bold inline-flex items-center justify-center gap-1.5 whitespace-nowrap transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-gold ${
+                className={`min-h-[42px] touch-manipulation rounded-xl px-1 sm:px-3 text-[13px] sm:text-sm font-bold inline-flex items-center justify-center gap-1.5 whitespace-nowrap transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-gold ${
                   active
                     ? 'bg-slate-100 text-slate-900 shadow-sm'
                     : available
@@ -98,7 +98,7 @@ export function RecordsControls({
                 role="tab"
                 aria-selected={position === pos}
                 onClick={() => setPosition(pos)}
-                className={`min-h-[40px] rounded-lg text-sm font-semibold transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-gold ${
+                className={`min-h-[40px] touch-manipulation rounded-lg text-sm font-semibold transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-gold ${
                   position === pos
                     ? 'bg-slate-100 text-slate-900 shadow-sm'
                     : 'text-ink-2 hover:text-white'
@@ -122,7 +122,7 @@ export function RecordsControls({
               role="tab"
               aria-selected={mode === m.id}
               onClick={() => changeMode(m.id)}
-              className={`min-h-[40px] rounded-lg px-1 text-sm font-semibold whitespace-nowrap transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-gold ${
+              className={`min-h-[40px] touch-manipulation rounded-lg px-1 text-sm font-semibold whitespace-nowrap transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-gold ${
                 mode === m.id ? 'bg-slate-100 text-slate-900 shadow-sm' : 'text-ink-2 hover:text-white'
               }`}
             >
@@ -170,7 +170,7 @@ export function RecordsControls({
                 key={c.key}
                 type="button"
                 onClick={() => setCategoryKey(c.key)}
-                className={`min-h-[40px] px-1.5 py-1 rounded-xl text-sm leading-tight transition-colors ${
+                className={`min-h-[40px] touch-manipulation px-1.5 py-1 rounded-xl text-sm leading-tight transition-colors ${
                   c.key === category.key
                     ? 'bg-slate-100 text-slate-900 font-semibold shadow-sm'
                     : 'bg-card-2/70 border border-line text-ink-2 hover:text-white'
@@ -184,7 +184,7 @@ export function RecordsControls({
                 key={c.key}
                 type="button"
                 onClick={() => setPitcherCatKey(c.key)}
-                className={`min-h-[40px] px-1.5 py-1 rounded-xl text-sm leading-tight transition-colors ${
+                className={`min-h-[40px] touch-manipulation px-1.5 py-1 rounded-xl text-sm leading-tight transition-colors ${
                   c.key === pitcherCategory.key
                     ? 'bg-slate-100 text-slate-900 font-semibold shadow-sm'
                     : 'bg-card-2/70 border border-line text-ink-2 hover:text-white'

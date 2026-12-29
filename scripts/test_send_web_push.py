@@ -317,6 +317,75 @@ class SeasonNoGameNotificationTest(unittest.TestCase):
         self.assertIn("발송 0건", out)
         self.assertNotIn("휴식 주", out)
 
+    def test_expired_404_410_subscriptions_are_deleted_and_counted(self):
+        # 404/410 Gone 발송 실패(False) → delete_stale 자동 호출 + 요약 로그에 '만료 삭제 N건'
+        rows = [sub("alive", ["3085"]), sub("gone", ["3085"])]
+        deleted: list[str] = []
+        calls = {"n": 0}
+
+        def fake_send(info, payload, key, subject):
+            calls["n"] += 1
+            return calls["n"] == 1  # 첫 구독 성공 · 두 번째(만료) False
+
+        buf = io.StringIO()
+        with mock.patch.object(push, "load_games", return_value=[]), mock.patch.object(
+            push, "load_team_names", return_value=TEAM_NAMES
+        ), mock.patch.object(push, "fetch_subscriptions", return_value=rows), mock.patch.object(
+            push, "send_one", side_effect=fake_send
+        ), mock.patch.object(
+            push, "delete_stale", side_effect=lambda ep, base, key: deleted.append(ep)
+        ), mock.patch.object(push, "env", mock.Mock(side_effect=lambda name: f"test-{name}")), contextlib.redirect_stdout(buf):
+            code = push.main(["--friday", "2027-03-12"])
+        out = buf.getvalue()
+        self.assertEqual(code, 0)
+        self.assertEqual(deleted, ["https://push.example/gone"])
+        self.assertIn("만료 삭제 1건", out)
+        self.assertIn("발송 완료: 1건", out)
+        self.assertIn("대상 아님/만료 정리: 0건", out)
+
+    def test_no_expired_deletions_logs_zero(self):
+        row = sub("a", ["3085"])
+        code, payloads, out, _, _ = run_main(["--friday", "2027-03-12"], [], [row])
+        self.assertEqual(code, 0)
+        self.assertEqual(len(payloads), 1)
+        self.assertIn("만료 삭제 0건", out)
+
+    def test_send_one_returns_false_on_404_and_410_and_true_otherwise(self):
+        # pywebpush 는 선택 의존성 — 테스트용 가짜 모듈로 상태코드별 반환값을 검증한다
+        import types
+
+        class FakeResponse:
+            def __init__(self, status_code):
+                self.status_code = status_code
+
+        class FakeWebPushException(Exception):
+            def __init__(self, status_code):
+                super().__init__(f"push failed {status_code}")
+                self.response = FakeResponse(status_code) if status_code is not None else None
+
+        def make_module(status_code):
+            mod = types.ModuleType("pywebpush")
+            mod.WebPushException = FakeWebPushException
+
+            def fake_webpush(**kwargs):
+                if status_code == "ok":
+                    return None
+                raise FakeWebPushException(status_code)
+
+            mod.webpush = fake_webpush
+            return mod
+
+        info = {"endpoint": "https://push.example/x", "keys": {"p256dh": "k", "auth": "a"}}
+        payload = {"title": "t", "body": "b"}
+        cases = [(410, False), (404, False), (500, True), (429, True), (None, True), ("ok", True)]
+        for status_code, expected in cases:
+            with self.subTest(status=status_code):
+                with mock.patch.dict(sys.modules, {"pywebpush": make_module(status_code)}):
+                    err = io.StringIO()
+                    with contextlib.redirect_stderr(err):
+                        result = push.send_one(info, payload, "vapid-key", "mailto:test@example.com")
+                self.assertIs(result, expected)
+
     def test_dry_run_season_with_games_some_teams_resting(self):
         buf = io.StringIO()
         with mock.patch.object(push, "load_games", return_value=[bukwon_game()]), contextlib.redirect_stdout(buf):

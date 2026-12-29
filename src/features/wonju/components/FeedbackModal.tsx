@@ -1061,7 +1061,7 @@ export default function FeedbackModal({ open, onClose }: FeedbackModalProps) {
           aria-label="기록 정정 · 의견 보내기"
           data-testid="feedback-modal"
         >
-          <div className="w-full sm:max-w-lg max-h-[88vh] overflow-y-auto bg-card border border-line rounded-t-2xl sm:rounded-2xl p-4 sm:p-5 safe-bottom-padded space-y-3 wgg-pop-in">
+          <div className="w-full sm:max-w-lg max-h-[88vh] overflow-y-auto overscroll-contain bg-card border border-line rounded-t-2xl sm:rounded-2xl p-4 sm:p-5 safe-bottom-padded space-y-3 wgg-pop-in">
             <div className="flex items-center justify-between gap-2">
               <h2 className="text-base font-black text-white flex items-center gap-2">
                 {pane === "form" && (

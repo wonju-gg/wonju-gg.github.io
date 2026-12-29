@@ -170,7 +170,7 @@ export default function GymLeadersModal({
 
   return (
     <div
-      className="fixed inset-0 z-[90] flex items-end justify-center overflow-y-auto bg-black/80 p-0 backdrop-blur-sm sm:items-center sm:p-5 wgg-fade-in"
+      className="fixed inset-0 z-[90] flex items-end justify-center overflow-y-auto overscroll-contain bg-black/80 p-0 backdrop-blur-sm sm:items-center sm:p-5 wgg-fade-in"
       onClick={onClose}
     >
       <div
@@ -245,7 +245,7 @@ export default function GymLeadersModal({
         </div>
 
         {/* 16개 타이틀 보드 */}
-        <div className="min-h-0 flex-1 overflow-y-auto px-4 py-3.5 sm:px-5">
+        <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 py-3.5 sm:px-5">
           <p className="mb-2.5 flex flex-wrap items-center gap-x-1.5 gap-y-1 text-[11px] text-ink-2">
             <span className="font-extrabold text-gold-soft">{leagueInfo?.label || league}</span>
             <span className="text-ink-3">·</span>

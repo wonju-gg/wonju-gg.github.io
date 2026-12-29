@@ -739,7 +739,7 @@ export function GlossaryModal({ open, onClose }: { open: boolean; onClose: () =>
           </button>
         </div>
 
-        <div className="p-5 overflow-y-auto grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+        <div className="p-5 overflow-y-auto overscroll-contain grid grid-cols-1 sm:grid-cols-2 gap-2.5">
           {list.map((item) => (
             <div key={item.term} className="bg-card-2/70 border border-line/70 rounded-xl p-3">
               <div className="flex items-center justify-between gap-2">
@@ -850,7 +850,7 @@ export function PlayerSearchSelect({
       </div>
 
       {open && (
-        <div className="absolute left-0 right-0 mt-2 max-h-72 overflow-y-auto bg-card-2 border border-line/80 rounded-xl shadow-2xl z-50 divide-y divide-line/70">
+        <div className="absolute left-0 right-0 mt-2 max-h-72 overflow-y-auto overscroll-contain bg-card-2 border border-line/80 rounded-xl shadow-2xl z-50 divide-y divide-line/70">
           {filtered.length === 0 ? (
             <div className="p-4 text-center text-xs text-slate-400">검색 결과가 없습니다.</div>
           ) : (
@@ -1043,7 +1043,7 @@ export function TierGuideModal({
           </button>
         </div>
 
-        <div className="p-5 overflow-y-auto space-y-5 text-xs">
+        <div className="p-5 overflow-y-auto overscroll-contain space-y-5 text-xs">
           {/* 1. 점수는 어떻게 매기나요? */}
           <div className="bg-canvas rounded-xl p-4 border border-line/70 space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-2">

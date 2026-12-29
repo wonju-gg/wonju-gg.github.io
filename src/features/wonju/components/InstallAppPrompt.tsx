@@ -1,6 +1,7 @@
 import { type RefObject, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { Check, Download, MoreVertical, Share, Smartphone, SquarePlus, X } from 'lucide-react';
 import { useDialogA11y } from './Shared';
+import { isKakaoTalkInApp, openInExternalBrowser } from '../kakaoInApp';
 import {
   INSTALL_REQUEST_EVENT,
   dismissInstallBanner,
@@ -45,6 +46,11 @@ export default function InstallAppPrompt() {
   const [guideOpen, setGuideOpen] = useState(false);
   const panelRef = useRef<HTMLDivElement>(null);
   const env = useMemo<GuideEnv>(detectGuideEnv, []);
+  // 2026-12-29: 카카오톡 인앱 브라우저에서는 PWA 설치가 막히므로 외부 브라우저 1탭 탈출 버튼을 띄운다.
+  const kakaoInApp = useMemo(
+    () => typeof navigator !== 'undefined' && isKakaoTalkInApp(navigator.userAgent),
+    []
+  );
 
   const closeGuide = useCallback(() => setGuideOpen(false), []);
   useDialogA11y(guideOpen, closeGuide, panelRef);
@@ -79,49 +85,85 @@ export default function InstallAppPrompt() {
 
   const showBanner =
     visitCount !== null &&
-    shouldShowInstallBanner({
-      visitCount,
-      dismissed,
-      standalone: snapshot.standalone,
-      installed: snapshot.installed
-    });
+    (kakaoInApp
+      ? !dismissed && !snapshot.standalone && !snapshot.installed
+      : shouldShowInstallBanner({
+          visitCount,
+          dismissed,
+          standalone: snapshot.standalone,
+          installed: snapshot.installed
+        }));
 
   return (
     <>
-      {showBanner && (
-        <div
-          role="region"
-          aria-label="홈 화면에 추가 안내"
-          data-testid="install-banner"
-          style={{ bottom: 'calc(72px + env(safe-area-inset-bottom, 0px))' }}
-          className="sm:hidden fixed left-2 right-2 z-[45] flex items-center gap-1.5 rounded-xl border border-gold/35 bg-[rgba(15,23,42,0.97)] backdrop-blur-md pl-2.5 pr-1 py-1.5 shadow-[0_10px_26px_rgba(0,0,0,0.55)] wgg-fade-in"
-        >
-          <p className="min-w-0 flex-1 truncate text-[12px] font-semibold text-slate-100 leading-none tracking-tight">
-            다음 주말부터 검색 없이 1초 만에 보기
-          </p>
-          <button
-            type="button"
-            onClick={() => {
-              void handleInstallClick();
-            }}
-            data-testid="install-banner-cta"
-            className="shrink-0 inline-flex items-center h-8 px-2.5 rounded-lg bg-gold text-[#0b1120] text-[12px] font-extrabold whitespace-nowrap transition-colors hover:bg-gold-soft active:scale-[0.98] motion-reduce:active:scale-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gold/70"
+      {showBanner &&
+        (kakaoInApp ? (
+          <div
+            role="region"
+            aria-label="외부 브라우저로 열기 안내"
+            data-testid="kakao-external-banner"
+            style={{ bottom: 'calc(72px + env(safe-area-inset-bottom, 0px))' }}
+            className="sm:hidden fixed left-2 right-2 z-[45] flex flex-col gap-1.5 rounded-xl border border-gold/35 bg-[rgba(15,23,42,0.97)] backdrop-blur-md px-2.5 py-2 shadow-[0_10px_26px_rgba(0,0,0,0.55)] wgg-fade-in"
           >
-            홈 화면에 추가
-          </button>
-          <button
-            type="button"
-            onClick={closeBanner}
-            aria-label="닫기 (30일 동안 다시 보지 않기)"
-            data-testid="install-banner-close"
-            className="shrink-0 inline-flex items-center justify-center w-8 h-8 -mr-0.5 rounded-lg text-slate-400 hover:text-white hover:bg-white/[0.06] transition-colors active:scale-[0.98] motion-reduce:active:scale-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gold/70"
+            <div className="flex items-center gap-1.5">
+              <p className="min-w-0 flex-1 text-[12px] font-semibold text-slate-100 leading-snug tracking-tight">
+                카톡 안에서는 홈 화면 추가·알림 받기가 막혀요
+              </p>
+              <button
+                type="button"
+                onClick={closeBanner}
+                aria-label="닫기 (30일 동안 다시 보지 않기)"
+                data-testid="kakao-external-banner-close"
+                className="shrink-0 inline-flex items-center justify-center w-7 h-7 -mr-0.5 rounded-lg text-slate-400 hover:text-white hover:bg-white/[0.06] transition-colors"
+              >
+                <X className="w-4 h-4" aria-hidden="true" />
+              </button>
+            </div>
+            <button
+              type="button"
+              onClick={() => openInExternalBrowser()}
+              data-testid="kakao-external-open-banner"
+              className="w-full inline-flex items-center justify-center h-9 px-2.5 rounded-lg bg-gold text-[#0b1120] text-[12px] font-extrabold whitespace-nowrap transition-colors hover:bg-gold-soft active:scale-[0.98] motion-reduce:active:scale-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gold/70"
+            >
+              외부 브라우저(Chrome/Safari)로 열기
+            </button>
+          </div>
+        ) : (
+          <div
+            role="region"
+            aria-label="홈 화면에 추가 안내"
+            data-testid="install-banner"
+            style={{ bottom: 'calc(72px + env(safe-area-inset-bottom, 0px))' }}
+            className="sm:hidden fixed left-2 right-2 z-[45] flex items-center gap-1.5 rounded-xl border border-gold/35 bg-[rgba(15,23,42,0.97)] backdrop-blur-md pl-2.5 pr-1 py-1.5 shadow-[0_10px_26px_rgba(0,0,0,0.55)] wgg-fade-in"
           >
-            <X className="w-4 h-4" aria-hidden="true" />
-          </button>
-        </div>
-      )}
+            <p className="min-w-0 flex-1 truncate text-[12px] font-semibold text-slate-100 leading-none tracking-tight">
+              다음 주말부터 검색 없이 1초 만에 보기
+            </p>
+            <button
+              type="button"
+              onClick={() => {
+                void handleInstallClick();
+              }}
+              data-testid="install-banner-cta"
+              className="shrink-0 inline-flex items-center h-8 px-2.5 rounded-lg bg-gold text-[#0b1120] text-[12px] font-extrabold whitespace-nowrap transition-colors hover:bg-gold-soft active:scale-[0.98] motion-reduce:active:scale-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gold/70"
+            >
+              홈 화면에 추가
+            </button>
+            <button
+              type="button"
+              onClick={closeBanner}
+              aria-label="닫기 (30일 동안 다시 보지 않기)"
+              data-testid="install-banner-close"
+              className="shrink-0 inline-flex items-center justify-center w-8 h-8 -mr-0.5 rounded-lg text-slate-400 hover:text-white hover:bg-white/[0.06] transition-colors active:scale-[0.98] motion-reduce:active:scale-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gold/70"
+            >
+              <X className="w-4 h-4" aria-hidden="true" />
+            </button>
+          </div>
+        ))}
 
-      {guideOpen && <InstallGuideSheet env={env} onClose={closeGuide} panelRef={panelRef} />}
+      {guideOpen && (
+        <InstallGuideSheet env={env} onClose={closeGuide} panelRef={panelRef} kakaoInApp={kakaoInApp} />
+      )}
     </>
   );
 }
@@ -129,11 +171,13 @@ export default function InstallAppPrompt() {
 function InstallGuideSheet({
   env,
   onClose,
-  panelRef
+  panelRef,
+  kakaoInApp
 }: {
   env: GuideEnv;
   onClose: () => void;
   panelRef: RefObject<HTMLDivElement | null>;
+  kakaoInApp?: boolean;
 }) {
   const steps =
     env === 'ios'
@@ -191,7 +235,22 @@ function InstallGuideSheet({
           </button>
         </div>
 
-        <div className="px-5 pt-4 pb-5 sm:p-5 safe-bottom-padded">
+        <div className="px-5 pt-4 pb-5 sm:p-5 safe-bottom-padded overflow-y-auto overscroll-contain max-h-[72dvh]">
+          {kakaoInApp && (
+            <div className="mb-4 rounded-xl border border-gold/35 bg-gold/10 p-3">
+              <p className="text-[12px] text-slate-200 leading-snug">
+                카카오톡 안에서는 홈 화면 추가가 막혀요. Chrome/Safari로 열면 바로 추가할 수 있어요.
+              </p>
+              <button
+                type="button"
+                onClick={() => openInExternalBrowser()}
+                data-testid="kakao-external-open-guide"
+                className="mt-2 w-full h-11 rounded-xl bg-gold text-[#0b1120] text-sm font-extrabold transition-colors hover:bg-gold-soft active:scale-[0.98] motion-reduce:active:scale-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gold/70"
+              >
+                외부 브라우저(Chrome/Safari)로 열기
+              </button>
+            </div>
+          )}
           <p id="install-guide-desc" className="text-sm text-slate-200 leading-relaxed">
             {env === 'ios' ? (
               <>

@@ -27,6 +27,7 @@
   1  로컬 파일 검증 실패 / 잘못된 인자
   2  네트워크·HTTP 오류 (기존 파일 유지)
   3  게시판·일정 페이지 모두 읽지 못함(로그인 필요 등) — 기존 파일 유지
+  4  Fail-Closed 가드 — 기존에 유효 경기가 있었는데 갑자기 0건(비정상 빈 응답 의심) · 기존 파일 유지
 """
 
 from __future__ import annotations
@@ -88,6 +89,18 @@ EXIT_OK = 0
 EXIT_CHECK_FAILED = 1
 EXIT_NETWORK = 2
 EXIT_LOGIN_REQUIRED = 3
+EXIT_PARSE = 4
+
+#: HTTP 200 이어도 정상 페이지가 아닌 응답(오류 페이지·로그인 벽)을 찾는 마커
+ERROR_HTML_MARKERS = (
+    "500 internal server error",
+    "502 bad gateway",
+    "503 service unavailable",
+    "504 gateway",
+    "404 not found",
+    "bbs-auth-box",
+    "손님(비로그인)",
+)
 
 WEEKDAYS_KO = ("월", "화", "수", "목", "금", "토", "일")
 
@@ -275,6 +288,49 @@ def validate_payload(data: Any, season: int = DEFAULT_SEASON) -> list[str]:
 
 def empty_payload(season: int = DEFAULT_SEASON) -> dict[str, Any]:
     return {"season": season, "updatedAt": None, "sourceUrl": SOURCE_URL, "games": []}
+
+
+def looks_like_error_html(html: str) -> bool:
+    """HTTP 200 으로 받았어도 비정상 HTML(빈 응답 · 오류 페이지 · 로그인 벽)이면 True."""
+    if not isinstance(html, str):
+        return True
+    stripped = html.strip()
+    if len(stripped) < 200:
+        return True
+    lowered = stripped.lower()
+    if "<html" not in lowered and "<!doctype" not in lowered and "<body" not in lowered:
+        return True
+    return any(marker in lowered for marker in ERROR_HTML_MARKERS)
+
+
+def fail_closed_decision(
+    existing_count: int, fetched_count: int, *, parse_anomaly: bool
+) -> tuple[int, str]:
+    """Fail-Closed 가드 — 비정상 수집 결과면 기존 schedule_upcoming.json 을 덮어쓰지 않고 안전 중단.
+
+    · 정상적인 비시즌 0건(existing 0 · fetched 0 · 이상 없음) → (EXIT_OK, '') 그대로 정상 처리
+    · HTTP/파싱 오류(parse_anomaly)로 0건 → EXIT_NETWORK 경고
+    · 기존에 유효 경기가 있었는데 갑자기 0건 → EXIT_PARSE 경고 (비정상 빈 응답 의심)
+    · 페이지 수집 중 오류로 기존보다 경기가 줄었다면(부분 파싱) → EXIT_NETWORK 경고
+    """
+    if fetched_count == 0:
+        if parse_anomaly:
+            return (
+                EXIT_NETWORK,
+                f"[guard] 수집 오류(HTTP/파싱)로 0건 — 기존 파일 유지({existing_count}경기) · 안전 중단",
+            )
+        if existing_count > 0:
+            return (
+                EXIT_PARSE,
+                f"[guard] 기존 {existing_count}경기 → 갑자기 0건(비정상 빈 응답 의심) — 기존 파일 유지 · 안전 중단",
+            )
+        return EXIT_OK, ""
+    if parse_anomaly and fetched_count < existing_count:
+        return (
+            EXIT_NETWORK,
+            f"[guard] 수집 오류로 {fetched_count}경기만 파싱(기존 {existing_count}경기) — 기존 파일 유지 · 안전 중단",
+        )
+    return EXIT_OK, ""
 
 
 # ── 게시판 파싱 ─────────────────────────────────────────────────────────────
@@ -811,10 +867,13 @@ def run_fetch(args: argparse.Namespace, path: Path) -> int:
         except Exception as exc:  # noqa: BLE001
             print(f"[warn] 기존 파일을 읽지 못해 빈 구조로 취급합니다: {exc}", file=sys.stderr)
             existing = empty_payload(args.season)
+    existing_games = existing.get("games") if isinstance(existing, dict) else []
+    existing_count = len(existing_games) if isinstance(existing_games, list) else 0
 
     board_status: dict[str, str] = {}
     all_games: list[dict[str, Any]] = []
     login_blocked = 0
+    parse_anomaly = False  # HTTP 오류 · 깨진 HTML · 파서 예외 등 '비정상 수집' 신호
     first = True
 
     for league, board_idx in BOARDS:
@@ -827,6 +886,7 @@ def run_fetch(args: argparse.Namespace, path: Path) -> int:
         except NetworkError as exc:
             print(f"[network] {league}({board_idx}) 목록 실패: {exc}", file=sys.stderr)
             board_status[league] = "network_error"
+            parse_anomaly = True
             continue
 
         if is_login_wall(html):
@@ -846,11 +906,20 @@ def run_fetch(args: argparse.Namespace, path: Path) -> int:
                 view_html = fetch_html(view_url, args.timeout)
             except NetworkError as exc:
                 print(f"[network] {league} post {post['post_idx']} 실패: {exc}", file=sys.stderr)
+                parse_anomaly = True
                 continue
             if is_login_wall(view_html):
                 print(f"[login] {league} post {post['post_idx']} 본문도 로그인 필요 — 건너뜀")
                 continue
-            games = parse_schedule_post(view_html, board_idx, league, post["post_idx"], args.season)
+            try:
+                games = parse_schedule_post(view_html, board_idx, league, post["post_idx"], args.season)
+            except Exception as exc:  # noqa: BLE001
+                print(f"[parse] {league} #{post['post_idx']} 파싱 예외: {exc}", file=sys.stderr)
+                parse_anomaly = True
+                continue
+            if not games and looks_like_error_html(view_html):
+                print(f"[parse] {league} #{post['post_idx']} 비정상 HTML(짧음·오류 페이지) 의심", file=sys.stderr)
+                parse_anomaly = True
             print(f"[post] {league} #{post['post_idx']} '{post['title'][:40]}' → {len(games)}경기")
             all_games.extend(games)
 
@@ -868,8 +937,18 @@ def run_fetch(args: argparse.Namespace, path: Path) -> int:
                 page_ok = True
             except NetworkError as exc:
                 print(f"[network] 공식 일정 페이지 p{page_no} 실패: {exc}", file=sys.stderr)
+                parse_anomaly = True
                 break
-            page_games = parse_schedule_page(page_html, args.season)
+            if looks_like_error_html(page_html):
+                print(f"[parse] 공식 일정 페이지 p{page_no} 비정상 HTML(빈 응답·오류 페이지·로그인 벽) 의심", file=sys.stderr)
+                parse_anomaly = True
+                break
+            try:
+                page_games = parse_schedule_page(page_html, args.season)
+            except Exception as exc:  # noqa: BLE001
+                print(f"[parse] 공식 일정 페이지 p{page_no} 파싱 예외: {exc}", file=sys.stderr)
+                parse_anomaly = True
+                break
             page_games_all.extend(page_games)
             print(f"[page] 공식 일정 페이지 p{page_no} → {len(page_games)}경기")
             has_next = bool(re.search(rf"[?&]page={page_no + 1}\b", page_html))
@@ -879,12 +958,32 @@ def run_fetch(args: argparse.Namespace, path: Path) -> int:
         games = sort_and_dedupe(page_games_all)
 
     if not games:
+        if login_blocked == len(BOARDS) and not page_ok:
+            print(
+                f"[result] {args.season} 정규 일정 글이나 표가 없습니다 — 기존 파일 유지 "
+                f"({existing_count}경기) · 상태 {board_status}")
+            return EXIT_LOGIN_REQUIRED
+        blocked_code, guard_msg = fail_closed_decision(existing_count, 0, parse_anomaly=parse_anomaly)
+        if guard_msg:
+            print(guard_msg, file=sys.stderr)
+        if blocked_code != EXIT_OK:
+            return blocked_code
         print(
             f"[result] {args.season} 정규 일정 글이나 표가 없습니다 — 기존 파일 유지 "
-            f"({len(existing.get('games') or [])}경기) · 상태 {board_status}")
-        if login_blocked == len(BOARDS) and not page_ok:
-            return EXIT_LOGIN_REQUIRED
+            f"({existing_count}경기) · 상태 {board_status}")
         return EXIT_OK
+
+    # Fail-Closed 가드(2026-12-29) — 비정상 수집(HTTP/파싱 오류로 경기가 줄거나 0건)이면 기존 파일 보존
+    blocked_code, guard_msg = fail_closed_decision(existing_count, len(games), parse_anomaly=parse_anomaly)
+    if guard_msg:
+        print(guard_msg, file=sys.stderr)
+    if blocked_code != EXIT_OK:
+        return blocked_code
+    if existing_count > 0 and len(games) < existing_count:
+        print(
+            f"[warn] 경기 수가 기존 {existing_count}경기 → {len(games)}경기로 줄었습니다(정상 응답 기준).",
+            file=sys.stderr,
+        )
 
     # 종료 경기 박스스코어 보강 — 수훈 타자(자체 산정) · 승리 투수 (몰수 경기는 제외)
     enrich_completed_games(games, args)
@@ -933,7 +1032,11 @@ def run_fetch(args: argparse.Namespace, path: Path) -> int:
     tmp = path.with_suffix(".json.tmp")
     tmp.write_text(json.dumps(payload, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     tmp.replace(path)
-    print(f"[write] {path.relative_to(ROOT)} 갱신 — {len(games)}경기 · updatedAt={payload['updatedAt']}")
+    try:
+        shown = path.relative_to(ROOT)
+    except ValueError:
+        shown = path
+    print(f"[write] {shown} 갱신 — {len(games)}경기 · updatedAt={payload['updatedAt']}")
     return EXIT_OK
 
 

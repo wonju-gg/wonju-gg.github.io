@@ -482,13 +482,21 @@ tr.rank-one-row:hover > td.sticky-col {
     transform: translate3d(-42px, 260px, 0) rotate(12deg);
   }
 }
-/* 하늘 배경 위 헤더 글자 — 밝은 낮·노을 하늘에서도 또렷하게(대비 보강, 하늘 밝기는 그대로) */
+/* 하늘 배경 위 헤더 글자 — 밝은 낮·노을 하늘에서도 또렷하게(대비 보강, 하늘 밝기는 그대로)
+   2026-12-29: 낮 하늘 상단 가독성 패치 — 3중 그림자로 한층 더 칼같이 */
 .sky-header-text-shadow {
-  text-shadow: 0 1px 2px rgba(11, 17, 32, 0.85), 0 0 10px rgba(11, 17, 32, 0.55);
+  text-shadow:
+    0 1px 2px rgba(11, 17, 32, 0.85),
+    0 0 10px rgba(11, 17, 32, 0.55),
+    0 1px 12px rgba(11, 17, 32, 0.95);
 }
 /* button 은 브라우저 기본값이 text-shadow 를 상속하지 않아 명시적으로 상속 */
 .sky-header-text-shadow button {
   text-shadow: inherit;
+}
+/* 아이콘(SVG)도 같은 톤의 그림자로 밝은 하늘 위에서 또렷하게 */
+.sky-header-text-shadow svg {
+  filter: drop-shadow(0 1px 2px rgba(11, 17, 32, 0.85));
 }
 .sky-header-text-shadow input::placeholder {
   text-shadow: none;
@@ -552,4 +560,18 @@ tr.rank-one-row:hover > td.sticky-col {
   .baseball-spinner__trails {
     opacity: 0.6;
   }
+}
+
+/* ==========================================================================
+   터치 마감 (2026-12-29 · Zero-Dependency)
+   · 연도·정렬·탭·버튼 전역에 touch-action: manipulation → 300ms 더블탭 지연 제거
+   · scroll-behavior 가 아니라 "스크롤 체이닝 방지"는 모달 스크롤 영역에 overscroll-contain
+     클래스로 개별 적용(MyTeamsModal · FeedbackModal · InstallAppPrompt 등)
+   ========================================================================== */
+button,
+a,
+[role="tab"],
+[role="button"],
+summary {
+  touch-action: manipulation;
 }

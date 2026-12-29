@@ -78,6 +78,9 @@ export default function SkyBackdrop({
 }) {
   const isHeader = variant === 'header';
   const isNight = phase === 'night';
+  // 2026-12-29: 낮·새벽 밝은 하늘에서는 상단 스트립 글자·아이콘이 밝은 하늘색에 파묻히므로
+  // 헤더 상단에만 얇은 다크 스크림을 깐다(낮 하늘 감성은 그대로 · 노을은 더 옅게 · 밤은 스크림 없음).
+  const isBrightSky = phase === 'day' || phase === 'dawn';
   return (
     <div
       aria-hidden="true"
@@ -110,6 +113,20 @@ export default function SkyBackdrop({
               : 'linear-gradient(180deg, rgba(11,17,32,0.14) 0%, rgba(11,17,32,0.28) 48%, rgba(11,17,32,0.74) 84%, #0B1120 100%)'
         }}
       />
+      {/* 상단 가독성 스크림(2026-12-29) — 헤더 스트립(일정 · 티어 기준 · 용어 · 💬 · ★ 내 팀)의 글자·아이콘 대비 보강 */}
+      {isHeader && !isNight && (
+        <div
+          data-testid="sky-top-scrim"
+          data-sky-scrim={isBrightSky ? 'bright' : 'sunset'}
+          className="pointer-events-none absolute inset-x-0 top-0"
+          style={{
+            height: 128,
+            background: isBrightSky
+              ? 'linear-gradient(180deg, rgba(11,17,32,0.72) 0%, rgba(11,17,32,0.36) 45%, rgba(11,17,32,0) 78%)'
+              : 'linear-gradient(180deg, rgba(11,17,32,0.48) 0%, rgba(11,17,32,0.22) 45%, rgba(11,17,32,0) 78%)'
+          }}
+        />
+      )}
       {raining && (
         <div className="sky-rain" data-testid="sky-rain" aria-hidden="true">
           {SKY_RAIN_DROPS.map((drop, i) => (

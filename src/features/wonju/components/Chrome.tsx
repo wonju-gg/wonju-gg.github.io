@@ -3,6 +3,7 @@ import { Award, BarChart3, BookOpen, CalendarDays, Clock, Eye, Flame, Medal, Mes
 import { computeBatterStats, computePitcherStats, formatInnings, formatRate } from '../domain';
 import type { SearchChipItem } from '../searchSuggestions';
 import { useSkyAtmosphere } from '../skyAtmosphere';
+import { prefetchView } from '../prefetchViews';
 import SkyBackdrop from './SkyBackdrop';
 import { HelpTip, TeamBadge, TierBadge, useDialogA11y } from './Shared';
 
@@ -229,8 +230,9 @@ export function AppHeader({
               id="header-schedule-button"
               onClick={() => onChangeView('schedule')}
               aria-label="2027 시즌 경기일정 보기"
-              className={`sm:hidden inline-flex items-center gap-1 min-h-[40px] px-1.5 transition-colors whitespace-nowrap ${
-                activeView === 'schedule' ? 'text-gold' : 'text-slate-200 hover:text-white'
+              onPointerDown={() => prefetchView('schedule')}
+              className={`sm:hidden inline-flex items-center gap-1 min-h-[40px] px-1.5 touch-manipulation transition-colors whitespace-nowrap ${
+                activeView === 'schedule' ? 'text-gold' : 'text-white/95 hover:text-white'
               }`}
             >
               <CalendarDays className="w-3.5 h-3.5 text-gold-soft" aria-hidden="true" />
@@ -238,16 +240,16 @@ export function AppHeader({
             </button>
             <button
               onClick={onOpenTierGuide}
-              className="sm:hidden inline-flex items-center gap-1 min-h-[40px] px-1.5 text-slate-200 hover:text-white transition-colors whitespace-nowrap"
+              className="sm:hidden inline-flex items-center gap-1 min-h-[40px] px-1.5 text-white/95 hover:text-white touch-manipulation transition-colors whitespace-nowrap"
             >
               <Award className="w-3.5 h-3.5 text-gold-soft" />
               티어 기준
             </button>
             <button
               onClick={onOpenGlossary}
-              className="sm:hidden inline-flex items-center gap-1 min-h-[40px] px-1.5 text-ink-2 hover:text-white transition-colors whitespace-nowrap"
+              className="sm:hidden inline-flex items-center gap-1 min-h-[40px] px-1.5 text-white/95 hover:text-white touch-manipulation transition-colors whitespace-nowrap"
             >
-              <BookOpen className="w-3.5 h-3.5" />
+              <BookOpen className="w-3.5 h-3.5 text-gold-soft" />
               용어
             </button>
             {/* 모바일(<640px): 플로팅 FAB 대신 최상단 스트립 우측에 작은 💬 아이콘 버튼을 둔다 —
@@ -260,7 +262,7 @@ export function AppHeader({
                 onClick={onOpenFeedback}
                 aria-label="기록 정정·의견 보내기"
                 title="기록 정정·의견 보내기"
-                className="sm:hidden inline-flex items-center justify-center min-h-[40px] min-w-[40px] px-1 text-slate-200 hover:text-white transition-colors"
+                className="sm:hidden inline-flex items-center justify-center min-h-[40px] min-w-[40px] px-1 text-white/95 hover:text-white touch-manipulation transition-colors"
               >
                 <MessageSquarePlus className="w-4 h-4 text-gold-soft" aria-hidden="true" />
               </button>
@@ -452,7 +454,7 @@ export function AppHeader({
                   <div className="p-4 text-center text-xs text-ink-2">일치하는 선수 또는 팀이 없습니다.</div>
                 ) : (
                   <>
-                    <div className="divide-y divide-line/70 max-h-80 overflow-y-auto">
+                    <div className="divide-y divide-line/70 max-h-80 overflow-y-auto overscroll-contain">
                       {searchResultRows.map(({ p, latest, latestSummary }) => (
                           <button
                             key={`${p.id}-${p.type}`}
@@ -515,10 +517,10 @@ export function AppHeader({
               data-testid="header-my-teams-button"
               onClick={onOpenMyTeams}
               aria-label={myTeamCount > 0 ? `내 팀 관리 (${myTeamCount}팀 선택됨)` : '내 팀 선택'}
-              className={`sm:hidden shrink-0 inline-flex items-center gap-1 h-11 px-2.5 rounded-xl border text-xs font-extrabold whitespace-nowrap transition-colors active:scale-[0.98] motion-reduce:active:scale-100 ${
+              className={`sm:hidden shrink-0 inline-flex items-center gap-1 h-11 px-2.5 rounded-xl border text-xs font-extrabold whitespace-nowrap touch-manipulation transition-colors active:scale-[0.98] motion-reduce:active:scale-100 ${
                 myTeamCount > 0
                   ? 'border-gold/50 bg-gold/10 text-gold'
-                  : 'bg-card-2 border-line/80 text-slate-200 hover:border-gold/45 hover:text-white'
+                  : 'bg-card-2 border-line/80 text-white hover:border-gold/45 hover:text-white'
               }`}
             >
               <span aria-hidden="true" className={myTeamCount > 0 ? 'text-gold' : 'text-gold-soft'}>★</span>
@@ -610,7 +612,9 @@ export function AppHeader({
               <button
                 key={tab.id}
                 onClick={() => onChangeView(tab.id)}
-                className={`relative h-[50px] shrink-0 inline-flex items-center justify-center gap-1.5 px-1 text-sm font-semibold whitespace-nowrap transition-colors ${
+                onMouseEnter={() => prefetchView(tab.id)}
+                onPointerDown={() => prefetchView(tab.id)}
+                className={`relative h-[50px] shrink-0 inline-flex items-center justify-center gap-1.5 px-1 text-sm font-semibold whitespace-nowrap touch-manipulation transition-colors ${
                   active ? 'text-white' : 'text-ink-3 hover:text-slate-100'
                 }`}
               >
@@ -642,6 +646,8 @@ export function AppHeader({
             type="button"
             id="header-schedule-button-desktop"
             onClick={() => onChangeView('schedule')}
+            onMouseEnter={() => prefetchView('schedule')}
+            onPointerDown={() => prefetchView('schedule')}
             aria-label="2027 시즌 경기일정 보기"
             className={`${onOpenFeedback ? '' : 'ml-auto '}relative h-[50px] shrink-0 inline-flex items-center justify-center gap-1.5 px-1 text-sm font-semibold whitespace-nowrap transition-colors ${
               activeView === 'schedule' ? 'text-white' : 'text-ink-3 hover:text-slate-100'
@@ -686,7 +692,10 @@ export function MobileBottomNav({
                 onChangeView(tab.id);
                 window.scrollTo({ top: 0, behavior: 'smooth' });
               }}
-              className={`relative h-[56px] inline-flex flex-col items-center justify-center gap-1 text-[11px] font-semibold whitespace-nowrap transition-colors ${
+              onPointerDown={() => prefetchView(tab.id)}
+              onMouseEnter={() => prefetchView(tab.id)}
+              onTouchStart={() => prefetchView(tab.id)}
+              className={`relative h-[56px] inline-flex flex-col items-center justify-center gap-1 text-[11px] font-semibold whitespace-nowrap touch-manipulation transition-colors ${
                 active ? 'text-white' : 'text-ink-3 hover:text-slate-100'
               }`}
             >

@@ -659,7 +659,7 @@ export default function TeamView({
                         aria-pressed={teamSort === key}
                         data-testid={`team-sort-${key}`}
                         onClick={() => setTeamSort(key)}
-                        className={`h-10 px-2 sm:px-3 rounded-lg text-xs font-semibold whitespace-nowrap transition-colors justify-center ${
+                        className={`h-10 px-2 sm:px-3 rounded-lg text-xs font-semibold whitespace-nowrap touch-manipulation transition-colors justify-center ${
                           teamSort === key ? 'bg-slate-100 text-slate-900 shadow-sm' : 'text-ink-2 hover:text-white'
                         }`}
                       >
@@ -1642,7 +1642,7 @@ export default function TeamView({
                           aria-pressed={batterSort === key}
                           data-testid={`batter-sort-${key}`}
                           onClick={() => setBatterSort(key)}
-                          className={`h-7 px-2 rounded-md text-[11px] font-semibold whitespace-nowrap transition-colors ${
+                          className={`h-7 px-2 rounded-md text-[11px] font-semibold whitespace-nowrap touch-manipulation transition-colors ${
                             batterSort === key ? 'bg-slate-100 text-slate-900 shadow-sm' : 'text-ink-2 hover:text-white'
                           }`}
                         >
@@ -1735,7 +1735,7 @@ export default function TeamView({
                           aria-pressed={pitcherSort === key}
                           data-testid={`pitcher-sort-${key}`}
                           onClick={() => setPitcherSort(key)}
-                          className={`h-7 px-2 rounded-md text-[11px] font-semibold whitespace-nowrap transition-colors ${
+                          className={`h-7 px-2 rounded-md text-[11px] font-semibold whitespace-nowrap touch-manipulation transition-colors ${
                             pitcherSort === key ? 'bg-slate-100 text-slate-900 shadow-sm' : 'text-ink-2 hover:text-white'
                           }`}
                         >

@@ -25,6 +25,7 @@ import { normalizeTeamKey, type EmblemManifest } from '../schedule';
 import { TeamEmblem } from './ScheduleGameCard';
 import { useDialogA11y } from './Shared';
 import { BaseballSpinner } from './BaseballSpinner';
+import { isKakaoTalkInApp, openInExternalBrowser } from '../kakaoInApp';
 
 // ============================================================================
 // ★ 내 팀 선택 모달 — 북원 | 영서 로고 그리드에서 복수 선택(이중 등록 지원)
@@ -59,6 +60,11 @@ export default function MyTeamsModal({
   const [saving, setSaving] = useState(false);
 
   const [pushState, refreshPush] = usePushSetupState();
+  // 2026-12-29: 카카오톡 인앱 브라우저에서는 Web Push 구독이 막혀 외부 브라우저 1탭 탈출 버튼을 띄운다.
+  const kakaoInApp = useMemo(
+    () => typeof navigator !== 'undefined' && isKakaoTalkInApp(navigator.userAgent),
+    []
+  );
 
   // 모달을 열 때마다 저장된 내 팀 · 푸시 상태를 다시 읽는다
   useEffect(() => {
@@ -301,7 +307,7 @@ export default function MyTeamsModal({
                   aria-selected={active}
                   data-testid={`my-teams-tab-${league === '북원' ? 'bukwon' : 'yeongseo'}`}
                   onClick={() => setTab(league)}
-                  className={`h-10 px-2 rounded-lg text-sm font-extrabold whitespace-nowrap transition-colors inline-flex items-center justify-center gap-1.5 ${
+                  className={`h-10 px-2 rounded-lg text-sm font-extrabold whitespace-nowrap touch-manipulation transition-colors inline-flex items-center justify-center gap-1.5 ${
                     active ? 'bg-slate-100 text-slate-900 shadow-sm' : 'text-ink-2 hover:text-white'
                   }`}
                 >
@@ -322,7 +328,7 @@ export default function MyTeamsModal({
         </div>
 
         {/* 로고 그리드 */}
-        <div className="flex-1 min-h-0 overflow-y-auto px-4 sm:px-5 py-3">
+        <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain px-4 sm:px-5 py-3">
           {loadingChoices && choices.length === 0 ? (
             <div className="py-10 inline-flex w-full items-center justify-center gap-2 text-sm text-ink-2" role="status">
               <BaseballSpinner size={16} />
@@ -414,6 +420,25 @@ export default function MyTeamsModal({
             </button>
           </div>
 
+          {kakaoInApp && (
+            <div
+              data-testid="my-teams-kakao-notice"
+              className="rounded-xl bg-card-2/80 border border-gold/30 px-3 py-2.5 flex items-center gap-2"
+            >
+              <p className="min-w-0 flex-1 text-[11px] leading-snug text-amber-200">
+                카톡 안에서는 알림(Web Push) 구독이 막혀요. 외부 브라우저에서 열어야 알림을 켤 수 있어요.
+              </p>
+              <button
+                type="button"
+                onClick={() => openInExternalBrowser()}
+                data-testid="kakao-external-open-myteams"
+                className="shrink-0 inline-flex items-center h-9 px-2.5 rounded-lg bg-gold text-[#0b1120] text-[11px] font-extrabold whitespace-nowrap transition-colors hover:bg-gold-soft active:scale-[0.98] motion-reduce:active:scale-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gold/70"
+              >
+                외부 브라우저(Chrome/Safari)로 열기
+              </button>
+            </div>
+          )}
+
           <button
             type="button"
             onClick={() => {
@@ -421,7 +446,7 @@ export default function MyTeamsModal({
             }}
             disabled={saving}
             data-testid="my-teams-save"
-            className="w-full h-12 rounded-xl bg-[#FACC15] hover:brightness-105 active:scale-[0.99] motion-reduce:active:scale-100 text-[#0B1120] text-[15px] font-extrabold tracking-tight transition disabled:opacity-60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FACC15]/70"
+            className="w-full h-12 rounded-xl bg-[#FACC15] hover:brightness-105 active:scale-[0.99] motion-reduce:active:scale-100 text-[#0B1120] text-[15px] font-extrabold tracking-tight touch-manipulation transition disabled:opacity-60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FACC15]/70"
           >
             {saving ? '저장 중...' : selected.length > 0 ? `저장 (${selected.length}팀)` : '저장'}
           </button>

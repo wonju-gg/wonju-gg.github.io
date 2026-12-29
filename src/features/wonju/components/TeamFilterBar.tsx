@@ -130,7 +130,7 @@ function TeamCombobox({
             )}
           </div>
 
-          <div role="listbox" aria-label="팀 목록" className="max-h-72 overflow-y-auto space-y-0.5 pr-0.5">
+          <div role="listbox" aria-label="팀 목록" className="max-h-72 overflow-y-auto overscroll-contain space-y-0.5 pr-0.5">
             {filtered.length === 0 ? (
               <p className="py-6 text-center text-xs text-ink-3">검색 조건에 맞는 팀이 없습니다.</p>
             ) : (

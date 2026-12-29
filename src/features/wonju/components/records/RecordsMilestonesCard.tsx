@@ -83,6 +83,13 @@ export function RecordsMilestonesCard({
           지금은 다음 이정표까지 1~5개 남은 {positionLabel} 선수가 없어요.
         </p>
       )}
+      {/* 2026-12-29: 통산 집계 기준 1줄 고지 — 2010 시즌 원천 기록 미수록 */}
+      <p
+        data-testid="records-milestones-2010-note"
+        className="mt-2.5 text-[11px] text-ink-3 leading-snug"
+      >
+        ※ 2010년 데이터 제외 기준
+      </p>
     </section>
   );
 }

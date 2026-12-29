@@ -205,8 +205,8 @@ export function CustomSelectSheet({
 
   const triggerAlign = align === 'right' ? 'justify-end' : 'justify-between text-left';
   const triggerBase = iconOnly
-    ? 'inline-flex items-center justify-center outline-none transition-colors focus-visible:ring-2 focus-visible:ring-gold/60 disabled:opacity-50 disabled:cursor-not-allowed'
-    : `inline-flex items-center gap-1.5 outline-none transition-colors focus-visible:ring-2 focus-visible:ring-gold/60 disabled:opacity-50 disabled:cursor-not-allowed ${triggerAlign}`;
+    ? 'touch-manipulation inline-flex items-center justify-center outline-none transition-colors focus-visible:ring-2 focus-visible:ring-gold/60 disabled:opacity-50 disabled:cursor-not-allowed'
+    : `touch-manipulation inline-flex items-center gap-1.5 outline-none transition-colors focus-visible:ring-2 focus-visible:ring-gold/60 disabled:opacity-50 disabled:cursor-not-allowed ${triggerAlign}`;
 
   return (
     <>
@@ -342,7 +342,7 @@ export function CustomSelectSheet({
             role="listbox"
             aria-label={sheetHeading}
             aria-activedescendant={options.length > 0 ? optionId(activeIndex) : undefined}
-            className="overflow-y-auto"
+            className="overflow-y-auto overscroll-contain"
           >
             {options.length === 0 ? (
               <p className="px-3 py-4 text-center text-xs text-slate-400">

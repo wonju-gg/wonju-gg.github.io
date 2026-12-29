@@ -391,6 +391,7 @@ def main(argv: list[str] | None = None) -> int:
     sent = 0
     no_game_sent = 0
     skipped = 0
+    expired_deleted = 0
     for row in subscriptions:
         endpoint = str(row.get("endpoint") or "")
         p256dh = str(row.get("p256dh") or "")
@@ -419,10 +420,12 @@ def main(argv: list[str] | None = None) -> int:
             if is_no_game:
                 no_game_sent += 1
         else:
+            # 404/410 Gone 만료 구독 → Supabase push_subscriptions 에서 자동 삭제
             delete_stale(endpoint, base_url, service_key)
+            expired_deleted += 1
     print(
         f"일정 알림 발송 완료: {sent}건 (경기 없음 안내 {no_game_sent}건 포함) · "
-        f"대상 아님/만료 정리: {skipped}건 (구독 {len(subscriptions)}개)"
+        f"만료 삭제 {expired_deleted}건 · 대상 아님/만료 정리: {skipped}건 (구독 {len(subscriptions)}개)"
     )
     return 0
 

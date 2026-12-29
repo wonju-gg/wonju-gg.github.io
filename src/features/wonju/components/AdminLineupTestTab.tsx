@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { Check, ChevronDown, ChevronUp, Copy, Lock, RotateCcw, Save, Send, X } from 'lucide-react';
+import { Check, ChevronDown, ChevronUp, Copy, Eye, Lock, RotateCcw, Save, Send, X } from 'lucide-react';
 import {
   ADMIN_LINEUP_STORAGE_KEY,
   LINEUP_DEFAULT_PREVIEW_PLAYER,
@@ -9,7 +9,9 @@ import {
   LINEUP_POSITION_SHORT_LABELS,
   LINEUP_PICKER_AUTO_CLOSE_MS,
   LINEUP_SPOT_COUNT,
+  buildJoinUrl,
   buildPlayerNotification,
+  canEditLineupForRole,
   clearLineupDraft,
   createEmptyLineupDraft,
   ensureLineupInviteCode,
@@ -17,18 +19,27 @@ import {
   filterAvailablePositions,
   findNextLineupGame,
   formatInviteShareText,
+  formatJoinShareMessage,
   formatLineupTelegramText,
   generateTeamInviteCode,
   getLineupWarnings,
   isAdminLineupVisible,
+  LINEUP_ROLE_LOCK_MESSAGE,
+  LINEUP_ROLE_MEMBER_APPLY_NOTE,
+  LINEUP_ROLE_SIM_NOTE,
   LINEUP_SHARE_URL,
+  LINEUP_SIM_ROLES,
+  LINEUP_SIM_ROLE_LABELS,
   LINEUP_TEST_SEND_TARGET,
   lineupMatchBadgeText,
+  lineupRoleConfirmedText,
   loadLineupDraft,
+  loadLineupSimRole,
   nextSlotButtonLabel,
   nextSlotIndex,
   resolveTeamClubId,
   saveLineupDraft,
+  saveLineupSimRole,
   shouldAutoCloseSlot,
   slotSheetSummary,
   slotSheetTitle,
@@ -37,10 +48,12 @@ import {
   updateLineupSlot,
   type LineupDraft,
   type LineupPosition,
+  type LineupSimRole,
   type LineupSide,
   type RosterPlayer,
   type RosterTeam
 } from '../adminLineup';
+import MemberJoinModal from './MemberJoinModal';
 import { getScheduleUpcoming } from '../dataClient';
 import { todayKstIso, type ScheduleGame } from '../schedule';
 
@@ -123,6 +136,10 @@ function AdminLineupTestTabBody({
   const [sendBusy, setSendBusy] = useState(false);
   const [sendResult, setSendResult] = useState<SendResult | null>(null);
   const [copyNotice, setCopyNotice] = useState<'invite' | 'lineup' | 'kakao' | null>(null);
+  // 권한 신청(감독·단장·총무) 체험 — 이 관리자 테스트 화면 안에서만 쓰는 로컬 시뮬레이션
+  const [roleSim, setRoleSim] = useState<LineupSimRole>(() => loadLineupSimRole());
+  // 「팀원 화면 미리보기」 — 현재 초대 코드·팀으로 MemberJoinModal 을 바로 연다(주소창 변경 없음)
+  const [showJoinPreview, setShowJoinPreview] = useState(false);
   const toastTimer = useRef<number | null>(null);
   const copyTimer = useRef<number | null>(null);
   const closeTimer = useRef<number | null>(null);
@@ -141,6 +158,11 @@ function AdminLineupTestTabBody({
   useEffect(() => {
     saveLineupDraft(draft);
   }, [draft]);
+
+  // 체험용 권한 선택도 이 브라우저에만 저장
+  useEffect(() => {
+    saveLineupSimRole(roleSim);
+  }, [roleSim]);
 
   // 경기일정(schedule_upcoming.json) — 관리자 패널이 열릴 때만 불러온다(실패·빈 배열 안전 폴백)
   const [scheduleGames, setScheduleGames] = useState<ScheduleGame[]>([]);
@@ -226,6 +248,10 @@ function AdminLineupTestTabBody({
   }, []);
 
   const inviteCode = draft.inviteCode || generateTeamInviteCode(draft.team);
+  /** 감독 전용 팀원 초대 링크 — https://wonju-gg.github.io/?join=WLV-4821 */
+  const joinUrl = useMemo(() => buildJoinUrl(LINEUP_SHARE_URL, inviteCode), [inviteCode]);
+  const canEdit = canEditLineupForRole(roleSim);
+  const roleConfirmedText = lineupRoleConfirmedText(roleSim);
 
   /** 초대 코드 재발급 — 팀 접두사는 유지하고 4자리 숫자를 새로 뽑는다 */
   const regenerateInviteCode = useCallback(() => {
@@ -234,7 +260,9 @@ function AdminLineupTestTabBody({
 
   const copyInviteShare = useCallback(async () => {
     const code = draft.inviteCode || generateTeamInviteCode(draft.team);
-    const ok = await copyText(formatInviteShareText(draft.team, code, LINEUP_SHARE_URL));
+    const ok = await copyText(
+      formatJoinShareMessage(draft.team, buildJoinUrl(LINEUP_SHARE_URL, code))
+    );
     if (ok) flashCopy('invite');
   }, [draft.team, draft.inviteCode, flashCopy]);
 
@@ -347,6 +375,20 @@ function AdminLineupTestTabBody({
     }
     setClosePending(false);
   }, []);
+
+  /** 체험용 권한 변경 — 일반 팀원으로 바꾸면 열려 있던 선택 시트·미리보기를 닫는다 */
+  const changeRoleSim = useCallback(
+    (role: LineupSimRole) => {
+      setRoleSim(role);
+      if (!canEditLineupForRole(role)) {
+        clearPendingClose();
+        setPicker(null);
+        setPickerQuery('');
+        setShowJoinPreview(false);
+      }
+    },
+    [clearPendingClose]
+  );
 
   /** 1~9번 타순 행 — 선수 버튼·포지션 버튼 어느 쪽을 탭해도 같은 통합 시트가 열린다 */
   const openSlotPicker = useCallback(
@@ -499,6 +541,55 @@ function AdminLineupTestTabBody({
 
   return (
     <div className="space-y-3" data-testid="admin-lineup-panel">
+      {/* ── 권한 신청(감독·단장·총무) 체험 — 관리자 테스트 화면 안에서만 노출(방문자 0) ── */}
+      <div
+        data-testid="lineup-role-sim-card"
+        className="space-y-2 rounded-xl border border-brand/50 bg-card-2 p-3"
+      >
+        <p className="text-[12px] font-black text-white">권한 신청(감독·단장·총무) 체험</p>
+        <div className="grid grid-cols-4 gap-1.5" role="group" aria-label="권한 선택">
+          {LINEUP_SIM_ROLES.map((role) => {
+            const active = roleSim === role;
+            return (
+              <button
+                key={role}
+                type="button"
+                data-testid={`lineup-role-${role}`}
+                aria-pressed={active}
+                onClick={() => changeRoleSim(role)}
+                className={`min-h-[44px] min-w-0 rounded-xl border px-1 text-[12.5px] font-black transition-colors active:scale-[0.98] motion-reduce:active:scale-100 ${
+                  active
+                    ? 'border-gold/70 bg-gold/20 text-gold'
+                    : 'border-line bg-card text-ink-2 hover:text-white'
+                }`}
+              >
+                {LINEUP_SIM_ROLE_LABELS[role]}
+              </button>
+            );
+          })}
+        </div>
+        {roleSim === 'member' ? (
+          <p
+            data-testid="lineup-role-member-apply"
+            className="rounded-lg border border-amber-400/35 bg-amber-400/10 px-2 py-1.5 text-center text-[12px] font-bold text-amber-200"
+          >
+            {LINEUP_ROLE_MEMBER_APPLY_NOTE}
+          </p>
+        ) : (
+          <p
+            data-testid="lineup-role-confirmed"
+            className="rounded-lg border border-emerald-400/35 bg-emerald-400/10 px-2 py-1.5 text-center text-[12px] font-bold text-emerald-200"
+          >
+            {roleConfirmedText}
+          </p>
+        )}
+        <p data-testid="lineup-role-sim-note" className="text-[10.5px] leading-relaxed text-ink-3">
+          {LINEUP_ROLE_SIM_NOTE}
+        </p>
+      </div>
+
+      {canEdit ? (
+        <>
       {/* ── 상단 헤더: 팀 선택 · 테스트 전용 배지 · 경기 정보 ── */}
       <div className="space-y-2">
         <div className="flex items-center gap-2">
@@ -764,17 +855,17 @@ function AdminLineupTestTabBody({
         )}
       </div>
 
-      {/* ── 팀원 전용 보안 · 초대 코드 (테스트 로컬 저장) ── */}
+      {/* ── 감독 전용 · 팀원 초대 링크 (?join=코드 ✓ 테스트 로컬 저장) ── */}
       <div
         data-testid="lineup-invite-card"
-        className="space-y-1.5 rounded-xl border border-line bg-card-2 p-2.5"
+        className="space-y-2 rounded-xl border border-gold/30 bg-card-2 p-3"
       >
         <div className="flex items-center justify-between gap-2">
-          <p className="flex min-w-0 items-center gap-1 truncate text-[11px] font-bold text-ink-2">
+          <p className="flex min-w-0 items-center gap-1 truncate text-[12px] font-black text-gold-soft">
             <span aria-hidden="true" className="shrink-0">
               🔒
             </span>
-            <span className="truncate">팀원 전용 보안 · 초대 코드</span>
+            <span className="truncate">감독 전용 · 팀원 초대 링크</span>
           </p>
           <span
             data-testid="lineup-invite-code"
@@ -783,35 +874,62 @@ function AdminLineupTestTabBody({
             {inviteCode}
           </span>
         </div>
-        <div className="flex items-center gap-1.5">
-          <button
-            type="button"
-            data-testid="lineup-invite-regenerate"
-            onClick={regenerateInviteCode}
-            className="inline-flex h-9 min-w-0 flex-1 items-center justify-center gap-1 rounded-lg border border-line bg-card px-2 text-[12px] font-bold text-ink-2 transition-colors hover:text-white active:scale-[0.98] motion-reduce:active:scale-100"
-          >
-            <RotateCcw className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-            코드 재발급
-          </button>
+        <p
+          data-testid="lineup-join-url"
+          className="break-all rounded-lg border border-line bg-canvas/60 px-2.5 py-2 font-mono text-[12px] leading-snug font-bold text-white"
+        >
+          {joinUrl}
+        </p>
+        <div className="grid grid-cols-2 gap-1.5">
           <button
             type="button"
             data-testid="lineup-invite-copy"
             onClick={() => void copyInviteShare()}
-            className="inline-flex h-9 min-w-0 flex-1 items-center justify-center gap-1 rounded-lg border border-gold/40 bg-gold/10 px-2 text-[12px] font-bold text-gold transition-colors hover:bg-gold/20 active:scale-[0.98] motion-reduce:active:scale-100"
+            className="inline-flex min-h-[48px] min-w-0 items-center justify-center gap-1 rounded-xl border border-gold/50 bg-gold/10 px-2 text-[13px] font-black text-gold transition-colors hover:bg-gold/20 active:scale-[0.98] motion-reduce:active:scale-100"
           >
-            <Copy className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-            공유 문구 복사
+            <Copy className="h-4 w-4 shrink-0" aria-hidden="true" />
+            초대 링크 복사
+          </button>
+          <button
+            type="button"
+            data-testid="lineup-invite-regenerate"
+            onClick={regenerateInviteCode}
+            className="inline-flex min-h-[48px] min-w-0 items-center justify-center gap-1 rounded-xl border border-line bg-card px-2 text-[13px] font-bold text-ink-2 transition-colors hover:text-white active:scale-[0.98] motion-reduce:active:scale-100"
+          >
+            <RotateCcw className="h-4 w-4 shrink-0" aria-hidden="true" />
+            새 링크 만들기
           </button>
         </div>
+        <button
+          type="button"
+          data-testid="lineup-join-preview-btn"
+          onClick={() => setShowJoinPreview(true)}
+          className="inline-flex min-h-[48px] w-full items-center justify-center gap-1.5 rounded-xl border border-gold/40 bg-card px-2 text-[13px] font-black text-white transition-colors hover:border-gold/60 active:scale-[0.98] motion-reduce:active:scale-100"
+        >
+          <Eye className="h-4 w-4 shrink-0" aria-hidden="true" />
+          팀원 화면 미리보기
+        </button>
         {copyNotice === 'invite' && (
           <p
             role="status"
             data-testid="lineup-invite-copied"
-            className="text-center text-[11px] font-bold text-emerald-300"
+            className="text-center text-[12px] font-bold text-emerald-300"
           >
             ✓ 복사됨
           </p>
         )}
+        <p
+          data-testid="lineup-invite-note"
+          className="text-[11px] leading-relaxed font-bold text-ink-2"
+        >
+          이 링크는 감독·총무·단장 화면에서만 보여요. 단톡방에 올려 주세요!
+        </p>
+        <p
+          data-testid="lineup-invite-test-note"
+          className="text-[10.5px] leading-relaxed text-ink-3"
+        >
+          ※ 테스트 단계 · 이 브라우저에만 저장돼요
+        </p>
         <button
           type="button"
           data-testid="lineup-kakao-copy-btn"
@@ -830,9 +948,6 @@ function AdminLineupTestTabBody({
             ✓ 복사됨
           </p>
         )}
-        <p data-testid="lineup-invite-note" className="text-[10.5px] leading-relaxed text-ink-3">
-          ※ 테스트용(로컬 저장) — 정식 오픈 시 코드 없는 타 팀은 오더지 열람 차단
-        </p>
       </div>
 
       {/* ── 하단 발송 예약 설정 ── */}
@@ -1491,6 +1606,34 @@ function AdminLineupTestTabBody({
           </div>,
           document.body
         )}
+
+      {/* 관리자 「팀원 화면 미리보기」 — 현재 초대 코드·팀으로 팀원 등록 모달을 바로 연다.
+          이 미리보기는 주소창(?join=)을 바꾸지 않고, 닫으면 모달만 닫힌다. */}
+      {showJoinPreview && (
+        <MemberJoinModal
+          open={showJoinPreview}
+          code={inviteCode}
+          teamName={draft.team}
+          rosters={rosters}
+          preview
+          onClose={() => setShowJoinPreview(false)}
+        />
+      )}
+        </>
+      ) : (
+        <div
+          data-testid="lineup-role-locked"
+          className="rounded-xl border border-amber-400/35 bg-amber-400/10 px-3 py-5 text-center"
+        >
+          <p className="text-[14px] font-black text-amber-100">{LINEUP_ROLE_LOCK_MESSAGE}</p>
+          <p className="mt-1.5 text-[12px] leading-relaxed font-bold text-amber-200/90">
+            오더지 작성과 팀원 초대 링크는 감독·단장·총무만 볼 수 있어요.
+          </p>
+          <p className="mt-1 text-[11px] leading-relaxed text-ink-3">
+            위에서 감독·단장·총무를 누르면 화면이 다시 열려요.
+          </p>
+        </div>
+      )}
     </div>
   );
 }

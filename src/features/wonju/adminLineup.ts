@@ -793,6 +793,225 @@ export function formatLineupTelegramText(
   ].join('\n');
 }
 
+// ── 팀원 초대 링크(?join=코드) · 팀원 등록(내 이름 선택) — 테스트용 로컬 ──────
+//   · 감독 전용 초대 링크는 `https://wonju-gg.github.io/?join=WLV-4821` 형식.
+//   · 팀원이 링크를 열면 큰 글씨 「내 이름 선택」 화면(MemberJoinModal)이 자동으로 열린다.
+//   · 팀원 등록 기록은 이 브라우저의 localStorage(wgg_member_join_v1)에만 저장한다.
+//     추후 카카오 로그인 + Supabase DB 연동 시 이 헬퍼 그대로 연결할 수 있다.
+
+export const MEMBER_JOIN_STORAGE_KEY = 'wgg_member_join_v1';
+
+export type MemberJoinRecord = {
+  /** 초대 코드 (예: WLV-4821) */
+  code: string;
+  /** 팀명 (예: WOLVES) */
+  teamName: string;
+  /** 팀원이 고른 내 이름 */
+  playerName: string;
+  /** 등록 시각 ISO 문자열 */
+  joinedAt: string;
+};
+
+/**
+ * 초대 링크 URL — `https://wonju-gg.github.io/?join=WLV-4821`.
+ * 기존 쿼리는 유지하고 `join` 값만 바꾼다. 해시(#)는 떼고, base 가 깨졌으면 문자열로 안전 조립.
+ */
+export function buildJoinUrl(baseUrl: string = LINEUP_SHARE_URL, code: string = ''): string {
+  const rawBase = String(baseUrl ?? '').trim() || LINEUP_SHARE_URL;
+  const invite = String(code ?? '').trim().toUpperCase();
+  try {
+    const url = new URL(rawBase);
+    url.searchParams.set('join', invite);
+    url.hash = '';
+    return url.toString();
+  } catch {
+    const head = rawBase.split(/[?#]/)[0] || LINEUP_SHARE_URL;
+    const base = /\/$/.test(head) || /\.[a-z0-9]+$/i.test(head) ? head : `${head}/`;
+    return `${base}?join=${encodeURIComponent(invite)}`;
+  }
+}
+
+/**
+ * `?join=WLV-4821` 검색 문자열 → 초대 코드(`WLV-4821`).
+ * · 소문자·공백은 정규화하고, 형식(`^[A-Z]{3}-\d{4}$`)이 아니면 null.
+ * · `join` 파라미터가 없거나 빈 값이면 null.
+ */
+export function parseJoinCode(search: string | null | undefined): string | null {
+  let raw = String(search ?? '').trim();
+  if (!raw) return null;
+  const qIndex = raw.indexOf('?');
+  if (qIndex >= 0) raw = raw.slice(qIndex + 1);
+  const hashIndex = raw.indexOf('#');
+  if (hashIndex >= 0) raw = raw.slice(0, hashIndex);
+  if (!raw) return null;
+  let value: string | null = null;
+  try {
+    value = new URLSearchParams(raw).get('join');
+  } catch {
+    return null;
+  }
+  const upper = String(value ?? '').trim().toUpperCase();
+  return LINEUP_INVITE_CODE_PATTERN.test(upper) ? upper : null;
+}
+
+/**
+ * 단톡방에 바로 붙일 3줄 안내문 — 쉬운 우리말만(링크 제외 외국어 0).
+ * `⚾ {팀} 팀원 등록 부탁드려요!` / `👉 아래 링크를 누르고 내 이름을 골라 주세요` / `{초대 링크}`
+ */
+export function formatJoinShareMessage(teamName: string, url: string = LINEUP_SHARE_URL): string {
+  const team = String(teamName ?? '').trim() || LINEUP_DEFAULT_TEAM;
+  const link = String(url ?? '').trim() || LINEUP_SHARE_URL;
+  return [
+    `⚾ ${team} 팀원 등록 부탁드려요!`,
+    '👉 아래 링크를 누르고 내 이름을 골라 주세요',
+    link
+  ].join('\n');
+}
+
+/**
+ * 초대 코드 접두사로 팀 찾기 — 예: `WLV-4821` → WOLVES.
+ * · 한글 팀명 공용 접두사 `WGG` 는 어느 팀인지 알 수 없으므로 null(팀 선택 드롭다운).
+ * · 일치하는 팀이 없거나 여러 팀이면 null(팀 선택 드롭다운).
+ */
+export function matchTeamByInviteCode<T extends { name: string }>(
+  teams: readonly T[],
+  code: string | null | undefined
+): T | null {
+  const upper = String(code ?? '').trim().toUpperCase();
+  if (!LINEUP_INVITE_CODE_PATTERN.test(upper)) return null;
+  const prefix = upper.slice(0, 3);
+  if (prefix === 'WGG') return null;
+  const matches = (Array.isArray(teams) ? teams : []).filter(
+    (t) => inviteCodePrefix(t.name) === prefix
+  );
+  return matches.length === 1 ? matches[0] : null;
+}
+
+function normalizeMemberJoin(raw: unknown): MemberJoinRecord | null {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+  const r = raw as Record<string, unknown>;
+  const code = String(r.code ?? '').trim().toUpperCase();
+  const teamName = String(r.teamName ?? '').trim().slice(0, 40);
+  const playerName = String(r.playerName ?? '').trim().slice(0, 30);
+  if (!LINEUP_INVITE_CODE_PATTERN.test(code) || !teamName || !playerName) return null;
+  const joinedAt = typeof r.joinedAt === 'string' ? r.joinedAt.trim().slice(0, 40) : '';
+  return { code, teamName, playerName, joinedAt };
+}
+
+/** wgg_member_join_v1 복원 — 없거나 깨졌으면 null (예외 없음) */
+export function loadMemberJoin(storage: DraftStorage = defaultStorage()): MemberJoinRecord | null {
+  try {
+    const raw = storage?.getItem(MEMBER_JOIN_STORAGE_KEY) ?? null;
+    if (!raw) return null;
+    return normalizeMemberJoin(JSON.parse(raw));
+  } catch {
+    return null;
+  }
+}
+
+/** wgg_member_join_v1 저장 — 형식이 깨졌거나 저장소가 막히면 false (예외 없음) */
+export function saveMemberJoin(
+  record: MemberJoinRecord,
+  storage: DraftStorage = defaultStorage()
+): boolean {
+  const normalized = normalizeMemberJoin(record);
+  if (!normalized) return false;
+  if (!normalized.joinedAt) normalized.joinedAt = new Date().toISOString();
+  try {
+    if (!storage) return false;
+    storage.setItem(MEMBER_JOIN_STORAGE_KEY, JSON.stringify(normalized));
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export function clearMemberJoin(storage: DraftStorage = defaultStorage()): void {
+  try {
+    storage?.removeItem?.(MEMBER_JOIN_STORAGE_KEY);
+  } catch {
+    // 저장소가 막힌 환경은 무시
+  }
+}
+
+// ── 권한 신청(감독·단장·총무) 체험 — 테스트 전용 로컬 시뮬레이션 ──────────────
+//   · 관리자 전용 오더지(테스트) 안에서만 쓰는 체험용 권한 선택.
+//   · 정식 오픈 시 카카오 로그인 + 텔레그램 승인 연동으로 교체할 자리(순수 헬퍼).
+
+export const LINEUP_ROLE_SIM_STORAGE_KEY = 'wgg_lineup_role_sim_v1';
+
+/** 체험용 권한 — ordinary member · manager(감독) · president(단장) · secretary(총무) */
+export const LINEUP_SIM_ROLES = ['member', 'manager', 'president', 'secretary'] as const;
+export type LineupSimRole = (typeof LINEUP_SIM_ROLES)[number];
+
+/** 쉬운 우리말 직책명 */
+export const LINEUP_SIM_ROLE_LABELS: Record<LineupSimRole, string> = {
+  member: '일반 팀원',
+  manager: '감독',
+  president: '단장',
+  secretary: '총무'
+};
+
+/** 일반 팀원에게 보여주는 안내 1줄 */
+export const LINEUP_ROLE_MEMBER_APPLY_NOTE = '감독·단장·총무 권한 신청';
+
+/** 일반 팀원 화면의 잠금 안내 */
+export const LINEUP_ROLE_LOCK_MESSAGE = '🔒 감독·단장·총무만 볼 수 있어요';
+
+/** 체험 카드 하단 안내 1줄 */
+export const LINEUP_ROLE_SIM_NOTE =
+  '※ 테스트 체험용(관리자만 노출) — 정식 오픈 시 카카오 로그인 + 텔레그램 승인 연동';
+
+export function isLineupSimRole(value: unknown): value is LineupSimRole {
+  return typeof value === 'string' && (LINEUP_SIM_ROLES as readonly string[]).includes(value);
+}
+
+/** 깨진 값·없음이면 기본값(감독 — 오더지 작성 가능) */
+export function normalizeLineupSimRole(raw: unknown): LineupSimRole {
+  return isLineupSimRole(raw) ? raw : 'manager';
+}
+
+/** 오더지 작성·초대 링크를 볼 수 있는 권한인지 — 일반 팀원만 false */
+export function canEditLineupForRole(role: unknown): boolean {
+  return normalizeLineupSimRole(role) !== 'member';
+}
+
+/** `✅ {직책} 권한 확인됨 (테스트)` — 일반 팀원은 빈 문자열 */
+export function lineupRoleConfirmedText(role: unknown): string {
+  const normalized = normalizeLineupSimRole(role);
+  if (normalized === 'member') return '';
+  return `✅ ${LINEUP_SIM_ROLE_LABELS[normalized]} 권한 확인됨 (테스트)`;
+}
+
+export function loadLineupSimRole(storage: DraftStorage = defaultStorage()): LineupSimRole {
+  try {
+    const raw = storage?.getItem(LINEUP_ROLE_SIM_STORAGE_KEY) ?? null;
+    if (!raw) return 'manager';
+    let parsed: unknown = raw;
+    try {
+      parsed = JSON.parse(raw);
+    } catch {
+      // JSON 이 아닌 옛/직접 저장값("감독" 등)은 문자열 그대로 판정
+    }
+    return normalizeLineupSimRole(parsed);
+  } catch {
+    return 'manager';
+  }
+}
+
+export function saveLineupSimRole(
+  role: LineupSimRole,
+  storage: DraftStorage = defaultStorage()
+): boolean {
+  try {
+    if (!storage) return false;
+    storage.setItem(LINEUP_ROLE_SIM_STORAGE_KEY, JSON.stringify(normalizeLineupSimRole(role)));
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 // ── 관리자 전용 노출 가드 ────────────────────────────────────────────────────
 
 /**

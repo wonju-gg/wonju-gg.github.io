@@ -3,6 +3,7 @@ import { createElement } from 'react';
 import { describe, expect, it } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
 import AdminLineupTestTab from '../components/AdminLineupTestTab';
+import MemberJoinModal from '../components/MemberJoinModal';
 import {
   ADMIN_LINEUP_STORAGE_KEY,
   LINEUP_BENCH_MESSAGE,
@@ -13,12 +14,31 @@ import {
   LINEUP_PICKER_AUTO_CLOSE_MS,
   LINEUP_POSITIONS,
   LINEUP_REVISED_PREFIX,
+  LINEUP_ROLE_LOCK_MESSAGE,
+  LINEUP_ROLE_MEMBER_APPLY_NOTE,
+  LINEUP_ROLE_SIM_NOTE,
+  LINEUP_ROLE_SIM_STORAGE_KEY,
   LINEUP_SHARE_URL,
   LINEUP_SIDES,
+  LINEUP_SIM_ROLES,
+  LINEUP_SIM_ROLE_LABELS,
   LINEUP_TEST_SEND_TARGET,
+  MEMBER_JOIN_STORAGE_KEY,
+  buildJoinUrl,
   buildPlayerNotification,
   buildRosterTeams,
+  canEditLineupForRole,
   clearLineupDraft,
+  clearMemberJoin,
+  formatJoinShareMessage,
+  lineupRoleConfirmedText,
+  loadLineupSimRole,
+  loadMemberJoin,
+  matchTeamByInviteCode,
+  normalizeLineupSimRole,
+  parseJoinCode,
+  saveLineupSimRole,
+  saveMemberJoin,
   createEmptyLineupDraft,
   createEmptySlots,
   ensureLineupInviteCode,
@@ -49,7 +69,8 @@ import {
   type LineupDraft,
   type LineupPosition,
   type LineupSlot,
-  type RosterPlayer
+  type RosterPlayer,
+  type RosterTeam
 } from '../adminLineup';
 import type { ScheduleGame } from '../schedule';
 
@@ -996,20 +1017,25 @@ describe('초대 코드 · 나에게만 발송 — 소스 가드(관리자 전�
   const tab = readFileSync('src/features/wonju/components/AdminLineupTestTab.tsx', 'utf8');
   const modal = readFileSync('src/features/wonju/components/FeedbackModal.tsx', 'utf8');
 
-  it('초대 코드 카드 — 제목·코드 배지·재발급·공유 문구 복사·✓ 복사됨·안내 1줄', () => {
+  it('감독 전용 · 팀원 초대 링크 카드 — 배지·URL·복사·새 링크·미리보기·✓ 복사됨·안내 1줄', () => {
     expect(tab).toContain('lineup-invite-card');
     expect(tab).toContain('lineup-invite-code');
     expect(tab).toContain('lineup-invite-regenerate');
     expect(tab).toContain('lineup-invite-copy');
     expect(tab).toContain('lineup-invite-copied');
-    expect(tab).toContain('팀원 전용 보안 · 초대 코드');
-    expect(tab).toContain('코드 재발급');
-    expect(tab).toContain('공유 문구 복사');
+    expect(tab).toContain('감독 전용 · 팀원 초대 링크');
+    expect(tab).toContain('새 링크 만들기');
+    expect(tab).toContain('초대 링크 복사');
+    expect(tab).toContain('lineup-join-url');
+    expect(tab).toContain('lineup-join-preview-btn');
+    expect(tab).toContain('팀원 화면 미리보기');
+    expect(tab).toContain('MemberJoinModal');
     expect(tab).toContain('✓ 복사됨');
-    expect(tab).toContain('※ 테스트용(로컬 저장) — 정식 오픈 시 코드 없는 타 팀은 오더지 열람 차단');
+    expect(tab).toContain('이 링크는 감독·총무·단장 화면에서만 보여요. 단톡방에 올려 주세요!');
     expect(tab).toContain('ensureLineupInviteCode(');
     expect(tab).toContain('generateTeamInviteCode(');
-    expect(tab).toContain('formatInviteShareText(');
+    expect(tab).toContain('buildJoinUrl(');
+    expect(tab).toContain('formatJoinShareMessage(');
   });
 
   it('나에게만 테스트 발송 — 안전 배지·버튼·admin_only·폴백 안내·오더지 문구 복사', () => {
@@ -1075,5 +1101,299 @@ describe('초대 코드 · 나에게만 발송 — 소스 가드(관리자 전�
     expect(admin).toContain('카톡 단톡방 오더지 복사');
     expect(admin).toContain('[수정됨] 재발송 OFF');
     expect(admin).not.toContain('admin-tab-lineup');
+  });
+});
+
+// ── 팀원 초대 링크(?join=) · MemberJoinModal · 권한 신청 체험 ─────────────────
+
+describe('팀원 초대 링크 — buildJoinUrl · parseJoinCode · formatJoinShareMessage', () => {
+  it('buildJoinUrl — https://wonju-gg.github.io/?join=WLV-4821 · 기존 쿼리 유지 · 소문자 정규화', () => {
+    expect(buildJoinUrl('https://wonju-gg.github.io/', 'WLV-4821')).toBe(
+      'https://wonju-gg.github.io/?join=WLV-4821'
+    );
+    expect(buildJoinUrl('https://wonju-gg.github.io', 'wlv-4821')).toBe(
+      'https://wonju-gg.github.io/?join=WLV-4821'
+    );
+    expect(buildJoinUrl('https://wonju-gg.github.io/?view=team', 'WLV-0032')).toBe(
+      'https://wonju-gg.github.io/?view=team&join=WLV-0032'
+    );
+    expect(buildJoinUrl('https://wonju-gg.github.io/?join=OLD-1111', 'WLV-4821')).toBe(
+      'https://wonju-gg.github.io/?join=WLV-4821'
+    );
+    expect(buildJoinUrl('https://wonju-gg.github.io/#top', 'WLV-4821')).toBe(
+      'https://wonju-gg.github.io/?join=WLV-4821'
+    );
+    expect(buildJoinUrl('', 'WLV-4821')).toBe('https://wonju-gg.github.io/?join=WLV-4821');
+  });
+
+  it('parseJoinCode — ?join=WLV-4821 파싱 · 소문자 정규화 · 깨진 값 null', () => {
+    expect(parseJoinCode('?join=WLV-4821')).toBe('WLV-4821');
+    expect(parseJoinCode('?join=wlv-0032')).toBe('WLV-0032');
+    expect(parseJoinCode('join=WLV-4821')).toBe('WLV-4821');
+    expect(parseJoinCode('?view=team&join=WLV-4821&season=2026')).toBe('WLV-4821');
+    expect(parseJoinCode('?join=%20WLV-4821%20')).toBe('WLV-4821');
+    expect(parseJoinCode('?join=WLV-12')).toBeNull();
+    expect(parseJoinCode('?join=WLV4821')).toBeNull();
+    expect(parseJoinCode('?join=WLV-48211')).toBeNull();
+    expect(parseJoinCode('?join=WLV-ABCD')).toBeNull();
+    expect(parseJoinCode('?join=')).toBeNull();
+    expect(parseJoinCode('?view=team')).toBeNull();
+    expect(parseJoinCode('')).toBeNull();
+    expect(parseJoinCode(null)).toBeNull();
+    expect(parseJoinCode(undefined)).toBeNull();
+  });
+
+  it('formatJoinShareMessage — 단톡방용 정확히 3줄 · 링크 포함 · 링크 빼면 외국어 0', () => {
+    const url = buildJoinUrl(LINEUP_SHARE_URL, 'WLV-4821');
+    const lines = formatJoinShareMessage('WOLVES', url).split('\n');
+    expect(lines).toHaveLength(3);
+    expect(lines[0]).toBe('⚾ WOLVES 팀원 등록 부탁드려요!');
+    expect(lines[1]).toBe('👉 아래 링크를 누르고 내 이름을 골라 주세요');
+    expect(lines[2]).toBe('https://wonju-gg.github.io/?join=WLV-4821');
+    // 링크와 팀명을 빼면 외국어(라틴 문자) 0개 — 50~60대 형님들이 읽는 우리말 문구
+    const spoken = lines
+      .slice(0, 2)
+      .join(' ')
+      .replace('WOLVES', '');
+    expect(/[A-Za-z]/.test(spoken)).toBe(false);
+    const fallback = formatJoinShareMessage('', '').split('\n');
+    expect(fallback).toHaveLength(3);
+    expect(fallback[0]).toContain('WOLVES');
+    expect(fallback[2]).toBe('https://wonju-gg.github.io/');
+  });
+
+  it('matchTeamByInviteCode — WLV→WOLVES · WGG(한글 공용)은 null · 모르는 접두사는 null', () => {
+    const teams = [{ name: 'WOLVES' }, { name: '원주다저스' }, { name: 'MSC 의대' }];
+    expect(matchTeamByInviteCode(teams, 'WLV-0032')?.name).toBe('WOLVES');
+    expect(matchTeamByInviteCode(teams, 'msc-1111')?.name).toBe('MSC 의대');
+    expect(matchTeamByInviteCode(teams, 'WGG-1234')).toBeNull();
+    expect(matchTeamByInviteCode(teams, 'ABC-1234')).toBeNull();
+    expect(matchTeamByInviteCode(teams, 'broken')).toBeNull();
+    expect(matchTeamByInviteCode([], 'WLV-0032')).toBeNull();
+  });
+});
+
+describe('wgg_member_join_v1 — 팀원 등록 저장/복원', () => {
+  it('저장 → 복원 라운드트립 · 저장 키는 wgg_member_join_v1', () => {
+    const store = new MemoryStorage();
+    expect(MEMBER_JOIN_STORAGE_KEY).toBe('wgg_member_join_v1');
+    expect(loadMemberJoin(store)).toBeNull();
+    const ok = saveMemberJoin(
+      {
+        code: 'WLV-0032',
+        teamName: 'WOLVES',
+        playerName: '원영식',
+        joinedAt: '2026-12-29T07:40:00.000Z'
+      },
+      store
+    );
+    expect(ok).toBe(true);
+    expect(loadMemberJoin(store)).toEqual({
+      code: 'WLV-0032',
+      teamName: 'WOLVES',
+      playerName: '원영식',
+      joinedAt: '2026-12-29T07:40:00.000Z'
+    });
+    expect(JSON.parse(store.getItem(MEMBER_JOIN_STORAGE_KEY) || '{}').playerName).toBe('원영식');
+  });
+
+  it('깨진 값·형식 오류는 null · 저장소 막힘도 예외 없음 · clear', () => {
+    const store = new MemoryStorage();
+    store.setItem(MEMBER_JOIN_STORAGE_KEY, '{broken');
+    expect(loadMemberJoin(store)).toBeNull();
+    store.setItem(
+      MEMBER_JOIN_STORAGE_KEY,
+      JSON.stringify({ code: 'BAD', teamName: 'WOLVES', playerName: '원영식' })
+    );
+    expect(loadMemberJoin(store)).toBeNull();
+    store.setItem(
+      MEMBER_JOIN_STORAGE_KEY,
+      JSON.stringify({ code: 'WLV-0032', teamName: 'WOLVES', playerName: '' })
+    );
+    expect(loadMemberJoin(store)).toBeNull();
+    expect(
+      saveMemberJoin({ code: 'nope', teamName: 'WOLVES', playerName: '원영식', joinedAt: '' }, store)
+    ).toBe(false);
+    // joinedAt 이 비어 있으면 저장 시각을 채운다
+    expect(
+      saveMemberJoin({ code: 'WLV-0032', teamName: 'WOLVES', playerName: '원영식', joinedAt: '' }, store)
+    ).toBe(true);
+    expect(loadMemberJoin(store)?.joinedAt).toMatch(/^\d{4}-\d{2}-\d{2}T/);
+    clearMemberJoin(store);
+    expect(loadMemberJoin(store)).toBeNull();
+    expect(
+      saveMemberJoin(
+        { code: 'WLV-0032', teamName: 'WOLVES', playerName: '원영식', joinedAt: '' },
+        null
+      )
+    ).toBe(false);
+    expect(loadMemberJoin(null)).toBeNull();
+  });
+});
+
+describe('MemberJoinModal — 큰 글씨 팀원 등록 · ?join= 없으면 미노출', () => {
+  const ROSTERS: RosterTeam[] = [
+    {
+      name: 'WOLVES',
+      league: '북원',
+      players: [
+        { name: '원영식', backNumber: '17', pitcher: false },
+        { name: '이현우', backNumber: '1', pitcher: true }
+      ]
+    },
+    {
+      name: '원주다저스',
+      league: '북원',
+      players: [{ name: '김철수', backNumber: '7', pitcher: false }]
+    }
+  ];
+
+  it('열림=false 또는 코드 없음/깨진 코드면 아무것도 렌더하지 않는다(일반 방문자 0%)', () => {
+    expect(
+      renderToStaticMarkup(
+        createElement(MemberJoinModal, { open: false, code: 'WLV-0032', rosters: ROSTERS, onClose: () => {} })
+      )
+    ).toBe('');
+    expect(
+      renderToStaticMarkup(createElement(MemberJoinModal, { open: true, rosters: ROSTERS, onClose: () => {} }))
+    ).toBe('');
+    expect(
+      renderToStaticMarkup(
+        createElement(MemberJoinModal, { open: true, code: 'broken', rosters: ROSTERS, onClose: () => {} })
+      )
+    ).toBe('');
+  });
+
+  it('?join=WLV-0032 → ⚾ WOLVES 팀원 등록 · 큰 안내 1줄 · 이름 버튼 · 등록 완료 · 직접 쓰기 · 정직한 안내', () => {
+    const html = renderToStaticMarkup(
+      createElement(MemberJoinModal, { open: true, code: 'WLV-0032', rosters: ROSTERS, onClose: () => {} })
+    );
+    expect(html).toContain('data-testid="member-join-modal"');
+    expect(html).toContain('⚾ WOLVES 팀원 등록');
+    expect(html).toContain('아래에서 내 이름을 눌러 주세요');
+    expect(html).toContain('member-join-player-원영식');
+    expect(html).toContain('member-join-player-이현우');
+    expect(html).toContain('내 이름이 없어요 (직접 쓰기)');
+    expect(html).toContain('등록 완료');
+    expect(html).toContain('※ 테스트 단계 — 정식 오픈 후 오더지·내 타순 알림이 이 기기로 바로 옵니다');
+    // 팀을 코드 접두사로 정확히 찾으면 팀 선택 드롭다운은 없다
+    expect(html).not.toContain('member-join-team-select');
+    // 큰 글씨·큰 버튼 클래스 · 2열 이름 그리드
+    expect(html).toContain('min-h-[54px]');
+    expect(html).toContain('text-[19px]');
+    expect(html).toContain('grid-cols-2');
+  });
+
+  it('팀이 불명확한 코드(WGG-1234)면 큰 팀 선택 드롭다운 · 미리보기로 팀을 지정하면 그 팀 이름 목록', () => {
+    const ambiguous = renderToStaticMarkup(
+      createElement(MemberJoinModal, { open: true, code: 'WGG-1234', rosters: ROSTERS, onClose: () => {} })
+    );
+    expect(ambiguous).toContain('⚾ 팀원 등록');
+    expect(ambiguous).toContain('member-join-team-select');
+    expect(ambiguous).toContain('팀을 먼저 골라 주세요');
+    expect(ambiguous).not.toContain('member-join-player-원영식');
+    const preview = renderToStaticMarkup(
+      createElement(MemberJoinModal, {
+        open: true,
+        code: 'WLV-0032',
+        teamName: '원주다저스',
+        rosters: ROSTERS,
+        preview: true,
+        onClose: () => {}
+      })
+    );
+    expect(preview).toContain('⚾ 원주다저스 팀원 등록');
+    expect(preview).toContain('member-join-player-김철수');
+    expect(preview).toContain('data-preview="true"');
+    expect(preview).not.toContain('member-join-player-원영식');
+  });
+
+  it('소스 가드 — MemberJoinModal 은 null 멈춤 · createPortal · localStorage 저장 · ?join= 없으면 App 이 렌더 안 함', () => {
+    const comp = readFileSync('src/features/wonju/components/MemberJoinModal.tsx', 'utf8');
+    expect(comp).toContain('if (!visible || !validCode) return null;');
+    expect(comp).toContain('createPortal(content, document.body)');
+    expect(comp).toContain('saveMemberJoin(');
+    expect(comp).toContain('isKakaoTalkInApp(navigator.userAgent)');
+    expect(comp).toContain('크롬으로 열기 (알림 받기)');
+    expect(comp).not.toContain('fetch(');
+    expect(comp).not.toContain('supabase');
+    const app = readFileSync('src/wonju.tsx', 'utf8');
+    expect(app).toContain("import MemberJoinModal from './features/wonju/components/MemberJoinModal';");
+    expect(app).toContain('parseJoinCode(window.location.search)');
+    expect(app).toContain('{joinCode && (');
+    expect(app).toContain("writeQueryParam('join', null)");
+    const url = readFileSync('src/features/wonju/urlParams.ts', 'utf8');
+    expect(url).toContain("'join'");
+  });
+});
+
+describe('권한 신청(감독·단장·총무) 체험 — wgg_lineup_role_sim_v1', () => {
+  it('권한 라벨·기본값·저장/복원 · 일반 팀원만 작성 잠금', () => {
+    expect(LINEUP_ROLE_SIM_STORAGE_KEY).toBe('wgg_lineup_role_sim_v1');
+    expect(LINEUP_SIM_ROLES).toEqual(['member', 'manager', 'president', 'secretary']);
+    expect(LINEUP_SIM_ROLE_LABELS).toEqual({
+      member: '일반 팀원',
+      manager: '감독',
+      president: '단장',
+      secretary: '총무'
+    });
+    expect(normalizeLineupSimRole(undefined)).toBe('manager');
+    expect(normalizeLineupSimRole('hacker')).toBe('manager');
+    expect(normalizeLineupSimRole('member')).toBe('member');
+    expect(canEditLineupForRole('member')).toBe(false);
+    expect(canEditLineupForRole('manager')).toBe(true);
+    expect(canEditLineupForRole('president')).toBe(true);
+    expect(canEditLineupForRole('secretary')).toBe(true);
+    expect(lineupRoleConfirmedText('manager')).toBe('✅ 감독 권한 확인됨 (테스트)');
+    expect(lineupRoleConfirmedText('president')).toBe('✅ 단장 권한 확인됨 (테스트)');
+    expect(lineupRoleConfirmedText('secretary')).toBe('✅ 총무 권한 확인됨 (테스트)');
+    expect(lineupRoleConfirmedText('member')).toBe('');
+    const store = new MemoryStorage();
+    expect(loadLineupSimRole(store)).toBe('manager');
+    expect(saveLineupSimRole('member', store)).toBe(true);
+    expect(store.getItem(LINEUP_ROLE_SIM_STORAGE_KEY)).toBe('"member"');
+    expect(loadLineupSimRole(store)).toBe('member');
+    store.setItem(LINEUP_ROLE_SIM_STORAGE_KEY, 'president'); // JSON 이 아닌 옛/직접 저장값도 허용
+    expect(loadLineupSimRole(store)).toBe('president');
+    store.setItem(LINEUP_ROLE_SIM_STORAGE_KEY, '{broken');
+    expect(loadLineupSimRole(store)).toBe('manager');
+    expect(LINEUP_ROLE_MEMBER_APPLY_NOTE).toBe('감독·단장·총무 권한 신청');
+    expect(LINEUP_ROLE_LOCK_MESSAGE).toBe('🔒 감독·단장·총무만 볼 수 있어요');
+    expect(LINEUP_ROLE_SIM_NOTE).toBe(
+      '※ 테스트 체험용(관리자만 노출) — 정식 오픈 시 카카오 로그인 + 텔레그램 승인 연동'
+    );
+  });
+
+  it('소스 가드 — 체험 카드·4버튼·일반 팀원 잠금·권한 확인 배지·안내 1줄 (관리자 패널 안에서만)', () => {
+    const tab = readFileSync('src/features/wonju/components/AdminLineupTestTab.tsx', 'utf8');
+    expect(tab).toContain('lineup-role-sim-card');
+    expect(tab).toContain('권한 신청(감독·단장·총무) 체험');
+    expect(tab).toContain('lineup-role-${role}');
+    expect(tab).toContain('min-h-[44px]');
+    expect(tab).toContain('lineup-role-member-apply');
+    expect(tab).toContain('lineup-role-confirmed');
+    expect(tab).toContain('lineup-role-sim-note');
+    expect(tab).toContain('lineup-role-locked');
+    expect(tab).toContain('LINEUP_ROLE_LOCK_MESSAGE');
+    expect(tab).toContain('canEditLineupForRole');
+    expect(tab).toContain('loadLineupSimRole()');
+    expect(tab).toContain('saveLineupSimRole(roleSim)');
+    // 체험 카드는 관리자 패널(admin-lineup-panel) 안 — 비관리자면 컴포넌트 자체가 null
+    const panelAt = tab.indexOf('data-testid="admin-lineup-panel"');
+    const cardAt = tab.indexOf('data-testid="lineup-role-sim-card"');
+    expect(panelAt).toBeGreaterThanOrEqual(0);
+    expect(cardAt).toBeGreaterThan(panelAt);
+    const guest = renderToStaticMarkup(createElement(AdminLineupTestTab, { isAdmin: false }));
+    expect(guest).toBe('');
+    const adminHtml = renderToStaticMarkup(createElement(AdminLineupTestTab, { isAdmin: true }));
+    expect(adminHtml).toContain('lineup-role-sim-card');
+    expect(adminHtml).toContain('일반 팀원');
+    expect(adminHtml).toContain('감독');
+    expect(adminHtml).toContain('단장');
+    expect(adminHtml).toContain('총무');
+    expect(adminHtml).toContain('✅ 감독 권한 확인됨 (테스트)');
+    expect(adminHtml).toContain(
+      '※ 테스트 체험용(관리자만 노출) — 정식 오픈 시 카카오 로그인 + 텔레그램 승인 연동'
+    );
   });
 });

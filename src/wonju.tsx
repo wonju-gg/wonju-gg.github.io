@@ -1,4 +1,4 @@
-import { lazy, Suspense, useCallback, useMemo, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Trophy } from 'lucide-react';
 import { useWonjuPage } from './features/wonju/useWonjuPage';
 import { AppHeader, DailyHitsBadge, MobileBottomNav } from './features/wonju/components/Chrome';
@@ -10,8 +10,10 @@ import InstallAppPrompt, { FooterInstallButton } from './features/wonju/componen
 import { ViewSkeleton } from './features/wonju/components/Skeleton';
 import { BaseballSpinner } from './features/wonju/components/BaseballSpinner';
 import MyTeamsModal from './features/wonju/components/MyTeamsModal';
+import MemberJoinModal from './features/wonju/components/MemberJoinModal';
 import { useMyTeams } from './features/wonju/myTeams';
-import { buildRosterTeams } from './features/wonju/adminLineup';
+import { buildRosterTeams, parseJoinCode } from './features/wonju/adminLineup';
+import { writeQueryParam } from './features/wonju/urlParams';
 
 const LeaderboardView = lazy(() => import('./features/wonju/components/LeaderboardView'));
 const RecordsView = lazy(() => import('./features/wonju/components/RecordsView'));
@@ -30,6 +32,30 @@ export default function App() {
   const openMyTeams = useCallback(() => setMyTeamsModalOpen(true), []);
   const closeMyTeams = useCallback(() => setMyTeamsModalOpen(false), []);
   const myTeams = useMyTeams();
+
+  // 감독 전용 초대 링크(?join=WLV-4821) — 유효한 코드가 있을 때만 팀원 등록 모달을 연다.
+  //   · ?join= 없는 일반 방문자에게는 아예 렌더하지 않는다(0개 노출).
+  const [joinCode, setJoinCode] = useState<string | null>(() => {
+    if (typeof window === 'undefined') return null;
+    try {
+      return parseJoinCode(window.location.search);
+    } catch {
+      return null;
+    }
+  });
+  const closeJoinModal = useCallback(() => {
+    setJoinCode(null);
+    writeQueryParam('join', null);
+  }, []);
+  // 형식이 깨진 ?join= 값은 주소에서 조용히 정리한다(모달은 열지 않음).
+  useEffect(() => {
+    if (joinCode || typeof window === 'undefined') return;
+    try {
+      if (new URLSearchParams(window.location.search).has('join')) writeQueryParam('join', null);
+    } catch {
+      // URL 조작이 막힌 환경은 무시
+    }
+  }, [joinCode]);
   const {
 
     batters,
@@ -449,6 +475,9 @@ export default function App() {
       <GlossaryModal open={showGlossary} onClose={() => setShowGlossary(false)} />
       <TierGuideModal open={showTierGuide} onClose={() => setShowTierGuide(false)} position={positionTab} />
       <MyTeamsModal open={myTeamsModalOpen} onClose={closeMyTeams} />
+      {joinCode && (
+        <MemberJoinModal open code={joinCode} rosters={feedbackRosters} onClose={closeJoinModal} />
+      )}
       <InstallAppPrompt />
       <FeedbackFab rosters={feedbackRosters} />
     </div>

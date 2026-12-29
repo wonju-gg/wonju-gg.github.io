@@ -2,74 +2,65 @@ name: Schedule Push Alert
 
 on:
   schedule:
-    - cron: '0 0 * * 2,5' # 매주 화·금요일 09:00 KST (UTC 00:00)
+    - cron: '07 0 * * 2,5' # 매주 화·금요일 09:07 KST (UTC 00:00 정각 혼잡 회피)
   workflow_dispatch:
     inputs:
-      test_push:
-        description: '지금 등록된 기기에 테스트 알림 1통 즉시 발송'
-        type: boolean
-        default: true
+      mode:
+        description: '실행 모드 (dry-run: 대상 확인만 / live: 실제 전체 발송)'
+        type: choice
+        default: dry-run
+        options:
+          - dry-run
+          - live
+      target_date:
+        description: '기준 날짜 YYYY-MM-DD (비우면 오늘 KST)'
+        type: string
+        default: ''
 
 permissions:
   contents: read
 
+concurrency:
+  group: schedule-push
+  cancel-in-progress: false
+
 jobs:
   send-push:
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
+
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
-      - run: pip install pywebpush requests
-      - name: Send test or scheduled push
+
+      - name: Install push dependencies
+        run: pip install --no-cache-dir "pywebpush>=1.14,<3" "requests>=2.31,<3"
+
+      - name: Run Web Push
         env:
           SUPABASE_URL: ${{ secrets.VITE_SUPABASE_URL }}
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
           VAPID_PRIVATE_KEY: ${{ secrets.VAPID_PRIVATE_KEY }}
           VAPID_SUBJECT: ${{ secrets.VAPID_SUBJECT }}
-          TEST_PUSH: ${{ github.event.inputs.test_push || 'false' }}
+          RUN_MODE: ${{ github.event_name == 'schedule' && 'live' || github.event.inputs.mode }}
+          TARGET_DATE: ${{ github.event.inputs.target_date }}
         run: |
-          if [ "$TEST_PUSH" = "true" ]; then
-            python3 - <<'PY'
-          import json, os, requests
-          from pywebpush import webpush
-
-          url = os.environ["SUPABASE_URL"].rstrip("/") + "/rest/v1/push_subscriptions?select=endpoint,p256dh,auth,team_ids"
-          key = os.environ["SUPABASE_SERVICE_ROLE_KEY"]
-          res = requests.get(
-              url,
-              headers={"apikey": key, "Authorization": f"Bearer {key}"},
-              timeout=20,
-          )
-          res.raise_for_status()
-          rows = res.json()
-          if not isinstance(rows, list):
-              raise SystemExit(f"예상치 못한 응답 형식: {type(rows).__name__}")
-          print("구독 기기 수:", len(rows))
-          payload = json.dumps({
-              "title": "⚾ WOLVES 테스트 알림",
-              "body": "예시: 일 11:00 · 태장 2구장 · 1루(홈) (실제 알림 정상 작동!)",
-              "url": "https://wonju-gg.github.io/?view=schedule",
-          }, ensure_ascii=False)
-          sent = 0
-          failed = 0
-          for r in rows:
-              try:
-                  webpush(
-                      subscription_info={"endpoint": r["endpoint"], "keys": {"p256dh": r["p256dh"], "auth": r["auth"]}},
-                      data=payload,
-                      vapid_private_key=os.environ["VAPID_PRIVATE_KEY"],
-                      vapid_claims={"sub": os.environ["VAPID_SUBJECT"]},
-                      ttl=3600,
-                  )
-                  sent += 1
-                  print("발송 완료:", r.get("team_ids"))
-              except Exception as exc:
-                  failed += 1
-                  print(f"발송 실패(건너뜀): {type(exc).__name__}")
-          print(f"테스트 발송 결과: 성공 {sent}건 / 실패 {failed}건")
-          PY
-          else
-            python3 scripts/send_web_push.py
+          set -euo pipefail
+          DATE_ARGS=()
+          if [ -n "$TARGET_DATE" ]; then
+            DATE_ARGS+=(--date "$TARGET_DATE")
           fi
+          case "$RUN_MODE" in
+            dry-run)
+              python3 scripts/send_web_push.py --dry-run "${DATE_ARGS[@]}"
+              ;;
+            live)
+              python3 scripts/send_web_push.py "${DATE_ARGS[@]}"
+              ;;
+            *)
+              echo "::error::알 수 없는 RUN_MODE: $RUN_MODE"
+              exit 1
+              ;;
+          esac

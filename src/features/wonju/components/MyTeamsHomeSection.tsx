@@ -192,7 +192,7 @@ export default function MyTeamsHomeSection({
               key={key}
               data-testid={`my-team-home-card-${key}`}
               data-team-name={team.name}
-              className="relative overflow-hidden rounded-2xl border border-[#FACC15]/35 bg-gradient-to-br from-[#151e33] via-[#121a2b] to-[#0e1525] p-3.5 sm:p-4 shadow-[0_8px_24px_rgba(0,0,0,0.28)]"
+              className="group relative overflow-hidden rounded-2xl border border-[#FACC15]/35 bg-gradient-to-br from-[#151e33] via-[#121a2b] to-[#0e1525] p-3.5 sm:p-4 shadow-[0_8px_24px_rgba(0,0,0,0.28)]"
             >
               <div
                 aria-hidden="true"
@@ -202,7 +202,7 @@ export default function MyTeamsHomeSection({
                 type="button"
                 onClick={() => onOpenTeam(team.name)}
                 data-testid={`my-team-open-${key}`}
-                aria-label={`${team.name} 팀 전력 보기`}
+                aria-label={`${team.name} 팀 기록 보기`}
                 className="absolute inset-0 z-0 rounded-2xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FACC15]/70"
               />
 
@@ -306,10 +306,10 @@ export default function MyTeamsHomeSection({
                   </span>
                 </div>
 
-                {/* 하단: 팀 전력 보기 + 알림 스위치 */}
+                {/* 하단: 팀 기록 보기 + 알림 스위치 */}
                 <div className="mt-2.5 flex items-center gap-2">
-                  <span className="inline-flex items-center gap-0.5 text-xs font-extrabold text-[#FACC15] whitespace-nowrap">
-                    팀 전력 보기
+                  <span className="inline-flex items-center gap-0.5 text-xs font-bold text-slate-200 group-hover:text-white whitespace-nowrap transition-colors">
+                    팀 기록 보기
                     <ChevronRight className="w-3.5 h-3.5" aria-hidden="true" />
                   </span>
                   <button

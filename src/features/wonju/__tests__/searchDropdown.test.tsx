@@ -102,6 +102,46 @@ describe('검색 드롭다운 가림·모바일 풀폭 (2026-12-29)', () => {
     expect(html).not.toContain('data-testid="search-dropdown-empty"');
   });
 
+  it('빈 검색어 드롭다운 — 최근 본 팀은 제외하고 고정 내 팀만 `내 팀` 섹션으로 보여 준다', () => {
+    const html = renderToStaticMarkup(
+      <AppHeader
+        {...baseProps}
+        searchQuery=""
+        searchOpen
+        searchResults={[]}
+        pinnedTeam="WOLVES"
+        recentTeams={['WOLVES', '라인입(LINE-UP)']}
+        onOpenTeam={() => {}}
+      />
+    );
+    expect(html).toContain('data-testid="search-dropdown-empty"');
+    expect(html).toContain('내 팀');
+    expect(html).not.toContain('최근 본 팀');
+    expect(html).toContain('WOLVES');
+    expect(html).not.toContain('라인입(LINE-UP)');
+  });
+
+  it('빈 검색어 드롭다운 — 고정 내 팀이 없고 최근 본 팀만 있으면 패널을 띄우지 않는다', () => {
+    const html = renderToStaticMarkup(
+      <AppHeader
+        {...baseProps}
+        searchQuery=""
+        searchOpen
+        searchResults={[]}
+        recentTeams={['라인입(LINE-UP)']}
+        onOpenTeam={() => {}}
+      />
+    );
+    expect(html).not.toContain('search-dropdown-empty');
+    expect(html).not.toContain('라인입(LINE-UP)');
+  });
+
+  it('Chrome.tsx 소스 — 최근 본 팀 렌더가 남아 있지 않다', () => {
+    expect(CHROME).not.toContain('최근 본 팀');
+    expect(CHROME).not.toContain('recentTeams.length');
+    expect(CHROME).not.toContain('header-team-');
+  });
+
   it('검색이 닫혀 있으면 두 드롭다운 모두 렌더되지 않는다', () => {
     const html = renderToStaticMarkup(
       <AppHeader

@@ -127,7 +127,6 @@ export function AppHeader({
   featuredSearchChips = [],
   relatedSearchChips = [],
   pinnedTeam,
-  recentTeams = [],
   onOpenTeam,
   onOpenFeedback,
   onOpenMyTeams,
@@ -348,41 +347,26 @@ export function AppHeader({
                 sm+ : 검색창 기준(`sm:top-auto` = 입력창 바로 아래) · 원래 폭·`overflow-hidden` 그대로. */}
             {searchOpen &&
               searchQuery.trim().length === 0 &&
-              (pinnedTeam || recentTeams.length > 0 || recentSearches.length > 0 || featuredSearchChips.length > 0) && (
+              (pinnedTeam || recentSearches.length > 0 || featuredSearchChips.length > 0) && (
               <div
                 data-testid="search-dropdown-empty"
                 className="absolute left-0 right-0 top-full mt-2 sm:top-auto bg-card-2 border border-line rounded-xl shadow-2xl z-[85] divide-y divide-line/60 max-h-[calc(100dvh-230px)] overflow-y-auto overscroll-contain sm:max-h-none sm:overflow-hidden"
               >
-                {(pinnedTeam || recentTeams.length > 0) && onOpenTeam && (
+                {pinnedTeam && onOpenTeam && (
                   <div className="p-3.5 space-y-2">
                     <span className="text-[11px] font-bold text-amber-300 inline-flex items-center gap-1.5">
                       <Star className="w-3.5 h-3.5 fill-amber-300 text-amber-300" />
-                      내 팀 · 최근 본 팀
+                      내 팀
                     </span>
                     <div className="flex flex-wrap gap-1.5">
-                      {pinnedTeam && (
-                        <button
-                          type="button"
-                          onClick={() => onOpenTeam(pinnedTeam)}
-                          className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-amber-400/15 border border-amber-400/45 text-xs font-bold text-amber-200 hover:bg-amber-400/25 transition-colors"
-                        >
-                          <Star className="w-3 h-3 fill-amber-300 text-amber-300" />
-                          <span>{pinnedTeam}</span>
-                        </button>
-                      )}
-                      {recentTeams
-                        .filter((t) => t !== pinnedTeam)
-                        .map((t) => (
-                          <button
-                            key={`header-team-${t}`}
-                            type="button"
-                            onClick={() => onOpenTeam(t)}
-                            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-canvas border border-line/80 hover:border-brand/60 text-xs font-bold text-slate-200 hover:text-white transition-colors"
-                          >
-                            <Users className="w-3 h-3 text-brand-soft" />
-                            <span>{t}</span>
-                          </button>
-                        ))}
+                      <button
+                        type="button"
+                        onClick={() => onOpenTeam(pinnedTeam)}
+                        className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-amber-400/15 border border-amber-400/45 text-xs font-bold text-amber-200 hover:bg-amber-400/25 transition-colors"
+                      >
+                        <Star className="w-3 h-3 fill-amber-300 text-amber-300" />
+                        <span>{pinnedTeam}</span>
+                      </button>
                     </div>
                   </div>
                 )}

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Check, ChevronDown, Search, Sparkles, Star, X } from 'lucide-react';
+import { Check, ChevronDown, Search, Star, X } from 'lucide-react';
 import type { YearLeagueAvailability } from '../team';
 import { CustomSelectSheet } from './CustomSelectSheet';
 
@@ -196,9 +196,7 @@ export function TeamFilterBar({
   activeTeam,
   onSelectTeam,
   pinnedTeam,
-  onTogglePinTeam,
-  teamSubTab,
-  onSelectSubTab
+  onTogglePinTeam
 }: {
   years: string[];
   activeYear: string;
@@ -211,8 +209,6 @@ export function TeamFilterBar({
   onSelectTeam: (team: string) => void;
   pinnedTeam?: string | null;
   onTogglePinTeam?: (team: string) => void;
-  teamSubTab: 'roster' | 'lineup';
-  onSelectSubTab: (tab: 'roster' | 'lineup') => void;
 }) {
   const missingLeagues = [
     !yearLeagues.north ? '북원리그' : null,
@@ -296,32 +292,6 @@ export function TeamFilterBar({
           )}
         </div>
 
-        {/* 모바일 3줄: 보기 탭 (전력 · 로스터 | 7이닝 타순) — 풀폭 2열 */}
-        <div className="grid grid-cols-2 gap-1 w-full sm:w-auto sm:inline-flex min-h-[52px] items-stretch bg-card-2/70 border border-line/70 p-1 rounded-xl sm:ml-auto">
-          <button
-            type="button"
-            role="tab"
-            aria-selected={teamSubTab === 'roster'}
-            onClick={() => onSelectSubTab('roster')}
-            className={`min-h-[44px] px-2.5 rounded-lg text-sm font-semibold whitespace-nowrap transition-colors ${
-              teamSubTab === 'roster' ? 'bg-slate-100 text-slate-900 shadow-sm' : 'text-ink-2 hover:text-white'
-            }`}
-          >
-            전력 · 로스터
-          </button>
-          <button
-            type="button"
-            role="tab"
-            aria-selected={teamSubTab === 'lineup'}
-            onClick={() => onSelectSubTab('lineup')}
-            className={`min-h-[44px] inline-flex items-center justify-center gap-1 px-2.5 rounded-lg text-sm font-semibold whitespace-nowrap transition-colors ${
-              teamSubTab === 'lineup' ? 'bg-slate-100 text-slate-900 shadow-sm' : 'text-ink-2 hover:text-white'
-            }`}
-          >
-            <Sparkles className="w-3.5 h-3.5 shrink-0" />
-            7이닝 타순
-          </button>
-        </div>
       </div>
 
       {activeYear !== 'ALL' && missingLeagues.length > 0 && (

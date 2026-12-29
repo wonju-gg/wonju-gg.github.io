@@ -30,7 +30,9 @@ import { RecordsTeamTitlesBoard } from './records/RecordsTeamTitlesBoard';
 import { RecordsStadiumCompare } from './records/RecordsStadiumCompare';
 import { RecordsPlayoffSummary } from './records/RecordsPlayoffSummary';
 import { HallOfFamePanel } from './HallOfFamePanel';
+import { RecordsMilestonesCard } from './records/RecordsMilestonesCard';
 import { RecordsSkeleton } from './Skeleton';
+import { buildRecordsMilestones } from '../milestones';
 import { readQueryParam, readQueryParamEnum, writeQueryParam } from '../urlParams';
 
 // ============================================================================
@@ -230,6 +232,35 @@ export default function RecordsView({
     setMode(next);
   };
 
+  // 데이터의 최신 시즌 연도(가용 연도 내림차순 상단) — 이정표 카드의 「올해 활동 선수」 판정용
+  const latestDataYear = useMemo(() => {
+    const ys = (availableYears || []).map(Number).filter((y) => Number.isFinite(y));
+    if (ys.length > 0) return Math.max(...ys);
+    let max = 0;
+    for (const p of [...batters, ...pitchers]) {
+      for (const s of p.seasons || []) {
+        const y = Number(s.year);
+        if (Number.isFinite(y) && y > max) max = y;
+      }
+    }
+    return max;
+  }, [availableYears, batters, pitchers]);
+
+  // 통산 이정표 임박 — 통산 순위 모드에서 전체 시즌이 로드됐을 때만 계산한다(추가 요청 0 · 통산 순위와 같은 합산 기준)
+  const recordMilestones = useMemo(
+    () =>
+      mode === 'career' && allYearsLoaded && latestDataYear > 0
+        ? buildRecordsMilestones({
+            batters,
+            pitchers,
+            family: effectiveFamily,
+            type: position,
+            latestYear: latestDataYear
+          })
+        : [],
+    [mode, allYearsLoaded, latestDataYear, batters, pitchers, effectiveFamily, position]
+  );
+
   const careerRows = useMemo(
     () => (position === 'BATTER' ? rankEntries(careerEntries, category) : []),
     [position, careerEntries, category]
@@ -325,6 +356,17 @@ export default function RecordsView({
           pitcherCategory={pitcherCategory}
           setPitcherCatKey={setPitcherCatKey}
         />
+
+        {/* 통산 이정표 임박 — 통산 순위(전체 시즌 로드) 에서 현재 리그·포지션 필터에 맞춰 표시 */}
+        {mode === 'career' && allYearsLoaded && latestDataYear > 0 && (
+          <RecordsMilestonesCard
+            entries={recordMilestones}
+            family={effectiveFamily}
+            type={position}
+            latestYear={latestDataYear}
+            onOpenPlayer={onOpenPlayer}
+          />
+        )}
 
         {mode !== 'year' && !allYearsLoaded && archiveLoading ? (
           <RecordsSkeleton label="역대 시즌 기록을 불러오는 중..." />

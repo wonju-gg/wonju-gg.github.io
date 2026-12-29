@@ -267,7 +267,7 @@ function applyUrlSnapshot(snapshot: UrlSnapshot, latestSeason: string, mode: 'pu
   if (typeof window === 'undefined') return;
   const params = new URLSearchParams(window.location.search);
   for (const key of PAGE_URL_KEYS) params.delete(key);
-  // 다른 탭으로 이동할 때 이전 탭 전용 파라미터(rtab·rmode·gleague·ttab 등)가 주소에 누적되지 않도록 정리한다.
+  // 다른 탭으로 이동할 때 이전 탭 전용 파라미터(rtab·rmode·gleague 등)가 주소에 누적되지 않도록 정리한다.
   const allowedLocalKeys = VIEW_LOCAL_QUERY_KEYS[snapshot.view] || [];
   for (const key of LOCAL_QUERY_KEYS) {
     if (!allowedLocalKeys.includes(key)) params.delete(key);
@@ -641,7 +641,7 @@ export function useWonjuPage() {
       return;
     }
     if (activeView === 'team') {
-      // 팀 전력은 선택 연도(+7이닝 타순용 직전 시즌)만 온디맨드로 받는다 → TeamView 가 연도별 ensureYears 호출
+      // 팀 전력은 선택 연도만 온디맨드로 받는다 → TeamView 가 연도별 ensureYears 호출
       // 통산(ALL) 선택은 TeamView 가 ensureAllYears 호출 (여기서는 URL 에 통산 연도가 있을 때만)
       if (teamYear === 'ALL') {
         if (!archiveLoaded) void ensureArchiveLoaded();

@@ -12,8 +12,8 @@ import {
 
 describe('urlParams — URL 쿼리 검증 · 정규화 계약', () => {
   describe('APP_QUERY_KEYS · isKnownQueryKey', () => {
-    it('앱이 인식하는 29개 키를 모두 포함한다 (하늘 미리보기 sky·rain 제거)', () => {
-      expect(APP_QUERY_KEYS).toHaveLength(29);
+    it('앱이 인식하는 28개 키를 모두 포함한다 (하늘 미리보기 sky·rain · 팀 7이닝 타순 ttab 제거)', () => {
+      expect(APP_QUERY_KEYS).toHaveLength(28);
       for (const key of [
         'view',
         'player',
@@ -42,11 +42,12 @@ describe('urlParams — URL 쿼리 검증 · 정규화 계약', () => {
         'gleague',
         'gmode',
         'gyear',
-        'gview',
-        'ttab'
+        'gview'
       ]) {
         expect(isKnownQueryKey(key)).toBe(true);
       }
+      // 삭제된 7이닝 타순 서브탭 키는 더 이상 앱이 인식하지 않는다 → URL 에서 조용히 제거
+      expect(isKnownQueryKey('ttab')).toBe(false);
       // 예전 하늘 미리보기 키는 더 이상 앱이 인식하지 않는다 → URL 에서 조용히 제거
       expect(isKnownQueryKey('sky')).toBe(false);
       expect(isKnownQueryKey('rain')).toBe(false);
@@ -65,14 +66,13 @@ describe('urlParams — URL 쿼리 검증 · 정규화 계약', () => {
   });
 
   describe('VIEW_LOCAL_QUERY_KEYS · LOCAL_QUERY_KEYS', () => {
-    it('화면별 로컬 키 계약 — 기록실 5 · 골든글러브 4 · 팀 전력 1', () => {
+    it('화면별 로컬 키 계약 — 기록실 5 · 골든글러브 4', () => {
       expect(VIEW_LOCAL_QUERY_KEYS.records).toEqual(['rtab', 'rleague', 'rpos', 'rmode', 'ryear']);
       expect(VIEW_LOCAL_QUERY_KEYS.goldglove).toEqual(['gleague', 'gmode', 'gyear', 'gview']);
-      expect(VIEW_LOCAL_QUERY_KEYS.team).toEqual(['ttab']);
-      expect(Object.keys(VIEW_LOCAL_QUERY_KEYS)).toEqual(['records', 'goldglove', 'team']);
+      expect(Object.keys(VIEW_LOCAL_QUERY_KEYS)).toEqual(['records', 'goldglove']);
     });
 
-    it('LOCAL_QUERY_KEYS 는 세 화면 키의 합집합(10개 · 중복 없음)', () => {
+    it('LOCAL_QUERY_KEYS 는 두 화면 키의 합집합(9개 · 중복 없음)', () => {
       expect(LOCAL_QUERY_KEYS).toEqual([
         'rtab',
         'rleague',
@@ -82,10 +82,9 @@ describe('urlParams — URL 쿼리 검증 · 정규화 계약', () => {
         'gleague',
         'gmode',
         'gyear',
-        'gview',
-        'ttab'
+        'gview'
       ]);
-      expect(new Set(LOCAL_QUERY_KEYS).size).toBe(10);
+      expect(new Set(LOCAL_QUERY_KEYS).size).toBe(9);
       expect(LOCAL_QUERY_KEYS.every((key) => isKnownQueryKey(key))).toBe(true);
       // 화면 전용 키는 서로 겹치지 않는다 (다른 탭으로 이동할 때 안전하게 정리)
       const seen = new Set<string>();

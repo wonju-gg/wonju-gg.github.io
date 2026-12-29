@@ -11,12 +11,10 @@
  */
 
 import {
-  loadLineupDefense,
   loadPlayerTraitsMap,
   loadTeamLineage,
   loadWrapped2026,
-  type LineupDefenseData,
-  type Wrapped2026RawData,
+  type Wrapped2026RawData
 } from './math/mathData';
 import { loadPlayerSplit, type PlayerSplits } from './playerSplits';
 import { loadGoldGlove, type GoldGloveData } from './goldGlove';
@@ -141,11 +139,6 @@ export function getPlayerBadges(): Promise<PlayerBadgesRawData | null> {
 /** 2026 Savant 백분위 + 2026 Wrapped 원본 (경량) */
 export function getWrapped2026(): Promise<Wrapped2026RawData | null> {
   return memo('wrapped2026', () => loadWrapped2026());
-}
-
-/** 박스스코어 선발 라인업·추정 실책 요약 (오더지·수비 배정용) */
-export function getLineupDefense(): Promise<LineupDefenseData | null> {
-  return memo('lineupDefense', () => loadLineupDefense());
 }
 
 /** 구단 개명 계보 + 우승/준우승 (team_lineage.json) */

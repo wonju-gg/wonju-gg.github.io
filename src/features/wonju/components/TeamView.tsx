@@ -18,14 +18,9 @@ import { PageHero, Pill } from './Chrome';
 import { TeamSkeleton } from './Skeleton';
 import { DivisionChip, HelpTip, MethodologyDetails, TierBadge, rowActivateProps } from './Shared';
 import { AccordionSection } from './AccordionSection';
-import { LineupOptimizerPanel } from './LineupOptimizerPanel';
 
 /** 로스터 기본 표시 인원 — 나머지는 「더보기」로 펼친다 (중첩 스크롤 제거) */
 const ROSTER_PREVIEW = 10;
-
-import { readQueryParamEnum, writeQueryParam } from '../urlParams';
-
-type TeamSubTab = 'roster' | 'lineup';
 
 /** 팀 전력 화면은 이닝 토글을 제거하고 7이닝 고정으로 동작한다. */
 const TEAM_ERA_BASIS = 7;
@@ -84,12 +79,6 @@ export default function TeamView({
     normalizeTeamLeagueFromUrl() === '영서리그' ? '영서리그' : '북원리그'
   );
   const [teamSort, setTeamSort] = useState<'elo' | 'ops' | 'era' | 'highTier'>('elo');
-  const [teamSubTab, setTeamSubTab] = useState<TeamSubTab>(() =>
-    readQueryParamEnum('ttab', ['roster', 'lineup'] as const, 'roster')
-  );
-  useEffect(() => {
-    writeQueryParam('ttab', teamSubTab === 'roster' ? null : teamSubTab);
-  }, [teamSubTab]);
   const [showAllBatters, setShowAllBatters] = useState(false);
   const [showAllPitchers, setShowAllPitchers] = useState(false);
   const [gameMl, setGameMl] = useState<GameMlInsightsData | null>(null);
@@ -128,15 +117,12 @@ export default function TeamView({
     }
     const yNum = Number(activeYear);
     if (!Number.isFinite(yNum)) return;
-    const idx = availableYears.map(Number).filter(Number.isFinite);
-    const need = [yNum];
-    if (idx.includes(yNum - 1)) need.push(yNum - 1); // 7이닝 타순 '최근 2시즌 가중 명단'용 직전 시즌
-    if (need.some((y) => !loadedYearSet.has(y))) void ensureYears?.(need);
+    if (!loadedYearSet.has(yNum)) void ensureYears?.([yNum]);
   }, [activeYear, archiveLoaded, availableYears, ensureAllYears, ensureYears, loadedYearSet]);
 
   // game_ml_insights(약 634KB gz) · 공식 팀 순위(약 89KB)는 첫 화면 3단 요약 아래
-  // 「내 팀 전력 진단」부터 쓰인다 → 그 섹션이 뷰포트에 들어오려 할 때(또는 7이닝 타순 탭 진입 시)만
-  // 온디맨드로 받는다. (mathData Promise 캐시 → 재방문·탭 전환 시 즉시 반환)
+  // 「내 팀 전력 진단」부터 쓰인다 → 그 섹션이 뷰포트에 들어오려 할 때만
+  // 온디맨드로 받는다. (mathData Promise 캐시 → 재방문 시 즉시 반환)
   const healthRef = useRef<HTMLElement | null>(null);
   const heavyRequestedRef = useRef(false);
   const requestHeavyData = useCallback(() => {
@@ -469,10 +455,6 @@ export default function TeamView({
 
   // 「내 팀 전력 진단」 섹션이 뷰포트에 들어오려 할 때 game_ml_insights · 공식 팀 순위를 온디맨드 로드
   useEffect(() => {
-    if (teamSubTab === 'lineup') {
-      requestHeavyData();
-      return;
-    }
     const node = healthRef.current;
     if (!node || typeof IntersectionObserver === 'undefined') {
       // 섹션이 아직 없거나(로딩 중) IO 미지원이면 즉시 요청 — 화면이 기다리는 일 없음
@@ -490,7 +472,7 @@ export default function TeamView({
     );
     io.observe(node);
     return () => io.disconnect();
-  }, [teamSubTab, requestHeavyData, summary, activeYear, yearReady]);
+  }, [requestHeavyData, summary, activeYear, yearReady]);
 
   // 인원 수 보조 라벨(2026-12-27): 노블레스 2026 = 고유 24명 · 역할별 29개(타자 22 + 투수 7, 겸업 5) · 티어 산정(규정 충족) 9명.
   // "타자 22 · 투수 7"과 티어 칩 합계 9명이 서로 다른 수처럼 보이지 않도록 의미를 한 줄로 붙인다.
@@ -510,8 +492,10 @@ export default function TeamView({
     <>
       <PageHero
         title="팀 전력 · 로스터"
-        subtitle="팀 공격력·마운드·타순 최적화·팀 대결 한눈에."
+        subtitle="팀 공격력·마운드·팀 대결 한눈에."
         hideChildrenOnMobile
+        sky
+        testId="team-sky-banner"
       >
         <Pill tone="brand">{activeYear === 'ALL' ? '원주 리그 통산' : `${activeYear} 시즌`}</Pill>
         {leagueFilter !== '전체 리그' && (
@@ -538,26 +522,9 @@ export default function TeamView({
           onSelectTeam={onSelectTeam}
           pinnedTeam={pinnedTeam}
           onTogglePinTeam={onTogglePinTeam}
-          teamSubTab={teamSubTab}
-          onSelectSubTab={setTeamSubTab}
         />
 
-        {summary && teamSubTab === 'lineup' && (
-          <LineupOptimizerPanel
-            summary={summary}
-            teamBoard={teamBoard}
-            allTeamBoard={allTeamBoard}
-            batters={batters}
-            pitchers={pitchers}
-            batterBaselines={batterBaselines}
-            activeYear={activeYear}
-            leagueFilter={leagueFilter}
-            eraBasis={eraBasis}
-            onOpenPlayer={onOpenPlayer}
-          />
-        )}
-
-        {summary && teamSubTab === 'roster' && (
+        {summary && (
           <>
             {/* 팀 헤더 & 3단 요약 */}
             <section className="grid grid-cols-1 lg:grid-cols-3 gap-4">
@@ -790,7 +757,7 @@ export default function TeamView({
               if (tb.obp < 0.37) {
                 remedies.push({
                   title: '테이블세터 출루율 보강',
-                  detail: `팀 출루율 ${formatRate(tb.obp)} — 7이닝 타순 최적화에서 선구안 상위 타자를 1~2번에 전진 배치해 보세요.`
+                  detail: `팀 출루율 ${formatRate(tb.obp)} — 출루율이 높은 타자를 상위 타순에 배치해 득점 기회를 늘려 보세요.`
                 });
               }
               if (tp.eraSafe != null && lgEra != null && tp.eraSafe > lgEra + 0.5) {
@@ -807,8 +774,8 @@ export default function TeamView({
               }
               if (remedies.length === 0) {
                 remedies.push({
-                  title: '타순 시너지 미세 조정',
-                  detail: `뚜렷한 약점 지표가 적습니다. 상단 '7이닝 타순 최적화'에서 경기별 주전 조합을 시뮬레이션해 보세요.`
+                  title: '타선 시너지 미세 조정',
+                  detail: `뚜렷한 약점 지표가 적습니다. 지금의 타선·마운드 균형을 유지하면서 약점 지표를 꾸준히 관리해 보세요.`
                 });
               }
 

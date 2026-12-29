@@ -282,9 +282,6 @@ export default function GoldGloveView({ onOpenPlayer }: Props) {
               자체 산정
             </span>
           </div>
-          <p className="mt-1 text-[11px] sm:mt-2 sm:text-sm text-slate-300/90 max-w-2xl leading-snug sm:leading-relaxed">
-            자체 산정 참고치 (원주시야구소프트볼협회 공식 시상 기준 아님)
-          </p>
           <div className="mt-3 hidden sm:flex flex-wrap items-center gap-1.5">
             <span className="inline-flex items-center h-6 px-2 rounded-md bg-amber-300/15 border border-amber-300/35 text-[11px] font-bold text-amber-100">
               🏆 {leagueName} {division}
@@ -1225,7 +1222,7 @@ export default function GoldGloveView({ onOpenPlayer }: Props) {
 
             <p className="text-[10.5px] text-slate-400 flex items-start gap-1.5 leading-snug">
               <Info className="w-3.5 h-3.5 shrink-0 mt-[1px]" />
-              WONJU.GG 자체 산정치 · 협회 공식 시상 기준 아님
+              자체 산정 · 협회 공식 시상 아님
             </p>
           </>
         )}

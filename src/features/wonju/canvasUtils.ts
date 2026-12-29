@@ -1,5 +1,5 @@
 /**
- * 공용 Canvas 2D 유틸 — 공유 카드(shareCard) · 오더지 PNG(lineupBoardExport) 가 함께 사용한다.
+ * 공용 Canvas 2D 유틸 — 공유 카드(shareCard) 가 사용한다.
  */
 
 /** 둥근 사각형 경로를 그린다 (fill/stroke 는 호출부에서). */

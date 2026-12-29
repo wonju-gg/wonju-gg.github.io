@@ -2,15 +2,15 @@
  * 화면 안 로컬 상태(서브 탭·리그 등)를 URL 쿼리에 유지하는 작은 헬퍼 (2026-12-26).
  *
  * · useWonjuPage 의 페이지 상태(view·player·season·league·pos·tab 등)는 그쪽에서 관리하고,
- *   여기 헬퍼는 기록실(rtab·rleague·rpos·rmode·ryear)·골든글러브(gleague·gmode·gyear·gview)·
- *   팀 전력(ttab·tleague) 처럼 컴포넌트 내부 상태용 키만 다룬다.
+ *   여기 헬퍼는 기록실(rtab·rleague·rpos·rmode·ryear)·골든글러브(gleague·gmode·gyear·gview)
+ *   처럼 컴포넌트 내부 상태용 키만 다룬다.
  * · replaceState 로만 갱신해 히스토리를 더럽히지 않고, 다른 키(페이지 상태 포함)는 그대로 보존한다.
  * · 야구장 하늘은 100% 실시간 API 전용 — ?sky=·?rain= 미리보기 키는 인식하지 않아 URL 에서 조용히 제거된다.
  */
 
 /**
  * 앱이 인식하는 URL 쿼리 키 전체 — 페이지 상태(useWonjuPage.ts) + 화면 안 로컬 상태
- * (기록실 rtab/rleague/rpos/rmode/ryear · 골든글러브 gleague/gmode/gyear/gview · 팀 전력 ttab).
+ * (기록실 rtab/rleague/rpos/rmode/ryear · 골든글러브 gleague/gmode/gyear/gview).
  * 목록에 없는 키(예: ?period=9999)는 잘못된 파라미터로 보고 URL 에서 조용히 제거한다.
  */
 export const APP_QUERY_KEYS = [
@@ -41,8 +41,7 @@ export const APP_QUERY_KEYS = [
   'gleague',
   'gmode',
   'gyear',
-  'gview',
-  'ttab'
+  'gview'
 ] as const;
 
 const APP_QUERY_KEY_SET: ReadonlySet<string> = new Set(APP_QUERY_KEYS);
@@ -52,12 +51,10 @@ const APP_QUERY_KEY_SET: ReadonlySet<string> = new Set(APP_QUERY_KEYS);
  * 다른 탭으로 이동할 때는 이전 탭 전용 키를 정리한다 (2026-12-27).
  *   · records   : rtab · rleague · rpos · rmode · ryear
  *   · goldglove : gleague · gmode · gyear · gview
- *   · team      : ttab
  */
 export const VIEW_LOCAL_QUERY_KEYS: Record<string, readonly string[]> = {
   records: ['rtab', 'rleague', 'rpos', 'rmode', 'ryear'],
-  goldglove: ['gleague', 'gmode', 'gyear', 'gview'],
-  team: ['ttab']
+  goldglove: ['gleague', 'gmode', 'gyear', 'gview']
 };
 
 /** 화면 안 로컬 상태 키 전체 */

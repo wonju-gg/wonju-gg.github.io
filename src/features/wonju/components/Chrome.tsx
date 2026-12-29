@@ -712,7 +712,9 @@ export function PageHero({
   children,
   hideChildrenOnMobile = false,
   compactOnMobile = false,
-  compactOnDesktop = false
+  compactOnDesktop = false,
+  sky = false,
+  testId
 }: {
   title: string;
   subtitle: string;
@@ -725,12 +727,30 @@ export function PageHero({
   compactOnMobile?: boolean;
   /** PC(sm+)에서도 상하 여백을 슬림하게 (기록실 등 콘텐츠가 더 빨리 보이게) */
   compactOnDesktop?: boolean;
+  /** 히어로 뒤에 실시간 야구장 하늘·빗줄기 배경 (팀 전력) — 100% 실시간 API · 끈 화면은 조회 0 */
+  sky?: boolean;
+  /** section 에 붙일 data-testid (예: team-sky-banner) */
+  testId?: string;
 }) {
+  // 하늘 배경은 sky 를 켠 화면에서만 조회·렌더한다(다른 화면은 기존 hero-banner 그대로).
+  // overflow-hidden 은 이 section 에 두지 않는다 — 내부 드롭다운이 잘리지 않도록 SkyBackdrop 자체에만 건다.
+  const skyAtmosphere = useSkyAtmosphere(sky);
+  const heroSky = sky ? skyAtmosphere : null;
   return (
-    <section className="hero-banner border-b border-line/70">
+    <section
+      data-testid={testId}
+      data-sky-phase={heroSky?.phase}
+      data-sky-rain={heroSky ? (heroSky.raining ? 'true' : 'false') : undefined}
+      className={
+        heroSky
+          ? 'relative isolate sky-header-text-shadow border-b border-line/70 bg-canvas'
+          : 'hero-banner border-b border-line/70'
+      }
+    >
+      {heroSky && <SkyBackdrop phase={heroSky.phase} raining={heroSky.raining} variant="banner" />}
       {/* 모바일 히어로 슬림화 (2026-12-24): 상하 여백·제목·부제를 컴팩트하게 줄여 첫 화면에 핵심 지표가 더 빨리 올라온다 */}
       <div
-        className={`max-w-[1500px] mx-auto px-4 ${
+        className={`relative max-w-[1500px] mx-auto px-4 ${
           compactOnDesktop ? 'sm:pt-5 sm:pb-6' : 'sm:pt-14 sm:pb-16'
         } ${compactOnMobile ? 'pt-2 pb-2' : 'pt-4 pb-4'}`}
       >

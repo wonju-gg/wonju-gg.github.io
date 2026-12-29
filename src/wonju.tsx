@@ -1,4 +1,4 @@
-import { lazy, Suspense, useCallback, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useMemo, useRef, useState } from 'react';
 import { Trophy } from 'lucide-react';
 import { useWonjuPage } from './features/wonju/useWonjuPage';
 import { AppHeader, DailyHitsBadge, MobileBottomNav } from './features/wonju/components/Chrome';
@@ -11,6 +11,7 @@ import { ViewSkeleton } from './features/wonju/components/Skeleton';
 import { BaseballSpinner } from './features/wonju/components/BaseballSpinner';
 import MyTeamsModal from './features/wonju/components/MyTeamsModal';
 import { useMyTeams } from './features/wonju/myTeams';
+import { buildRosterTeams } from './features/wonju/adminLineup';
 
 const LeaderboardView = lazy(() => import('./features/wonju/components/LeaderboardView'));
 const RecordsView = lazy(() => import('./features/wonju/components/RecordsView'));
@@ -151,6 +152,12 @@ export default function App() {
   const handleOpenMyTeam = useCallback((team: string) => {
     openTeamViewRef.current(team);
   }, []);
+
+  // 관리자 전용 오더지(테스트) — 앱이 이미 들고 있는 최신 시즌 선수 목록으로 팀별 로스터 구성
+  const feedbackRosters = useMemo(
+    () => buildRosterTeams([...batters, ...pitchers], latestSeason),
+    [batters, pitchers, latestSeason]
+  );
 
   if (dataStatus === 'loading' || dataStatus === 'empty') {
     return (
@@ -443,7 +450,7 @@ export default function App() {
       <TierGuideModal open={showTierGuide} onClose={() => setShowTierGuide(false)} position={positionTab} />
       <MyTeamsModal open={myTeamsModalOpen} onClose={closeMyTeams} />
       <InstallAppPrompt />
-      <FeedbackFab />
+      <FeedbackFab rosters={feedbackRosters} />
     </div>
   );
 }

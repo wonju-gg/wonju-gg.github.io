@@ -35,6 +35,8 @@ import {
 import { getEmblemManifest } from "../dataClient";
 import { loadTeamRankingsOfficial } from "../math/mathData";
 import { BaseballSpinner } from "./BaseballSpinner";
+import AdminLineupTestTab from "./AdminLineupTestTab";
+import type { RosterTeam } from "../adminLineup";
 
 // ============================================================================
 // 「기록 정정·의견 보내기」 — 익명 · 비공개 제보함 (Supabase REST INSERT 전용)
@@ -289,7 +291,7 @@ function currentPageUrl(): string {
 }
 
 type Pane = "form" | "login" | "list";
-type AdminTab = "feedback" | "analytics";
+type AdminTab = "feedback" | "analytics" | "lineup";
 type AnalyticsRangeDays = 7 | 30;
 
 // ── 방문 통계(관리자 전용) 작은 표시 컴포넌트 ──────────────────────────────
@@ -399,6 +401,8 @@ function AnalyticsRankRows({
 type FeedbackModalProps = {
   open: boolean;
   onClose: () => void;
+  /** 관리자 전용 오더지(테스트) — 앱이 들고 있는 최신 시즌 팀별 로스터 */
+  rosters?: RosterTeam[];
 };
 
 /**
@@ -406,7 +410,7 @@ type FeedbackModalProps = {
  * 약 2,050줄의 무거운 본체라서 엔트리에서 직접 import 하지 않고,
  * 가벼운 FeedbackFab 이 첫 오픈 때 React.lazy 로 내려받아 이 컴포넌트를 띄운다.
  */
-export default function FeedbackModal({ open, onClose }: FeedbackModalProps) {
+export default function FeedbackModal({ open, onClose, rosters }: FeedbackModalProps) {
   // ── 제보 작성(일반 방문자) 상태 ──
   const [category, setCategory] = useState<Category>("bug");
   const [message, setMessage] = useState("");
@@ -1081,7 +1085,9 @@ export default function FeedbackModal({ open, onClose }: FeedbackModalProps) {
                     <Lock className="w-4 h-4 text-brand-soft" />
                     {adminTab === "analytics"
                       ? "관리자 전용 방문 통계"
-                      : "관리자 전용 제보함"}
+                      : adminTab === "lineup"
+                        ? "관리자 전용 오더지(테스트)"
+                        : "관리자 전용 제보함"}
                   </>
                 )}
               </h2>
@@ -1456,9 +1462,9 @@ export default function FeedbackModal({ open, onClose }: FeedbackModalProps) {
             {/* ───────────────────────── 3) 관리자 전용: 제보 목록 | 방문 통계 ───────────────────────── */}
             {pane === "list" && (
               <div className="space-y-3" data-testid="feedback-admin-panel">
-                {/* 상단 탭: 제보 목록 | 방문 통계 */}
+                {/* 상단 탭: 제보 목록 | 방문 통계 | 오더지(테스트) — 오더지 탭은 관리자 세션이 있을 때만 보인다 */}
                 <div
-                  className="grid grid-cols-2 gap-1 min-h-[44px] items-stretch bg-card-2/70 border border-line/70 p-1 rounded-xl"
+                  className="grid grid-cols-3 gap-1 min-h-[44px] items-stretch bg-card-2/70 border border-line/70 p-1 rounded-xl"
                   role="tablist"
                   aria-label="관리자 화면 선택"
                 >
@@ -1491,6 +1497,22 @@ export default function FeedbackModal({ open, onClose }: FeedbackModalProps) {
                     <BarChart3 className="w-3.5 h-3.5" />
                     방문 통계
                   </button>
+                  {session && (
+                    <button
+                      type="button"
+                      role="tab"
+                      aria-selected={adminTab === "lineup"}
+                      data-testid="admin-tab-lineup"
+                      onClick={() => setAdminTab("lineup")}
+                      className={`min-h-[36px] px-1 rounded-lg text-[13px] font-bold whitespace-nowrap transition-colors ${
+                        adminTab === "lineup"
+                          ? "bg-slate-100 text-slate-900 shadow-sm"
+                          : "text-ink-2 hover:text-white"
+                      }`}
+                    >
+                      오더지(테스트)
+                    </button>
+                  )}
                 </div>
 
                 {/* ── 3-A) 제보 목록 ── */}
@@ -1706,6 +1728,32 @@ export default function FeedbackModal({ open, onClose }: FeedbackModalProps) {
                   없어요.
                 </p>
                   </>
+                )}
+
+                {/* ── 3-C) 오더지(테스트) (관리자 세션 전용 · 방문자 화면에는 표시되지 않음) ── */}
+                {adminTab === "lineup" && session && (
+                  <div className="space-y-3" data-testid="admin-lineup">
+                    <div className="flex flex-wrap items-center justify-end gap-1.5">
+                      <button
+                        type="button"
+                        onClick={logout}
+                        data-testid="lineup-admin-logout"
+                        className="h-8 px-2 rounded-lg bg-card-2 border border-line hover:border-brand/60 text-[12px] font-bold text-ink-2 hover:text-white inline-flex items-center gap-1"
+                      >
+                        <LogOut className="w-3 h-3" />
+                        로그아웃
+                      </button>
+                      <button
+                        type="button"
+                        onClick={backToForm}
+                        data-testid="lineup-admin-back-form"
+                        className="h-8 px-2 rounded-lg bg-card-2 border border-line hover:border-brand/60 text-[12px] font-bold text-ink-2 hover:text-white inline-flex items-center gap-1"
+                      >
+                        ← 제보 작성
+                      </button>
+                    </div>
+                    <AdminLineupTestTab rosters={rosters} isAdmin={Boolean(session)} />
+                  </div>
                 )}
 
                 {/* ── 3-B) 방문 통계 (관리자 전용 · 방문자 화면에는 표시되지 않음) ── */}

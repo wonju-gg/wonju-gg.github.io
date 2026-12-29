@@ -1,4 +1,5 @@
 import { lazy, Suspense, useCallback, useEffect, useState } from "react";
+import type { RosterTeam } from "../adminLineup";
 
 // ============================================================================
 // 「기록 정정·의견 보내기」 모달 호스트 — 열기 요청 이벤트 + 지연 로딩
@@ -21,7 +22,7 @@ export function openFeedbackModal() {
 // 첫 오픈 때만 내려받는 모달 본체 (React.lazy 자동 코드 스플리팅)
 const FeedbackModal = lazy(() => import("./FeedbackModal"));
 
-export default function FeedbackFab() {
+export default function FeedbackFab({ rosters }: { rosters?: RosterTeam[] }) {
   // 첫 오픈 요청 전에는 FeedbackModal 청크를 전혀 요청하지 않는다.
   const [modalLoaded, setModalLoaded] = useState(false);
   const [modalOpen, setModalOpen] = useState(false);
@@ -43,7 +44,7 @@ export default function FeedbackFab() {
     <>
       {modalLoaded && (
         <Suspense fallback={null}>
-          <FeedbackModal open={modalOpen} onClose={closeModal} />
+          <FeedbackModal open={modalOpen} onClose={closeModal} rosters={rosters} />
         </Suspense>
       )}
     </>

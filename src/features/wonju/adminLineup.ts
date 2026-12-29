@@ -1,0 +1,450 @@
+// ============================================================================
+// 관리자 전용 오더지(테스트) — 순수 로직 (React 없음 · 네트워크 없음 · 푸시 없음)
+//   · 원영식(관리자)만 테스트용으로 쓰는 1~9번 타순 · 선발 투수 초간단 배치 도구.
+//   · 테스트 데이터는 브라우저 localStorage(wgg_lineup_draft_v1)에만 저장한다.
+//     DB 스키마·public/data·push 워크플로는 건드리지 않는다.
+//   · 화면 노출은 반드시 관리자 세션이 확인된 상태에서만(isAdminLineupVisible).
+// ============================================================================
+
+import { formatScheduleDateKo, todayKstIso } from './schedule';
+
+export const ADMIN_LINEUP_STORAGE_KEY = 'wgg_lineup_draft_v1';
+export const LINEUP_SPOT_COUNT = 9;
+export const LINEUP_DEFAULT_TEAM = 'WOLVES';
+export const LINEUP_DEFAULT_PREVIEW_PLAYER = '원영식';
+
+/** 포지션 칩 — 투수(P) + 수비 8 + 지명타자(DH) */
+export const LINEUP_POSITIONS = ['P', 'C', '1B', '2B', '3B', 'SS', 'LF', 'CF', 'RF', 'DH'] as const;
+export type LineupPosition = (typeof LINEUP_POSITIONS)[number];
+
+/** 알림 미리보기 문구용 한글 포지션명 */
+export const LINEUP_POSITION_LABELS: Record<LineupPosition, string> = {
+  P: '투수(P)',
+  C: '포수(C)',
+  '1B': '1루수(1B)',
+  '2B': '2루수(2B)',
+  '3B': '3루수(3B)',
+  SS: '유격수(SS)',
+  LF: '좌익수(LF)',
+  CF: '중견수(CF)',
+  RF: '우익수(RF)',
+  DH: '지명타자(DH)'
+};
+
+/** 짧은 한글 포지션명 (선택 시트 보조 라벨) */
+export const LINEUP_POSITION_SHORT_LABELS: Record<LineupPosition, string> = {
+  P: '투수',
+  C: '포수',
+  '1B': '1루수',
+  '2B': '2루수',
+  '3B': '3루수',
+  SS: '유격수',
+  LF: '좌익수',
+  CF: '중견수',
+  RF: '우익수',
+  DH: '지명타자'
+};
+
+/** 태장 1구장은 운영하지 않는다(2~4구장만) */
+export const LINEUP_FIELDS = ['태장 2구장', '태장 3구장', '태장 4구장'] as const;
+export type LineupField = (typeof LINEUP_FIELDS)[number];
+
+export const LINEUP_SIDES = ['1루(홈)', '3루(원정)'] as const;
+export type LineupSide = (typeof LINEUP_SIDES)[number];
+
+export type LineupSlot = {
+  name: string;
+  position: LineupPosition | '';
+};
+
+export type LineupSendMode = 'now' | 'schedule';
+
+export type LineupDraft = {
+  team: string;
+  /** YYYY-MM-DD */
+  date: string;
+  /** HH:MM */
+  time: string;
+  field: string;
+  side: LineupSide | '';
+  pitcher: string;
+  slots: LineupSlot[];
+  sendMode: LineupSendMode;
+  /** datetime-local 값 (YYYY-MM-DDTHH:MM) */
+  scheduleAt: string;
+  /** 「나로 볼 선수」 미리보기 대상 */
+  previewPlayer: string;
+};
+
+export type DraftStorage =
+  | {
+      getItem(key: string): string | null;
+      setItem(key: string, value: string): void;
+      removeItem?(key: string): void;
+    }
+  | null
+  | undefined;
+
+function defaultStorage(): DraftStorage {
+  if (typeof window === 'undefined') return null;
+  try {
+    return window.localStorage;
+  } catch {
+    return null;
+  }
+}
+
+export function createEmptySlots(): LineupSlot[] {
+  return Array.from({ length: LINEUP_SPOT_COUNT }, () => ({ name: '', position: '' }));
+}
+
+export function createEmptyLineupDraft(todayIso: string = todayKstIso()): LineupDraft {
+  return {
+    team: LINEUP_DEFAULT_TEAM,
+    date: todayIso,
+    time: '10:00',
+    field: '태장 2구장',
+    side: '1루(홈)',
+    pitcher: '',
+    slots: createEmptySlots(),
+    sendMode: 'now',
+    scheduleAt: '',
+    previewPlayer: ''
+  };
+}
+
+function isLineupPosition(value: unknown): value is LineupPosition {
+  return typeof value === 'string' && (LINEUP_POSITIONS as readonly string[]).includes(value);
+}
+
+/** 저장값·외부 입력 → 항상 유효한 LineupDraft (깨졌으면 기본값) */
+export function normalizeLineupDraft(raw: unknown, todayIso: string = todayKstIso()): LineupDraft {
+  const base = createEmptyLineupDraft(todayIso);
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return base;
+  const r = raw as Record<string, unknown>;
+  const str = (v: unknown) => (typeof v === 'string' ? v.trim() : '');
+
+  const slotsRaw = Array.isArray(r.slots) ? r.slots : [];
+  const slots: LineupSlot[] = Array.from({ length: LINEUP_SPOT_COUNT }, (_, i) => {
+    const s = slotsRaw[i];
+    if (!s || typeof s !== 'object' || Array.isArray(s)) return { name: '', position: '' };
+    const sr = s as Record<string, unknown>;
+    return {
+      name: str(sr.name).slice(0, 30),
+      position: isLineupPosition(sr.position) ? sr.position : ''
+    };
+  });
+
+  const date = /^\d{4}-\d{2}-\d{2}$/.test(str(r.date)) ? str(r.date) : base.date;
+  const time = /^\d{2}:\d{2}$/.test(str(r.time)) ? str(r.time) : base.time;
+  const field = str(r.field) || base.field;
+  const rawSide = str(r.side);
+  const side = (LINEUP_SIDES as readonly string[]).includes(rawSide)
+    ? (rawSide as LineupSide)
+    : '';
+  const sendMode: LineupSendMode = r.sendMode === 'schedule' ? 'schedule' : 'now';
+  const scheduleAt = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(str(r.scheduleAt))
+    ? str(r.scheduleAt).slice(0, 16)
+    : '';
+
+  return {
+    team: str(r.team).slice(0, 40) || base.team,
+    date,
+    time,
+    field,
+    side,
+    pitcher: str(r.pitcher).slice(0, 30),
+    slots,
+    sendMode,
+    scheduleAt,
+    previewPlayer: str(r.previewPlayer).slice(0, 30)
+  };
+}
+
+function safeRead(storage: DraftStorage): string | null {
+  try {
+    return storage?.getItem(ADMIN_LINEUP_STORAGE_KEY) ?? null;
+  } catch {
+    return null;
+  }
+}
+
+export function loadLineupDraft(
+  storage: DraftStorage = defaultStorage(),
+  todayIso: string = todayKstIso()
+): LineupDraft {
+  const raw = safeRead(storage);
+  if (!raw) return createEmptyLineupDraft(todayIso);
+  try {
+    return normalizeLineupDraft(JSON.parse(raw), todayIso);
+  } catch {
+    return createEmptyLineupDraft(todayIso);
+  }
+}
+
+/** 저장 성공 여부 반환(저장소가 막힌 환경에서도 예외 없이 false) */
+export function saveLineupDraft(draft: LineupDraft, storage: DraftStorage = defaultStorage()): boolean {
+  try {
+    if (!storage) return false;
+    storage.setItem(ADMIN_LINEUP_STORAGE_KEY, JSON.stringify(draft));
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export function clearLineupDraft(storage: DraftStorage = defaultStorage()): void {
+  try {
+    storage?.removeItem?.(ADMIN_LINEUP_STORAGE_KEY);
+  } catch {
+    // 저장소가 막힌 환경은 무시
+  }
+}
+
+/** ↑/↓ 순서 바꿈 — 원본 불변, 범위를 벗어나면 같은 내용의 새 배열 */
+export function swapLineupSlot(slots: LineupSlot[], index: number, direction: -1 | 1): LineupSlot[] {
+  const next = slots.map((s) => ({ ...s }));
+  const target = index + direction;
+  if (index < 0 || index >= next.length || target < 0 || target >= next.length) return next;
+  const tmp = next[index];
+  next[index] = next[target];
+  next[target] = tmp;
+  return next;
+}
+
+export function updateLineupSlot(slots: LineupSlot[], index: number, patch: Partial<LineupSlot>): LineupSlot[] {
+  return slots.map((s, i) => (i === index ? { ...s, ...patch } : s));
+}
+
+// ── 중복 경고 (막지 않고 부드럽게 안내) ─────────────────────────────────────
+
+export type LineupWarning = {
+  kind: 'player' | 'position';
+  label: string;
+  message: string;
+};
+
+export function getLineupWarnings(slots: LineupSlot[]): LineupWarning[] {
+  const warnings: LineupWarning[] = [];
+  const names = new Map<string, number[]>();
+  const positions = new Map<string, number[]>();
+
+  slots.forEach((slot, i) => {
+    const name = slot.name.trim();
+    if (name) {
+      const list = names.get(name) ?? [];
+      list.push(i + 1);
+      names.set(name, list);
+    }
+    if (slot.position) {
+      const list = positions.get(slot.position) ?? [];
+      list.push(i + 1);
+      positions.set(slot.position, list);
+    }
+  });
+
+  for (const [name, nums] of names) {
+    if (nums.length > 1) {
+      warnings.push({
+        kind: 'player',
+        label: name,
+        message: `중복 선수 · ${name} (${nums.join('·')}번)`
+      });
+    }
+  }
+  for (const [pos, nums] of positions) {
+    if (nums.length > 1) {
+      warnings.push({
+        kind: 'position',
+        label: pos,
+        message: `중복 포지션 · ${pos} (${nums.join('·')}번)`
+      });
+    }
+  }
+  return warnings;
+}
+
+// ── 날짜·시간 문구 ───────────────────────────────────────────────────────────
+
+/** '3월 14일 (일) 10:00' — 날짜/시간이 비면 '날짜 미정' 등으로 안전 표시 */
+export function formatLineupDateTime(date: string, time: string): string {
+  const dateLabel = /^\d{4}-\d{2}-\d{2}$/.test(date) ? formatScheduleDateKo(date) : '';
+  const timeLabel = /^\d{2}:\d{2}$/.test(time) ? time : '';
+  if (dateLabel && timeLabel) return `${dateLabel} ${timeLabel}`;
+  if (dateLabel) return dateLabel;
+  if (timeLabel) return timeLabel;
+  return '날짜 미정';
+}
+
+// ── 내 알림 미리보기 문구 ─────────────────────────────────────────────────────
+
+export type PlayerNotification = {
+  team: string;
+  player: string;
+  /** ⚾ {팀명} 오늘 선발 오더! */
+  title: string;
+  /** {선수명}님 · {N}번 타자 · {포지션} | {선수명}님 · 선발 투수(P) | 이번 경기 선발 명단에 없어요 */
+  bodyLine: string;
+  /** {날짜} {시간} · {구장} · {1루(홈)|3루(원정)} */
+  detailLine: string;
+  /** 1~9번 타순에 이름이 있는지 */
+  inLineup: boolean;
+  /** 선발 투수로 선택됐는지 */
+  isPitcher: boolean;
+  /** 1~9번 타순 번호 (없으면 null) */
+  slotNumber: number | null;
+  /** 선발 명단(타순 또는 선발 투수)에 있는지 */
+  listed: boolean;
+};
+
+export function buildPlayerNotification(draft: LineupDraft): PlayerNotification | null {
+  const player = draft.previewPlayer.trim();
+  if (!player) return null;
+
+  const team = draft.team.trim() || LINEUP_DEFAULT_TEAM;
+  const idx = draft.slots.findIndex((s) => s.name.trim() === player);
+  const inLineup = idx >= 0;
+  const isPitcher = draft.pitcher.trim() === player;
+  let bodyLine: string;
+  if (inLineup) {
+    const pos = draft.slots[idx].position;
+    bodyLine = `${player}님 · ${idx + 1}번 타자 · ${
+      pos ? LINEUP_POSITION_LABELS[pos] : '포지션 미정'
+    }`;
+  } else if (isPitcher) {
+    bodyLine = `${player}님 · 선발 투수(P)`;
+  } else {
+    bodyLine = '이번 경기 선발 명단에 없어요';
+  }
+
+  const when = formatLineupDateTime(draft.date, draft.time);
+  const fieldLabel = draft.field.trim() || '구장 미정';
+  const sideLabel = draft.side || '1루(홈)/3루(원정) 미정';
+  return {
+    team,
+    player,
+    title: `⚾ ${team} 오늘 선발 오더!`,
+    bodyLine,
+    detailLine: `${when} · ${fieldLabel} · ${sideLabel}`,
+    inLineup,
+    isPitcher,
+    slotNumber: inLineup ? idx + 1 : null,
+    listed: inLineup || isPitcher
+  };
+}
+
+// ── 로스터 (앱이 들고 있는 선수 데이터에서 최신 시즌 팀별 로스터 구성) ───────
+
+export type RosterPlayer = {
+  name: string;
+  backNumber: string | null;
+  /** 투수 기록이 있는 선수 */
+  pitcher: boolean;
+};
+
+export type RosterTeam = {
+  name: string;
+  /** '북원' | '영서' | '' */
+  league: string;
+  players: RosterPlayer[];
+};
+
+function leagueShortName(raw: unknown): string {
+  const s = String(raw ?? '');
+  if (s.includes('북원')) return '북원';
+  if (s.includes('영서')) return '영서';
+  return '';
+}
+
+function normalizeBackNumber(value: unknown): string | null {
+  if (value === null || value === undefined) return null;
+  const s = String(value).trim();
+  if (!s || !/^\d{1,3}$/.test(s)) return null;
+  return s;
+}
+
+/**
+ * 앱의 batters/pitchers(선수 객체: { name, seasons: [{ year, team, league, backNumber }] })에서
+ * 지정 시즌의 팀별 로스터를 만든다. 같은 이름은 한 번만(등번호 오름차순 → 이름 가나다순).
+ */
+export function buildRosterTeams(players: unknown[], season: string): RosterTeam[] {
+  const seasonStr = String(season);
+  const teams = new Map<
+    string,
+    { name: string; league: string; players: Map<string, RosterPlayer> }
+  >();
+
+  for (const p of Array.isArray(players) ? players : []) {
+    if (!p || typeof p !== 'object') continue;
+    const pr = p as Record<string, unknown>;
+    const seasons = Array.isArray(pr.seasons) ? pr.seasons : [];
+    const playerType = pr.type === 'PITCHER' ? 'PITCHER' : 'BATTER';
+    for (const s of seasons) {
+      if (!s || typeof s !== 'object') continue;
+      const sr = s as Record<string, unknown>;
+      if (String(sr.year ?? '') !== seasonStr) continue;
+      const teamName = String(sr.team ?? '').trim();
+      if (!teamName) continue;
+      const name = String(sr.name ?? pr.name ?? '').trim();
+      if (!name) continue;
+      let team = teams.get(teamName);
+      if (!team) {
+        team = { name: teamName, league: leagueShortName(sr.league), players: new Map() };
+        teams.set(teamName, team);
+      }
+      if (!team.league) team.league = leagueShortName(sr.league);
+      const existing = team.players.get(name);
+      const backNumber = normalizeBackNumber(sr.backNumber ?? pr.backNumber);
+      if (existing) {
+        if (playerType === 'PITCHER') existing.pitcher = true;
+        if (!existing.backNumber && backNumber) existing.backNumber = backNumber;
+      } else {
+        team.players.set(name, { name, backNumber, pitcher: playerType === 'PITCHER' });
+      }
+    }
+  }
+
+  const leagueOrder = (l: string) => (l === '북원' ? 0 : l === '영서' ? 1 : 2);
+  return Array.from(teams.values())
+    .map((t) => ({
+      name: t.name,
+      league: t.league,
+      players: Array.from(t.players.values()).sort((a, b) => {
+        const an = a.backNumber != null ? Number(a.backNumber) : Number.POSITIVE_INFINITY;
+        const bn = b.backNumber != null ? Number(b.backNumber) : Number.POSITIVE_INFINITY;
+        if (an !== bn) return an - bn;
+        return a.name.localeCompare(b.name, 'ko');
+      })
+    }))
+    .sort((a, b) => {
+      const lo = leagueOrder(a.league) - leagueOrder(b.league);
+      if (lo !== 0) return lo;
+      const aWolves = a.name.toUpperCase() === LINEUP_DEFAULT_TEAM ? 0 : 1;
+      const bWolves = b.name.toUpperCase() === LINEUP_DEFAULT_TEAM ? 0 : 1;
+      if (aWolves !== bWolves) return aWolves - bWolves;
+      return a.name.localeCompare(b.name, 'ko');
+    });
+}
+
+/** 팀 드롭다운 순서 — WOLVES 먼저, 그다음 북원 → 영서 → 가나다순 */
+export function sortTeamsForSelect(teams: RosterTeam[]): RosterTeam[] {
+  const leagueOrder = (l: string) => (l === '북원' ? 0 : l === '영서' ? 1 : 2);
+  return [...teams].sort((a, b) => {
+    const aWolves = a.name.toUpperCase() === LINEUP_DEFAULT_TEAM ? 0 : 1;
+    const bWolves = b.name.toUpperCase() === LINEUP_DEFAULT_TEAM ? 0 : 1;
+    if (aWolves !== bWolves) return aWolves - bWolves;
+    const lo = leagueOrder(a.league) - leagueOrder(b.league);
+    if (lo !== 0) return lo;
+    return a.name.localeCompare(b.name, 'ko');
+  });
+}
+
+// ── 관리자 전용 노출 가드 ────────────────────────────────────────────────────
+
+/**
+ * 오더지(테스트) 탭은 Supabase Auth 관리자 세션이 확인된 경우에만 노출한다.
+ * 세션 객체가 없거나 boolean true 가 아니면 절대 true 가 될 수 없다.
+ */
+export function isAdminLineupVisible(isAdmin: unknown): boolean {
+  return isAdmin === true;
+}

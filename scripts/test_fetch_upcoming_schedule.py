@@ -28,6 +28,15 @@ if str(SCRIPTS) not in sys.path:
     sys.path.insert(0, str(SCRIPTS))
 
 import fetch_upcoming_schedule as fetch  # noqa: E402
+from datetime import datetime as _dt  # noqa: E402
+
+
+class _FixedDatetime(_dt):
+    """run_fetch 내부의 datetime.now(KST) 를 2026-12-29 KST 로 고정 (미래 일정 판정 결정적)."""
+
+    @classmethod
+    def now(cls, tz=None):  # noqa: D401
+        return _dt(2026, 12, 29, 9, 0, 0, tzinfo=tz)
 
 LOGIN_HTML = (
     '<!doctype html><html><body><div class="bbs-auth-box">손님(비로그인)에게는 게시판이 열려 있지 않습니다.'
@@ -97,6 +106,7 @@ class FailClosedGuardTest(unittest.TestCase):
         patches = [
             mock.patch.object(fetch, "fetch_html", side_effect=fake_fetch),
             mock.patch.object(fetch.time, "sleep", lambda *_: None),
+            mock.patch.object(fetch, "datetime", _FixedDatetime),
         ]
         if parse_behavior is not None:
             patches.append(mock.patch.object(fetch, "parse_schedule_page", side_effect=parse_behavior))
@@ -251,6 +261,297 @@ class PureGuardHelperTest(unittest.TestCase):
         codes = {fetch.EXIT_CHECK_FAILED, fetch.EXIT_NETWORK, fetch.EXIT_LOGIN_REQUIRED, fetch.EXIT_PARSE}
         self.assertEqual(len(codes), 4)
         self.assertNotIn(0, codes)
+
+
+# ── 2026-12-29 배치 하드닝 테스트 ─────────────────────────────────────────────
+
+def _schedule_row_html(team1: str, s1: str, team2: str, s2: str, date: str = "2027-04-11", time: str = "09:00",
+                       league: str = "북원리그", stadium: str = "태장2구장", extra: str = "",
+                       game_idx: int = 1750001, boxscore: bool = False) -> str:
+    box = (
+        f'<a class="simbtn boxscore" href="/league/schedule/content/boxscore?lig_idx=146&amp;game_idx={game_idx}">BOX SCORE</a>'
+        if boxscore else ""
+    )
+    return (
+        "<html><body><table class=\"game_table\"><tbody><tr>"
+        f"<td><strong>{date}</strong> (일) {time}</td>"
+        f"<td>{league}</td><td>{stadium}</td><td>1게임</td>"
+        "<td><div class=\"game team2\">"
+        f'<div class="team1"><a href="/club/?club_idx=111"><span class="team_name">{team1}</span><span class="score">{s1}</span></a></div>'
+        f'<div class="team2"><a href="/club/?club_idx=222"><span class="team_name">{team2}</span><span class="score">{s2}</span></a></div>'
+        f"</div>{extra}</td>"
+        f"<td>{box}</td></tr></tbody></table></body></html>"
+    )
+
+
+class HomeAwaySideTest(unittest.TestCase):
+    """[실측 확정] 공식 일정 페이지 team1(좌측)=원정(3루) · team2(우측)=홈(1루)."""
+
+    def test_parse_schedule_page_team1_is_away_team2_is_home(self):
+        html = _schedule_row_html("AWAY_TEAM", "13", "HOME_TEAM", "14", boxscore=True)
+        games = fetch.parse_schedule_page(html, 2027)
+        self.assertEqual(len(games), 1)
+        g = games[0]
+        self.assertEqual(g["away"], "AWAY_TEAM")
+        self.assertEqual(g["home"], "HOME_TEAM")
+        self.assertEqual(g["away_score"], 13)
+        self.assertEqual(g["home_score"], 14)
+        self.assertEqual(g["away_club_id"], "111")
+        self.assertEqual(g["home_club_id"], "222")
+        self.assertEqual(g["status"], "completed")
+
+    def test_real_2026_schedule_matches_boxscore_home_away(self):
+        # 로컬 2026 원천(공식 일정 HTML ↔ 박스스코어 파생 games_2026.json) 49경기 전수 1:1 대조
+        raw_dir = ROOT / "data" / "raw" / "schedule"
+        games_json = ROOT / "data" / "out" / "games" / "games_2026.json"
+        if not raw_dir.is_dir() or not games_json.exists():
+            self.skipTest("로컬 2026 원천 데이터 없음")
+        idx = {}
+        for fp in sorted(raw_dir.glob("result_2026*.html")):
+            for g in fetch.parse_schedule_page(fp.read_text(encoding="utf-8", errors="replace"), 2026):
+                if g.get("_game_idx"):
+                    idx[g["_game_idx"]] = g
+        checked = 0
+        for g in json.loads(games_json.read_text(encoding="utf-8")):
+            pg = idx.get(str(g.get("game_idx")))
+            if not pg:
+                continue
+            checked += 1
+            self.assertEqual(pg["home"], g["home_name"], f"game_idx {g.get('game_idx')} home")
+            self.assertEqual(pg["away"], g["away_name"], f"game_idx {g.get('game_idx')} away")
+            self.assertEqual(pg["home_score"], g.get("home_score"))
+            self.assertEqual(pg["away_score"], g.get("away_score"))
+        self.assertGreaterEqual(checked, 40)
+        # 대표 1경기: 1702754 — team1 MSC 의대(13·패·원정) / team2 머스틴스(14·승·홈)
+        pg = idx.get("1702754")
+        self.assertIsNotNone(pg)
+        self.assertEqual((pg["home"], pg["away"], pg["home_score"], pg["away_score"]), ("머스틴스", "MSC 의대", 14, 13))
+
+    def test_parse_boxscore_result_uses_right_table_as_home_when_team1_away(self):
+        # 2026 game_idx 1702754 원천 박스스코어: 좌측 MSC 의대(원정) / 우측 머스틴스(홈·승)
+        raw = ROOT / "data" / "raw" / "boxscore" / "boxscore_2026_1702754.html"
+        if not raw.exists():
+            self.skipTest("로컬 박스스코어 원천 없음")
+        res = fetch.parse_boxscore_result(
+            raw.read_text(encoding="utf-8", errors="replace"),
+            home_name="머스틴스", away_name="MSC 의대", home_score=14, away_score=13,
+        )
+        self.assertEqual(res.get("winning_pitcher", {}).get("name"), "박광희")
+        self.assertEqual(res.get("mvp_batter", {}).get("name"), "신승원")
+
+
+class ScheduleHardeningTest(unittest.TestCase):
+    def test_time_regex_does_not_match_season_word(self):
+        self.assertIsNone(fetch._parse_time_token("2027시즌 일정"))
+        self.assertIsNone(fetch._parse_time_token("17시즌"))
+        self.assertEqual(fetch._parse_time_token("09:00"), "09:00")
+        self.assertEqual(fetch._parse_time_token("09시 30분"), "09:30")
+
+    def test_validate_forfeit_without_score_is_allowed_but_completed_requires_score(self):
+        base = make_game(1)
+        base["status"] = "forfeit"
+        base["note"] = "몰수"
+        payload = {"season": 2027, "updatedAt": None, "sourceUrl": fetch.SOURCE_URL, "games": [base]}
+        self.assertEqual(fetch.validate_payload(payload, 2027), [])
+        comp = dict(base, status="completed")
+        comp.pop("note")
+        payload2 = {"season": 2027, "updatedAt": None, "sourceUrl": fetch.SOURCE_URL, "games": [comp]}
+        errs = fetch.validate_payload(payload2, 2027)
+        self.assertTrue(any("completed" in e for e in errs))
+
+    def test_board_parser_skips_completed_rows_without_score(self):
+        html = (
+            "<html><body><table>"
+            "<tr><td>2027-04-11</td><td>09:00</td><td>태장2구장</td><td>WOLVES</td><td>노블레스</td><td>종료</td></tr>"
+            "<tr><td>2027-04-18</td><td>09:00</td><td>태장2구장</td><td>WOLVES</td><td>원주다저스</td><td></td></tr>"
+            "</table></body></html>"
+        )
+        games = fetch.parse_schedule_table(html, 1032, "bukwon", "99", 2027)
+        self.assertEqual(len(games), 1)
+        self.assertEqual(games[0]["date"], "2027-04-18")
+        self.assertEqual(games[0]["status"], "scheduled")
+
+    def test_reuse_cached_enrichment_carries_only_identical_completed_games(self):
+        existing = [
+            {"id": "g1", "status": "completed", "home_score": 5, "away_score": 3,
+             "mvp_batter": {"name": "A", "summary": "s"}, "winning_pitcher": {"name": "P", "summary": "s"},
+             "highlights": ["x"]},
+            {"id": "g2", "status": "completed", "home_score": 1, "away_score": 2, "mvp_batter": {"name": "B", "summary": "s"}},
+        ]
+        games = [
+            {"id": "g1", "status": "completed", "home_score": 5, "away_score": 3},
+            {"id": "g2", "status": "completed", "home_score": 9, "away_score": 2},  # 점수 변경 → 이월 금지
+            {"id": "g3", "status": "scheduled"},
+        ]
+        reused = fetch.reuse_cached_enrichment(games, existing)
+        self.assertEqual(reused, 1)
+        self.assertEqual(games[0]["mvp_batter"]["name"], "A")
+        self.assertEqual(games[0]["winning_pitcher"]["name"], "P")
+        self.assertEqual(games[0]["highlights"], ["x"])
+        self.assertNotIn("mvp_batter", games[1])
+        self.assertNotIn("mvp_batter", games[2])
+
+    def test_enrich_completed_games_fetches_latest_dates_in_reverse_order(self):
+        games = [
+            {"id": "g1", "status": "completed", "_game_idx": "1", "date": "2027-04-01", "time": "09:00", "home": "H1", "away": "A1"},
+            {"id": "g2", "status": "completed", "_game_idx": "2", "date": "2027-04-15", "time": "09:00", "home": "H2", "away": "A2"},
+            {"id": "g3", "status": "completed", "_game_idx": "3", "date": "2027-04-08", "time": "09:00", "home": "H3", "away": "A3"},
+        ]
+        urls = []
+        args = argparse.Namespace(max_boxscores=2, timeout=1.0)
+
+        def fake_fetch(url, timeout):
+            urls.append(url)
+            return "<html></html>"
+
+        with mock.patch.object(fetch, "fetch_html", side_effect=fake_fetch), mock.patch.object(
+            fetch, "parse_boxscore_result", return_value={}
+        ), mock.patch.object(fetch.time, "sleep", lambda *_: None), contextlib.redirect_stdout(io.StringIO()):
+            fetch.enrich_completed_games(games, args)
+        self.assertEqual([u.split("game_idx=")[1].split("&")[0] for u in urls], ["2", "3"])
+
+    def test_merge_board_supplement_only_adds_unlisted_future_board_games(self):
+        official = [
+            {"id": "o1", "league": "bukwon", "date": "2027-04-11", "time": "09:00", "stadium": "태장2구장",
+             "home": "WOLVES", "away": "노블레스", "status": "scheduled"},
+        ]
+        board = [
+            # 동일 슬롯 중복 → 제외
+            {"id": "b1", "league": "bukwon", "date": "2027-04-11", "time": "09:00", "stadium": "태장2구장",
+             "home": "WOLVES", "away": "노블레스", "status": "scheduled"},
+            # 미등재 미래 경기 → 보완
+            {"id": "b2", "league": "yeongseo", "date": "2027-05-01", "time": "11:00", "stadium": "태장3구장",
+             "home": "A", "away": "B", "status": "scheduled"},
+            # 과거 일정 → 제외
+            {"id": "b3", "league": "yeongseo", "date": "2026-10-01", "time": "11:00", "stadium": "태장3구장",
+             "home": "C", "away": "D", "status": "scheduled"},
+            # 결과(완료) 행 → 제외
+            {"id": "b4", "league": "bukwon", "date": "2027-05-02", "time": "11:00", "stadium": "태장3구장",
+             "home": "E", "away": "F", "status": "completed"},
+        ]
+        merged, added = fetch.merge_board_supplement(official, board, "2026-12-29")
+        self.assertEqual(added, 1)
+        self.assertEqual([g["id"] for g in merged], ["o1", "b2"])
+
+    def test_official_page_is_collected_even_when_board_has_games(self):
+        # 게시판에 1경기가 있어도 공식 일정 페이지 경기가 함께 수집된다 (배타 분기 제거)
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        path = Path(tmp.name) / "schedule_upcoming.json"
+        path.write_text(json.dumps({"season": 2027, "updatedAt": None, "sourceUrl": fetch.SOURCE_URL, "games": []}), encoding="utf-8")
+        args = argparse.Namespace(season=2027, dry_run=False, max_posts=3, max_pages=12, max_boxscores=0, timeout=0.1, path=path)
+        board_list = (
+            '<!doctype html><html><body>'
+            '<a href="/league/board/view?lig_idx=146&amp;board_idx=1032&amp;post_idx=99">2027 일정</a>'
+            + ("<p>목록</p>" * 30) + "</body></html>"
+        )
+        official_game = make_game(1, date="2027-04-11")
+        board_game = make_game(2, date="2027-05-01", time="11:00")
+
+        def fake_fetch(url, timeout):
+            if "/schedule/content/all" in url:
+                return valid_html("p1")
+            if "board/list" in url:
+                return board_list
+            if "/league/board/view" in url:
+                return valid_html("view")
+            raise AssertionError(url)
+
+        def fake_parse_page(html, season):
+            return [official_game]
+
+        def fake_parse_post(html, board_idx, league, post_idx, season):
+            return [board_game]
+
+        out, err = io.StringIO(), io.StringIO()
+        with mock.patch.object(fetch, "fetch_html", side_effect=fake_fetch), mock.patch.object(
+            fetch.time, "sleep", lambda *_: None
+        ), mock.patch.object(fetch, "datetime", _FixedDatetime), mock.patch.object(
+            fetch, "parse_schedule_page", side_effect=fake_parse_page
+        ), mock.patch.object(fetch, "parse_schedule_post", side_effect=fake_parse_post), contextlib.redirect_stdout(
+            out
+        ), contextlib.redirect_stderr(err):
+            code = fetch.run_fetch(args, path)
+        self.assertEqual(code, fetch.EXIT_OK)
+        data = json.loads(path.read_text(encoding="utf-8"))
+        ids = [g["id"] for g in data["games"]]
+        self.assertIn("gameone-schedule-001", ids)
+        self.assertIn("gameone-schedule-002", ids)
+
+    def test_unchanged_payload_is_noop_and_keeps_updated_at(self):
+        games = [make_game(1), make_game(2, time="11:00")]
+        existing = {"season": 2027, "updatedAt": "2027-01-01T00:00:00+09:00", "sourceUrl": fetch.SOURCE_URL, "games": games}
+        code, out, err, before, after, _ = self._run_unchanged(existing, games)
+        self.assertEqual(code, fetch.EXIT_OK)
+        self.assertEqual(before, after)
+        self.assertIn("[noop]", out)
+
+    def _run_unchanged(self, existing_payload, parsed_games):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        path = Path(tmp.name) / "schedule_upcoming.json"
+        path.write_text(json.dumps(existing_payload, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+        before = path.read_bytes()
+        args = argparse.Namespace(season=2027, dry_run=False, max_posts=3, max_pages=12, max_boxscores=0, timeout=0.1, path=path)
+
+        def fake_fetch(url, timeout):
+            if "board/list" in url:
+                return LOGIN_HTML
+            if "/schedule/content/all" in url:
+                return valid_html("p1")
+            raise AssertionError(url)
+
+        out, err = io.StringIO(), io.StringIO()
+        with mock.patch.object(fetch, "fetch_html", side_effect=fake_fetch), mock.patch.object(
+            fetch.time, "sleep", lambda *_: None
+        ), mock.patch.object(fetch, "datetime", _FixedDatetime), mock.patch.object(
+            fetch, "parse_schedule_page", side_effect=lambda html, season: [dict(g) for g in parsed_games]
+        ), contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            code = fetch.run_fetch(args, path)
+        return code, out.getvalue(), err.getvalue(), before, path.read_bytes(), path
+
+    def test_pagination_continues_when_filtered_page_is_empty_but_next_exists(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        path = Path(tmp.name) / "schedule_upcoming.json"
+        args = argparse.Namespace(season=2027, dry_run=True, max_posts=3, max_pages=5, max_boxscores=0, timeout=0.1, path=path)
+        pages = {"1": [], "2": [make_game(1)]}
+
+        def fake_fetch(url, timeout):
+            if "/schedule/content/all" in url:
+                page = url.split("page=")[1]
+                return valid_html(f"p{page}", next_page=int(page) + 1 if page == "1" else None)
+            if "board/list" in url:
+                return LOGIN_HTML
+            raise AssertionError(url)
+
+        buf = io.StringIO()
+        with mock.patch.object(fetch, "fetch_html", side_effect=fake_fetch), mock.patch.object(
+            fetch.time, "sleep", lambda *_: None
+        ), mock.patch.object(fetch, "datetime", _FixedDatetime), mock.patch.object(
+            fetch, "parse_schedule_page", side_effect=lambda html, season: pages["2" if 'data-test="page-p2"' in html else "1"]
+        ), contextlib.redirect_stdout(buf):
+            code = fetch.run_fetch(args, path)
+        self.assertEqual(code, fetch.EXIT_OK)
+        self.assertIn("1경기 파싱됨", buf.getvalue())
+
+    def test_fetch_html_unifies_connection_reset_as_network_error(self):
+        with mock.patch.object(fetch, "urlopen", side_effect=ConnectionResetError("reset")):
+            with self.assertRaises(fetch.NetworkError):
+                fetch.fetch_html("https://example.invalid/", 0.1)
+
+    def test_parse_schedule_page_excludes_cup_friendly_keywords(self):
+        html = _schedule_row_html("A", "1", "B", "2", extra="", league="북원리그") + _schedule_row_html(
+            "C", "3", "D", "4", league="컵대회", date="2027-04-12"
+        )
+        html = html.replace("</body></html>", "", 1)
+        merged = (
+            html
+            + _schedule_row_html("C", "3", "D", "4", league="컵대회", date="2027-04-12").split("<body>")[1].replace("</body></html>", "")
+            + "</body></html>"
+        )
+        games = fetch.parse_schedule_page(merged, 2027)
+        self.assertEqual([(g["home"], g["away"]) for g in games], [("B", "A")])
 
 
 if __name__ == "__main__":

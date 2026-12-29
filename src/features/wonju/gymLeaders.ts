@@ -39,7 +39,8 @@ export interface GymRecord {
   champion: GymPlayer;
   coChampions: GymPlayer[];
   isTie: boolean;
-  challenger: GymPlayer;
+  /** 2위 — 자격자 1명(단독 선두)·전원 동률(공동 선두)이면 null (2027 개막 소표본 대응) */
+  challenger: GymPlayer | null;
   gap: number;
   gapDisplay: string;
   dangerLevel: GymDangerLevel;
@@ -175,11 +176,16 @@ export function getLeagueGyms(data: GymLeadersData | null, league: GymLeagueId):
   return data.leagues?.[league]?.gyms || [];
 }
 
-/** 가장 치열한 매치업 TOP N — 위협도(tight → close → safe) 순, 같은 단계면 종목 순. */
+/** 가장 치열한 매치업 TOP N — 위협도(tight → close → safe) 순, 같은 단계면 종목 순.
+ *  2위가 없는 카드(challenger: null · 단독/공동 선두)는 매치업이 아니므로 맨 뒤로 보낸다. */
 export function getTopMatchups(gyms: GymRecord[], n = 4): GymRecord[] {
   const weight: Record<GymDangerLevel, number> = { tight: 0, close: 1, safe: 2 };
   return [...gyms]
-    .sort((a, b) => weight[a.dangerLevel] - weight[b.dangerLevel])
+    .sort((a, b) => {
+      const solo = Number(!a.challenger) - Number(!b.challenger);
+      if (solo !== 0) return solo;
+      return weight[a.dangerLevel] - weight[b.dangerLevel];
+    })
     .slice(0, n);
 }
 
@@ -262,7 +268,8 @@ export function getPlayerGymStatus(
           displayValue: mine.displayValue
         });
       }
-      if (g.challenger?.playerId === playerId) {
+      const challenger = g.challenger;
+      if (challenger && challenger.playerId === playerId) {
         challenges.push({
           gymId: g.gymId,
           leagueName,
@@ -270,7 +277,7 @@ export function getPlayerGymStatus(
           statKey: g.statKey,
           gapDisplay: g.gapDisplay,
           dangerLevel: g.dangerLevel,
-          displayValue: g.challenger.displayValue
+          displayValue: challenger.displayValue
         });
       }
     }

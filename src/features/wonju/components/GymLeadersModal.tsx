@@ -122,7 +122,18 @@ function GymCard({
         <div className="flex flex-col items-center justify-center px-0.5">
           <span className="text-[10px] font-black tracking-wider text-ink-3">VS</span>
         </div>
-        <PlayerSide role="challenger" player={gym.challenger} onOpenPlayer={onOpenPlayer} />
+        {gym.challenger ? (
+          <PlayerSide role="challenger" player={gym.challenger} onOpenPlayer={onOpenPlayer} />
+        ) : (
+          <div
+            data-testid="gym-no-challenger"
+            className="flex min-h-[104px] w-full min-w-0 items-center justify-center rounded-xl border border-line/80 bg-canvas/60 px-2 py-2.5 text-center text-[11.5px] font-bold leading-tight text-ink-3"
+          >
+            {gym.isTie ? '공동 선두' : '단독 선두'}
+            <br />
+            2위 없음
+          </div>
+        )}
       </div>
 
       {gym.isTie && (
@@ -133,7 +144,7 @@ function GymCard({
       )}
 
       <div className="mt-2.5 flex items-center justify-between gap-2 border-t border-line/70 pt-2 text-[11px]">
-        <span className="text-ink-3">1위 − 2위 격차</span>
+        <span className="text-ink-3">{gym.challenger ? '1위 − 2위 격차' : '2위'}</span>
         <span className="font-mono text-xs font-black tabular-nums text-gold-soft">{gym.gapDisplay}</span>
       </div>
     </article>

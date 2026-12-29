@@ -9,7 +9,10 @@ from __future__ import annotations
 
 import contextlib
 import io
+import json
+import os
 import sys
+import tempfile
 import unittest
 from pathlib import Path
 from unittest import mock
@@ -57,9 +60,9 @@ def sub(endpoint: str, team_ids) -> dict:
 def run_main(argv: list[str], games: list[dict], rows: list[dict]):
     sent_payloads: list[dict] = []
 
-    def fake_send(info, payload, key, subject):
+    def fake_send(info, payload, key, subject, **kwargs):
         sent_payloads.append(payload)
-        return True
+        return "ok"
 
     env_mock = mock.Mock(side_effect=lambda name: f"test-{name}")
     fetch_mock = mock.Mock(return_value=rows)
@@ -214,7 +217,8 @@ class SeasonNoGameNotificationTest(unittest.TestCase):
         self.assertEqual(len(payloads), 1)
         self.assertEqual(payloads[0]["title"], "⚾ 이번 주말 WOLVES 경기 일정")
         self.assertEqual(payloads[0]["body"], "3월 14일 (일) 09:00 · 태장 2구장 · 1루(홈) vs 노블레스")
-        self.assertEqual(payloads[0]["tag"], "wonju-gg-weekend-2027-03-14")
+        # tag 는 대상 주말 토요일 기준으로 통일
+        self.assertEqual(payloads[0]["tag"], "wonju-gg-weekend-2027-03-13")
         # 화요일 dry-run 도 토·일 대상 주말을 정확히 출력한다
         buf = io.StringIO()
         with mock.patch.object(push, "load_games", return_value=[g]), contextlib.redirect_stdout(buf):
@@ -323,9 +327,9 @@ class SeasonNoGameNotificationTest(unittest.TestCase):
         deleted: list[str] = []
         calls = {"n": 0}
 
-        def fake_send(info, payload, key, subject):
+        def fake_send(info, payload, key, subject, **kwargs):
             calls["n"] += 1
-            return calls["n"] == 1  # 첫 구독 성공 · 두 번째(만료) False
+            return "ok" if calls["n"] == 1 else "expired"  # 첫 구독 성공 · 두 번째(만료)
 
         buf = io.StringIO()
         with mock.patch.object(push, "load_games", return_value=[]), mock.patch.object(
@@ -350,8 +354,8 @@ class SeasonNoGameNotificationTest(unittest.TestCase):
         self.assertEqual(len(payloads), 1)
         self.assertIn("만료 삭제 0건", out)
 
-    def test_send_one_returns_false_on_404_and_410_and_true_otherwise(self):
-        # pywebpush 는 선택 의존성 — 테스트용 가짜 모듈로 상태코드별 반환값을 검증한다
+    def test_send_one_returns_three_states_ok_expired_error(self):
+        # pywebpush 는 선택 의존성 — 테스트용 가짜 모듈로 상태코드별 반환값(3상태)을 검증한다
         import types
 
         class FakeResponse:
@@ -363,11 +367,14 @@ class SeasonNoGameNotificationTest(unittest.TestCase):
                 super().__init__(f"push failed {status_code}")
                 self.response = FakeResponse(status_code) if status_code is not None else None
 
+        captured: list[dict] = []
+
         def make_module(status_code):
             mod = types.ModuleType("pywebpush")
             mod.WebPushException = FakeWebPushException
 
             def fake_webpush(**kwargs):
+                captured.append(kwargs)
                 if status_code == "ok":
                     return None
                 raise FakeWebPushException(status_code)
@@ -377,14 +384,65 @@ class SeasonNoGameNotificationTest(unittest.TestCase):
 
         info = {"endpoint": "https://push.example/x", "keys": {"p256dh": "k", "auth": "a"}}
         payload = {"title": "t", "body": "b"}
-        cases = [(410, False), (404, False), (500, True), (429, True), (None, True), ("ok", True)]
+        cases = [(410, "expired"), (404, "expired"), (500, "error"), (429, "error"), (None, "error"), ("ok", "ok")]
         for status_code, expected in cases:
             with self.subTest(status=status_code):
+                captured.clear()
                 with mock.patch.dict(sys.modules, {"pywebpush": make_module(status_code)}):
                     err = io.StringIO()
                     with contextlib.redirect_stderr(err):
-                        result = push.send_one(info, payload, "vapid-key", "mailto:test@example.com")
-                self.assertIs(result, expected)
+                        result = push.send_one(info, payload, "vapid-key", "mailto:test@example.com", ttl=3600, topic="wgg-2027-03-13")
+                self.assertEqual(result, expected)
+                self.assertEqual(captured[0]["ttl"], 3600)
+                self.assertEqual(captured[0]["headers"], {"Topic": "wgg-2027-03-13"})
+
+        # 일반 예외도 'error'
+        class BoomModule(types.ModuleType):
+            pass
+
+        mod = BoomModule("pywebpush")
+        mod.WebPushException = FakeWebPushException
+
+        def raising(**kwargs):
+            raise RuntimeError("network down")
+
+        mod.webpush = raising
+        with mock.patch.dict(sys.modules, {"pywebpush": mod}), contextlib.redirect_stderr(io.StringIO()):
+            self.assertEqual(push.send_one(info, payload, "k", "mailto:t@e.com"), "error")
+
+    def test_all_failed_sends_returns_nonzero(self):
+        rows = [sub("a", ["3085"]), sub("b", ["3085"])]
+        out = io.StringIO()
+        err = io.StringIO()
+        with mock.patch.object(push, "load_games", return_value=[]), mock.patch.object(
+            push, "load_team_names", return_value=TEAM_NAMES
+        ), mock.patch.object(push, "fetch_subscriptions", return_value=rows), mock.patch.object(
+            push, "send_one", return_value="error"
+        ), mock.patch.object(push, "delete_stale"), mock.patch.object(
+            push, "env", mock.Mock(side_effect=lambda name: f"test-{name}")
+        ), contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            code = push.main(["--friday", "2027-03-12"])
+        self.assertEqual(code, 1)
+        self.assertIn("발송 실패 2건", out.getvalue())
+        self.assertIn("발송 성공 0건", err.getvalue())
+
+    def test_mixed_expired_and_error_does_not_count_error_as_sent_or_deleted(self):
+        rows = [sub("ok", ["3085"]), sub("gone", ["3085"]), sub("err", ["3085"])]
+        results = iter(["ok", "expired", "error"])
+        deleted: list[str] = []
+        out = io.StringIO()
+        with mock.patch.object(push, "load_games", return_value=[]), mock.patch.object(
+            push, "load_team_names", return_value=TEAM_NAMES
+        ), mock.patch.object(push, "fetch_subscriptions", return_value=rows), mock.patch.object(
+            push, "send_one", side_effect=lambda *a, **k: next(results)
+        ), mock.patch.object(
+            push, "delete_stale", side_effect=lambda ep, base, key: deleted.append(ep)
+        ), mock.patch.object(push, "env", mock.Mock(side_effect=lambda name: f"test-{name}")), contextlib.redirect_stdout(out):
+            code = push.main(["--friday", "2027-03-12"])
+        self.assertEqual(code, 0)
+        self.assertEqual(deleted, ["https://push.example/gone"])
+        self.assertIn("발송 실패 1건", out.getvalue())
+        self.assertIn("만료 삭제 1건", out.getvalue())
 
     def test_dry_run_season_with_games_some_teams_resting(self):
         buf = io.StringIO()
@@ -396,6 +454,163 @@ class SeasonNoGameNotificationTest(unittest.TestCase):
         self.assertIn("WOLVES: 4월 11일 (일) 09:00 · 태장 2구장 · 1루(홈) vs 노블레스", out)
         self.assertIn("이번 주말 경기가 없는 팀 구독자", out)
         self.assertIn("경기 없음 알림 예시", out)
+
+
+class HardeningTest(unittest.TestCase):
+    def test_is_weekend_target_is_league_agnostic_on_sat_sun(self):
+        sat, sun = "2027-03-13", "2027-03-14"
+        self.assertTrue(push.is_weekend_target({"league": "bukwon", "date": sun}, sat, sun))
+        self.assertTrue(push.is_weekend_target({"league": "bukwon", "date": sat}, sat, sun))  # 우천 순연 토요일
+        self.assertTrue(push.is_weekend_target({"league": "yeongseo", "date": sat}, sat, sun))
+        self.assertTrue(push.is_weekend_target({"league": "yeongseo", "date": sun}, sat, sun))
+        self.assertFalse(push.is_weekend_target({"league": "bukwon", "date": "2027-03-15"}, sat, sun))  # 평일
+        self.assertFalse(push.is_weekend_target({"league": "other", "date": sat}, sat, sun))  # 알 수 없는 리그
+
+    def test_load_games_fail_closed_on_missing_corrupt_or_missing_games(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        path = Path(tmp.name) / "schedule_upcoming.json"
+        with mock.patch.object(push, "SCHEDULE_PATH", path):
+            # 파일 누락
+            with self.assertRaises(SystemExit) as cm:
+                push.load_games()
+            self.assertEqual(cm.exception.code, 1)
+            self.assertEqual(push.load_games(strict=False), [])
+            # JSON 손상
+            path.write_text("{broken", encoding="utf-8")
+            with self.assertRaises(SystemExit):
+                push.load_games()
+            self.assertEqual(push.load_games(strict=False), [])
+            # games 배열 누락
+            path.write_text(json.dumps({"season": 2027}), encoding="utf-8")
+            with self.assertRaises(SystemExit):
+                push.load_games()
+            # 정상
+            path.write_text(json.dumps({"season": 2027, "games": [{"status": "scheduled", "home": "A", "away": "B"}]}), encoding="utf-8")
+            self.assertEqual(len(push.load_games()), 1)
+
+    def test_compute_ttl_is_dynamic_and_clamped(self):
+        now = push.datetime(2027, 3, 9, 9, 0, tzinfo=push.KST)  # 화 09:00 → 일 20:00 까지 131h → 상한 120h
+        self.assertEqual(push.compute_ttl("2027-03-14", now), 120 * 3600)
+        now2 = push.datetime(2027, 3, 13, 18, 0, tzinfo=push.KST)  # 토 18:00 → 일 20:00 = 26h
+        self.assertEqual(push.compute_ttl("2027-03-14", now2), 26 * 3600)
+        now3 = push.datetime(2027, 3, 14, 19, 30, tzinfo=push.KST)  # 30분 남음 → 하한 1h
+        self.assertEqual(push.compute_ttl("2027-03-14", now3), 3600)
+
+    def test_build_notification_dedupes_team_id_and_alias_and_tags_sat(self):
+        g = bukwon_game()
+        payload = push.build_notification([g], ["3085", "WOLVES"], "2027-04-10")
+        self.assertIsNotNone(payload)
+        self.assertEqual(payload["body"], "4월 11일 (일) 09:00 · 태장 2구장 · 1루(홈) vs 노블레스")
+        self.assertEqual(payload["tag"], "wonju-gg-weekend-2027-04-10")
+        self.assertEqual(payload["title"], "⚾ 이번 주말 WOLVES 경기 일정")
+
+    def test_fetch_subscriptions_paginates_over_1000_with_range(self):
+        import types
+
+        total = 1500
+        calls: list[dict] = []
+
+        class FakeRes:
+            def __init__(self, status_code, payload):
+                self.status_code = status_code
+                self._payload = payload
+
+            def json(self):
+                return self._payload
+
+            def raise_for_status(self):
+                if self.status_code >= 400:
+                    raise RuntimeError(f"HTTP {self.status_code}")
+
+        class FakeSession:
+            def __init__(self):
+                self.gets = 0
+
+            def get(self, url, params=None, headers=None, timeout=None):
+                self.gets += 1
+                calls.append({"url": url, "headers": dict(headers or {}), "params": params})
+                rng = headers.get("Range", "0-999")
+                start, end = (int(x) for x in rng.split("-"))
+                rows = [
+                    {"endpoint": f"https://push.example/{i}", "p256dh": "k", "auth": "a", "team_ids": ["3085"]}
+                    for i in range(start, min(end + 1, total))
+                ]
+                return FakeRes(200, rows)
+
+        fake_requests = types.ModuleType("requests")
+        fake_requests.Session = FakeSession
+        with mock.patch.dict(sys.modules, {"requests": fake_requests}):
+            rows = push.fetch_subscriptions("https://x.supabase.co", "key")
+        self.assertEqual(len(rows), total)
+        self.assertEqual([c["headers"]["Range"] for c in calls], ["0-999", "1000-1999"])
+        self.assertTrue(all(c["headers"]["Authorization"] == "Bearer key" for c in calls))
+
+        # 서버가 Range 를 무시해도(매번 같은 1000건) 중복 없이 종료
+        class IgnoreRangeSession(FakeSession):
+            def get(self, url, params=None, headers=None, timeout=None):
+                self.gets += 1
+                rows = [{"endpoint": f"https://push.example/{i}", "p256dh": "k", "auth": "a", "team_ids": ["1"]} for i in range(1000)]
+                return FakeRes(200, rows)
+
+        fake_requests.Session = IgnoreRangeSession
+        with mock.patch.dict(sys.modules, {"requests": fake_requests}):
+            rows = push.fetch_subscriptions("https://x.supabase.co", "key")
+        self.assertEqual(len(rows), 1000)
+
+    def test_delete_stale_checks_http_status_and_warns(self):
+        import types
+
+        class FakeRes:
+            status_code = 500
+
+        fake_requests = types.ModuleType("requests")
+        fake_requests.post = lambda *a, **k: FakeRes()
+        err = io.StringIO()
+        with mock.patch.dict(sys.modules, {"requests": fake_requests}), contextlib.redirect_stderr(err):
+            ok = push.delete_stale("https://push.example/a", "https://x.supabase.co", "key")
+        self.assertFalse(ok)
+        self.assertIn("HTTP 500", err.getvalue())
+
+        fake_requests.post = lambda *a, **k: type("R", (), {"status_code": 204})()
+        with mock.patch.dict(sys.modules, {"requests": fake_requests}):
+            self.assertTrue(push.delete_stale("https://push.example/a", "https://x.supabase.co", "key"))
+
+    def test_off_season_sends_lightweight_supabase_ping_once_when_env_present(self):
+        pings: list[tuple] = []
+        env = {"SUPABASE_URL": "https://x.supabase.co/", "SUPABASE_SERVICE_ROLE_KEY": "svc-key"}
+        buf = io.StringIO()
+        with mock.patch.object(push, "load_games", return_value=[]), mock.patch.object(
+            push, "ping_supabase", side_effect=lambda url, key: pings.append((url, key)) or True
+        ), mock.patch.dict(os.environ, env, clear=False), contextlib.redirect_stdout(buf):
+            code = push.main(["--friday", "2027-01-15"])
+        self.assertEqual(code, 0)
+        self.assertEqual(pings, [("https://x.supabase.co", "svc-key")])
+        self.assertIn("발송 0건", buf.getvalue())
+
+        # 환경변수가 없으면 핑 없음 (비시즌 조용히 종료 유지)
+        pings.clear()
+        clean = {k: v for k, v in os.environ.items() if k not in ("SUPABASE_URL", "SUPABASE_SERVICE_ROLE_KEY")}
+        with mock.patch.object(push, "load_games", return_value=[]), mock.patch.object(
+            push, "ping_supabase", side_effect=lambda url, key: pings.append((url, key)) or True
+        ), mock.patch.dict(os.environ, clean, clear=True), contextlib.redirect_stdout(io.StringIO()):
+            code = push.main(["--friday", "2027-01-15"])
+        self.assertEqual(code, 0)
+        self.assertEqual(pings, [])
+
+    def test_ping_supabase_failure_is_ignored(self):
+        import types
+
+        def boom(*a, **k):
+            raise RuntimeError("timeout")
+
+        fake_requests = types.ModuleType("requests")
+        fake_requests.get = boom
+        err = io.StringIO()
+        with mock.patch.dict(sys.modules, {"requests": fake_requests}), contextlib.redirect_stderr(err):
+            ok = push.ping_supabase("https://x.supabase.co", "key")
+        self.assertFalse(ok)
+        self.assertIn("무시", err.getvalue())
 
 
 if __name__ == "__main__":

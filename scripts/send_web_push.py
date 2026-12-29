@@ -62,15 +62,30 @@ def env(name: str) -> str:
     return value
 
 
-def load_games() -> list[dict[str, Any]]:
-    """schedule_upcoming.json 의 '예정(scheduled)' 경기만 — 결과 알림은 보내지 않는다."""
-    if not SCHEDULE_PATH.exists():
+def load_games(*, strict: bool = True) -> list[dict[str, Any]]:
+    """schedule_upcoming.json 의 '예정(scheduled)' 경기만 — 결과 알림은 보내지 않는다.
+
+    Fail-Closed(strict=True): 파일 누락 · JSON 손상 · 최상위/`games` 배열 누락이면
+    빈 목록([])으로 폴백하지 않고 SystemExit(1) 로 중단한다 — 거짓 '경기 없음' 알림 오발송 차단.
+    """
+
+    def _fail(message: str) -> list[dict[str, Any]]:
+        if strict:
+            print(f"[fail-closed] {message} — 거짓 '경기 없음' 오발송을 막기 위해 중단합니다.", file=sys.stderr)
+            raise SystemExit(1)
         return []
+
+    if not SCHEDULE_PATH.exists():
+        return _fail(f"일정 파일이 없습니다: {SCHEDULE_PATH}")
     try:
         data = json.loads(SCHEDULE_PATH.read_text(encoding="utf-8"))
-    except Exception:
-        return []
-    games = data.get("games") if isinstance(data, dict) else []
+    except Exception as exc:  # noqa: BLE001
+        return _fail(f"일정 파일 JSON 파싱 실패: {exc}")
+    if not isinstance(data, dict):
+        return _fail("일정 파일 최상위가 객체가 아닙니다")
+    games = data.get("games")
+    if not isinstance(games, list):
+        return _fail("일정 파일에 games 배열이 없습니다")
     out: list[dict[str, Any]] = []
     for g in games:
         if not isinstance(g, dict):
@@ -215,8 +230,8 @@ def build_no_game_notification(
 def is_weekend_target(game: dict[str, Any], sat: str, sun: str) -> bool:
     league = str(game.get("league") or "").strip()
     day = str(game.get("date") or "").strip()
-    # 토요일 = 영서 / 일요일 = 북원
-    return (league == "yeongseo" and day == sat) or (league == "bukwon" and day == sun)
+    # 토·일 주말에 있으면 리그와 무관하게 대상 (우천 순연·연휴 요일 변경으로 토/일이 바뀌어도 놓치지 않는다)
+    return league in ("yeongseo", "bukwon") and day in (sat, sun)
 
 
 def team_side_in_game(game: dict[str, Any], team_id: str) -> tuple[str, str, str] | None:
@@ -242,9 +257,14 @@ def game_line(game: dict[str, Any], team_name: str, opponent: str, dugout: str) 
     return f"{when} {time_str} · {stadium} · {dugout} vs {opponent}"
 
 
-def build_notification(games: list[dict[str, Any]], team_ids: list[str]) -> dict[str, str] | None:
-    """구독 1개(팀 최대 2개)에 보낼 일정 알림 1건을 만든다. 해당 경기가 없으면 None."""
+def build_notification(games: list[dict[str, Any]], team_ids: list[str], sat: str) -> dict[str, str] | None:
+    """구독 1개(팀 최대 2개)에 보낼 일정 알림 1건을 만든다. 해당 경기가 없으면 None.
+
+    · 같은 (game_idx · 팀명 · 경기 줄) 중복은 1줄로 합친다 (club_id·팀명 이중 등록 대비).
+    · tag 는 target 주말 토요일 기준 `wonju-gg-weekend-{sat}` 으로 통일.
+    """
     entries: list[tuple[str, str]] = []  # (팀명, 경기 줄)
+    seen_keys: set[tuple[Any, str, str]] = set()
     team_names: list[str] = []
     for tid in team_ids:
         for game in games:
@@ -252,44 +272,74 @@ def build_notification(games: list[dict[str, Any]], team_ids: list[str]) -> dict
             if not hit:
                 continue
             name, opponent, dugout = hit
+            line = game_line(game, name, opponent, dugout)
+            key = (game.get("game_idx"), name, line)
+            if key in seen_keys:
+                continue
+            seen_keys.add(key)
             if name not in team_names:
                 team_names.append(name)
-            entries.append((name, game_line(game, name, opponent, dugout)))
+            entries.append((name, line))
     if not entries:
         return None
-    multi = len(team_names) > 1 or len(entries) > 1 and len({e[0] for e in entries}) > 1
+    multi = len(team_names) > 1
     title = f"⚾ 이번 주말 {' · '.join(team_names)} 경기 일정"
     lines = [f"{name} · {line}" if multi else line for name, line in entries]
     return {
         "title": title,
         "body": "\n".join(lines),
         "url": SCHEDULE_URL,
-        "tag": f"wonju-gg-weekend-{games[0].get('date') or ''}" if games else "wonju-gg-weekend",
+        "tag": f"wonju-gg-weekend-{sat}",
         "icon": "/icons/icon-192.png",
     }
 
 
-def fetch_subscriptions(base_url: str, service_key: str) -> list[dict[str, Any]]:
+def fetch_subscriptions(base_url: str, service_key: str, page_size: int = 1000) -> list[dict[str, Any]]:
+    """구독 목록 조회 — requests.Session 재사용 + Range 헤더 페이지네이션 (1,000건 초과 대응)."""
     import requests
 
-    res = requests.get(
-        f"{base_url}/rest/v1/push_subscriptions",
-        params={"select": "endpoint,p256dh,auth,team_ids"},
-        headers={"apikey": service_key, "Authorization": f"Bearer {service_key}"},
-        timeout=20,
-    )
-    if res.status_code == 404:
-        return []
-    res.raise_for_status()
-    rows = res.json()
-    return rows if isinstance(rows, list) else []
+    headers = {"apikey": service_key, "Authorization": f"Bearer {service_key}"}
+    session = requests.Session()
+    rows: list[dict[str, Any]] = []
+    seen: set[str] = set()
+    start = 0
+    while True:
+        end = start + page_size - 1
+        res = session.get(
+            f"{base_url}/rest/v1/push_subscriptions",
+            params={"select": "endpoint,p256dh,auth,team_ids"},
+            headers={**headers, "Range": f"{start}-{end}", "Range-Unit": "items"},
+            timeout=20,
+        )
+        if res.status_code == 404:
+            return []
+        res.raise_for_status()
+        batch = res.json()
+        if not isinstance(batch, list):
+            break
+        added = 0
+        for row in batch:
+            if not isinstance(row, dict):
+                continue
+            ep = str(row.get("endpoint") or "")
+            if ep and ep in seen:
+                continue  # 서버가 Range 를 무시해도 중복 없이 안전하게 멈춘다
+            if ep:
+                seen.add(ep)
+            rows.append(row)
+            added += 1
+        if len(batch) < page_size or added == 0:
+            break
+        start += page_size
+    return rows
 
 
-def delete_stale(endpoint: str, base_url: str, service_key: str) -> None:
+def delete_stale(endpoint: str, base_url: str, service_key: str) -> bool:
+    """만료(404/410) 구독을 RPC 로 삭제한다. HTTP 상태를 검증하고 실패 시 stderr 로 경고한다."""
     import requests
 
     try:
-        requests.post(
+        res = requests.post(
             f"{base_url}/rest/v1/rpc/push_sub_delete",
             headers={
                 "apikey": service_key,
@@ -299,35 +349,78 @@ def delete_stale(endpoint: str, base_url: str, service_key: str) -> None:
             json={"p_endpoint": endpoint},
             timeout=10,
         )
-    except Exception:
-        pass
+        status = getattr(res, "status_code", 200)
+        if isinstance(status, int) and status >= 400:
+            print(f"  · 만료 구독 삭제 실패(HTTP {status}): {endpoint[:48]}…", file=sys.stderr)
+            return False
+        return True
+    except Exception as exc:  # noqa: BLE001
+        print(f"  · 만료 구독 삭제 오류: {exc}", file=sys.stderr)
+        return False
+
+
+def compute_ttl(sun: str, now: datetime | None = None) -> int:
+    """동적 TTL — 대상 일요일 20:00 KST 까지 남은 초 (1시간 ~ 120시간으로 제한)."""
+    now_dt = now or datetime.now(KST)
+    sun_dt = parse_iso_date(sun)
+    if sun_dt is None:
+        return 120 * 3600
+    end = datetime(sun_dt.year, sun_dt.month, sun_dt.day, 20, 0, 0, tzinfo=KST)
+    ttl = int((end - now_dt).total_seconds())
+    return max(3600, min(120 * 3600, ttl))
 
 
 def send_one(
-    subscription_info: dict[str, Any], payload: dict[str, str], vapid_private_key: str, subject: str
-) -> bool:
-    """pywebpush 로 1건 발송. 성공/일시오류 True · 만료(404/410) False."""
+    subscription_info: dict[str, Any],
+    payload: dict[str, str],
+    vapid_private_key: str,
+    subject: str,
+    *,
+    ttl: int = 120 * 60 * 60,
+    topic: str | None = None,
+) -> str:
+    """pywebpush 로 1건 발송 — 3상태 반환: 'ok' | 'expired'(404/410 만료) | 'error'(그 외 실패)."""
     from pywebpush import WebPushException, webpush
 
+    headers = {"Topic": topic[:32]} if topic else None
     try:
         webpush(
             subscription_info=subscription_info,
             data=json.dumps(payload, ensure_ascii=False),
             vapid_private_key=vapid_private_key,
             vapid_claims={"sub": subject},
-            ttl=120 * 60 * 60,  # 화 09:00 → 일요일 경기까지 최대 5일이므로 120시간(넉넉히)
+            ttl=ttl,
             timeout=15,
+            headers=headers,
         )
-        return True
+        return "ok"
     except WebPushException as exc:
         status = getattr(getattr(exc, "response", None), "status_code", None)
         if status in (404, 410):
-            return False
+            return "expired"
         print(f"  · 발송 실패({status}): {exc}", file=sys.stderr)
-        return True
+        return "error"
     except Exception as exc:  # noqa: BLE001
         print(f"  · 발송 오류: {exc}", file=sys.stderr)
+        return "error"
+
+
+def ping_supabase(base_url: str, service_key: str) -> bool:
+    """비시즌(1~2월) Supabase 무료 프로젝트 7일 비활성 Pause 방지 — 1행 조회 1회 (실패 무시)."""
+    try:
+        import requests
+
+        res = requests.get(
+            f"{base_url}/rest/v1/push_subscriptions",
+            params={"select": "endpoint", "limit": 1},
+            headers={"apikey": service_key, "Authorization": f"Bearer {service_key}"},
+            timeout=10,
+        )
+        print(f"[ping] 비시즌 Supabase 핑 — HTTP {getattr(res, 'status_code', '?')} (실패해도 무시)")
         return True
+    except Exception as exc:  # noqa: BLE001
+        print(f"[ping] 비시즌 Supabase 핑 실패(무시): {exc}", file=sys.stderr)
+        return False
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -378,6 +471,11 @@ def main(argv: list[str] | None = None) -> int:
         return 0
 
     if not in_season:
+        # 비시즌(1~2월) Supabase 무료 프로젝트 7일 비활성 Pause 방지 — 환경변수가 있으면 가벼운 1회 핑 (실패 무시)
+        ping_url = (os.environ.get("SUPABASE_URL") or "").strip()
+        ping_key = (os.environ.get("SUPABASE_SERVICE_ROLE_KEY") or "").strip()
+        if ping_url and ping_key:
+            ping_supabase(ping_url.rstrip("/"), ping_key)
         print(f"비시즌(1~2월) 주말 {sat}(토·영서) / {sun}(일·북원) → 발송 0건 · 조용히 종료")
         return 0
 
@@ -390,8 +488,11 @@ def main(argv: list[str] | None = None) -> int:
     subscriptions = fetch_subscriptions(base_url, service_key)
     sent = 0
     no_game_sent = 0
+    failed = 0
     skipped = 0
     expired_deleted = 0
+    ttl = compute_ttl(sun, now)
+    topic = f"wgg-{sat}"[:32]
     for row in subscriptions:
         endpoint = str(row.get("endpoint") or "")
         p256dh = str(row.get("p256dh") or "")
@@ -404,29 +505,36 @@ def main(argv: list[str] | None = None) -> int:
         if not tids:
             skipped += 1
             continue
-        payload = build_notification(games, tids)
+        payload = build_notification(games, tids, sat)
         is_no_game = False
         if not payload:
             payload = build_no_game_notification(tids, sat, sun, team_names)
             is_no_game = True
-        ok = send_one(
+        result = send_one(
             {"endpoint": endpoint, "keys": {"p256dh": p256dh, "auth": auth}},
             payload,
             vapid_private_key,
             subject,
+            ttl=ttl,
+            topic=topic,
         )
-        if ok:
+        if result == "ok":
             sent += 1
             if is_no_game:
                 no_game_sent += 1
-        else:
+        elif result == "expired":
             # 404/410 Gone 만료 구독 → Supabase push_subscriptions 에서 자동 삭제
             delete_stale(endpoint, base_url, service_key)
             expired_deleted += 1
+        else:
+            failed += 1
     print(
-        f"일정 알림 발송 완료: {sent}건 (경기 없음 안내 {no_game_sent}건 포함) · "
+        f"일정 알림 발송 완료: {sent}건 (경기 없음 안내 {no_game_sent}건 포함) · 발송 실패 {failed}건 · "
         f"만료 삭제 {expired_deleted}건 · 대상 아님/만료 정리: {skipped}건 (구독 {len(subscriptions)}개)"
     )
+    if sent == 0 and failed > 0:
+        print(f"❌ 발송 성공 0건 · 실패 {failed}건 — 발송 실패로 종료합니다.", file=sys.stderr)
+        return 1
     return 0
 
 

@@ -1,0 +1,160 @@
+#!/usr/bin/env python3
+"""check_data_integrity.py 하드닝 단위 테스트 (2026-12-29).
+
+  · load_json NaN/Infinity 리터럴 원천 차단 (parse_constant)
+  · 2010 부분문자열 오탐 방지 ('12010' 은 통과 · '2010년' 은 검출)
+  · check_gym_leaders: 2027 개막 소표본(리그당 <= 8 · challenger null) 허용 · 2026 은 기존 16개 유지
+  · check_schedule_upcoming: fetch_upcoming_schedule.validate_payload SSOT 재사용 (forfeit 무점수 허용)
+"""
+
+from __future__ import annotations
+
+import contextlib
+import io
+import json
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+from unittest import mock
+
+ROOT = Path(__file__).resolve().parents[1]
+SCRIPTS = ROOT / "scripts"
+if str(SCRIPTS) not in sys.path:
+    sys.path.insert(0, str(SCRIPTS))
+
+import check_data_integrity as cdi  # noqa: E402
+
+
+def gym_fixture(season: str) -> dict:
+    """소표본 ERA 0.00 단독 선두 1개 타이틀(북원) + 영서 0개."""
+    champ = {
+        "playerId": "P1", "name": "무자책왕", "team": "T", "value": 0.0, "displayValue": "0.00",
+        "playerType": "PITCHER", "qualified": True, "games": 2, "season": season,
+    }
+    gym = {
+        "gymId": "bukwon-era7", "league": "bukwon", "leagueLabel": "북원리그", "statKey": "era7",
+        "title": "방어율왕", "statLabel": "평균자책", "icon": "🛡️",
+        "champion": champ, "coChampions": [champ], "isTie": False, "challenger": None,
+        "gap": 0.0, "gapDisplay": "단독 선두", "dangerLevel": "safe", "dangerLabel": "단독 선두",
+        "historyLine": "전년 기록 없음", "prevChampionName": None, "prevChampionId": None,
+        "defended": False, "streak": 1,
+    }
+    return {
+        "meta": {
+            "version": 1, "generatedAt": "2027-01-01T00:00:00+09:00", "generatedBy": "scripts/build_gym_leaders.py",
+            "season": season, "excludedSeasons": [2010], "forfeitExcluded": True,
+            "rulesNote": "규정이닝·최소등판", "basisLabel": f"{season} 정규리그 기준",
+            "totalGyms": 1, "updatedAt": "2027-01-01T00:00:00+09:00",
+        },
+        "leagues": {
+            "bukwon": {"id": "bukwon", "name": "북원", "label": "북원리그 (2부)", "leagueLabel": "북원리그", "gyms": [gym]},
+            "yeongseo": {"id": "yeongseo", "name": "영서", "label": "영서리그 (3부)", "leagueLabel": "영서리그", "gyms": []},
+        },
+    }
+
+
+class IntegrityHardeningTest(unittest.TestCase):
+    def setUp(self):
+        self._errors = list(cdi.errors)
+        self._checked = list(cdi.checked)
+        cdi.errors.clear()
+        cdi.checked.clear()
+
+    def tearDown(self):
+        cdi.errors[:] = self._errors
+        cdi.checked[:] = self._checked
+
+    def test_load_json_rejects_nan_and_infinity(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        for literal in ("NaN", "Infinity", "-Infinity"):
+            path = Path(tmp.name) / f"bad_{literal.strip('-')}.json"
+            path.write_text('{"x": ' + literal + "}", encoding="utf-8")
+            cdi.errors.clear()
+            with contextlib.redirect_stdout(io.StringIO()):
+                data = cdi.load_json(path, "bad.json")
+            self.assertIsNone(data, literal)
+            self.assertTrue(any("JSON 파싱 실패" in e and "비유한" in e for e in cdi.errors), cdi.errors)
+        # 정상 JSON 은 통과
+        ok = Path(tmp.name) / "ok.json"
+        ok.write_text('{"x": 1.5}', encoding="utf-8")
+        cdi.errors.clear()
+        self.assertEqual(cdi.load_json(ok, "ok.json"), {"x": 1.5})
+        self.assertEqual(cdi.errors, [])
+
+    def test_mentions_excluded_season_respects_digit_boundaries(self):
+        self.assertTrue(cdi._mentions_excluded_season("2010년"))
+        self.assertTrue(cdi._mentions_excluded_season("2010"))
+        self.assertTrue(cdi._mentions_excluded_season("시즌2010"))
+        self.assertFalse(cdi._mentions_excluded_season("12010"))
+        self.assertFalse(cdi._mentions_excluded_season("20100"))
+        self.assertFalse(cdi._mentions_excluded_season("120100"))
+        self.assertFalse(cdi._mentions_excluded_season("2011"))
+
+    def test_schedule_upcoming_uses_ssot_validator_for_forfeit_without_score(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        games_dir = Path(tmp.name)
+        forfeit = {
+            "id": "gameone-schedule-1", "league": "bukwon", "date": "2027-04-11", "dayLabel": "일",
+            "time": "09:00", "stadium": "태장2구장", "home": "H", "away": "A", "status": "forfeit", "note": "몰수",
+        }
+        payload = {"season": 2027, "updatedAt": None, "sourceUrl": "https://www.gameone.kr/league/?lig_idx=146", "games": [forfeit]}
+        (games_dir / "schedule_upcoming.json").write_text(json.dumps(payload, ensure_ascii=False), encoding="utf-8")
+        with mock.patch.object(cdi, "GAMES", games_dir):
+            cdi.check_schedule_upcoming()
+        self.assertEqual(cdi.errors, [], cdi.errors)
+
+        # completed 인데 점수 없음 → 실패 (SSOT 규칙 그대로)
+        cdi.errors.clear()
+        bad = dict(forfeit, status="completed")
+        bad.pop("note")
+        payload["games"] = [bad]
+        (games_dir / "schedule_upcoming.json").write_text(json.dumps(payload, ensure_ascii=False), encoding="utf-8")
+        with mock.patch.object(cdi, "GAMES", games_dir):
+            cdi.check_schedule_upcoming()
+        self.assertTrue(any("completed" in e for e in cdi.errors), cdi.errors)
+
+    def test_gym_leaders_2027_small_sample_with_null_challenger_passes(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        root = Path(tmp.name)
+        games_dir = root / "public" / "data" / "games"
+        games_dir.mkdir(parents=True)
+        data_dir = root / "public" / "data"
+        (data_dir / "batter_seasons.json").write_text("[]", encoding="utf-8")
+        (data_dir / "pitcher_seasons.json").write_text(
+            json.dumps([{
+                "season": 2027, "league_name": "북원리그", "player_id": "P1", "name": "무자책왕", "team": "T",
+                "g": 2, "outs": 12, "er": 0, "so": 5, "w": 1, "qualification": {"qualified": True}, "era_eligible": True,
+            }]),
+            encoding="utf-8",
+        )
+        (root / "data" / "out" / "games").mkdir(parents=True)
+        (root / "data" / "out" / "games" / "hr_breakdown.json").write_text("{}", encoding="utf-8")
+        (games_dir / "gym_leaders.json").write_text(json.dumps(gym_fixture("2027"), ensure_ascii=False), encoding="utf-8")
+
+        with mock.patch.object(cdi, "ROOT", root), mock.patch.object(cdi, "DATA", data_dir), mock.patch.object(cdi, "GAMES", games_dir):
+            cdi.check_gym_leaders()
+        self.assertEqual(cdi.errors, [], cdi.errors)
+        self.assertTrue(any("gym_leaders.json" in c for c in cdi.checked), cdi.checked)
+
+        # 같은 1개 타이틀을 2026 시즌으로 두면 기존 기준(리그당 8개·총 16개) 위반으로 실패해야 한다
+        cdi.errors.clear()
+        (games_dir / "gym_leaders.json").write_text(json.dumps(gym_fixture("2026"), ensure_ascii=False), encoding="utf-8")
+        (data_dir / "pitcher_seasons.json").write_text(
+            json.dumps([{
+                "season": 2026, "league_name": "북원리그", "player_id": "P1", "name": "무자책왕", "team": "T",
+                "g": 2, "outs": 12, "er": 0, "so": 5, "w": 1, "qualification": {"qualified": True}, "era_eligible": True,
+            }]),
+            encoding="utf-8",
+        )
+        with mock.patch.object(cdi, "ROOT", root), mock.patch.object(cdi, "DATA", data_dir), mock.patch.object(cdi, "GAMES", games_dir):
+            cdi.check_gym_leaders()
+        self.assertTrue(any("8개 필요" in e for e in cdi.errors), cdi.errors)
+        self.assertTrue(any("16개 필요" in e for e in cdi.errors), cdi.errors)
+
+
+if __name__ == "__main__":
+    unittest.main()

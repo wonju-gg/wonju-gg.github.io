@@ -18,6 +18,8 @@
       - 장외홈런 · 그라운드홈런 · 도루 · 탈삼진 · 다승 : 누적 부문 — 기록 보유자 전체(값 > 0)
   · 선수 집계: 같은 시즌·리그에 여러 행이 있으면 합산하고, 소속팀/이름은 출전이 가장 많은 행 기준.
   · 1위 = 1위(동률이면 공동 1위 `coChampions`), 2위 = 1위 다음 순위(엄격히 낮은 첫 값).
+  · 2위가 없는 경우(자격자 1명 = 단독 선두 · 전원 동률 = 공동 선두)는 challenger: null 로 카드를 살린다.
+  · ERA(asc)는 0.00(무자책)도 정상 포함한다(v < 0 만 제외). desc 지표는 v <= 0 제외.
   · 격차(`gap`) = 1위가 2위보다 앞선 크기(항상 양수), `gapDisplay` 는 사람이 읽는 한글 표기.
   · 위협도(`dangerLevel`): tight(초접전) / close(접전) / safe(선두 유지) — 종목별 절대 격차 기준.
   · 한 줄 히스토리: 직전 시즌 같은 리그·같은 부문 1위와 비교해
@@ -34,6 +36,7 @@ from __future__ import annotations
 import argparse
 import json
 import math
+import os
 import sys
 from collections import defaultdict
 from datetime import datetime, timedelta, timezone
@@ -84,7 +87,7 @@ DANGER_THRESHOLDS: dict[str, dict[str, float]] = {
 DANGER_LABELS = {"tight": "초접전", "close": "접전", "safe": "선두 유지"}
 
 RULES_NOTE = (
-    "타율·OPS는 규정타석, 평균자책은 규정이닝 충족자 기준 · "
+    "타율·OPS는 규정타석, 평균자책은 규정이닝·최소등판 충족자 기준 · "
     "장외홈런·그라운드홈런·도루·탈삼진·다승 누적 부문은 리그 기록 보유자 전체 기준 "
     "(2010 시즌 · 몰수/기권 경기 제외) · 홈런은 장외홈런·그라운드홈런 분리 집계. "
     "격차 = 1위 기록에서 2위 기록을 뺀 크기(평균자책은 2위−1위)."
@@ -190,6 +193,8 @@ class Builder:
             except (TypeError, ValueError):
                 continue
         self.seasons: list[int] = sorted(years, reverse=True)
+        if not self.seasons:
+            raise RuntimeError("공식 시즌표(batter_seasons.json · pitcher_seasons.json)에 유효한 시즌이 없습니다.")
         self.latest_season: int = self.seasons[0]
         self.prev_season: int | None = self.seasons[1] if len(self.seasons) > 1 else None
 
@@ -243,7 +248,7 @@ class Builder:
             avg = h / ab if ab > 0 else None
             obp_den = ab + acc["bb"] + acc["hbp"] + acc["sf"]
             obp = (h + acc["bb"] + acc["hbp"]) / obp_den if obp_den > 0 else None
-            tb = (h - d2 - d3 - hr) + 2 * d2 + 3 * d3 + 4 * hr
+            tb = max(0, h - d2 - d3 - hr) + 2 * d2 + 3 * d3 + 4 * hr
             slg = tb / ab if ab > 0 else None
             ops = (obp + slg) if (obp is not None and slg is not None) else None
             otf, g_hr = self.hr_map.get((str(yr), fam, acc["playerId"]), [0, 0])
@@ -325,7 +330,11 @@ class Builder:
         elig: list[dict[str, Any]] = []
         for p in self._pool(season, fam, gym["playerType"]):
             v = p.get(key)
-            if v is None or not math.isfinite(v) or v <= 0:
+            if v is None or not math.isfinite(v):
+                continue
+            # ERA 등 낮을수록 좋은 지표(asc)는 0.00(무자책)을 정상 포함 — v < 0 만 제외.
+            # 그 외(desc) 지표는 기존대로 v <= 0 제외.
+            if v < 0 if direction == "asc" else v <= 0:
                 continue
             if is_rate and not p.get("qualified"):
                 continue
@@ -383,7 +392,7 @@ class Builder:
         direction = gym["direction"]
         ranked = self._ranked(season, fam, gym)
         tops, challenger_row = self._split_ties(ranked, key)
-        if not tops or challenger_row is None:
+        if not tops:
             return None
 
         champion = self._player_entry(tops[0], gym)
@@ -391,16 +400,30 @@ class Builder:
         co_champions = [self._player_entry(p, gym) for p in tops]
         for c in co_champions:
             c["season"] = str(season)
-        challenger = self._player_entry(challenger_row, gym)
-        challenger["season"] = str(season)
 
-        best_v = float(tops[0][key])
-        chall_v = float(challenger_row[key])
-        gap_raw = (chall_v - best_v) if direction == "asc" else (best_v - chall_v)
-        gap_raw = max(0.0, gap_raw)
-        nd = 3 if key in ("avg", "ops") else (2 if key == "era7" else 1)
-        gap = _round(gap_raw, nd) or 0.0
-        danger = _danger_level(key, gap_raw)
+        if challenger_row is None:
+            # 단독 선두(자격자 1명) 또는 전원 동률(2위 없음) — 2위 없는 카드도 살린다.
+            challenger = None
+            gap_raw = 0.0
+            gap = 0.0
+            gap_display = "공동 선두" if len(tops) > 1 else "단독 선두"
+            danger = "safe"
+            danger_label = gap_display
+        else:
+            challenger = self._player_entry(challenger_row, gym)
+            challenger["season"] = str(season)
+            best_v = float(tops[0][key])
+            chall_v = float(challenger_row[key])
+            gap_raw = (chall_v - best_v) if direction == "asc" else (best_v - chall_v)
+            gap_raw = max(0.0, gap_raw)
+            nd = 3 if key in ("avg", "ops") else (2 if key == "era7" else 1)
+            gap = _round(gap_raw, nd) or 0.0
+            gap_display = _gap_display(key, gap_raw)
+            if gap == 0.0 and gap_raw > 0:
+                # 표시 반올림으로 0이 되어 '.000차' 가 되는 격차 방어
+                gap_display = "미세 차"
+            danger = _danger_level(key, gap_raw)
+            danger_label = DANGER_LABELS[danger]
 
         # ── 이전 시즌과 비교한 한 줄 히스토리 ──
         history_line = "전년 기록 없음"
@@ -452,9 +475,9 @@ class Builder:
             "isTie": len(co_champions) > 1,
             "challenger": challenger,
             "gap": gap,
-            "gapDisplay": _gap_display(key, gap_raw),
+            "gapDisplay": gap_display,
             "dangerLevel": danger,
-            "dangerLabel": DANGER_LABELS[danger],
+            "dangerLabel": danger_label,
             "historyLine": history_line,
             "prevChampionName": prev_champion_name,
             "prevChampionId": prev_champion_id,
@@ -527,12 +550,15 @@ class Builder:
         )
         for league in data["leagues"].values():
             for g in league["gyms"]:
-                ch, cl = g["champion"], g["challenger"]
+                ch, cl = g["champion"], g.get("challenger")
                 tie = f" (공동 1위 {len(g['coChampions'])}명)" if g.get("isTie") else ""
+                if cl is None:
+                    rival = f"2위 없음 ({g['gapDisplay']})"
+                else:
+                    rival = f"vs 2위 {cl['name']}({cl['team']}) {cl['displayValue']} · 격차 {g['gapDisplay']}"
                 lines.append(
                     f"[{league['name']}] {g['icon']} {g['title']}: 👑 {ch['name']}({ch['team']}) {ch['displayValue']}"
-                    f"{tie} vs 2위 {cl['name']}({cl['team']}) {cl['displayValue']} · 격차 {g['gapDisplay']} · "
-                    f"{g['dangerLabel']} · {g['historyLine']}"
+                    f"{tie} {rival} · {g['dangerLabel']} · {g['historyLine']}"
                 )
         return lines
 
@@ -542,10 +568,40 @@ def main() -> int:
     parser.add_argument("--quiet", action="store_true", help="요약 출력 생략")
     args = parser.parse_args()
 
-    builder = Builder(quiet=args.quiet)
+    try:
+        builder = Builder(quiet=args.quiet)
+    except RuntimeError as exc:
+        print(f"❌ 시즌 타이틀 빌드 중단: {exc}", file=sys.stderr)
+        return 1
     data = builder.build()
+
+    # Fail-Closed: 타이틀 0개면 기존 파일을 덮어쓰지 않는다.
+    if int(data["meta"].get("totalGyms") or 0) <= 0:
+        kept = "기존 파일 유지" if OUT_PATH.exists() else "저장 안 함"
+        print(f"❌ 시즌 타이틀 0개 — 덮어쓰지 않습니다 ({kept})", file=sys.stderr)
+        return 1
+
+    # 변경 없음(leagues·meta.season 동일) → noop (Git churn 방지)
+    existing: Any = None
+    if OUT_PATH.exists():
+        try:
+            existing = _read_json(OUT_PATH)
+        except Exception:  # noqa: BLE001
+            existing = None
+    if (
+        isinstance(existing, dict)
+        and existing.get("leagues") == data["leagues"]
+        and isinstance(existing.get("meta"), dict)
+        and str(existing["meta"].get("season")) == str(data["meta"]["season"])
+    ):
+        if not args.quiet:
+            print(f"[noop] 시즌 타이틀 변경 없음 — {data['meta']['season']} · 총 {data['meta']['totalGyms']}개 타이틀")
+        return 0
+
     OUT_PATH.parent.mkdir(parents=True, exist_ok=True)
-    OUT_PATH.write_text(json.dumps(data, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
+    tmp = OUT_PATH.with_suffix(".json.tmp")
+    tmp.write_text(json.dumps(data, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
+    os.replace(tmp, OUT_PATH)
 
     if not args.quiet:
         for line in builder.summary_lines(data):

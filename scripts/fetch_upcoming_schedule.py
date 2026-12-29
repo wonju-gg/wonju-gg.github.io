@@ -9,13 +9,18 @@
 
 동작 원칙
   · 요청은 한 번에 하나씩, 게시판/글/박스스코어 사이 1.2초 간격으로 천천히 보낸다 (동시 요청 금지).
-  · 1차: 북원(1032) · 영서(1038) 경기일정 게시판 글/표.
-  · 2차(공개 보강): 리그 공식 '일정과결과 > 전체보기' 페이지
-    (/league/schedule/content/all?lig_idx=146&season=YYYY) — 비로그인으로 열리므로
-    게시판이 로그인 벽으로 막혀 있어도 공식 일정이 등록되면 이 경로로 채운다.
-  · 공식 페이지 행에서 예정/종료/몰수/취소 상태 · 홈·원정 점수 · club_id(게임원 club_idx)를
-    파싱한다. 종료 경기는 박스스코어(BOX SCORE)를 받아 수훈 타자(자체 산정)·승리 투수를
+  · 1차: 리그 공식 '일정과결과 > 전체보기' 페이지
+    (/league/schedule/content/all?lig_idx=146&season=YYYY) — 비로그인으로 열린다.
+    예정/종료/몰수/취소 상태 · 홈·원정 점수 · club_id(게임원 club_idx)를 파싱한다.
+    · 공식 페이지 team1(좌측) = 원정(초공·3루) · team2(우측) = 홈(말공·1루)  [2026 실측 확정]
+    · 컵대회/친선/교류/시범 키워드 행은 제외 · 태장 2~4구장 외 행은 제외.
+  · 2차(보완): 북원(1032) · 영서(1038) 경기일정 게시판 글/표 — 공식 페이지에 없는
+    **미등재 미래 일정만** 보완 병합한다 (공식 일정 페이지를 우선).
+  · 종료 경기는 박스스코어(BOX SCORE)를 받아 수훈 타자(자체 산정)·승리 투수를
     계산해 카드용 필드(mvp_batter · winning_pitcher · highlights)로 붙인다.
+    기존 파일의 동일 종료 경기(id·status·양 팀 점수 동일)는 이월(reuse_cached_enrichment)하고,
+    아직 보강되지 않은 종료 경기는 최신 날짜 역순으로 최대 --max-boxscores 건 수집한다.
+  · 변경이 없으면(기존 games 와 완전히 동일) updatedAt 도 건드리지 않고 noop(exit 0).
   · 게시판이 비로그인 손님에게 열려 있지 않으면(권한안내) 아무것도 바꾸지 않고 안내만 출력한다.
   · 시즌 정규 일정 글/표가 없으면 기존 public/data/games/schedule_upcoming.json 을 그대로 둔다 (깨짐 0).
   · 구장은 현재 운영 중인 태장 2~4구장만 허용한다 (태장 1구장·우산구장 등 다른 구장 행은 파싱 단계에서 버린다).
@@ -33,6 +38,7 @@
 from __future__ import annotations
 
 import argparse
+import copy
 import json
 import re
 import ssl
@@ -106,8 +112,10 @@ WEEKDAYS_KO = ("월", "화", "수", "목", "금", "토", "일")
 
 DATE_RE = re.compile(r"(20\d{2})\s*[.\-/년]\s*(\d{1,2})\s*[.\-/월]\s*(\d{1,2})\s*일?")
 MD_RE = re.compile(r"(?<!\d)(\d{1,2})\s*월\s*(\d{1,2})\s*일")
-TIME_RE = re.compile(r"(?<!\d)(\d{1,2})\s*[:시]\s*(\d{2})?(?!\d)")
+TIME_RE = re.compile(r"(?<!\d)(\d{1,2})\s*(?:[:]|시(?!즌))\s*(\d{2})?(?!\d)")
 STADIUM_RE = re.compile(r"태장\s*([2-4])\s*(?:야구장\s*)?구장")
+#: 공식 일정 페이지에서 제외하는 대회 키워드 (정규리그만 수집)
+EXCLUDED_EVENT_KEYWORDS = ("컵대회", "친선", "교류", "시범")
 
 
 class NetworkError(RuntimeError):
@@ -152,6 +160,9 @@ def fetch_html(url: str, timeout: float) -> str:
         raise NetworkError(f"연결 실패({exc.reason}) · {url}") from exc
     except TimeoutError as exc:
         raise NetworkError(f"시간 초과 · {url}") from exc
+    except OSError as exc:
+        # ssl.SSLError · ConnectionResetError 등 (URLError/TimeoutError 는 위에서 이미 처리)
+        raise NetworkError(f"연결 오류({type(exc).__name__}: {exc}) · {url}") from exc
 
 
 # ── 검증 ────────────────────────────────────────────────────────────────────
@@ -264,8 +275,9 @@ def validate_payload(data: Any, season: int = DEFAULT_SEASON) -> list[str]:
                 errors.append(f"{where} {key} 는 비어 있지 않은 문자열이어야 합니다")
         has_home_score = g.get("home_score") is not None
         has_away_score = g.get("away_score") is not None
-        if status in ("completed", "forfeit") and not (has_home_score and has_away_score):
-            errors.append(f"{where} {status} 경기는 home_score·away_score 가 모두 있어야 합니다")
+        if status == "completed" and not (has_home_score and has_away_score):
+            errors.append(f"{where} completed 경기는 home_score·away_score 가 모두 있어야 합니다")
+        # forfeit(몰수)은 점수 미표기(None)를 허용한다 (게시판·공식 페이지에 점수 없이 '몰수'만 있는 경우)
         if status == "scheduled" and (has_home_score or has_away_score):
             errors.append(f"{where} scheduled 경기에 점수가 들어 있습니다")
         mvp = g.get("mvp_batter")
@@ -492,7 +504,9 @@ def parse_schedule_table(html: str, board_idx: int, league: str, post_idx: str, 
             status = "forfeit"
             note = "몰수"
         elif "종료" in row_text or "완료" in row_text:
-            status = "completed"
+            # 게시판의 '종료' 행은 점수 열이 없어 completed 스키마(점수 필수)를 만족하지 못한다.
+            # 결과는 공식 일정 페이지가 담당하므로 게시판에서는 건너뛴다 (전체 갱신 차단 방지).
+            continue
         game: dict[str, Any] = {
             "id": f"gameone-{post_idx}-{seq:02d}",
             "league": league,
@@ -559,7 +573,8 @@ def parse_schedule_lines(html: str, board_idx: int, league: str, post_idx: str, 
             line_status = "forfeit"
             line_note = "몰수"
         elif "종료" in line:
-            line_status = "completed"
+            # 점수 없는 게시판 '종료' 줄은 completed 스키마를 만족하지 못하므로 건너뛴다.
+            continue
         game: dict[str, Any] = {
             "id": f"gameone-{post_idx}-{seq:02d}",
             "league": league,
@@ -609,6 +624,12 @@ def parse_schedule_page(html: str, season: int) -> list[dict[str, Any]]:
     예정(scheduled) · 종료(completed) · 몰수(forfeit) · 취소(cancelled) 상태와
     홈·원정 점수 · club_id(게임원 club_idx) · 박스스코어 game_idx 를 함께 파싱한다.
     game_idx 는 내부 키 `_game_idx` 로만 담고 최종 출력 전에 제거한다.
+
+    [실측 확정 2026-12-29] 공식 일정 페이지의 team1(좌측) = **원정(초공·3루)**,
+    team2(우측) = **홈(말공·1루)** 이다 — 박스스코어 `dl.team.left`(초공) · `dl.team.right`(말공)
+    및 `data/out/games/games_2026.json` 의 home/away 와 2026시즌 49경기 전부 1:1 교차 검증
+    (예: game_idx 1702754 MSC 의대 13 : 14 머스틴스 — team1 MSC 의대 = away, team2 머스틴스 = home).
+    `div.game.team1/team2` 클래스는 승리팀 표시용(이긴 팀에 team1 또는 team2)일 뿐 위치와 무관하다.
     """
     soup = BeautifulSoup(html, "html.parser")
     table = soup.select_one("table.game_table")
@@ -622,6 +643,9 @@ def parse_schedule_page(html: str, season: int) -> list[dict[str, Any]]:
             continue
         row_text = _clean_cell(tr.get_text(" ", strip=True))
         if "우산" in row_text:
+            continue
+        # 컵대회·친선·교류·시범 경기는 정규리그가 아니므로 선적용 필터
+        if any(kw in row_text for kw in EXCLUDED_EVENT_KEYWORDS):
             continue
         date_cell = _clean_cell(tds[0].get_text(" ", strip=True))
         date_iso = _parse_date_token(date_cell, season)
@@ -653,7 +677,8 @@ def parse_schedule_page(html: str, season: int) -> list[dict[str, Any]]:
             if len(names) < 2:
                 continue
             parsed = [{"name": names[0], "score": None, "club_id": None, "exp_win": "", "is_exp": False}, {"name": names[1], "score": None, "club_id": None, "exp_win": "", "is_exp": False}]
-        home_tb, away_tb = parsed[0], parsed[1]
+        # team1(좌측) = 원정(3루·초공) · team2(우측) = 홈(1루·말공) — 2026 실측 교차검증 완료
+        away_tb, home_tb = parsed[0], parsed[1]
         home, away = home_tb["name"], away_tb["name"]
         if not home or not away or home == away:
             continue
@@ -720,7 +745,9 @@ def parse_boxscore_result(
     """박스스코어 HTML → 수훈 타자 · 승리 투수 (완패 시 {}).
 
     기존 `parse_boxscore_html.py` 의 표 파서를 그대로 재사용해 PA 분류(그라운드 홈런 ITPHR 구분 등)를
-    저장소 기준과 똑같이 맞춘다. boxscore 좌측 팀은 공식 일정 페이지의 첫 번째 팀(home)과 같다.
+    저장소 기준과 똑같이 맞춘다. boxscore 좌측(`dl.team.left`) = 초공·원정(3루),
+    우측(`dl.team.right`) = 말공·홈(1루) 이며, 공식 일정 페이지의 team1(첫 번째 팀)=원정과 같다.
+    (2026 실측: game_idx 1702754 left=MSC 의대(패·초공·away) / right=머스틴스(승·5회말 생략·home))
     """
     if forfeit:
         return {}
@@ -741,11 +768,19 @@ def parse_boxscore_result(
 
     left_dt = soup.select_one("dl.team.left dt")
     left_name = _clean_cell(left_dt.get_text(" ", strip=True)) if left_dt else ""
-    left_is_home = True
-    if left_name and _norm_team_name(left_name) == _norm_team_name(away_name) and _norm_team_name(home_name) != _norm_team_name(away_name):
-        left_is_home = False
-    elif left_name and _norm_team_name(left_name) not in (_norm_team_name(home_name), _norm_team_name(away_name)):
-        left_is_home = True  # 기본: 공식 페이지 첫 팀 = 박스스코어 좌측
+    # 기본: 박스스코어 좌측 = 초공 = 원정(3루). 이름으로 확인되면 그에 맞춰 뒤집는다.
+    left_is_home = False
+    if left_name:
+        n_left = _norm_team_name(left_name)
+        n_home = _norm_team_name(home_name)
+        n_away = _norm_team_name(away_name)
+        if n_home != n_away:
+            if n_left == n_home:
+                left_is_home = True
+            elif n_left == n_away:
+                left_is_home = False
+            else:
+                left_is_home = False  # 이름 불일치 시에도 기본(좌측=원정) 유지
 
     side_home = "away" if left_is_home else "home"  # parse_boxscore_html 의 side 라벨(좌측=away)
     side_away = "home" if left_is_home else "away"
@@ -778,13 +813,50 @@ def to_int_safe(text: Any) -> int | None:
     return int(m.group(0)) if m else None
 
 
+def reuse_cached_enrichment(games: list[dict[str, Any]], existing_games: Any) -> int:
+    """기존 schedule_upcoming.json 의 동일 종료 경기에서 수훈타자·승리투수·하이라이트를 이월한다.
+
+    키 = (id, status, home_score, away_score) 가 모두 같은 completed 경기만.
+    이월된 경기는 박스스코어 재수집 대상에서 빠진다 (--max-boxscores 를 새 경기에 쓴다).
+    """
+    if not isinstance(existing_games, list):
+        return 0
+    cache: dict[tuple[Any, Any, Any, Any], dict[str, Any]] = {}
+    for g in existing_games:
+        if not isinstance(g, dict) or g.get("status") != "completed":
+            continue
+        key = (g.get("id"), g.get("status"), g.get("home_score"), g.get("away_score"))
+        cache[key] = g
+    reused = 0
+    for g in games:
+        if g.get("status") != "completed":
+            continue
+        key = (g.get("id"), g.get("status"), g.get("home_score"), g.get("away_score"))
+        src = cache.get(key)
+        if not src:
+            continue
+        carried = False
+        for field in ("mvp_batter", "winning_pitcher", "highlights"):
+            if field in g or src.get(field) is None:
+                continue
+            g[field] = copy.deepcopy(src[field])
+            carried = True
+        if carried:
+            reused += 1
+    return reused
+
+
 def enrich_completed_games(games: list[dict[str, Any]], args: argparse.Namespace) -> None:
-    """종료 경기에 박스스코어를 받아 수훈 타자 · 승리 투수를 붙인다 (최대 --max-boxscores 건)."""
+    """종료 경기에 박스스코어를 받아 수훈 타자 · 승리 투수를 붙인다.
+
+    아직 보강되지 않은 종료 경기를 **최신 날짜 역순**으로 최대 --max-boxscores 건 수집한다.
+    """
     if args.max_boxscores <= 0:
         return
     done = [g for g in games if g.get("status") == "completed" and g.get("_game_idx")]
     if not done:
         return
+    done.sort(key=lambda g: (str(g.get("date") or ""), str(g.get("time") or ""), str(g.get("id") or "")), reverse=True)
     fetched = 0
     for g in done:
         if fetched >= args.max_boxscores:
@@ -815,6 +887,41 @@ def enrich_completed_games(games: list[dict[str, Any]], args: argparse.Namespace
         if g.get("winning_pitcher"):
             tags.append(f"승리 {g['winning_pitcher']['name']}")
         print(f"[boxscore] {g['_game_idx']} {g.get('home')} {g.get('home_score')}:{g.get('away_score')} {g.get('away')} → {', '.join(tags) or '수훈 없음'}")
+
+
+def merge_board_supplement(
+    official_games: list[dict[str, Any]], board_games: list[dict[str, Any]], today_iso: str
+) -> tuple[list[dict[str, Any]], int]:
+    """공식 일정 페이지를 우선하고, 게시판은 '공식에 미등재된 미래 일정'만 보완 병합한다."""
+
+    def slot(g: dict[str, Any]) -> tuple[Any, Any, Any]:
+        return (g.get("date"), g.get("time"), g.get("stadium"))
+
+    official_slots = {slot(g) for g in official_games}
+    official_pairs: set[tuple[Any, str, str]] = set()
+    for g in official_games:
+        h, a = _norm_team_name(g.get("home")), _norm_team_name(g.get("away"))
+        official_pairs.add((g.get("date"), h, a))
+        official_pairs.add((g.get("date"), a, h))
+
+    merged = list(official_games)
+    added = 0
+    for g in board_games:
+        if g.get("league") not in ("bukwon", "yeongseo"):
+            continue
+        if g.get("status") not in ("scheduled", "cancelled"):
+            continue  # 게시판 보완은 미래 일정만 (결과·몰수는 공식 페이지 담당)
+        d = g.get("date")
+        if not isinstance(d, str) or d < today_iso:
+            continue  # 지난 일정은 보완하지 않는다
+        h, a = _norm_team_name(g.get("home")), _norm_team_name(g.get("away"))
+        if (d, h, a) in official_pairs:
+            continue
+        if slot(g) in official_slots:
+            continue
+        merged.append(g)
+        added += 1
+    return merged, added
 
 
 def strip_internal_fields(games: list[dict[str, Any]]) -> list[dict[str, Any]]:
@@ -867,26 +974,60 @@ def run_fetch(args: argparse.Namespace, path: Path) -> int:
         except Exception as exc:  # noqa: BLE001
             print(f"[warn] 기존 파일을 읽지 못해 빈 구조로 취급합니다: {exc}", file=sys.stderr)
             existing = empty_payload(args.season)
-    existing_games = existing.get("games") if isinstance(existing, dict) else []
+    existing_games = existing.get("games") if isinstance(existing, dict) else None
     existing_count = len(existing_games) if isinstance(existing_games, list) else 0
 
     board_status: dict[str, str] = {}
-    all_games: list[dict[str, Any]] = []
+    all_board_games: list[dict[str, Any]] = []
     login_blocked = 0
-    parse_anomaly = False  # HTTP 오류 · 깨진 HTML · 파서 예외 등 '비정상 수집' 신호
-    first = True
+    board_anomaly = False  # 게시판: HTTP 오류 · 깨진 HTML · 파서 예외
+    page_anomaly = False  # 공식 일정 페이지: HTTP 오류 · 깨진 HTML · 파서 예외
 
+    # 1차: 공식 일정과결과 페이지(비로그인 공개) — 항상 먼저 수집한다.
+    #     게시판 1건이 있어도 공식 일정 페이지(영서 등)가 증발하지 않도록 배타 분기를 없앤다.
+    page_ok = False
+    page_games_all: list[dict[str, Any]] = []
+    for page_no in range(1, max(1, args.max_pages) + 1):
+        time.sleep(REQUEST_DELAY_SEC)
+        page_url = SCHEDULE_PAGE_URL.format(lig_idx=LIG_IDX, season=args.season, page=page_no)
+        try:
+            page_html = fetch_html(page_url, args.timeout)
+            page_ok = True
+        except NetworkError as exc:
+            print(f"[network] 공식 일정 페이지 p{page_no} 실패: {exc}", file=sys.stderr)
+            page_anomaly = True
+            break
+        if looks_like_error_html(page_html):
+            print(f"[parse] 공식 일정 페이지 p{page_no} 비정상 HTML(빈 응답·오류 페이지·로그인 벽) 의심", file=sys.stderr)
+            page_anomaly = True
+            break
+        try:
+            page_games = parse_schedule_page(page_html, args.season)
+        except Exception as exc:  # noqa: BLE001
+            print(f"[parse] 공식 일정 페이지 p{page_no} 파싱 예외: {exc}", file=sys.stderr)
+            page_anomaly = True
+            break
+        page_games_all.extend(page_games)
+        print(f"[page] 공식 일정 페이지 p{page_no} → {len(page_games)}경기")
+        has_next = bool(re.search(rf"[?&]page={page_no + 1}\b", page_html))
+        if not has_next:
+            break
+        # 필터(다른 구장·리그·컵대회 등) 후 이 페이지가 0경기여도 다음 페이지가 있으면 계속 탐색한다.
+    board_status["schedule_page"] = f"games={len(page_games_all)}"
+
+    # 2차: 게시판(북원 1032 · 영서 1038) — 공식 페이지에 미등재된 미래 일정만 보완.
+    first_board = True
     for league, board_idx in BOARDS:
-        if not first:
+        if not first_board:
             time.sleep(REQUEST_DELAY_SEC)
-        first = False
+        first_board = False
         list_url = LIST_URL.format(lig_idx=LIG_IDX, board_idx=board_idx)
         try:
             html = fetch_html(list_url, args.timeout)
         except NetworkError as exc:
             print(f"[network] {league}({board_idx}) 목록 실패: {exc}", file=sys.stderr)
             board_status[league] = "network_error"
-            parse_anomaly = True
+            board_anomaly = True
             continue
 
         if is_login_wall(html):
@@ -906,7 +1047,7 @@ def run_fetch(args: argparse.Namespace, path: Path) -> int:
                 view_html = fetch_html(view_url, args.timeout)
             except NetworkError as exc:
                 print(f"[network] {league} post {post['post_idx']} 실패: {exc}", file=sys.stderr)
-                parse_anomaly = True
+                board_anomaly = True
                 continue
             if is_login_wall(view_html):
                 print(f"[login] {league} post {post['post_idx']} 본문도 로그인 필요 — 건너뜀")
@@ -915,47 +1056,23 @@ def run_fetch(args: argparse.Namespace, path: Path) -> int:
                 games = parse_schedule_post(view_html, board_idx, league, post["post_idx"], args.season)
             except Exception as exc:  # noqa: BLE001
                 print(f"[parse] {league} #{post['post_idx']} 파싱 예외: {exc}", file=sys.stderr)
-                parse_anomaly = True
+                board_anomaly = True
                 continue
             if not games and looks_like_error_html(view_html):
                 print(f"[parse] {league} #{post['post_idx']} 비정상 HTML(짧음·오류 페이지) 의심", file=sys.stderr)
-                parse_anomaly = True
+                board_anomaly = True
             print(f"[post] {league} #{post['post_idx']} '{post['title'][:40]}' → {len(games)}경기")
-            all_games.extend(games)
+            all_board_games.extend(games)
 
-    games = sort_and_dedupe(all_games)
-
-    # 2차: 공식 일정 페이지(비로그인 공개) — 게시판이 막혀 있거나 비어 있어도 이 경로로 채운다.
-    page_ok = False
-    if not games:
-        page_games_all: list[dict[str, Any]] = []
-        for page_no in range(1, max(1, args.max_pages) + 1):
-            time.sleep(REQUEST_DELAY_SEC)
-            page_url = SCHEDULE_PAGE_URL.format(lig_idx=LIG_IDX, season=args.season, page=page_no)
-            try:
-                page_html = fetch_html(page_url, args.timeout)
-                page_ok = True
-            except NetworkError as exc:
-                print(f"[network] 공식 일정 페이지 p{page_no} 실패: {exc}", file=sys.stderr)
-                parse_anomaly = True
-                break
-            if looks_like_error_html(page_html):
-                print(f"[parse] 공식 일정 페이지 p{page_no} 비정상 HTML(빈 응답·오류 페이지·로그인 벽) 의심", file=sys.stderr)
-                parse_anomaly = True
-                break
-            try:
-                page_games = parse_schedule_page(page_html, args.season)
-            except Exception as exc:  # noqa: BLE001
-                print(f"[parse] 공식 일정 페이지 p{page_no} 파싱 예외: {exc}", file=sys.stderr)
-                parse_anomaly = True
-                break
-            page_games_all.extend(page_games)
-            print(f"[page] 공식 일정 페이지 p{page_no} → {len(page_games)}경기")
-            has_next = bool(re.search(rf"[?&]page={page_no + 1}\b", page_html))
-            if not page_games or not has_next:
-                break
-        board_status["schedule_page"] = f"games={len(page_games_all)}"
-        games = sort_and_dedupe(page_games_all)
+    official = sort_and_dedupe(page_games_all)
+    board_games = sort_and_dedupe(all_board_games)
+    today_iso = datetime.now(KST).date().isoformat()
+    games, board_added = merge_board_supplement(official, board_games, today_iso)
+    games = sort_and_dedupe(games)
+    if board_added:
+        print(f"[merge] 게시판 미등재 미래 일정 {board_added}경기 보완 병합 (공식 {len(official)}경기)")
+    board_status["board_supplement"] = f"added={board_added}"
+    parse_anomaly = page_anomaly or board_anomaly
 
     if not games:
         if login_blocked == len(BOARDS) and not page_ok:
@@ -985,7 +1102,12 @@ def run_fetch(args: argparse.Namespace, path: Path) -> int:
             file=sys.stderr,
         )
 
-    # 종료 경기 박스스코어 보강 — 수훈 타자(자체 산정) · 승리 투수 (몰수 경기는 제외)
+    # 기존 파일의 동일 종료 경기(id·status·점수 동일)에서 수훈 타자·승리 투수·하이라이트를 먼저 이월
+    reused = reuse_cached_enrichment(games, existing_games)
+    if reused:
+        print(f"[cache] 기존 파일에서 {reused}경기 수훈·승리투수 이월")
+
+    # 종료 경기 박스스코어 보강 — 수훈 타자(자체 산정) · 승리 투수 (몰수 경기는 제외) · 최신 날짜 역순
     enrich_completed_games(games, args)
     strip_internal_fields(games)
 
@@ -1027,6 +1149,16 @@ def run_fetch(args: argparse.Namespace, path: Path) -> int:
         print(
             f"[guard] {args.season} 시즌 데이터는 {OUT_PATH.name} 에 쓰지 않습니다 "
             f"(2027 시즌 전용 · 다른 연도 확인은 --dry-run).")
+        return EXIT_OK
+
+    # 변경이 없으면 updatedAt 도 건드리지 않고 noop (Git churn 방지)
+    if (
+        isinstance(existing, dict)
+        and existing.get("season") == args.season
+        and isinstance(existing_games, list)
+        and existing_games == games
+    ):
+        print(f"[noop] 변경 없음 — {len(games)}경기 · updatedAt 유지")
         return EXIT_OK
 
     tmp = path.with_suffix(".json.tmp")

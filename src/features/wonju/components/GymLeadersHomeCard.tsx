@@ -133,20 +133,32 @@ export default function GymLeadersHomeCard({ openPlayerProfile }: GymLeadersHome
                 <span aria-hidden className="shrink-0 text-[10px] font-bold text-ink-3">
                   vs
                 </span>
-                <button
-                  type="button"
-                  onClick={() => openPlayerProfile(g.challenger.playerId, g.challenger.playerType)}
-                  aria-label={`${g.challenger.name} 선수 도감 열기`}
-                  className="flex min-w-0 flex-1 items-center gap-1 rounded-md py-0.5 text-left transition-colors hover:text-white"
-                >
-                  <span aria-hidden className="shrink-0 text-[11px]">
-                    🥈
+                {g.challenger ? (
+                  <button
+                    type="button"
+                    onClick={() => openPlayerProfile(g.challenger!.playerId, g.challenger!.playerType)}
+                    aria-label={`${g.challenger.name} 선수 도감 열기`}
+                    className="flex min-w-0 flex-1 items-center gap-1 rounded-md py-0.5 text-left transition-colors hover:text-white"
+                  >
+                    <span aria-hidden className="shrink-0 text-[11px]">
+                      🥈
+                    </span>
+                    <span className="truncate text-slate-300">{g.challenger.name}</span>
+                    <span className="ml-auto shrink-0 font-mono tabular-nums text-ink-3">
+                      {g.challenger.displayValue}
+                    </span>
+                  </button>
+                ) : (
+                  <span
+                    data-testid="gym-home-no-challenger"
+                    className="flex min-w-0 flex-1 items-center gap-1 rounded-md py-0.5 text-left text-[11px] font-bold text-ink-3"
+                  >
+                    <span aria-hidden className="shrink-0 text-[11px]">
+                      🥈
+                    </span>
+                    <span className="truncate">2위 없음</span>
                   </span>
-                  <span className="truncate text-slate-300">{g.challenger.name}</span>
-                  <span className="ml-auto shrink-0 font-mono tabular-nums text-ink-3">
-                    {g.challenger.displayValue}
-                  </span>
-                </button>
+                )}
               </div>
             </li>
           ))}

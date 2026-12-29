@@ -199,16 +199,20 @@ class ScheduleParsingTest(unittest.TestCase):
         games = schedule.parse_schedule_page(self.HTML_PAGE, 2027)
         self.assertEqual([g["status"] for g in games], ["completed", "scheduled", "forfeit", "cancelled"])
         done = games[0]
-        self.assertEqual((done["home"], done["away"]), ("WOLVES", "노블레스"))
-        self.assertEqual((done["home_score"], done["away_score"]), (9, 4))
-        self.assertEqual((done["home_club_id"], done["away_club_id"]), ("3085", "39876"))
+        # [2026-12-29 실측 확정] 공식 일정 페이지 team1(좌측)=원정(3루·초공) · team2(우측)=홈(1루·말공)
+        # 2026시즌 49경기 박스스코어(dl.team.left=초공/away · right=말공/home) 1:1 교차검증 결과
+        self.assertEqual((done["home"], done["away"]), ("노블레스", "WOLVES"))
+        self.assertEqual((done["home_score"], done["away_score"]), (4, 9))
+        self.assertEqual((done["home_club_id"], done["away_club_id"]), ("39876", "3085"))
         self.assertEqual(done["note"] if "note" in done else None, None)
         sched = games[1]
         self.assertNotIn("home_score", sched)
         self.assertNotIn("away_score", sched)
         forfeit = games[2]
         self.assertEqual(forfeit["status"], "forfeit")
-        self.assertEqual((forfeit["home_score"], forfeit["away_score"]), (0, 7))
+        # 팀1 모라치기(원정) 0 · 팀2 원주 라피즈(홈) 7 몰수승
+        self.assertEqual((forfeit["home"], forfeit["away"]), ("원주 라피즈", "모라치기"))
+        self.assertEqual((forfeit["home_score"], forfeit["away_score"]), (7, 0))
         self.assertEqual(forfeit["note"], "몰수승")
         cancelled = games[3]
         self.assertEqual(cancelled["status"], "cancelled")

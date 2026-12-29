@@ -5,6 +5,8 @@ import {
   crownTooltip,
   getCrownHolderIds,
   getCrownLeaguesByPlayer,
+  getPlayerGymStatus,
+  getTopMatchups,
   type GymLeadersData,
   type GymLeagueId,
   type GymRecord
@@ -125,5 +127,39 @@ describe('타이틀 홀더 왕관 — 리그별 분리 (gymLeaders)', () => {
     expect(src).toContain('text-[#38BDF8]');
     expect(src).toContain('fill-[#38BDF8]/25');
     expect(src).not.toContain('👑');
+  });
+});
+
+describe('단독 선두 / 2위 없음 카드 (challenger: null · 2027 개막 소표본)', () => {
+  function soloGym(league: GymLeagueId, gymId: string, championId: string): GymRecord {
+    const g = gym(league, gymId, championId);
+    return { ...g, challenger: null, gap: 0, gapDisplay: '단독 선두', dangerLevel: 'safe', dangerLabel: '단독 선두' };
+  }
+
+  it('getPlayerGymStatus — challenger 가 null 이어도 1위 왕관은 정상, 2위 칩 없음', () => {
+    const data = {
+      meta: { season: '2027', prevSeason: '2026', totalGyms: 1 },
+      leagues: {
+        bukwon: { id: 'bukwon', name: '북원', label: '북원리그', leagueLabel: '북원리그', gyms: [soloGym('bukwon', '타율왕', 'A')] },
+        yeongseo: { id: 'yeongseo', name: '영서', label: '영서리그', leagueLabel: '영서리그', gyms: [] }
+      }
+    } as unknown as GymLeadersData;
+    const status = getPlayerGymStatus(data, 'A');
+    expect(status.crowns).toHaveLength(1);
+    expect(status.crowns[0].title).toBe('타율왕');
+    expect(status.challenges).toEqual([]);
+    expect(getPlayerGymStatus(data, 'B').crowns).toEqual([]);
+    // 소스 가드 — challenger 직접 접근(옵셔널 체이닝 누락) 회귀 방지
+    const src = readFileSync('src/features/wonju/gymLeaders.ts', 'utf8');
+    expect(src).toContain('challenger: GymPlayer | null;');
+  });
+
+  it('getTopMatchups — 2위 없는 카드는 매치업 뒤로 밀린다', () => {
+    const withChallenger = { ...gym('bukwon', 'avg', 'X'), dangerLevel: 'safe' as const };
+    const solo = soloGym('bukwon', 'ops', 'Y');
+    const tight = { ...gym('bukwon', 'hr', 'Z'), dangerLevel: 'tight' as const };
+    const out = getTopMatchups([solo, withChallenger, tight], 4);
+    expect(out.map((g) => g.gymId)).toEqual(['hr', 'avg', 'ops']);
+    expect(out[out.length - 1].challenger).toBeNull();
   });
 });

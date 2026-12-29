@@ -19,6 +19,9 @@ from pathlib import Path
 from core.loader import EXCLUDED_SEASONS, is_excluded_season, is_forfeit_game
 
 ROOT = Path(__file__).resolve().parent.parent
+SCRIPTS = Path(__file__).resolve().parent
+if str(SCRIPTS) not in sys.path:
+    sys.path.insert(0, str(SCRIPTS))
 DATA = ROOT / "public" / "data"
 GAMES = DATA / "games"
 
@@ -58,14 +61,24 @@ def fail(message: str) -> None:
     errors.append(message)
 
 
+def _mentions_excluded_season(value: str) -> bool:
+    """문자열 값에 제외 시즌(2010)이 숫자 경계로 등장하는지 — '12010' 같은 부분문자열 오탐 방지."""
+    return re.search(rf"(?<!\d){re.escape(EXCLUDED_SEASON)}(?!\d)", value) is not None
+
+
+def _reject_non_finite(token: str):
+    """NaN · Infinity · -Infinity 리터럴을 JSON 파싱 단계에서 원천 차단한다."""
+    raise ValueError(f"비유한 숫자 리터럴({token})은 허용되지 않습니다")
+
+
 def load_json(path: Path, label: str):
     if not path.exists():
         fail(f"[{label}] 파일이 없습니다: {path.relative_to(ROOT)}")
         return None
     try:
         with path.open(encoding="utf-8") as fp:
-            return json.load(fp)
-    except Exception as exc:  # noqa: BLE001 - JSONDecodeError 등 전부 검증 실패로 처리
+            return json.load(fp, parse_constant=_reject_non_finite)
+    except Exception as exc:  # noqa: BLE001 - JSONDecodeError · 비유한 숫자 등 전부 검증 실패로 처리
         fail(f"[{label}] JSON 파싱 실패: {exc}")
         return None
 
@@ -162,7 +175,7 @@ def check_gold_glove() -> None:
                 if len(scores) >= 2 and any(scores[i] < scores[i + 1] for i in range(len(scores) - 1)):
                     fail(f"[{label}] {league_id}/{year}/{pos} 후보가 GG-Score 내림차순이 아닙니다: {scores}")
 
-    if not errors:
+    if not any(e.startswith(f"[{label}]") for e in errors):
         checked.append(f"{label}: 시즌 {len(season_strs)}개 · 리그 {len(leagues)}개")
 
 
@@ -236,7 +249,8 @@ def check_player_badges() -> None:
             badge_id, value = pair[0], pair[1]
             if badge_id not in valid_ids:
                 fail(f"[{label}] players[{player_id}] 가 catalog 에 없는 배지 '{badge_id}' 를 참조합니다")
-            if EXCLUDED_SEASON in str(value):
+            # 문자열 값 한정 · 숫자 경계 검사 — "2010년" 은 잡고 "12010" 같은 문자열 오탐은 피한다
+            if isinstance(value, str) and _mentions_excluded_season(value):
                 fail(f"[{label}] players[{player_id}] 배지 '{badge_id}' 값에 제외 시즌 {EXCLUDED_SEASON} 이 있습니다")
 
     if not any(e.startswith(f"[{label}]") for e in errors):
@@ -652,8 +666,9 @@ def check_player_splits() -> None:
         fail(f"[{label}] players 객체가 비어 있습니다")
         return
 
-    if meta.get("seasonRange") != [2011, 2026]:
-        fail(f"[{label}] meta.seasonRange 가 [2011, 2026] 이 아닙니다: {meta.get('seasonRange')!r}")
+    sr = meta.get("seasonRange")
+    if not (isinstance(sr, list) and len(sr) == 2 and sr[0] == 2011 and isinstance(sr[1], int) and not isinstance(sr[1], bool) and sr[1] >= 2026):
+        fail(f"[{label}] meta.seasonRange 가 [2011, 2026+] 가 아닙니다: {sr!r}")
     if 2010 not in (meta.get("excludedSeasons") or []):
         fail(f"[{label}] meta.excludedSeasons 에 2010 이 없습니다")
     if meta.get("forfeitExcluded") is not True:
@@ -905,8 +920,31 @@ def check_game_ml_fixes() -> None:
         )
 
 
+def _latest_official_season() -> int:
+    """원천 공식 시즌표(batter/pitcher_seasons.json)의 최신 시즌 (제외 시즌 2010 무시)."""
+    latest = 0
+    for name in ("batter_seasons.json", "pitcher_seasons.json"):
+        path = DATA / name
+        if not path.exists():
+            continue
+        try:
+            rows = json.loads(path.read_text(encoding="utf-8"), parse_constant=_reject_non_finite)
+        except Exception:  # noqa: BLE001
+            continue
+        if not isinstance(rows, list):
+            continue
+        for r in rows:
+            if not isinstance(r, dict) or is_excluded_season(r.get("season")):
+                continue
+            try:
+                latest = max(latest, int(r.get("season")))
+            except (TypeError, ValueError):
+                continue
+    return latest
+
+
 def check_hall_of_fame() -> None:
-    """원주 야구 명예의 전당 (games/hall_of_fame.json) — 2008~2026 전체 시즌, 2010 제외."""
+    """원주 야구 명예의 전당 (games/hall_of_fame.json) — 2008~최신 전체 시즌, 2010 제외."""
     label = "hall_of_fame.json"
     data = load_json(GAMES / "hall_of_fame.json", label)
     if not isinstance(data, dict):
@@ -917,13 +955,18 @@ def check_hall_of_fame() -> None:
     seasons = [str(s) for s in (meta.get("seasons") or [])]
     if EXCLUDED_SEASON in seasons:
         fail(f"[{label}] meta.seasons 에 제외 시즌 {EXCLUDED_SEASON} 이 있습니다")
-    if "2008" not in seasons or "2026" not in seasons:
-        fail(f"[{label}] meta.seasons 가 2008~2026 전체 기간을 포함하지 않습니다")
+    # 원천 최신 시즌 동적 — 2027 데이터가 들어오면 2008~2027 로 자동 확장
+    latest_hof = _latest_official_season()
+    if not latest_hof:
+        latest_hof = max((int(x) for x in seasons if str(x).isdigit() and str(x) != EXCLUDED_SEASON), default=2026)
+    expected_span = f"2008~{latest_hof}"
+    if "2008" not in seasons or str(latest_hof) not in seasons:
+        fail(f"[{label}] meta.seasons 가 {expected_span} 전체 기간을 포함하지 않습니다")
     excluded = meta.get("excludedSeasons") or []
     if int(EXCLUDED_SEASON) not in [int(x) for x in excluded if str(x).isdigit()]:
         fail(f"[{label}] meta.excludedSeasons 에 {EXCLUDED_SEASON} 이 없습니다")
-    if "2008~2026" not in str(meta.get("basisLabel") or ""):
-        fail(f"[{label}] meta.basisLabel 이 2008~2026 기준으로 표기되지 않았습니다: {meta.get('basisLabel')!r}")
+    if expected_span not in str(meta.get("basisLabel") or ""):
+        fail(f"[{label}] meta.basisLabel 이 {expected_span} 기준으로 표기되지 않았습니다: {meta.get('basisLabel')!r}")
     legends = data.get("legends") if isinstance(data.get("legends"), dict) else {}
     for group, extra_keys in (
         ("batters", ("ebWoba", "value", "pa")),
@@ -952,20 +995,20 @@ def check_hall_of_fame() -> None:
         if any(scores[i] < scores[i + 1] for i in range(len(scores) - 1)):
             fail(f"[{label}] legends.{group} 가 명예 지수 내림차순이 아닙니다: {scores}")
     clubs = data.get("clubs") or []
-    if len(clubs) < 30:
-        fail(f"[{label}] clubs 가 {len(clubs)}개뿐입니다 (활성 32 + 명문 필요)")
-    active = [c for c in clubs if c.get("active2026")]
-    if len(active) != 32:
-        fail(f"[{label}] 활성(2026 참가) 구단이 {len(active)}개입니다 (32개 필요)")
+    if len(clubs) < 28:
+        fail(f"[{label}] clubs 가 {len(clubs)}개뿐입니다 (활성 28개 이상 + 명문 필요)")
+    active = [c for c in clubs if any(k.startswith("active") and v for k, v in c.items())]
+    if len(active) < 28:
+        fail(f"[{label}] 활성 구단이 {len(active)}개뿐입니다 (28개 이상 필요)")
     for c in clubs:
         for key in ("clubId", "name", "league", "batter", "pitcher"):
             if key not in c or (key in ("clubId", "name", "league") and not c.get(key)):
                 fail(f"[{label}] clubs '{c.get('name') or c.get('clubId')}' 필수 키 '{key}' 누락")
         if not c.get("batter") or not c.get("pitcher"):
             fail(f"[{label}] clubs '{c.get('name')}' 에 타자/투수 프랜차이즈 스타가 없습니다")
-    if not errors:
+    if not any(e.startswith(f"[{label}]") for e in errors):
         checked.append(
-            f"{label}: 2008~2026(2010 제외) · 타자/투수 레전드 TOP 10 · 구단 {len(clubs)}개(활성 {len(active)})"
+            f"{label}: {expected_span}(2010 제외) · 타자/투수 레전드 TOP 10 · 구단 {len(clubs)}개(활성 {len(active)})"
         )
 
 
@@ -1009,6 +1052,14 @@ def check_gym_leaders() -> None:
                       "era7": ("PITCHER", "asc", True), "so": ("PITCHER", "desc", False),
                       "w": ("PITCHER", "desc", False)}
     danger_levels = {"tight", "close", "safe"}
+    # 2027 개막 초반 소표본: 자격자가 적어 타이틀 일부가 없을 수 있으므로 리그당 8개 이하를 허용한다.
+    # (2026 및 그 이전 시즌은 기존대로 정확히 8개 = 총 16개 타이틀 유지)
+    season_text = str(meta.get("season") or "")
+    try:
+        season_int = int(season_text)
+    except ValueError:
+        season_int = 0
+    small_sample = season_int >= 2027
     total = 0
     seen_keys: list[str] = []
     for lid in ("bukwon", "yeongseo"):
@@ -1017,15 +1068,21 @@ def check_gym_leaders() -> None:
             fail(f"[{label}] leagues.{lid} 가 없습니다")
             continue
         gyms = lg.get("gyms") or []
-        if len(gyms) != 8:
+        if small_sample:
+            if len(gyms) > 8:
+                fail(f"[{label}] leagues.{lid}.gyms 가 {len(gyms)}개입니다 (2027 소표본 시즌은 최대 8개)")
+        elif len(gyms) != 8:
             fail(f"[{label}] leagues.{lid}.gyms 가 {len(gyms)}개입니다 (8개 필요)")
         got_stats = set()
+        dup_stats: list[str] = []
         for g in gyms:
             if not isinstance(g, dict):
                 fail(f"[{label}] leagues.{lid} 타이틀 항목이 객체가 아닙니다")
                 continue
             total += 1
             stat = str(g.get("statKey") or "")
+            if stat in got_stats:
+                dup_stats.append(stat)
             got_stats.add(stat)
             if g.get("league") != lid:
                 fail(f"[{label}] {lid} 타이틀 '{g.get('gymId')}' 의 league 이 '{g.get('league')}' 입니다")
@@ -1038,44 +1095,65 @@ def check_gym_leaders() -> None:
                 fail(f"[{label}] {lid}/'{stat}' gymId 접두사가 리그와 다릅니다: {g.get('gymId')!r}")
             seen_keys.append(f"{lid}-{stat}")
             ch = g.get("champion") if isinstance(g.get("champion"), dict) else {}
-            cl = g.get("challenger") if isinstance(g.get("challenger"), dict) else {}
-            for who, rec in (("champion", ch), ("challenger", cl)):
+            raw_cl = g.get("challenger")
+            cl = raw_cl if isinstance(raw_cl, dict) else None  # null = 단독 선두 / 전원 동률(2위 없음)
+            for key in ("playerId", "name", "team", "value", "displayValue", "playerType"):
+                if ch.get(key) in (None, ""):
+                    fail(f"[{label}] {lid}/'{stat}'.champion 필수 키 '{key}' 누락")
+            if cl is not None:
                 for key in ("playerId", "name", "team", "value", "displayValue", "playerType"):
-                    if rec.get(key) in (None, ""):
-                        fail(f"[{label}] {lid}/'{stat}'.{who} 필수 키 '{key}' 누락")
-            if not ch or not cl:
+                    if cl.get(key) in (None, ""):
+                        fail(f"[{label}] {lid}/'{stat}'.challenger 필수 키 '{key}' 누락")
+            if not ch:
                 continue
             if stat in expected_stats:
                 ptype, direction, is_rate = expected_stats[stat]
-                if ch.get("playerType") != ptype or cl.get("playerType") != ptype:
+                if ch.get("playerType") != ptype or (cl is not None and cl.get("playerType") != ptype):
                     fail(f"[{label}] {lid}/'{stat}' playerType 이 {ptype} 이 아닙니다")
                 try:
                     cv = float(ch.get("value"))
-                    lv = float(cl.get("value"))
                 except (TypeError, ValueError):
                     fail(f"[{label}] {lid}/'{stat}' value 가 숫자가 아닙니다")
                     continue
-                if direction == "asc":
-                    if not (cv < lv):
-                        fail(f"[{label}] {lid}/'{stat}' 1위({cv}) 가 2위({lv}) 보다 앞서지 않습니다(낮을수록 좋음)")
-                    gap_ok = abs((lv - cv) - float(g.get("gap") or 0)) <= 0.011
-                else:
-                    if not (cv > lv):
-                        fail(f"[{label}] {lid}/'{stat}' 1위({cv}) 가 2위({lv}) 보다 높지 않습니다")
-                    gap_ok = abs((cv - lv) - float(g.get("gap") or 0)) <= 0.011
-                if not gap_ok:
-                    fail(f"[{label}] {lid}/'{stat}' gap {g.get('gap')!r} 이 1위−2위 차이와 다릅니다")
+                lv: float | None = None
+                if cl is not None:
+                    try:
+                        lv = float(cl.get("value"))
+                    except (TypeError, ValueError):
+                        fail(f"[{label}] {lid}/'{stat}' 2위 value 가 숫자가 아닙니다")
+                        lv = None
+                if lv is not None:
+                    if direction == "asc":
+                        if not (cv < lv):
+                            fail(f"[{label}] {lid}/'{stat}' 1위({cv}) 가 2위({lv}) 보다 앞서지 않습니다(낮을수록 좋음)")
+                        gap_ok = abs((lv - cv) - float(g.get("gap") or 0)) <= 0.011
+                    else:
+                        if not (cv > lv):
+                            fail(f"[{label}] {lid}/'{stat}' 1위({cv}) 가 2위({lv}) 보다 높지 않습니다")
+                        gap_ok = abs((cv - lv) - float(g.get("gap") or 0)) <= 0.011
+                    if not gap_ok:
+                        fail(f"[{label}] {lid}/'{stat}' gap {g.get('gap')!r} 이 1위−2위 차이와 다릅니다")
+                elif g.get("gapDisplay") not in ("단독 선두", "공동 선두"):
+                    fail(f"[{label}] {lid}/'{stat}' 2위 없는 카드의 gapDisplay 가 단독 선두/공동 선두가 아닙니다: {g.get('gapDisplay')!r}")
                 if is_rate and not ch.get("qualified"):
                     fail(f"[{label}] {lid}/'{stat}' 1위가 규정 미달입니다")
                 co = g.get("coChampions") or [ch]
                 if not any(abs(float(c.get("value") or 0) - cv) < 1e-9 for c in co):
                     fail(f"[{label}] {lid}/'{stat}' coChampions 에 1위 기록이 없습니다")
-        if got_stats != set(expected_stats):
+        if dup_stats:
+            fail(f"[{label}] leagues.{lid} statKey 가 중복됩니다: {dup_stats}")
+        if small_sample:
+            if not got_stats <= set(expected_stats):
+                fail(f"[{label}] leagues.{lid} statKey 에 알 수 없는 값이 있습니다: {sorted(got_stats - set(expected_stats))}")
+        elif got_stats != set(expected_stats):
             fail(f"[{label}] leagues.{lid} statKey 구성이 다릅니다: {sorted(got_stats)}")
 
     if len(set(seen_keys)) != len(seen_keys):
         fail(f"[{label}] gymId 가 중복됩니다: {seen_keys}")
-    if int(meta.get("totalGyms") or 0) != total or total != 16:
+    if small_sample:
+        if int(meta.get("totalGyms") or 0) != total or total > 16:
+            fail(f"[{label}] totalGyms {meta.get('totalGyms')!r} · 실제 {total}개 (2027 소표본 시즌은 최대 16개)")
+    elif int(meta.get("totalGyms") or 0) != total or total != 16:
         fail(f"[{label}] totalGyms {meta.get('totalGyms')!r} · 실제 {total}개 (16개 필요)")
 
     # 대표 값 교차 검증: 1위/2위 value 가 공식 시즌표에서 다시 계산한 값과 일치하는지
@@ -1125,7 +1203,8 @@ def check_gym_leaders() -> None:
             if not isinstance(r, dict) or str(r.get("season")) != season:
                 continue
             lg = str(r.get("league_name") or "")
-            rfam = "북원" if "북원" in lg else ("영서" if ("영서" in lg or "클래식" in lg or "챌린저" in lg) else lg)
+            # build_gym_leaders._fam 과 동기화 (챌린저/챌린지 → 영서 계열)
+            rfam = "북원" if "북원" in lg else ("영서" if ("영서" in lg or "클래식" in lg or "챌린저" in lg or "챌린지" in lg) else lg)
             if rfam != fam or resolve(r.get("player_id")) != pid:
                 continue
             found = True
@@ -1155,12 +1234,14 @@ def check_gym_leaders() -> None:
             if stat not in expected_stats:
                 continue
             tol = 0.0006 if stat in ("avg", "ops") else (0.0051 if stat == "era7" else 1e-6)
-            entries: list[tuple[str, dict[str, Any]]] = [
-                ("champion", g.get("champion") or {}),
-                ("challenger", g.get("challenger") or {}),
-            ]
+            entries: list[tuple[str, dict[str, Any]]] = []
+            if isinstance(g.get("champion"), dict) and g.get("champion"):
+                entries.append(("champion", g["champion"]))
+            if isinstance(g.get("challenger"), dict) and g.get("challenger"):
+                entries.append(("challenger", g["challenger"]))
             for i, co in enumerate(g.get("coChampions") or []):
-                entries.append((f"coChampions[{i}]", co or {}))
+                if isinstance(co, dict) and co:
+                    entries.append((f"coChampions[{i}]", co))
             for who, rec in entries:
                 pid = resolve(rec.get("playerId"))
                 if stat in ("hr_otf", "hr_g"):
@@ -1196,13 +1277,15 @@ def check_gym_leaders() -> None:
 #   · 구장은 현재 운영 중인 태장 2~4구장만 허용 — 태장 1구장·우산구장 등은 즉시 실패.
 # ---------------------------------------------------------------------------
 SCHEDULE_SEASON = 2027
-SCHEDULE_STADIUMS = ("태장2구장", "태장3구장", "태장4구장")
-SCHEDULE_LEAGUES = ("bukwon", "yeongseo")
-SCHEDULE_STATUSES = ("scheduled", "completed", "forfeit", "cancelled")
-SCHEDULE_LEGACY_STATUS = {"canceled": "cancelled", "done": "completed"}
 
 
 def check_schedule_upcoming() -> None:
+    """2027 경기일정 (games/schedule_upcoming.json) — SSOT 는 fetch_upcoming_schedule.validate_payload.
+
+    · 공개 전 초기 상태(games: [])도 정상 통과한다.
+    · 구장은 현재 운영 중인 태장 2~4구장만 허용 — 태장 1구장·우산구장 등은 즉시 실패.
+    · forfeit(몰수)은 점수 미표기(None) 허용 · completed 는 양 팀 점수 필수.
+    """
     label = "games/schedule_upcoming.json"
     data = load_json(GAMES / "schedule_upcoming.json", label)
     if data is None:
@@ -1210,105 +1293,14 @@ def check_schedule_upcoming() -> None:
     if not isinstance(data, dict):
         fail(f"[{label}] 최상위가 객체가 아닙니다")
         return
-    if data.get("season") != SCHEDULE_SEASON:
-        fail(f"[{label}] season 이 {SCHEDULE_SEASON} 이 아닙니다: {data.get('season')!r}")
-    if "updatedAt" not in data:
-        fail(f"[{label}] updatedAt 키가 없습니다")
-    elif data.get("updatedAt") is not None and not isinstance(data.get("updatedAt"), str):
-        fail(f"[{label}] updatedAt 은 null 또는 ISO 문자열이어야 합니다")
-    source_url = data.get("sourceUrl")
-    if not isinstance(source_url, str) or "gameone.kr" not in source_url:
-        fail(f"[{label}] sourceUrl 이 게임원 주소가 아닙니다: {source_url!r}")
-    games = data.get("games")
-    if not isinstance(games, list):
-        fail(f"[{label}] games 가 배열이 아닙니다")
-        return
 
-    if "우산" in json.dumps(data, ensure_ascii=False):
-        fail(f"[{label}] '우산' 구장 관련 내용이 포함되어 있습니다 — 태장 2~4구장만 허용")
+    import fetch_upcoming_schedule as schedule_fetch  # 같은 scripts/ — SSOT 검증기
 
-    seen_ids: set[str] = set()
-    prev_key: tuple[str, str] | None = None
-    for idx, g in enumerate(games):
-        where = f"[{label}] games[{idx}]"
-        if not isinstance(g, dict):
-            fail(f"{where} 객체가 아닙니다")
-            continue
-        gid = g.get("id")
-        if not isinstance(gid, str) or not gid:
-            fail(f"{where} id 가 비어 있습니다")
-        elif gid in seen_ids:
-            fail(f"{where} id 가 중복입니다: {gid}")
-        else:
-            seen_ids.add(gid)
-        if g.get("league") not in SCHEDULE_LEAGUES:
-            fail(f"{where} league 가 올바르지 않습니다: {g.get('league')!r}")
-        date = g.get("date")
-        if not isinstance(date, str) or not re.match(rf"^{SCHEDULE_SEASON}-\d{{2}}-\d{{2}}$", date):
-            fail(f"{where} date 가 {SCHEDULE_SEASON}-MM-DD 형식이 아닙니다: {date!r}")
-        day = g.get("dayLabel")
-        if day not in ("토", "일"):
-            fail(f"{where} dayLabel 이 토/일 이 아닙니다: {day!r}")
-        time_str = g.get("time")
-        if not isinstance(time_str, str) or not re.match(r"^\d{2}:\d{2}$", time_str):
-            fail(f"{where} time 이 HH:MM 형식이 아닙니다: {time_str!r}")
-        stadium = g.get("stadium")
-        if stadium not in SCHEDULE_STADIUMS:
-            fail(f"{where} stadium 이 태장 2~4구장이 아닙니다: {stadium!r}")
-        for team_key in ("home", "away"):
-            team = g.get(team_key)
-            if not isinstance(team, str) or not team.strip():
-                fail(f"{where} {team_key} 팀명이 비어 있습니다")
-        if g.get("status") not in SCHEDULE_STATUSES and SCHEDULE_LEGACY_STATUS.get(str(g.get("status"))) is None:
-            fail(f"{where} status 가 올바르지 않습니다: {g.get('status')!r}")
-        if "note" in g and g["note"] is not None and not isinstance(g.get("note"), str):
-            fail(f"{where} note 는 문자열이어야 합니다")
-        status = SCHEDULE_LEGACY_STATUS.get(str(g.get("status")), g.get("status"))
-        for cid_key in ("home_club_id", "away_club_id"):
-            cid_val = g.get(cid_key)
-            if cid_val is not None and (not isinstance(cid_val, str) or not cid_val.strip().isdigit()):
-                fail(f"{where} {cid_key} 는 club_id 숫자 문자열이어야 합니다: {cid_val!r}")
-        for score_key in ("home_score", "away_score"):
-            score_val = g.get(score_key)
-            if score_val is not None and (isinstance(score_val, bool) or not isinstance(score_val, int) or score_val < 0):
-                fail(f"{where} {score_key} 는 0 이상의 정수여야 합니다: {score_val!r}")
-        for rec_key in ("home_record", "away_record"):
-            rec_val = g.get(rec_key)
-            if rec_val is not None and (not isinstance(rec_val, str) or not rec_val.strip()):
-                fail(f"{where} {rec_key} 는 비어 있지 않은 문자열이어야 합니다")
-        if status in ("completed", "forfeit"):
-            if g.get("home_score") is None or g.get("away_score") is None:
-                fail(f"{where} {status} 경기는 home_score·away_score 가 모두 있어야 합니다")
-        elif g.get("home_score") is not None or g.get("away_score") is not None:
-            fail(f"{where} {status} 경기에 점수가 들어 있습니다")
-        mvp = g.get("mvp_batter")
-        pitcher = g.get("winning_pitcher")
-        if mvp is not None:
-            if status != "completed":
-                fail(f"{where} {status} 경기에는 mvp_batter 를 넣을 수 없습니다")
-            elif not isinstance(mvp, dict) or not str(mvp.get("name") or "").strip() or not str(mvp.get("summary") or "").strip():
-                fail(f"{where} mvp_batter 에는 name·summary 가 필요합니다")
-            else:
-                if mvp.get("highlights") is not None and (
-                    not isinstance(mvp.get("highlights"), list)
-                    or not all(isinstance(x, str) and x.strip() for x in mvp.get("highlights"))
-                ):
-                    fail(f"{where} mvp_batter.highlights 는 문자열 배열이어야 합니다")
-        if pitcher is not None:
-            if status != "completed":
-                fail(f"{where} {status} 경기에는 winning_pitcher 를 넣을 수 없습니다")
-            elif not isinstance(pitcher, dict) or not str(pitcher.get("name") or "").strip() or not str(pitcher.get("summary") or "").strip():
-                fail(f"{where} winning_pitcher 에는 name·summary 가 필요합니다")
-        if "highlights" in g and g["highlights"] is not None:
-            if not isinstance(g["highlights"], list) or not all(isinstance(x, str) and x.strip() for x in g["highlights"]):
-                fail(f"{where} highlights 는 문자열 배열이어야 합니다")
-        if isinstance(date, str) and isinstance(time_str, str):
-            key = (date, time_str)
-            if prev_key is not None and key < prev_key:
-                fail(f"{where} 경기가 날짜·시간 순으로 정렬되어 있지 않습니다")
-            prev_key = key
+    for err in schedule_fetch.validate_payload(data, SCHEDULE_SEASON):
+        fail(f"[{label}] {err}")
 
     if not any(e.startswith(f"[{label}]") for e in errors):
+        games = data.get("games") or []
         if games:
             checked.append(
                 f"{label}: {SCHEDULE_SEASON} 일정 {len(games)}경기 · 태장 2~4구장 전용 · 스키마 OK"

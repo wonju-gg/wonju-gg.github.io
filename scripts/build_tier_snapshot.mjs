@@ -40,6 +40,9 @@ try {
 const entry = `
 import fs from 'node:fs';
 import path from 'node:path';
+// stdout 은 JSON 1개 전용 — 모듈이 console.log 를 써도 stdout 을 오염시키지 않게 stderr 로 돌린다.
+console.log = (...a) => console.error(...a);
+console.info = (...a) => console.error(...a);
 import {
   groupBatterSeasons,
   groupPitcherSeasons,
@@ -56,22 +59,31 @@ import {
 } from ${JSON.stringify(DOMAIN_TS)};
 
 const WEB_DIR = ${JSON.stringify(WEB_DIR)};
-const files = fs.readdirSync(WEB_DIR).filter((f) => /^\\d{4}\\.json$/.test(f)).sort();
+// 2010(공식 시즌표 없는 제외 시즌) 명시 제외 · 그 외 연도별 파일만
+const files = fs.readdirSync(WEB_DIR).filter((f) => /^\\d{4}\\.json$/.test(f) && f !== '2010.json').sort();
 if (files.length === 0) {
   throw new Error('web/seasons/{연도}.json 이 없습니다: ' + WEB_DIR);
 }
 const bRecs = [];
 const pRecs = [];
+const seasonsWithRecords = [];
 for (const f of files) {
   const j = JSON.parse(fs.readFileSync(path.join(WEB_DIR, f), 'utf8'));
-  bRecs.push(...(j.b || []));
-  pRecs.push(...(j.p || []));
+  const b = Array.isArray(j.b) ? j.b : [];
+  const p = Array.isArray(j.p) ? j.p : [];
+  if (b.length + p.length === 0) continue; // 2027 빈 파일이 최신 시즌을 선점하지 않게 건너뛴다
+  seasonsWithRecords.push(f.slice(0, 4));
+  bRecs.push(...b);
+  pRecs.push(...p);
+}
+const latestSeason = seasonsWithRecords.sort().pop();
+if (!latestSeason) {
+  throw new Error('레코드가 있는 시즌 파일이 없습니다: ' + WEB_DIR);
 }
 const batters = groupBatterSeasons(bRecs);
 const pitchers = groupPitcherSeasons(pRecs);
 const baselines = buildBatterBaselines(batters);
 const pitcherBaselines = buildPitcherBaselines(pitchers);
-const latestSeason = files.map((f) => f.slice(0, 4)).sort().pop();
 
 // 랭킹 기본 정렬: 타자 OPS 내림차순 · 투수 ERA(eraSafe) 오름차순 — 랭킹 홈 기본값과 같다.
 function buildRows(players, type, league) {

@@ -38,6 +38,21 @@ jobs:
       - name: Install push dependencies
         run: pip install --no-cache-dir "pywebpush>=1.14,<3" "requests>=2.31,<3"
 
+      - name: Verify required push secrets
+        if: ${{ github.event_name == 'schedule' || github.event.inputs.mode == 'live' }}
+        env:
+          SUPABASE_URL: ${{ secrets.VITE_SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          VAPID_PRIVATE_KEY: ${{ secrets.VAPID_PRIVATE_KEY }}
+          VAPID_SUBJECT: ${{ secrets.VAPID_SUBJECT }}
+        run: |
+          for v in SUPABASE_URL SUPABASE_SERVICE_ROLE_KEY VAPID_PRIVATE_KEY VAPID_SUBJECT; do
+            if [ -z "${!v}" ]; then
+              echo "::error::필수 Web Push 시크릿($v)이 비어 있습니다 (비시즌에도 사전 차단)."
+              exit 1
+            fi
+          done
+
       - name: Run Web Push
         env:
           SUPABASE_URL: ${{ secrets.VITE_SUPABASE_URL }}

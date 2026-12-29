@@ -513,16 +513,16 @@ export default function MyTeamsModal({
           {kakaoInApp && (
             <div
               data-testid="my-teams-kakao-notice"
-              className="rounded-xl bg-card-2/80 border border-gold/30 px-3 py-2.5 flex items-center gap-2"
+              className="rounded-xl bg-card-2/80 border border-gold/30 px-3 py-2.5 flex flex-col sm:flex-row sm:items-center gap-2"
             >
-              <p className="min-w-0 flex-1 text-[11px] leading-snug text-amber-200">
+              <p className="min-w-0 flex-1 text-[11.5px] leading-snug text-amber-200">
                 카톡 안에서는 알림(Web Push) 구독이 막혀요. 외부 브라우저에서 열어야 알림을 켤 수 있어요.
               </p>
               <button
                 type="button"
                 onClick={() => openInExternalBrowser()}
                 data-testid="kakao-external-open-myteams"
-                className="shrink-0 inline-flex items-center h-9 px-2.5 rounded-lg bg-gold text-[#0b1120] text-[11px] font-extrabold whitespace-nowrap transition-colors hover:bg-gold-soft active:scale-[0.98] motion-reduce:active:scale-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gold/70"
+                className="shrink-0 w-full sm:w-auto inline-flex items-center justify-center min-h-[40px] sm:h-9 px-3 rounded-lg bg-gold text-[#0b1120] text-[12px] sm:text-[11px] font-extrabold whitespace-nowrap touch-manipulation transition-colors hover:bg-gold-soft active:scale-[0.98] motion-reduce:active:scale-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gold/70"
               >
                 외부 브라우저(Chrome/Safari)로 열기
               </button>

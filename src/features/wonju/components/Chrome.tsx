@@ -952,10 +952,18 @@ export function TopListCard({
                     : 'gg-row'
                 }
               >
-                <button
-                  type="button"
+                <div
+                  role="button"
+                  tabIndex={0}
                   onClick={() => setPreviewIndex(idx)}
-                  className="w-full flex items-center gap-2 px-2 sm:px-3 py-2.5 rounded-md hover:bg-white/[0.04] transition-colors text-left cursor-pointer"
+                  onKeyDown={(e) => {
+                    if (e.target !== e.currentTarget) return;
+                    if (e.key === 'Enter' || e.key === ' ') {
+                      e.preventDefault();
+                      setPreviewIndex(idx);
+                    }
+                  }}
+                  className="w-full flex items-center gap-2 px-2 sm:px-3 py-2.5 rounded-md hover:bg-white/[0.04] transition-colors text-left cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gold/60"
                 >
                   <RankNumber rank={idx + 1} />
                   <PlayerAvatar player={row.player} />
@@ -987,7 +995,7 @@ export function TopListCard({
                       </span>
                     )}
                   </div>
-                </button>
+                </div>
               </li>
             ))}
           </ul>

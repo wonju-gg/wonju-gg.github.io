@@ -38,10 +38,34 @@ export function ShareCardPreviewModal({
 
   useEffect(() => {
     if (!card) return;
+    const focusablesOf = (el: HTMLElement) =>
+      Array.from(
+        el.querySelectorAll<HTMLElement>(
+          'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
+        )
+      ).filter((node) => node.offsetParent !== null);
+
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         if (captureOnly) setCaptureOnly(false);
         else onClose();
+        return;
+      }
+      if (e.key === 'Tab' && panelRef.current) {
+        const nodes = focusablesOf(panelRef.current);
+        if (nodes.length === 0) return;
+        const first = nodes[0];
+        const last = nodes[nodes.length - 1];
+        const active = document.activeElement;
+        if (e.shiftKey) {
+          if (active === first || active === panelRef.current) {
+            e.preventDefault();
+            last.focus();
+          }
+        } else if (active === last) {
+          e.preventDefault();
+          first.focus();
+        }
       }
     };
     window.addEventListener('keydown', onKey);

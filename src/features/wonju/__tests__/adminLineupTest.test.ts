@@ -1318,7 +1318,7 @@ describe('MemberJoinModal — 큰 글씨 팀원 등록 · ?join= 없으면 미�
     expect(comp).not.toContain('fetch(');
     expect(comp).not.toContain('supabase');
     const app = readFileSync('src/wonju.tsx', 'utf8');
-    expect(app).toContain("import MemberJoinModal from './features/wonju/components/MemberJoinModal';");
+    expect(app).toContain("lazy(() => import('./features/wonju/components/MemberJoinModal'))");
     expect(app).toContain('parseJoinCode(window.location.search)');
     expect(app).toContain('{joinCode && (');
     expect(app).toContain("writeQueryParam('join', null)");

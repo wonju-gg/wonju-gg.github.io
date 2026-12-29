@@ -44,16 +44,43 @@ create or replace function public.push_sub_upsert(
 ) returns void
 language plpgsql
 security definer
-set search_path = public
+set search_path = public, pg_temp
 as $$
 declare
   v_teams text[];
+  v_host text;
+  v_exists boolean;
 begin
-  if p_endpoint is null or length(p_endpoint) < 20 or length(p_endpoint) > 1000 then
+  if p_endpoint is null or length(p_endpoint) < 20 or length(p_endpoint) > 1000 or p_endpoint ~ '\s' then
     raise exception 'invalid endpoint';
+  end if;
+  -- https:// 스킴 + 알려진 Web Push 호스트 화이트리스트 (SSRF · VAPID sub 유출 · DoS 방지)
+  if p_endpoint !~* '^https://[^/?#@:\s]+(/|$)' then
+    raise exception 'invalid endpoint scheme';
+  end if;
+  v_host := lower(regexp_replace(p_endpoint, '^https://([^/?#]+).*$', '\1'));
+  if not (
+    v_host in (
+      'fcm.googleapis.com',
+      'android.googleapis.com',
+      'updates.push.services.mozilla.com',
+      'push.services.mozilla.com'
+    )
+    or v_host like '%.push.apple.com'
+    or v_host like '%.notify.windows.com'
+    or v_host like '%.push.services.mozilla.com'
+    or v_host like '%.push.samsungosp.com'
+  ) then
+    raise exception 'disallowed push host';
   end if;
   if p_p256dh is null or p_auth is null or length(p_p256dh) > 300 or length(p_auth) > 300 then
     raise exception 'invalid keys';
+  end if;
+
+  -- 신규 구독 행 상한 (무료 플랜 스토리지 · CI 발송 타임아웃 DoS 방지)
+  select exists(select 1 from public.push_subscriptions where endpoint = p_endpoint) into v_exists;
+  if not v_exists and (select count(*) from public.push_subscriptions) >= 5000 then
+    raise exception 'subscription limit reached';
   end if;
 
   select coalesce(array_agg(left(t, 40)), '{}'::text[])
@@ -79,7 +106,7 @@ create or replace function public.push_sub_delete(p_endpoint text)
 returns void
 language plpgsql
 security definer
-set search_path = public
+set search_path = public, pg_temp
 as $$
 begin
   if p_endpoint is null or length(p_endpoint) > 1000 then
@@ -225,7 +252,7 @@ Python 으로 발급하려면: `python3 -c "from py_vapid import Vapid01; v=Vapi
 |---|---|---|
 | GitHub → Settings → Secrets and variables → **Actions** | `VAPID_PUBLIC_KEY` | 공개키 |
 | GitHub → Settings → Secrets and variables → **Actions** | `VAPID_PRIVATE_KEY` | 비밀키 |
-| GitHub → Settings → Secrets and variables → **Actions** | `VAPID_SUBJECT` | `mailto:관리자이메일` 또는 `https://wonju-gg.github.io/` |
+| GitHub → Settings → Secrets and variables → **Actions** | `VAPID_SUBJECT` | `https://wonju-gg.github.io/` (권장 · 개인 이메일 대신 사이트 URL 사용) |
 | GitHub Actions `deploy.yml` **Build** 단계 `env:` (아래 1줄 추가) | `VITE_VAPID_PUBLIC_KEY` | `${{ secrets.VAPID_PUBLIC_KEY }}` |
 
 `deploy.yml` 의 Build 단계는 이렇게 됩니다(기존 2줄 아래에 1줄만 추가):

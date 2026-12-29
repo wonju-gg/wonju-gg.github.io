@@ -1293,8 +1293,8 @@ export function CrossMatchupPanel({ batter, pitcher, period, mlInsights, onOpenP
 
       {/* 타자 출루 vs 투수 아웃 승률 바 */}
       <div className="space-y-1.5">
-        <div className="flex items-center justify-between text-xs font-bold">
-          <span className="text-brand-soft">
+        <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1 text-[11.5px] sm:text-xs font-bold leading-snug">
+          <span className="text-brand-soft min-w-0">
             {onOpenPlayer ? (
               <button
                 type="button"
@@ -1307,9 +1307,9 @@ export function CrossMatchupPanel({ batter, pitcher, period, mlInsights, onOpenP
             ) : (
               batter.name
             )}{' '}
-            출루(안타+볼넷·사구) <span className="font-mono text-sm font-black">{onBasePct}%</span>
+            출루<span className="hidden sm:inline">(안타+볼넷·사구)</span> <span className="font-mono text-sm font-black tabular-nums">{onBasePct}%</span>
           </span>
-          <span className="text-rose-400">
+          <span className="text-rose-400 min-w-0 ml-auto text-right">
             {onOpenPlayer ? (
               <button
                 type="button"
@@ -1322,7 +1322,7 @@ export function CrossMatchupPanel({ batter, pitcher, period, mlInsights, onOpenP
             ) : (
               pitcher.name
             )}{' '}
-            아웃 처리(삼진+범타) <span className="font-mono text-sm font-black">{outPct}%</span>
+            아웃<span className="hidden sm:inline"> 처리(삼진+범타)</span> <span className="font-mono text-sm font-black tabular-nums">{outPct}%</span>
           </span>
         </div>
         <div className="h-3.5 w-full rounded-full overflow-hidden flex bg-canvas border border-line/70">
@@ -1418,21 +1418,21 @@ export function CrossMatchupPanel({ batter, pitcher, period, mlInsights, onOpenP
             </div>
           </div>
 
-          <div className="grid grid-cols-4 gap-2 text-center">
-            <div className="bg-card-2 rounded-lg p-2.5">
-              <p className="text-[11px] text-ink-3">안타</p>
+          <div className="grid grid-cols-4 gap-1.5 sm:gap-2 text-center">
+            <div className="bg-card-2 rounded-lg px-1.5 py-2 sm:p-2.5 min-w-0">
+              <p className="text-[10.5px] sm:text-[11px] text-ink-3 whitespace-nowrap">안타</p>
               <p className="text-sm font-black font-mono text-white tabular-nums">{sim.proj100.hits.toFixed(1)}</p>
             </div>
-            <div className="bg-card-2 rounded-lg p-2.5">
-              <p className="text-[11px] text-ink-3">홈런</p>
+            <div className="bg-card-2 rounded-lg px-1.5 py-2 sm:p-2.5 min-w-0">
+              <p className="text-[10.5px] sm:text-[11px] text-ink-3 whitespace-nowrap">홈런</p>
               <p className="text-sm font-black font-mono text-rose-300 tabular-nums">{sim.proj100.hr.toFixed(1)}</p>
             </div>
-            <div className="bg-card-2 rounded-lg p-2.5">
-              <p className="text-[11px] text-ink-3">볼넷·사구</p>
+            <div className="bg-card-2 rounded-lg px-1.5 py-2 sm:p-2.5 min-w-0">
+              <p className="text-[10.5px] sm:text-[11px] text-ink-3 whitespace-nowrap">볼넷·사구</p>
               <p className="text-sm font-black font-mono text-emerald-300 tabular-nums">{sim.proj100.bb.toFixed(1)}</p>
             </div>
-            <div className="bg-card-2 rounded-lg p-2.5">
-              <p className="text-[11px] text-ink-3">삼진</p>
+            <div className="bg-card-2 rounded-lg px-1.5 py-2 sm:p-2.5 min-w-0">
+              <p className="text-[10.5px] sm:text-[11px] text-ink-3 whitespace-nowrap">삼진</p>
               <p className="text-sm font-black font-mono text-amber-300 tabular-nums">{sim.proj100.so.toFixed(1)}</p>
             </div>
           </div>

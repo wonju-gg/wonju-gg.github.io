@@ -16,6 +16,7 @@ import {
   getMyTeams,
   isMyTeamGame,
   pickNextGameForTeam,
+  sameTeam,
   useMyTeams
 } from '../myTeams';
 import {
@@ -325,7 +326,11 @@ export default function ScheduleView({ onOpenMyTeams }: { onOpenMyTeams?: () => 
                               data-testid={`schedule-my-team-dugout-${team.clubId || team.name}`}
                               className="inline-flex items-center px-1.5 py-0.5 rounded-md bg-white/[0.05] ring-1 ring-white/10 text-[10px] font-extrabold text-slate-200 leading-none whitespace-nowrap"
                             >
-                              {dugoutLabel(nextGame.home === team.name ? 'home' : 'away')}
+                              {dugoutLabel(
+                                sameTeam(team, { clubId: nextGame.homeClubId ?? '', name: nextGame.home })
+                                  ? 'home'
+                                  : 'away'
+                              )}
                             </span>
                           )}
                         </div>
@@ -344,7 +349,9 @@ export default function ScheduleView({ onOpenMyTeams }: { onOpenMyTeams?: () => 
                               <span className="flex items-center gap-1.5 min-w-0 flex-1 justify-end">
                                 <span
                                   className={`min-w-0 text-right text-[15px] sm:text-lg font-black leading-snug break-words ${
-                                    nextGame.home === team.name ? 'text-gold-soft' : 'text-white'
+                                    sameTeam(team, { clubId: nextGame.homeClubId ?? '', name: nextGame.home })
+                                      ? 'text-gold-soft'
+                                      : 'text-white'
                                   }`}
                                 >
                                   {nextGame.home}
@@ -366,7 +373,9 @@ export default function ScheduleView({ onOpenMyTeams }: { onOpenMyTeams?: () => 
                                 />
                                 <span
                                   className={`min-w-0 text-left text-[15px] sm:text-lg font-black leading-snug break-words ${
-                                    nextGame.away === team.name ? 'text-gold-soft' : 'text-white'
+                                    sameTeam(team, { clubId: nextGame.awayClubId ?? '', name: nextGame.away })
+                                      ? 'text-gold-soft'
+                                      : 'text-white'
                                   }`}
                                 >
                                   {nextGame.away}

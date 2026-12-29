@@ -1408,14 +1408,14 @@ export default function TeamView({
                         )}
                         {(champs.length > 0 || runners.length > 0) && (
                           <div
-                            className="flex min-h-[44px] items-center justify-between gap-1.5 rounded-lg bg-amber-400/15 border border-amber-400/40 px-2.5 py-1.5"
+                            className="flex min-h-[44px] min-w-0 flex-wrap items-center justify-between gap-x-1.5 gap-y-0.5 rounded-lg bg-amber-400/15 border border-amber-400/40 px-2 sm:px-2.5 py-1.5"
                             title={
                               (champs.length ? `우승: ${champs.map((c: any) => `${c.season} ${c.label}`).join(', ')}` : '') +
                               (runners.length ? ` / 준우승: ${runners.map((c: any) => `${c.season} ${c.label}`).join(', ')}` : '')
                             }
                           >
                             <span className="text-[10.5px] font-bold text-amber-100/85 whitespace-nowrap">🏆 우승·준우승</span>
-                            <span className="font-mono font-black text-amber-100 tabular-nums whitespace-nowrap">
+                            <span className="font-mono text-xs sm:text-sm font-black text-amber-100 tabular-nums whitespace-nowrap ml-auto">
                               {champs.length}회 · {runners.length}회
                             </span>
                           </div>

@@ -31,6 +31,7 @@ import sys
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
+from urllib.parse import urlparse
 
 KST = timezone(timedelta(hours=9))
 ROOT = Path(__file__).resolve().parent.parent
@@ -42,6 +43,43 @@ SCHEDULE_URL = f"{SITE_URL}?view=schedule"
 # 시즌 중(3~12월) · 비시즌(1~2월)
 SEASON_MONTHS = range(3, 13)
 NO_TEAM_NAME = "내 팀"
+
+# Web Push 표준 푸시 서비스 호스트 화이트리스트 (SSRF · VAPID sub 유출 · tarpit DoS 방지)
+ALLOWED_PUSH_EXACT_HOSTS = frozenset({
+    "fcm.googleapis.com",
+    "android.googleapis.com",
+    "updates.push.services.mozilla.com",
+    "push.services.mozilla.com",
+})
+ALLOWED_PUSH_HOST_SUFFIXES = (
+    ".push.apple.com",
+    ".notify.windows.com",
+    ".push.services.mozilla.com",
+    ".push.samsungosp.com",
+)
+
+
+def is_allowed_push_endpoint(endpoint: str) -> bool:
+    """https:// 스킴 + 알려진 브라우저 Web Push 호스트만 허용한다."""
+    ep = str(endpoint or "").strip()
+    if len(ep) < 20 or len(ep) > 1000 or any(ch.isspace() for ch in ep):
+        return False
+    try:
+        parsed = urlparse(ep)
+    except ValueError:
+        return False
+    if parsed.scheme.lower() != "https":
+        return False
+    if parsed.username is not None or parsed.password is not None:
+        return False
+    if parsed.port not in (None, 443):
+        return False
+    host = (parsed.hostname or "").lower().rstrip(".")
+    if not host:
+        return False
+    if host in ALLOWED_PUSH_EXACT_HOSTS:
+        return True
+    return any(host.endswith(suffix) and len(host) > len(suffix) for suffix in ALLOWED_PUSH_HOST_SUFFIXES)
 
 STADIUM_LABEL = {
     "태장2구장": "태장 2구장",
@@ -383,11 +421,11 @@ def delete_stale(endpoint: str, base_url: str, service_key: str) -> bool:
         )
         status = getattr(res, "status_code", 200)
         if isinstance(status, int) and status >= 400:
-            print(f"  · 만료 구독 삭제 실패(HTTP {status}): {endpoint[:48]}…", file=sys.stderr)
+            print(f"  · 만료 구독 삭제 실패(HTTP {status})", file=sys.stderr)
             return False
         return True
     except Exception as exc:  # noqa: BLE001
-        print(f"  · 만료 구독 삭제 오류: {exc}", file=sys.stderr)
+        print(f"  · 만료 구독 삭제 오류({type(exc).__name__})", file=sys.stderr)
         return False
 
 
@@ -412,6 +450,11 @@ def send_one(
     topic: str | None = None,
 ) -> str:
     """pywebpush 로 1건 발송 — 3상태 반환: 'ok' | 'expired'(404/410 만료) | 'error'(그 외 실패)."""
+    endpoint = str((subscription_info or {}).get("endpoint") or "")
+    if not is_allowed_push_endpoint(endpoint):
+        print("  · 허용되지 않은 푸시 endpoint 차단", file=sys.stderr)
+        return "error"
+
     from pywebpush import WebPushException, webpush
 
     headers = {"Topic": topic[:32]} if topic else None
@@ -430,10 +473,11 @@ def send_one(
         status = getattr(getattr(exc, "response", None), "status_code", None)
         if status in (404, 410):
             return "expired"
-        print(f"  · 발송 실패({status}): {exc}", file=sys.stderr)
+        # 공개 GitHub Actions 로그에 구독자 endpoint URL 이 노출되지 않도록 상태 코드·예외 클래스만 기록
+        print(f"  · 발송 실패(HTTP {status}, {type(exc).__name__})", file=sys.stderr)
         return "error"
     except Exception as exc:  # noqa: BLE001
-        print(f"  · 발송 오류: {exc}", file=sys.stderr)
+        print(f"  · 발송 오류({type(exc).__name__})", file=sys.stderr)
         return "error"
 
 
@@ -451,7 +495,7 @@ def ping_supabase(base_url: str, service_key: str) -> bool:
         print(f"[ping] 비시즌 Supabase 핑 — HTTP {getattr(res, 'status_code', '?')} (실패해도 무시)")
         return True
     except Exception as exc:  # noqa: BLE001
-        print(f"[ping] 비시즌 Supabase 핑 실패(무시): {exc}", file=sys.stderr)
+        print(f"[ping] 비시즌 Supabase 핑 실패(무시, {type(exc).__name__})", file=sys.stderr)
         return False
 
 
@@ -532,6 +576,9 @@ def main(argv: list[str] | None = None) -> int:
         auth = str(row.get("auth") or "")
         team_ids = row.get("team_ids") or []
         if not endpoint or not p256dh or not auth or not isinstance(team_ids, list):
+            skipped += 1
+            continue
+        if not is_allowed_push_endpoint(endpoint):
             skipped += 1
             continue
         tids = [str(t).strip() for t in team_ids if str(t or "").strip()]

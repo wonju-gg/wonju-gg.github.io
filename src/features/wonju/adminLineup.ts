@@ -1,6 +1,6 @@
 // ============================================================================
 // 관리자 전용 오더지(테스트) — 순수 로직 (React 없음 · 네트워크 없음 · 푸시 없음)
-//   · 원영식(관리자)만 테스트용으로 쓰는 1~9번 타순 · 선발 투수 초간단 배치 도구.
+//   · 관리자 전용 테스트용 1~9번 타순 · 선발 투수 초간단 배치 도구.
 //   · 테스트 데이터는 브라우저 localStorage(wgg_lineup_draft_v1)에만 저장한다.
 //     DB 스키마·public/data·push 워크플로는 건드리지 않는다.
 //   · 화면 노출은 반드시 관리자 세션이 확인된 상태에서만(isAdminLineupVisible).
@@ -18,7 +18,7 @@ import {
 export const ADMIN_LINEUP_STORAGE_KEY = 'wgg_lineup_draft_v1';
 export const LINEUP_SPOT_COUNT = 9;
 export const LINEUP_DEFAULT_TEAM = 'WOLVES';
-export const LINEUP_DEFAULT_PREVIEW_PLAYER = '원영식';
+export const LINEUP_DEFAULT_PREVIEW_PLAYER = '';
 
 /** 포지션 칩 — 투수(P) + 수비 8 + 지명타자(DH) */
 export const LINEUP_POSITIONS = ['P', 'C', '1B', '2B', '3B', 'SS', 'LF', 'CF', 'RF', 'DH'] as const;

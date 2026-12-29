@@ -536,7 +536,9 @@ export function ProfileHeroCard({
                 </span>
               </div>
               <p className="text-2xl sm:text-[26px] font-bold font-mono text-white mt-0.5 sm:mt-1 tabular-nums leading-none">
-                {profileData.activeStats.era.toFixed(2)}
+                {profileData.activeStats.eraSafe != null
+                  ? profileData.activeStats.eraSafe.toFixed(2)
+                  : "—"}
               </p>
             </div>
             <div className="bg-card-2/70 border border-line/70 rounded-xl px-2.5 py-2 sm:p-4 min-w-0">
@@ -553,7 +555,9 @@ export function ProfileHeroCard({
                 </span>
               </div>
               <p className="text-2xl sm:text-[26px] font-bold font-mono text-white mt-0.5 sm:mt-1 tabular-nums leading-none">
-                {profileData.activeStats.whip.toFixed(2)}
+                {profileData.activeStats.whipSafe != null
+                  ? profileData.activeStats.whipSafe.toFixed(2)
+                  : "—"}
               </p>
             </div>
             <div className="bg-card-2/70 border border-line/70 rounded-xl px-2.5 py-2 sm:p-4 min-w-0">

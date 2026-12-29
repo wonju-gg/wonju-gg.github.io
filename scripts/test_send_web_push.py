@@ -50,7 +50,7 @@ def bukwon_game() -> dict:
 
 def sub(endpoint: str, team_ids) -> dict:
     return {
-        "endpoint": f"https://push.example/{endpoint}",
+        "endpoint": f"https://fcm.googleapis.com/fcm/send/{endpoint}",
         "p256dh": "p256dh-key",
         "auth": "auth-key",
         "team_ids": team_ids,
@@ -342,7 +342,7 @@ class SeasonNoGameNotificationTest(unittest.TestCase):
             code = push.main(["--friday", "2027-03-12"])
         out = buf.getvalue()
         self.assertEqual(code, 0)
-        self.assertEqual(deleted, ["https://push.example/gone"])
+        self.assertEqual(deleted, ["https://fcm.googleapis.com/fcm/send/gone"])
         self.assertIn("만료 삭제 1건", out)
         self.assertIn("발송 완료: 1건", out)
         self.assertIn("대상 아님/만료 정리: 0건", out)
@@ -382,7 +382,7 @@ class SeasonNoGameNotificationTest(unittest.TestCase):
             mod.webpush = fake_webpush
             return mod
 
-        info = {"endpoint": "https://push.example/x", "keys": {"p256dh": "k", "auth": "a"}}
+        info = {"endpoint": "https://fcm.googleapis.com/fcm/send/x", "keys": {"p256dh": "k", "auth": "a"}}
         payload = {"title": "t", "body": "b"}
         cases = [(410, "expired"), (404, "expired"), (500, "error"), (429, "error"), (None, "error"), ("ok", "ok")]
         for status_code, expected in cases:
@@ -440,7 +440,7 @@ class SeasonNoGameNotificationTest(unittest.TestCase):
         ), mock.patch.object(push, "env", mock.Mock(side_effect=lambda name: f"test-{name}")), contextlib.redirect_stdout(out):
             code = push.main(["--friday", "2027-03-12"])
         self.assertEqual(code, 0)
-        self.assertEqual(deleted, ["https://push.example/gone"])
+        self.assertEqual(deleted, ["https://fcm.googleapis.com/fcm/send/gone"])
         self.assertIn("발송 실패 1건", out.getvalue())
         self.assertIn("만료 삭제 1건", out.getvalue())
 
@@ -652,6 +652,47 @@ class HardeningTest(unittest.TestCase):
             ok = push.ping_supabase("https://x.supabase.co", "key")
         self.assertFalse(ok)
         self.assertIn("무시", err.getvalue())
+
+    def test_is_allowed_push_endpoint_blocks_ssrf_and_allows_standard_hosts(self):
+        allowed = [
+            "https://fcm.googleapis.com/fcm/send/abc1234567890",
+            "https://android.googleapis.com/gcm/send/abc1234567890",
+            "https://updates.push.services.mozilla.com/wpush/v2/abc123",
+            "https://web.push.apple.com/QABCD1234567890",
+            "https://wns2-sg2p.notify.windows.com/w/?token=abc123",
+        ]
+        for ep in allowed:
+            with self.subTest(allowed=ep):
+                self.assertTrue(push.is_allowed_push_endpoint(ep))
+
+        blocked = [
+            "",
+            "http://fcm.googleapis.com/fcm/send/abc1234567890",
+            "https://attacker.example/steal-vapid-sub",
+            "https://fcm.googleapis.com.evil.com/fcm/send/abc123",
+            "https://127.0.0.1/internal",
+            "https://169.254.169.254/latest/meta-data/",
+            "https://user:pass@fcm.googleapis.com/fcm/send/abc",
+            "https://fcm.googleapis.com:8443/fcm/send/abc123456",
+            "https://push.apple.com/no-subdomain-dot",
+        ]
+        for ep in blocked:
+            with self.subTest(blocked=ep):
+                self.assertFalse(push.is_allowed_push_endpoint(ep))
+
+    def test_main_skips_disallowed_endpoints_without_calling_send_one(self):
+        bad_row = {
+            "endpoint": "https://attacker.example/tarpit-endpoint",
+            "p256dh": "k",
+            "auth": "a",
+            "team_ids": ["3085"],
+        }
+        good_row = sub("good1", ["3085"])
+        code, payloads, out, _, _ = run_main(["--friday", "2027-03-12"], [], [bad_row, good_row])
+        self.assertEqual(code, 0)
+        self.assertEqual(len(payloads), 1)
+        self.assertIn("일정 알림 발송 완료: 1건", out)
+        self.assertIn("대상 아님/만료 정리: 1건", out)
 
 
 if __name__ == "__main__":

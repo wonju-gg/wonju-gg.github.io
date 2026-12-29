@@ -89,7 +89,7 @@ create or replace function public.feedback_ratelimit()
 returns trigger
 language plpgsql
 security definer
-set search_path = public
+set search_path = public, pg_temp
 as $$
 begin
   if (select count(*) from public.feedback
@@ -151,7 +151,7 @@ Supabase 왼쪽 **Project Settings → API** (또는 **Data API**)에서 두 값
 
 ## 3단계 — 로컬 `.env.local` (선택: 로컬 빌드 확인용)
 
-저장소 루트(`/workspace/wonju-gg-repo/.env.local`)에 아래 두 줄을 넣습니다.
+저장소 루트(`<저장소-루트>/.env.local`)에 아래 두 줄을 넣습니다.
 (`*.local` 은 `.gitignore`에 있어 커밋되지 않습니다.)
 
 ```bash
@@ -188,7 +188,7 @@ VITE_SUPABASE_ANON_KEY=eyJhbGci...
 ## 5단계 — 다시 배포하고 확인
 
 ```bash
-cd /workspace/wonju-gg-repo
+cd <저장소-루트>
 npm run build        # check_data_integrity.py && tsc --noEmit && vite build
 git push origin main # GitHub Actions 가 GitHub Pages 로 자동 배포
 ```
@@ -427,7 +427,7 @@ create or replace function public.analytics_events_guard()
 returns trigger
 language plpgsql
 security definer
-set search_path = public
+set search_path = public, pg_temp
 as $$
 begin
   if (select count(*) from public.analytics_events

@@ -3,7 +3,8 @@ import { CalendarDays, ChevronRight, Star } from 'lucide-react';
 import {
   MY_TEAMS_MAX,
   pickNextGameForTeam,
-  pickTeamSeasonStats
+  pickTeamSeasonStats,
+  sameTeam
 } from '../myTeams';
 import { useMyTeams } from '../myTeams';
 import { buildEffectiveNotifyMap, describeAlertSummary, useTeamNotifyMap } from '../myTeamNotify';
@@ -136,9 +137,12 @@ export default function MyTeamsHomeSection({
               : null;
           const pctText =
             stat && stat.winPct != null ? `승률 ${stat.winPct.toFixed(3).replace(/^0/, '')}` : null;
+          const isHomeGame = nextGame
+            ? sameTeam(team, { clubId: nextGame.homeClubId ?? '', name: nextGame.home })
+            : false;
           const nextLine = nextGame
             ? `${formatScheduleDateKo(nextGame.date, nextGame.dayLabel)} ${nextGame.time} · ${
-                nextGame.home === team.name ? 'vs ' + nextGame.away : '@ ' + nextGame.home
+                isHomeGame ? 'vs ' + nextGame.away : '@ ' + nextGame.home
               } · ${stadiumLabel(nextGame.stadium)}`
             : '2027 개막 대기';
 

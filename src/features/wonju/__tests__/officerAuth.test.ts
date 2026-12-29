@@ -1374,7 +1374,7 @@ describe('OfficerApplyModal — 감독·단장·총무 권한 신청 모달', ()
     expect(lb).toContain('onOpenOfficerApply={onOpenOfficerApply}');
 
     const app = readFileSync('src/wonju.tsx', 'utf8');
-    expect(app).toContain("import OfficerApplyModal from './features/wonju/components/OfficerApplyModal';");
+    expect(app).toContain("lazy(() => import('./features/wonju/components/OfficerApplyModal'))");
     expect(app).toContain('parseApplyParam(window.location.search)');
     expect(app).toContain('writeQueryParam(\'apply\', null)');
     expect(app).toContain('consumeKakaoCallback(INITIAL_AUTH_HASH)');
@@ -1504,11 +1504,20 @@ describe('submitOfficerApplication — push_subscription 본문 포함/생략', 
     }
   });
 
-  it('normalizePushSubscription — endpoint 문자열이 있는 객체만 통과', () => {
+  it('normalizePushSubscription — https:// 허용 Web Push 호스트만 통과 · 임의/비암호화 호스트는 null', () => {
     expect(normalizePushSubscription(PUSH_SUB_FIXTURE)).toEqual(PUSH_SUB_FIXTURE);
-    expect(normalizePushSubscription({ endpoint: '  https://push.example/abc  ' })).toEqual({
-      endpoint: '  https://push.example/abc  '
+    expect(
+      normalizePushSubscription({ endpoint: '  https://web.push.apple.com/QABCD1234567890  ' })
+    ).toEqual({
+      endpoint: '  https://web.push.apple.com/QABCD1234567890  '
     });
+    expect(normalizePushSubscription({ endpoint: 'https://attacker.example/steal' })).toBeNull();
+    expect(
+      normalizePushSubscription({ endpoint: 'http://fcm.googleapis.com/fcm/send/insecure' })
+    ).toBeNull();
+    expect(
+      normalizePushSubscription({ endpoint: 'https://fcm.googleapis.com.evil.com/fcm/send/x' })
+    ).toBeNull();
     expect(normalizePushSubscription(null)).toBeNull();
     expect(normalizePushSubscription(undefined)).toBeNull();
     expect(normalizePushSubscription([])).toBeNull();

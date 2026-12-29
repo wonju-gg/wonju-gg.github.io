@@ -10,8 +10,6 @@ import InstallAppPrompt, { FooterInstallButton } from './features/wonju/componen
 import { ViewSkeleton } from './features/wonju/components/Skeleton';
 import { BaseballSpinner } from './features/wonju/components/BaseballSpinner';
 import MyTeamsModal from './features/wonju/components/MyTeamsModal';
-import MemberJoinModal from './features/wonju/components/MemberJoinModal';
-import OfficerApplyModal from './features/wonju/components/OfficerApplyModal';
 import { useMyTeams } from './features/wonju/myTeams';
 import { buildRosterTeams, parseJoinCode } from './features/wonju/adminLineup';
 import {
@@ -34,6 +32,8 @@ function initialOfficerApplyOpen(): boolean {
   }
 }
 
+const OfficerApplyModal = lazy(() => import('./features/wonju/components/OfficerApplyModal'));
+const MemberJoinModal = lazy(() => import('./features/wonju/components/MemberJoinModal'));
 const LeaderboardView = lazy(() => import('./features/wonju/components/LeaderboardView'));
 const RecordsView = lazy(() => import('./features/wonju/components/RecordsView'));
 const GoldGloveView = lazy(() => import('./features/wonju/components/GoldGloveView'));
@@ -530,13 +530,19 @@ export default function App() {
       <GlossaryModal open={showGlossary} onClose={() => setShowGlossary(false)} />
       <TierGuideModal open={showTierGuide} onClose={() => setShowTierGuide(false)} position={positionTab} />
       <MyTeamsModal open={myTeamsModalOpen} onClose={closeMyTeams} onOpenOfficerApply={openOfficerApply} />
-      <OfficerApplyModal
-        open={officerApplyOpen}
-        teams={feedbackRosters}
-        onClose={closeOfficerApply}
-      />
+      {officerApplyOpen && (
+        <Suspense fallback={null}>
+          <OfficerApplyModal
+            open={officerApplyOpen}
+            teams={feedbackRosters}
+            onClose={closeOfficerApply}
+          />
+        </Suspense>
+      )}
       {joinCode && (
-        <MemberJoinModal open code={joinCode} rosters={feedbackRosters} onClose={closeJoinModal} />
+        <Suspense fallback={null}>
+          <MemberJoinModal open code={joinCode} rosters={feedbackRosters} onClose={closeJoinModal} />
+        </Suspense>
       )}
       <InstallAppPrompt />
       <FeedbackFab rosters={feedbackRosters} />

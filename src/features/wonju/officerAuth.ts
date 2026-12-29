@@ -600,6 +600,7 @@ export async function fetchKakaoUser(
   const token = String(accessToken ?? '').trim();
   if (!token) return null;
   const base = resolveBaseUrl(options.baseUrl);
+  if (!base) return null;
   const anon = resolveAnonKey(options.anonKey);
   const fetchImpl = resolveFetch(options.fetchImpl);
   let res: Response;
@@ -672,6 +673,7 @@ export async function ensureFreshKakaoSession(
   if (session.expiresAt > now + 60_000) return session;
   if (!session.refreshToken) return null;
   const base = resolveBaseUrl(options.baseUrl);
+  if (!base) return null;
   const anon = resolveAnonKey(options.anonKey);
   const fetchImpl = resolveFetch(options.fetchImpl);
   try {
@@ -707,15 +709,49 @@ export async function ensureFreshKakaoSession(
 
 // ── 신청자 기기 Web Push 구독 읽기 · 안내 가능 여부 ───────────────────────────
 
+const ALLOWED_PUSH_EXACT_HOSTS = new Set([
+  'fcm.googleapis.com',
+  'android.googleapis.com',
+  'updates.push.services.mozilla.com',
+  'push.services.mozilla.com'
+]);
+
+const ALLOWED_PUSH_HOST_SUFFIXES = [
+  '.push.apple.com',
+  '.notify.windows.com',
+  '.push.services.mozilla.com',
+  '.push.samsungosp.com'
+];
+
+/** https:// 스킴 + 알려진 브라우저 Web Push 호스트만 허용(임의 URL/SSRF 차단) */
+export function isAllowedPushEndpoint(raw: string): boolean {
+  const endpoint = String(raw ?? '').trim();
+  if (endpoint.length < 20 || endpoint.length > 1000 || /\s/.test(endpoint)) return false;
+  try {
+    const parsed = new URL(endpoint);
+    if (parsed.protocol !== 'https:') return false;
+    if (parsed.username || parsed.password) return false;
+    if (parsed.port && parsed.port !== '443') return false;
+    const host = parsed.hostname.toLowerCase().replace(/\.$/, '');
+    if (!host) return false;
+    if (ALLOWED_PUSH_EXACT_HOSTS.has(host)) return true;
+    return ALLOWED_PUSH_HOST_SUFFIXES.some(
+      (suffix) => host.endsWith(suffix) && host.length > suffix.length
+    );
+  } catch {
+    return false;
+  }
+}
+
 /**
- * 푸시 신청 본문에 넣을 push_subscription 정리 — endpoint(비어 있지 않은 문자열)가 있는
- * 객체만 통과시키고 그 밖(배열 · 원시값 · endpoint 없음)은 null.
+ * 푸시 신청 본문에 넣을 push_subscription 정리 — https:// + 허용 Web Push 호스트의
+ * endpoint 가 있는 객체만 통과시키고 그 밖(배열 · 원시값 · 비허용 호스트)은 null.
  */
 export function normalizePushSubscription(value: unknown): Record<string, unknown> | null {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
   const rec = value as Record<string, unknown>;
   const endpoint = typeof rec.endpoint === 'string' ? rec.endpoint.trim() : '';
-  if (!endpoint || endpoint.length > 1000) return null;
+  if (!isAllowedPushEndpoint(endpoint)) return null;
   return rec;
 }
 
@@ -887,6 +923,9 @@ export async function deleteOfficerApplication(
     return { ok: false, status: 0, message: OFFICER_DELETE_ERROR_MESSAGE };
   }
   const base = resolveBaseUrl(options.baseUrl);
+  if (!base) {
+    return { ok: false, status: 0, message: OFFICER_DELETE_ERROR_MESSAGE };
+  }
   const anon = resolveAnonKey(options.anonKey);
   const fetchImpl = resolveFetch(options.fetchImpl);
   const res = await deleteOfficerApplicationRow(
@@ -952,6 +991,14 @@ export async function submitOfficerApplication(
   }
 
   const base = resolveBaseUrl(options.baseUrl);
+  if (!base) {
+    return {
+      ok: false,
+      code: 'error',
+      status: 0,
+      message: OFFICER_SUBMIT_ERROR_MESSAGE
+    };
+  }
   const anon = resolveAnonKey(options.anonKey);
   const fetchImpl = resolveFetch(options.fetchImpl);
   const body: Record<string, unknown> = {
@@ -1086,6 +1133,7 @@ export async function fetchMyApplications(
     throw new OfficerAuthError(OFFICER_LOGIN_REQUIRED_MESSAGE, 401);
   }
   const base = resolveBaseUrl(options.baseUrl);
+  if (!base) throw new OfficerAuthError(OFFICER_LIST_ERROR_MESSAGE, 0);
   const anon = resolveAnonKey(options.anonKey);
   const fetchImpl = resolveFetch(options.fetchImpl);
   const path = `/rest/v1/${OFFICER_APPLICATIONS_TABLE}?select=${OFFICER_SELECT_FIELDS}&user_id=eq.${encodeURIComponent(
@@ -1138,6 +1186,7 @@ async function adminRequest(
     return options.fetcher(path, init);
   }
   const base = resolveBaseUrl(options.baseUrl);
+  if (!base) throw new OfficerAuthError(OFFICER_NETWORK_MESSAGE, 0);
   const anon = resolveAnonKey(options.anonKey);
   const fetchImpl = resolveFetch(options.fetchImpl);
   try {

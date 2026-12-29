@@ -20,7 +20,7 @@ export const PUSH_RPC_DELETE = 'push_sub_delete';
 
 export type PushPermissionState = 'granted' | 'denied' | 'default' | 'unsupported';
 export type PushNoticeKind = 'ready' | 'enabled' | 'unsupported' | 'ios-install' | 'not-configured' | 'denied';
-export type PushFailReason = 'unsupported' | 'ios-install' | 'not-configured' | 'denied' | 'subscribe-failed';
+export type PushFailReason = 'unsupported' | 'ios-install' | 'not-configured' | 'denied' | 'subscribe-failed' | 'save-failed';
 
 export const PUSH_NOTICE: Record<PushNoticeKind, string> = {
   ready: '매주 화·금 09:00 · 구장/시간/1·3루 안내',
@@ -425,14 +425,21 @@ export async function subscribeTeamPush(
   }
   try {
     const saved = await saveSubscription(ensured.subscription, teamIds);
+    if (!saved) {
+      return {
+        ok: false,
+        saved: false,
+        reason: 'save-failed',
+        endpoint: ensured.subscription.endpoint,
+        notice: '알림 서버 저장에 실패했어요. 잠시 후 다시 시도해 주세요'
+      };
+    }
     writeFlag(true);
     return {
       ok: true,
-      saved,
+      saved: true,
       endpoint: ensured.subscription.endpoint,
-      notice: saved
-        ? PUSH_NOTICE.enabled
-        : '알림은 켜졌지만 서버 저장에 실패했어요. 잠시 후 다시 시도해 주세요'
+      notice: PUSH_NOTICE.enabled
     };
   } catch {
     return {

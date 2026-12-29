@@ -275,7 +275,13 @@ function formatKst(iso: string): string {
 function isHttpUrl(value: string): boolean {
   try {
     const url = new URL(value);
-    return url.protocol === "http:" || url.protocol === "https:";
+    if (url.protocol !== "http:" && url.protocol !== "https:") return false;
+    const host = url.hostname.toLowerCase();
+    if (host === "wonju-gg.github.io") return true;
+    if (typeof window !== "undefined" && window.location && url.origin === window.location.origin) {
+      return true;
+    }
+    return false;
   } catch {
     return false;
   }
@@ -427,6 +433,7 @@ type FeedbackModalProps = {
  * 가벼운 FeedbackFab 이 첫 오픈 때 React.lazy 로 내려받아 이 컴포넌트를 띄운다.
  */
 export default function FeedbackModal({ open, onClose, rosters }: FeedbackModalProps) {
+  const dialogPanelRef = useRef<HTMLDivElement>(null);
   // ── 제보 작성(일반 방문자) 상태 ──
   const [category, setCategory] = useState<Category>("bug");
   const [message, setMessage] = useState("");
@@ -1003,21 +1010,61 @@ export default function FeedbackModal({ open, onClose, rosters }: FeedbackModalP
 
   useEffect(() => {
     if (!open) return;
+    const prevOverflow = document.body.style.overflow;
+    const prevActive = document.activeElement as HTMLElement | null;
+    document.body.style.overflow = "hidden";
+    dialogPanelRef.current?.focus({ preventScroll: true });
+
+    const focusablesOf = (el: HTMLElement) =>
+      Array.from(
+        el.querySelectorAll<HTMLElement>(
+          'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])',
+        ),
+      ).filter((node) => node.offsetParent !== null);
+
     const onKey = (e: KeyboardEvent) => {
-      if (e.key !== "Escape") return;
-      if (confirmId) {
-        setConfirmId(null);
+      if (e.key === "Escape") {
+        if (confirmId) {
+          setConfirmId(null);
+          return;
+        }
+        if (purgeConfirm) {
+          setPurgeConfirm(false);
+          return;
+        }
+        if (submitting || loggingIn) return;
+        onClose();
         return;
       }
-      if (purgeConfirm) {
-        setPurgeConfirm(false);
-        return;
+      if (e.key === "Tab" && dialogPanelRef.current) {
+        // 하위 포털 모달(오더지 시트·팀원 등록 미리보기)이 열려 포커스가 밖에 있으면 가로채지 않는다
+        const active = document.activeElement as HTMLElement | null;
+        if (active && !dialogPanelRef.current.contains(active) && active !== document.body) {
+          return;
+        }
+        const nodes = focusablesOf(dialogPanelRef.current);
+        if (nodes.length === 0) return;
+        const first = nodes[0];
+        const last = nodes[nodes.length - 1];
+        if (e.shiftKey) {
+          if (active === first || active === dialogPanelRef.current) {
+            e.preventDefault();
+            last.focus();
+          }
+        } else if (active === last) {
+          e.preventDefault();
+          first.focus();
+        }
       }
-      if (submitting || loggingIn) return;
-      onClose();
     };
     window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
+    return () => {
+      document.body.style.overflow = prevOverflow;
+      window.removeEventListener("keydown", onKey);
+      if (prevActive && typeof prevActive.focus === "function" && document.contains(prevActive)) {
+        prevActive.focus({ preventScroll: true });
+      }
+    };
   }, [open, submitting, loggingIn, confirmId, purgeConfirm, onClose]);
 
   // 모달이 열릴 때마다 이전 상태를 초기화하고 저장된 관리자 세션을 복원한다.
@@ -1241,8 +1288,10 @@ export default function FeedbackModal({ open, onClose, rosters }: FeedbackModalP
           data-testid="feedback-modal"
         >
           <div
+            ref={dialogPanelRef}
+            tabIndex={-1}
             data-testid="feedback-modal-body"
-            className="w-full sm:max-w-lg max-h-[88dvh] overflow-y-auto overscroll-contain touch-pan-y bg-card border border-line rounded-t-2xl sm:rounded-2xl p-4 sm:p-5 safe-bottom-padded space-y-3 wgg-pop-in"
+            className="w-full sm:max-w-lg max-h-[88dvh] overflow-y-auto overscroll-contain touch-pan-y bg-card border border-line rounded-t-2xl sm:rounded-2xl p-4 sm:p-5 safe-bottom-padded space-y-3 outline-none wgg-pop-in"
             style={{ WebkitOverflowScrolling: "touch" }}
           >
             <div className="flex items-center justify-between gap-2">

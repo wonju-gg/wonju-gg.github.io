@@ -79,8 +79,8 @@ function CompareVsHeader({
                 {hand}
               </span>
             )}
-            <span className="text-[11px] font-mono text-ink-3 tabular-nums whitespace-nowrap">
-              종합 {bundle.totalPower} / {TOTAL_POWER_MAX}
+            <span className="text-[10.5px] sm:text-[11px] font-mono text-ink-3 tabular-nums">
+              종합 {bundle.totalPower}/{TOTAL_POWER_MAX}
             </span>
           </div>
         </div>
@@ -134,7 +134,7 @@ function CompareVsHeader({
       {/* 종합 점수 척도 1줄 — 능력치 6개 합산·만점 594 임을 명확히 */}
       <p
         data-testid="compare-power-scale"
-        className="relative px-2.5 sm:px-6 pb-1 sm:pt-1 sm:pb-2 text-center text-[10px] sm:text-[11px] font-semibold text-ink-3 leading-[1.2] sm:leading-snug whitespace-nowrap"
+        className="relative px-2.5 sm:px-6 pb-1 sm:pt-1 sm:pb-2 text-center text-[10px] sm:text-[11px] font-semibold text-ink-3 leading-snug sm:whitespace-nowrap"
       >
         종합 = 6개 능력치 합산 · 능력치당 최대 99점 (만점 {TOTAL_POWER_MAX})
       </p>

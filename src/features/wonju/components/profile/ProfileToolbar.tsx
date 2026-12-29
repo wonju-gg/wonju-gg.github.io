@@ -107,8 +107,8 @@ export function ProfileToolbar({
                       { label: '홈런 / 타점', value: `${s.hr}HR·${s.rbi}` }
                     ]
                   : [
-                      { label: `평균자책(${eraBasis}이닝)`, value: s.era.toFixed(2) },
-                      { label: 'WHIP', value: s.whip.toFixed(2) },
+                      { label: `평균자책(${eraBasis}이닝)`, value: s.eraSafe != null ? s.eraSafe.toFixed(2) : '—' },
+                      { label: 'WHIP', value: s.whipSafe != null ? s.whipSafe.toFixed(2) : '—' },
                       { label: '소화 이닝', value: `${s.ipDisplay}이닝` },
                       { label: '탈삼진 / 승', value: `${s.so}K·${s.w}승` }
                     ]

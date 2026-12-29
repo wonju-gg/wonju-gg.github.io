@@ -58,7 +58,7 @@ import { getScheduleUpcoming } from '../dataClient';
 import { todayKstIso, type ScheduleGame } from '../schedule';
 
 // ============================================================================
-// 관리자(영식님) 전용 — 오더지(테스트) 탭
+// 관리자 전용 — 오더지(테스트) 탭
 //   · 감독이 1~9번 타순을 한 손 모바일로 아주 간단하게 배치하는 테스트 화면.
 //   · 관리자 세션(Supabase Auth)이 확인된 경우에만 렌더한다(비관리자 null).
 //   · 저장은 브라우저 localStorage(wgg_lineup_draft_v1) 전용 — DB·public/data 무변경.
@@ -226,12 +226,14 @@ function AdminLineupTestTabBody({
     []
   );
 
-  // 「나로 볼 선수」 기본값 — 원영식이 로스터에 있으면 원영식, 없으면 첫 선수
+  // 「나로 볼 선수」 기본값 — 지정 기본 선수가 로스터에 있으면 우선, 없으면 첫 선수
   useEffect(() => {
     if (draft.previewPlayer) return;
-    const preferred = rosterPlayers.some((p) => p.name === LINEUP_DEFAULT_PREVIEW_PLAYER)
-      ? LINEUP_DEFAULT_PREVIEW_PLAYER
-      : rosterPlayers[0]?.name ?? '';
+    const preferred =
+      LINEUP_DEFAULT_PREVIEW_PLAYER &&
+      rosterPlayers.some((p) => p.name === LINEUP_DEFAULT_PREVIEW_PLAYER)
+        ? LINEUP_DEFAULT_PREVIEW_PLAYER
+        : rosterPlayers[0]?.name ?? '';
     if (preferred) setDraft((prev) => (prev.previewPlayer ? prev : { ...prev, previewPlayer: preferred }));
   }, [draft.previewPlayer, rosterPlayers]);
 

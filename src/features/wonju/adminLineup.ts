@@ -87,6 +87,8 @@ export type LineupDraft = {
   manualOverride: boolean;
   /** 팀원 전용 초대 코드 (예: WLV-4821 · 없으면 팀별 자동 생성) — 테스트용 로컬 저장 */
   inviteCode?: string;
+  /** 급한 변경·우천취소 재발송 — 켜면 텔레그램·미리보기 제목 앞에 [수정] 표시 */
+  revised?: boolean;
 };
 
 export type DraftStorage =
@@ -125,7 +127,8 @@ export function createEmptyLineupDraft(todayIso: string = todayKstIso()): Lineup
     previewPlayer: '',
     matchOpponent: '',
     manualOverride: false,
-    inviteCode: ''
+    inviteCode: '',
+    revised: false
   };
 }
 
@@ -178,7 +181,8 @@ export function normalizeLineupDraft(raw: unknown, todayIso: string = todayKstIs
     previewPlayer: str(r.previewPlayer).slice(0, 30),
     matchOpponent: str(r.matchOpponent).slice(0, 40),
     manualOverride: r.manualOverride === true,
-    inviteCode
+    inviteCode,
+    revised: r.revised === true
   };
 }
 
@@ -496,9 +500,9 @@ export function formatLineupDateTime(date: string, time: string): string {
 export type PlayerNotification = {
   team: string;
   player: string;
-  /** ⚾ {팀명} 오늘 선발 오더! */
+  /** ⚾ {팀명} 오늘 선발 오더! (수정 재발송이면 제목 앞에 [수정]) */
   title: string;
-  /** {선수명}님 · {N}번 타자 · {포지션} | {선수명}님 · 선발 투수(P) | 이번 경기 선발 명단에 없어요 */
+  /** {선수명}님 · {N}번 타자 · {포지션} | {선수명}님 · 선발 투수(P) | 오늘은 후보(대기) 명단이에요. 출전 준비 부탁드려요! */
   bodyLine: string;
   /** {날짜} {시간} · {구장} · {1루(홈)|3루(원정)} */
   detailLine: string;
@@ -511,6 +515,12 @@ export type PlayerNotification = {
   /** 선발 명단(타순 또는 선발 투수)에 있는지 */
   listed: boolean;
 };
+
+/** 선발 명단(타순·선발 투수)에 없는 선수에게 보여주는 후보(대기) 안내 */
+export const LINEUP_BENCH_MESSAGE = '오늘은 후보(대기) 명단이에요. 출전 준비 부탁드려요!';
+
+/** 수정 재발송 제목 접두사 — 급한 변경·우천취소 */
+export const LINEUP_REVISED_PREFIX = '[수정] ';
 
 export function buildPlayerNotification(draft: LineupDraft): PlayerNotification | null {
   const player = draft.previewPlayer.trim();
@@ -529,7 +539,7 @@ export function buildPlayerNotification(draft: LineupDraft): PlayerNotification 
   } else if (isPitcher) {
     bodyLine = `${player}님 · 선발 투수(P)`;
   } else {
-    bodyLine = '이번 경기 선발 명단에 없어요';
+    bodyLine = LINEUP_BENCH_MESSAGE;
   }
 
   const when = formatLineupDateTime(draft.date, draft.time);
@@ -538,7 +548,7 @@ export function buildPlayerNotification(draft: LineupDraft): PlayerNotification 
   return {
     team,
     player,
-    title: `⚾ ${team} 오늘 선발 오더!`,
+    title: `${draft.revised ? LINEUP_REVISED_PREFIX : ''}⚾ ${team} 오늘 선발 오더!`,
     bodyLine,
     detailLine: `${when} · ${fieldLabel} · ${sideLabel}`,
     inLineup,
@@ -772,7 +782,7 @@ export function formatLineupTelegramText(
   }
 
   return [
-    `⚾ ${team} 선발 오더지`,
+    `${draft.revised ? LINEUP_REVISED_PREFIX : ''}⚾ ${team} 선발 오더지`,
     `${when} · ${fieldLabel} · ${sideLabel}`,
     '',
     `선발 P · ${pitcher}`,

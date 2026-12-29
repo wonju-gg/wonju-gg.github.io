@@ -5,12 +5,14 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import AdminLineupTestTab from '../components/AdminLineupTestTab';
 import {
   ADMIN_LINEUP_STORAGE_KEY,
+  LINEUP_BENCH_MESSAGE,
   LINEUP_DEFAULT_TEAM,
   LINEUP_FIELDS,
   LINEUP_INVITE_CODE_PATTERN,
   LINEUP_NO_SCHEDULE_NOTE,
   LINEUP_PICKER_AUTO_CLOSE_MS,
   LINEUP_POSITIONS,
+  LINEUP_REVISED_PREFIX,
   LINEUP_SHARE_URL,
   LINEUP_SIDES,
   LINEUP_TEST_SEND_TARGET,
@@ -226,12 +228,22 @@ describe('내 알림 미리보기 문구', () => {
     expect(n!.isPitcher).toBe(true);
   });
 
-  it('타순에도 없고 선발 투수도 아니면 이번 경기 선발 명단에 없어요', () => {
+  it('타순에도 없고 선발 투수도 아니면 따뜻한 후보(대기) 안내 문구', () => {
     const n = buildPlayerNotification(draftWith({ previewPlayer: '없는선수' }));
-    expect(n!.bodyLine).toBe('이번 경기 선발 명단에 없어요');
+    expect(LINEUP_BENCH_MESSAGE).toBe('오늘은 후보(대기) 명단이에요. 출전 준비 부탁드려요!');
+    expect(n!.bodyLine).toBe('오늘은 후보(대기) 명단이에요. 출전 준비 부탁드려요!');
+    expect(n!.bodyLine).not.toContain('선발 명단에 없어요');
     expect(n!.listed).toBe(false);
     expect(n!.inLineup).toBe(false);
     expect(n!.isPitcher).toBe(false);
+  });
+
+  it('[수정됨] 재발송을 켜면 미리보기 제목 앞에 [수정] 이 붙는다', () => {
+    expect(LINEUP_REVISED_PREFIX).toBe('[수정] ');
+    const normal = buildPlayerNotification(draftWith());
+    expect(normal!.title).toBe('⚾ WOLVES 오늘 선발 오더!');
+    const revised = buildPlayerNotification(draftWith({ revised: true }));
+    expect(revised!.title).toBe('[수정] ⚾ WOLVES 오늘 선발 오더!');
   });
 
   it('포지션 미정 · 3루(원정) · 예약 값 비어도 안전하게 표시', () => {
@@ -961,6 +973,23 @@ describe('초대 공유 문구 · 텔레그램 발송 문구', () => {
       '내 타순·포지션: 1번 · 포지션 미정'
     );
   });
+
+  it('[수정됨] 재발송을 켜면 텔레그램 제목 앞에 [수정] 이 붙고, 저장/복원된다', () => {
+    const now = new Date('2026-12-29T07:30:00Z');
+    const draft = draftWith({});
+    expect(formatLineupTelegramText(draft, '원영식', now).split('\n')[0]).toBe('⚾ WOLVES 선발 오더지');
+    const revised = draftWith({ revised: true });
+    expect(formatLineupTelegramText(revised, '원영식', now).split('\n')[0]).toBe(
+      '[수정] ⚾ WOLVES 선발 오더지'
+    );
+    // createEmptyLineupDraft 기본값 false · normalize 는 true 만 인정
+    expect(createEmptyLineupDraft('2027-03-14').revised).toBe(false);
+    expect(normalizeLineupDraft({ revised: true }).revised).toBe(true);
+    expect(normalizeLineupDraft({ revised: 'yes' }).revised).toBe(false);
+    const store = new MemoryStorage();
+    saveLineupDraft(revised, store);
+    expect(loadLineupDraft(store, '2026-12-29').revised).toBe(true);
+  });
 });
 
 describe('초대 코드 · 나에게만 발송 — 소스 가드(관리자 전용 · 비로그인 미노출)', () => {
@@ -985,7 +1014,7 @@ describe('초대 코드 · 나에게만 발송 — 소스 가드(관리자 전�
 
   it('나에게만 테스트 발송 — 안전 배지·버튼·admin_only·폴백 안내·오더지 문구 복사', () => {
     expect(tab).toContain('lineup-send-safety-badge');
-    expect(tab).toContain('발송 대상: 관리자 본인만 (타 팀·팀원 발송 0건)');
+    expect(tab).toContain('등록된 우리 팀원 전원 자동 발송 (테스트 중: 관리자 본인만 · 타 팀·팀원 발송 0건)');
     expect(tab).toContain('lineup-send-self-btn');
     expect(tab).toContain('나에게만 텔레그램 테스트 발송');
     expect(tab).toContain('LINEUP_TEST_SEND_TARGET');
@@ -999,6 +1028,31 @@ describe('초대 코드 · 나에게만 발송 — 소스 가드(관리자 전�
     expect(tab).not.toContain('push_subscriptions');
     expect(tab).not.toContain('send_web_push');
     expect(LINEUP_TEST_SEND_TARGET).toBe('admin_only');
+  });
+
+  it('발송 대상 선택 UI 없음 · 우리 팀원 전원 자동 발송 안내 · 나로 볼 선수는 미리보기용 라벨', () => {
+    // 발송 대상 선택 컨트롤(select/radio/탭)을 넣지 않는다 — 대상은 자동 발송 개념으로만 안내
+    expect(tab).not.toContain('lineup-send-target');
+    expect(tab).not.toContain('발송 대상 선택');
+    expect(tab).not.toContain('발송 대상: 관리자 본인만');
+    expect(tab).not.toContain('<select data-testid="lineup-send-target');
+    expect(tab).toContain('등록된 우리 팀원 전원 자동 발송');
+    expect(tab).toContain('알림 문구 미리보기용');
+    expect(tab).toContain('lineup-preview-player-label');
+  });
+
+  it('[수정됨] 재발송 토글 · 예약 취소 · 카톡 단톡방 오더지 복사 소스 가드', () => {
+    expect(tab).toContain('lineup-revised-toggle');
+    expect(tab).toContain('[수정됨] 재발송');
+    expect(tab).toContain('lineup-revised-note');
+    expect(tab).toContain('급한 변경·우천취소');
+    expect(tab).toContain('lineup-schedule-cancel');
+    expect(tab).toContain('예약 취소');
+    expect(tab).toContain("patchDraft({ sendMode: 'now', scheduleAt: '' })");
+    expect(tab).toContain('lineup-kakao-copy-btn');
+    expect(tab).toContain('카톡 단톡방 오더지 복사');
+    expect(tab).toContain('lineup-kakao-copied');
+    expect(tab).toContain('copyKakaoLineup');
   });
 
   it('Edge Function 호출 — 관리자 JWT(adminFetch) · /functions/v1/send-lineup-test · body 그대로', () => {
@@ -1017,7 +1071,9 @@ describe('초대 코드 · 나에게만 발송 — 소스 가드(관리자 전�
     expect(noFlag).toBe('');
     const admin = renderToStaticMarkup(createElement(AdminLineupTestTab, { isAdmin: true }));
     expect(admin).toContain('lineup-invite-card');
-    expect(admin).toContain('발송 대상: 관리자 본인만 (타 팀·팀원 발송 0건)');
+    expect(admin).toContain('등록된 우리 팀원 전원 자동 발송 (테스트 중: 관리자 본인만 · 타 팀·팀원 발송 0건)');
+    expect(admin).toContain('카톡 단톡방 오더지 복사');
+    expect(admin).toContain('[수정됨] 재발송 OFF');
     expect(admin).not.toContain('admin-tab-lineup');
   });
 });

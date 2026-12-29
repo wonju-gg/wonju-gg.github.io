@@ -122,7 +122,7 @@ function AdminLineupTestTabBody({
   const [resetConfirm, setResetConfirm] = useState(false);
   const [sendBusy, setSendBusy] = useState(false);
   const [sendResult, setSendResult] = useState<SendResult | null>(null);
-  const [copyNotice, setCopyNotice] = useState<'invite' | 'lineup' | null>(null);
+  const [copyNotice, setCopyNotice] = useState<'invite' | 'lineup' | 'kakao' | null>(null);
   const toastTimer = useRef<number | null>(null);
   const copyTimer = useRef<number | null>(null);
   const closeTimer = useRef<number | null>(null);
@@ -219,7 +219,7 @@ function AdminLineupTestTabBody({
     toastTimer.current = window.setTimeout(() => setSavedToast(null), 2200);
   }, []);
 
-  const flashCopy = useCallback((kind: 'invite' | 'lineup') => {
+  const flashCopy = useCallback((kind: 'invite' | 'lineup' | 'kakao') => {
     setCopyNotice(kind);
     if (copyTimer.current != null) window.clearTimeout(copyTimer.current);
     copyTimer.current = window.setTimeout(() => setCopyNotice(null), 2200);
@@ -242,6 +242,17 @@ function AdminLineupTestTabBody({
     const ok = await copyText(formatLineupTelegramText(draft, draft.previewPlayer));
     if (ok) flashCopy('lineup');
   }, [draft, flashCopy]);
+
+  /** 카톡 단톡방 오더지 복사 — 원탭으로 전체 오더지 텍스트를 클립보드에 복사 */
+  const copyKakaoLineup = useCallback(async () => {
+    const ok = await copyText(formatLineupTelegramText(draft, draft.previewPlayer));
+    if (ok) flashCopy('kakao');
+  }, [draft, flashCopy]);
+
+  /** [수정됨] 재발송 토글 — 켜면 텔레그램·미리보기 제목 앞에 [수정] 표시 */
+  const toggleRevised = useCallback(() => {
+    setDraft((prev) => ({ ...prev, revised: !prev.revised }));
+  }, []);
 
   /** 「나에게만 텔레그램 테스트 발송」 — 실패(미배포·에러·네트워크)해도 절대 크래시 없이 폴백 안내 */
   const handleSendSelf = useCallback(async () => {
@@ -269,6 +280,11 @@ function AdminLineupTestTabBody({
   const patchDraft = useCallback((patch: Partial<LineupDraft>) => {
     setDraft((prev) => ({ ...prev, ...patch }));
   }, []);
+
+  /** 예약 취소 — 즉시 발송 모드로 안전 복귀 */
+  const cancelSchedule = useCallback(() => {
+    patchDraft({ sendMode: 'now', scheduleAt: '' });
+  }, [patchDraft]);
 
   const warnings = useMemo(() => getLineupWarnings(draft.slots), [draft.slots]);
   const notification = useMemo(() => buildPlayerNotification(draft), [draft]);
@@ -796,6 +812,24 @@ function AdminLineupTestTabBody({
             ✓ 복사됨
           </p>
         )}
+        <button
+          type="button"
+          data-testid="lineup-kakao-copy-btn"
+          onClick={() => void copyKakaoLineup()}
+          className="inline-flex h-9 w-full items-center justify-center gap-1.5 rounded-lg border border-line bg-card px-2 text-[12px] font-bold text-ink-2 transition-colors hover:border-gold/40 hover:text-white active:scale-[0.98] motion-reduce:active:scale-100"
+        >
+          <Copy className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+          카톡 단톡방 오더지 복사
+        </button>
+        {copyNotice === 'kakao' && (
+          <p
+            role="status"
+            data-testid="lineup-kakao-copied"
+            className="text-center text-[11px] font-bold text-emerald-300"
+          >
+            ✓ 복사됨
+          </p>
+        )}
         <p data-testid="lineup-invite-note" className="text-[10.5px] leading-relaxed text-ink-3">
           ※ 테스트용(로컬 저장) — 정식 오픈 시 코드 없는 타 팀은 오더지 열람 차단
         </p>
@@ -811,7 +845,9 @@ function AdminLineupTestTabBody({
           <span aria-hidden="true" className="shrink-0">
             🔒
           </span>
-          <span>발송 대상: 관리자 본인만 (타 팀·팀원 발송 0건)</span>
+          <span>
+            등록된 우리 팀원 전원 자동 발송 (테스트 중: 관리자 본인만 · 타 팀·팀원 발송 0건)
+          </span>
         </p>
         <div className="grid grid-cols-2 gap-1.5" role="group" aria-label="발송 시점">
           <button
@@ -842,18 +878,45 @@ function AdminLineupTestTabBody({
           </button>
         </div>
         {draft.sendMode === 'schedule' && (
-          <label className="block space-y-0.5">
-            <span className="block text-[10.5px] font-bold text-ink-3">예약 날짜 · 시간</span>
-            <input
-              type="datetime-local"
-              data-testid="lineup-schedule-at"
-              aria-label="예약 발송 날짜와 시간"
-              value={draft.scheduleAt}
-              onChange={(e) => patchDraft({ scheduleAt: e.target.value })}
-              className="h-9 w-full min-w-0 rounded-lg border border-line bg-canvas/60 px-2 text-[12px] font-bold text-white outline-none focus:border-gold/60"
-            />
-          </label>
+          <div className="space-y-1.5">
+            <label className="block space-y-0.5">
+              <span className="block text-[10.5px] font-bold text-ink-3">예약 날짜 · 시간</span>
+              <input
+                type="datetime-local"
+                data-testid="lineup-schedule-at"
+                aria-label="예약 발송 날짜와 시간"
+                value={draft.scheduleAt}
+                onChange={(e) => patchDraft({ scheduleAt: e.target.value })}
+                className="h-9 w-full min-w-0 rounded-lg border border-line bg-canvas/60 px-2 text-[12px] font-bold text-white outline-none focus:border-gold/60"
+              />
+            </label>
+            <button
+              type="button"
+              data-testid="lineup-schedule-cancel"
+              onClick={cancelSchedule}
+              className="inline-flex h-9 w-full items-center justify-center gap-1.5 rounded-lg border border-line bg-card px-2 text-[12px] font-bold text-ink-2 transition-colors hover:border-rose-400/50 hover:text-rose-200 active:scale-[0.99] motion-reduce:active:scale-100"
+            >
+              예약 취소
+            </button>
+          </div>
         )}
+        <button
+          type="button"
+          data-testid="lineup-revised-toggle"
+          aria-pressed={draft.revised === true}
+          onClick={toggleRevised}
+          className={`inline-flex min-h-[40px] w-full items-center justify-center gap-1.5 rounded-lg border px-2 text-[12px] font-bold transition-colors active:scale-[0.99] motion-reduce:active:scale-100 ${
+            draft.revised
+              ? 'border-amber-400/60 bg-amber-400/15 text-amber-200'
+              : 'border-line bg-card text-ink-2 hover:text-white'
+          }`}
+        >
+          {draft.revised && <Check className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />}
+          [수정됨] 재발송 {draft.revised ? 'ON' : 'OFF'}
+        </button>
+        <p data-testid="lineup-revised-note" className="text-[10.5px] leading-relaxed text-ink-3">
+          급한 변경·우천취소 시 켜면 텔레그램·미리보기 제목 앞에 [수정] 표시
+        </p>
         <p data-testid="lineup-preview-note" className="text-[11px] leading-relaxed text-ink-3">
           ※ 테스트 미리보기 — 실제 푸시 발송 없음
         </p>
@@ -951,9 +1014,11 @@ function AdminLineupTestTabBody({
           <div className="flex items-center gap-2">
             <label
               htmlFor="lineup-preview-player"
-              className="shrink-0 text-[11px] font-bold text-ink-2"
+              data-testid="lineup-preview-player-label"
+              className="shrink-0 text-[11px] leading-tight font-bold text-ink-2"
             >
               나로 볼 선수
+              <span className="block text-[10px] font-normal text-ink-3">알림 문구 미리보기용</span>
             </label>
             <select
               id="lineup-preview-player"

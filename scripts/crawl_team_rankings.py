@@ -32,6 +32,7 @@ import argparse
 import gzip
 import html as html_lib
 import json
+import os
 import random
 import re
 import ssl
@@ -51,7 +52,9 @@ ROOT = Path(__file__).resolve().parents[1]
 CACHE_DIR = ROOT / "scripts" / "cache" / "team_rankings"
 OUT_PATH = ROOT / "public" / "data" / "team_rankings_official.json"
 STATE_PATH = CACHE_DIR / "crawl_state.json"
-SEASONS = list(range(2008, 2027))
+KST = timezone(timedelta(hours=9))
+DEFAULT_END_SEASON = max(2027, datetime.now(KST).year)
+SEASONS = list(range(2008, DEFAULT_END_SEASON + 1))
 KINDS = ("offense", "defense")
 
 LIG_IDX = 146
@@ -190,8 +193,41 @@ def now_kst() -> str:
     return datetime.now(KST).isoformat(timespec="seconds")
 
 
+def _atomic_write_bytes(path: Path, data: bytes) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_name(path.name + ".tmp")
+    tmp.write_bytes(data)
+    os.replace(tmp, path)
+
+
+def _atomic_write_text(path: Path, text: str) -> None:
+    _atomic_write_bytes(path, text.encode("utf-8"))
+
+
+def _is_valid_html(raw: bytes, markers: tuple[str, ...] = ("<html",)) -> bool:
+    """캐시에 저장하기 전 HTML 유효성 검증 — 빈 응답/에러 페이지/구조 변경 마커 소실 차단."""
+    if not raw or len(raw.strip()) < 20:
+        return False
+    try:
+        text = raw.decode("utf-8")
+    except UnicodeDecodeError:
+        text = raw.decode("cp949", errors="ignore")
+    low = text.lower()
+    if "<html" not in low and "<!doctype" not in low and "<table" not in low and "<select" not in low:
+        return False
+    return any(m.lower() in low for m in markers)
+
+
+def _is_valid_parts_json(text: str) -> bool:
+    """partList 응답 유효성 — JSON 객체이고 partList 키가 리스트로 존재해야 한다."""
+    try:
+        j = json.loads(text)
+    except (ValueError, TypeError):
+        return False
+    return isinstance(j, dict) and isinstance(j.get("partList"), list)
+
+
 def write_state(**kw: Any) -> None:
-    CACHE_DIR.mkdir(parents=True, exist_ok=True)
     state: dict[str, Any] = {}
     if STATE_PATH.exists():
         try:
@@ -200,7 +236,7 @@ def write_state(**kw: Any) -> None:
             state = {}
     state.update(kw)
     state["updated_at"] = now_kst()
-    STATE_PATH.write_text(json.dumps(state, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    _atomic_write_text(STATE_PATH, json.dumps(state, ensure_ascii=False, indent=2) + "\n")
 
 
 def polite_sleep() -> None:
@@ -210,8 +246,24 @@ def polite_sleep() -> None:
 def _check_status(r: requests.Response, url: str) -> None:
     if r.status_code in (429, 403):
         raise _StopCrawl(f"http_{r.status_code}", f"{url} -> HTTP {r.status_code}")
+    if r.status_code == 404:
+        raise _StopCrawl(
+            "http_404",
+            f"{url} -> HTTP 404 (URL/페이지 구조가 바뀌었을 수 있습니다 — 공식 페이지 개편 확인 필요)",
+        )
     if r.status_code != 200:
         raise _StopCrawl(f"http_{r.status_code}", f"{url} -> HTTP {r.status_code}")
+    # 의외 리다이렉트(다른 경로/도메인) 감지 — 로그인 페이지·이전 주소 등으로 튀는 경우
+    history = getattr(r, "history", None) or []
+    final_url = getattr(r, "url", "") or url
+    if history:
+        want = urlparse(url)
+        got = urlparse(final_url)
+        if got.netloc != want.netloc or got.path != want.path:
+            raise _StopCrawl(
+                "unexpected_redirect",
+                f"{url} -> {final_url} 로 리다이렉트됨 (URL/구조 변경 의심 — 수집 중단)",
+            )
 
 
 def fetch_get(session: requests.Session, url: str) -> bytes:
@@ -302,7 +354,17 @@ def crawl_discovery(session: requests.Session, t0: float, max_seconds: float, re
             return False
         url = DISCOVER_URL.format(season=season)
         raw = fetch_get(session, url)
-        fp.write_bytes(raw)
+        if not _is_valid_html(raw, ("group_code", "select")):
+            raise _StopCrawl(
+                "invalid_html",
+                f"{url} -> 발견 페이지에서 select#group_code 마커를 찾지 못했습니다 (구조 변경/에러 페이지 — 캐시 저장 안 함)",
+            )
+        if not parse_groups(decode_html(raw)):
+            raise _StopCrawl(
+                "marker_missing",
+                f"{url} -> select#group_code 옵션이 비어 있습니다 (페이지 구조 변경 의심 — 캐시 저장 안 함)",
+            )
+        _atomic_write_bytes(fp, raw)
         req[0] += 1
         print(f"[discover] season={season} fetched ({len(raw)} bytes)", flush=True)
         polite_sleep()
@@ -325,7 +387,12 @@ def crawl_parts(session: requests.Session, t0: float, max_seconds: float, req: l
             if max_seconds and time.monotonic() - t0 > max_seconds:
                 return False
             text = fetch_part(session, season, g["code"])
-            pfp.write_text(text, encoding="utf-8")
+            if not _is_valid_parts_json(text):
+                raise _StopCrawl(
+                    "invalid_json",
+                    f"{PART_URL} season={season} group={g['code']} -> partList 응답이 아닙니다 (구조 변경/에러 — 캐시 저장 안 함)",
+                )
+            _atomic_write_text(pfp, text)
             req[0] += 1
             parts = parse_parts(text)
             print(
@@ -392,7 +459,12 @@ def crawl_content(t0: float, max_seconds: float, req: list[int], limit: int) -> 
                 part_code=d["part_code"],
             )
             raw = fetch_get(sessions[kind], url)
-            fp.write_bytes(raw)
+            if not _is_valid_html(raw, ("ranking_table",)):
+                raise _StopCrawl(
+                    "invalid_html",
+                    f"{url} -> ranking_table 마커가 없는 응답입니다 (구조 변경/에러 페이지 — 캐시 저장 안 함)",
+                )
+            _atomic_write_bytes(fp, raw)
             req[0] += 1
             label = d["group_name"] + (f" {d['part_name']}" if d["part_name"] else "")
             print(f"[content] {kind:7s} season={d['season']} {label} ({len(raw)} bytes)", flush=True)
@@ -440,6 +512,44 @@ def parse_number(text: str) -> Any:
 
 
 FRACTION_CHARS = {"½": 0.5, "¼": 0.25, "¾": 0.75, "⅓": 1 / 3, "⅔": 2 / 3}
+#: 야구 이닝 분수 → 아웃 수 (⅓=1아웃, ⅔=2아웃)
+FRACTION_OUTS = {"⅓": 1, "⅔": 2}
+
+
+def parse_innings_with_outs(text: str) -> tuple[Any, str | None, int | None]:
+    """이닝 원문 → (소수 이닝, 원문표기, 아웃 정수).
+
+    - '93 ⅓' -> (93.333, '93 ⅓', 280), '78' -> (78, None, 234)
+    - 1이닝 미만 '⅓'/'⅔' 도 지원 (예: '⅓' -> (0.333, '⅓', 1), '⅔' -> (0.667, '⅔', 2))
+    - 아웃을 정확히 셌 수 없는 표기(일반 소수 등)는 outs=None.
+    """
+    t = norm_ws(text)
+    if re.fullmatch(r"[+-]?\d+", t):
+        n = int(t)
+        return n, None, n * 3
+    if re.fullmatch(r"[+-]?(?:\d+\.\d*|\.\d+)", t):
+        # 소수 표기는 그대로 소수 이닝으로 본다.
+        return float(t), None, None
+    # 1이닝 미만 분수 단독: '⅓' / '⅔' (가치 ½¾는 아웃 수 없음)
+    if t in FRACTION_CHARS:
+        return round(FRACTION_CHARS[t], 3), t, FRACTION_OUTS.get(t)
+    m = re.fullmatch(r"(\d+)\s*([½¼¾⅓⅔])", t)
+    if m:
+        whole = int(m.group(1))
+        frac_ch = m.group(2)
+        val = round(whole + FRACTION_CHARS[frac_ch], 3)
+        outs = whole * 3 + FRACTION_OUTS[frac_ch] if frac_ch in FRACTION_OUTS else None
+        return val, t, outs
+    m = re.fullmatch(r"(\d+)\s+(\d+)\s*/\s*(3)", t)
+    if m:
+        num = int(m.group(2))
+        if num <= 2:
+            return round(int(m.group(1)) + num / 3, 3), t, int(m.group(1)) * 3 + num
+        return round(int(m.group(1)) + num / 3, 3), t, None
+    m = re.fullmatch(r"([01])\s*/\s*(3)", t)
+    if m:
+        return round(int(m.group(1)) / 3, 3), t, int(m.group(1))
+    return parse_number(text), t or None, None
 
 
 def parse_innings(text: str) -> tuple[Any, str | None]:
@@ -447,20 +557,10 @@ def parse_innings(text: str) -> tuple[Any, str | None]:
 
     게임원 표는 부분 이닝을 유니코드 분수(⅓/⅔)로 표기한다. 소수 이닝으로 환산해 저장하고
     원문이 단순 숫자가 아니었던 경우만 원문 문자열을 함께 돌려준다.
+    (1이닝 미만 '⅓'/'⅔' 포함 · 아웃 정수가 필요하면 parse_innings_with_outs 사용)
     """
-    t = norm_ws(text)
-    if re.fullmatch(r"[+-]?\d+", t):
-        return int(t), None
-    if re.fullmatch(r"[+-]?(?:\d+\.\d*|\.\d+)", t):
-        # 소수 표기는 그대로 소수 이닝으로 본다.
-        return float(t), None
-    m = re.fullmatch(r"(\d+)\s*([½¼¾⅓⅔])", t)
-    if m:
-        return round(int(m.group(1)) + FRACTION_CHARS[m.group(2)], 3), t
-    m = re.fullmatch(r"(\d+)\s+(\d+)\s*/\s*(\d+)", t)
-    if m and int(m.group(3)):
-        return round(int(m.group(1)) + int(m.group(2)) / int(m.group(3)), 3), t
-    return parse_number(text), t or None
+    value, raw, _outs = parse_innings_with_outs(text)
+    return value, raw
 
 
 def parse_games(text: str) -> tuple[int | None, int | None]:
@@ -488,8 +588,9 @@ def league_label_of(group_name: str, part_name: str | None, season: int) -> str:
 
 
 def league_norm_of(label: str) -> str:
+    """리그 정규화 키 — 컵대회(시장기·협회장기·연합회장기)를 북원/영서보다 우선 판별."""
     raw = norm_ws(label)
-    for key in ("북원", "영서", "토요", "일요", "시장기", "연합회장기", "협회장기", "야간"):
+    for key in ("시장기", "연합회장기", "협회장기", "북원", "영서", "토요", "일요", "야간"):
         if key in raw:
             return key
     return raw or "기타"
@@ -773,9 +874,40 @@ def build_outputs() -> int:
         "defense": defense_out,
     }
 
+    # Fail-Closed: 캐시 누락 파일이 있거나 행이 0건이면 기존 산출물을 덮어쓰지 않는다.
+    if missing_files:
+        print(
+            f"❌ 캐시 누락 파일 {len(missing_files)}개 (예: {missing_files[:5]}) — 기존 랭킹 JSON 을 보존하고 중단합니다. "
+            "먼저 --crawl 로 수집을 마치세요.",
+            file=sys.stderr,
+        )
+        return 1
+    if not offense and not defense:
+        print("❌ 랭킹 행이 0건입니다 — 기존 랭킹 JSON 을 덮어쓰지 않습니다.", file=sys.stderr)
+        return 1
+
     OUT_PATH.parent.mkdir(parents=True, exist_ok=True)
-    text = json.dumps(out, ensure_ascii=False, separators=(",", ":"))
-    OUT_PATH.write_text(text, encoding="utf-8")
+
+    def _strip_ts(d: Any) -> Any:
+        if not isinstance(d, dict):
+            return d
+        q = dict(d)
+        m = dict(q.get("meta") or {})
+        m.pop("generated_at", None)
+        q["meta"] = m
+        return q
+
+    if OUT_PATH.exists():
+        try:
+            old = json.loads(OUT_PATH.read_text(encoding="utf-8"))
+        except (ValueError, OSError):
+            old = None
+        if old is not None and _strip_ts(old) == _strip_ts(out):
+            print(f"[noop] team_rankings_official.json 변경 없음 — rows={len(offense_out) + len(defense_out)}")
+            return 0
+
+    text = json.dumps(out, ensure_ascii=False, separators=(",", ":"), allow_nan=False)
+    _atomic_write_text(OUT_PATH, text)
 
     raw_bytes = OUT_PATH.stat().st_size
     gz_bytes = len(gzip.compress(text.encode("utf-8"), compresslevel=9))
@@ -886,6 +1018,10 @@ def verify() -> int:
     except Exception as exc:  # noqa: BLE001
         checks.append(("공식 게임 vs 시즌데이터 교차", False, f"error: {exc}"))
 
+    # 5) 캐시 누락 파일 없음 — missing_files 가 비어 있어야 완전한 산출물이다
+    missing_files = data.get("meta", {}).get("missing_files") or []
+    checks.append(("캐시 누락 파일 없음 (missing_files)", len(missing_files) == 0, f"missing_files={len(missing_files)}"))
+
     print("=== VERIFY team_rankings_official.json ===")
     print(f"rows: offense={len(offense)} defense={len(defense)} total={len(offense) + len(defense)}")
     print(f"seasons: {data['meta'].get('seasons')}")
@@ -924,7 +1060,7 @@ def status() -> int:
 
 
 # ---------------------------------------------------------------- main
-def main() -> int:
+def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--discover", action="store_true", help="시즌별 group_code 발견 페이지만 수집")
     ap.add_argument("--crawl", action="store_true", help="발견+part+content 전체를 순차 수집")
@@ -933,7 +1069,32 @@ def main() -> int:
     ap.add_argument("--status", action="store_true", help="캐시/출력 상태 확인")
     ap.add_argument("--max-seconds", type=float, default=0, help="이번 실행 최대 소요 시간(초)")
     ap.add_argument("--limit", type=int, default=0, help="이번 실행 최대 요청 수")
-    args = ap.parse_args()
+    ap.add_argument(
+        "--refresh-seasons",
+        action="store_true",
+        help="진행 중 시즌(현재 연도 이상) 캐시만 지우고 재수집 — 과거 시즌 캐시는 유지",
+    )
+    args = ap.parse_args(argv)
+
+    if not (args.discover or args.crawl or args.build or args.verify or args.status):
+        ap.print_help()
+        return 2
+
+    if args.refresh_seasons:
+        cur_year = datetime.now(KST).year
+        removed = 0
+        for fp in CACHE_DIR.glob("*"):
+            m = re.search(r"_(20\d{2})_", fp.name) or re.search(r"_(20\d{2})\.html$", fp.name)
+            if not m:
+                continue
+            try:
+                yr = int(m.group(1))
+            except ValueError:
+                continue
+            if yr >= cur_year:
+                fp.unlink(missing_ok=True)
+                removed += 1
+        print(f"[refresh-seasons] 진행 중 시즌(>= {cur_year}) 캐시 {removed}개 삭제 — 과거 캐시 유지", flush=True)
 
     if args.discover:
         session = make_session("offense")
@@ -955,7 +1116,7 @@ def main() -> int:
     if args.status:
         return status()
     ap.print_help()
-    return 0
+    return 2
 
 
 if __name__ == "__main__":

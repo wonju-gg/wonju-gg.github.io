@@ -35,8 +35,11 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import re
+import sys
 from collections import defaultdict
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
 
@@ -47,8 +50,22 @@ PUB = ROOT / "public" / "data"
 PUB_GAMES = PUB / "games"
 OUT_PATH = PUB_GAMES / "player_badges.json"
 ALIAS_PATH = ROOT / "config" / "player-aliases.json"
+KST = timezone(timedelta(hours=9))
+SEASON_FILE_RE = re.compile(r"^games_(\d{4})\.json$")
 
-SEASONS = list(range(2008, 2027))
+
+def discover_seasons() -> list[int]:
+    """`data/out/games/games_*.json` 에서 시즌을 동적으로 탐색한다 (2027+ 자동 반영, 2010 포함 — 내부에서 제외)."""
+    years: set[int] = set()
+    if OUT_GAMES.exists():
+        for fp in OUT_GAMES.glob("games_*.json"):
+            m = SEASON_FILE_RE.match(fp.name)
+            if m:
+                years.add(int(m.group(1)))
+    return sorted(years) if years else list(range(2008, 2027))
+
+
+SEASONS = discover_seasons()
 EXCLUDED_SEASONS = {2010}
 
 TIER_LABELS = {"legend": "전설", "rare": "희귀", "common": "일반"}
@@ -543,7 +560,15 @@ def build(quiet: bool = False) -> dict[str, Any]:
         otf_by_pid[pid] += int((val or {}).get("otf") or 0)
 
     # ── 수비 추정 실책 (lineup_defense 2024~2026) ───────────────────────────
-    positions = (lineup_defense.get("meta") or {}).get("positions") or [
+    # lineup_defense.json 이 없어도 크래시하지 않는다 — 없으면 def 배지만 생략하고 경고.
+    has_lineup_defense = bool((lineup_defense or {}).get("clubs")) if isinstance(lineup_defense, dict) else False
+    if not has_lineup_defense:
+        print(
+            "⚠️ lineup_defense.json 이 없거나 비어 있어 'def' (수비 철벽) 배지를 생략합니다 — "
+            "pipeline 순서(build_lineup_defense → build_badges)를 확인하세요.",
+            file=sys.stderr,
+        )
+    positions = ((lineup_defense or {}).get("meta") or {}).get("positions") or [
         "C", "1B", "2B", "3B", "SS", "LF", "CF", "RF", "P", "DH",
     ]
     pos_index = {p: i for i, p in enumerate(positions)}
@@ -652,8 +677,12 @@ def build(quiet: bool = False) -> dict[str, Any]:
     for pid, counts in bx_bat_stadium.items():
         if not counts:
             continue
-        st, n = max(counts.items(), key=lambda kv: (kv[1], kv[0]))
-        if st.startswith("태장") and n >= 75:
+        # 태장 1~4구장 먼저 필터링한 뒤 최다 구장을 고른다 ('태장 지박령' 오판 방지)
+        teajang = {k: v for k, v in counts.items() if str(k).startswith("태장")}
+        if not teajang:
+            continue
+        st, n = max(teajang.items(), key=lambda kv: (kv[1], kv[0]))
+        if n >= 75:
             give(pid, "stadium", f"{st} {n}경기")
 
     # 4) 수비 철벽
@@ -693,6 +722,8 @@ def build(quiet: bool = False) -> dict[str, Any]:
     catalog: list[dict[str, Any]] = []
     for meta_def in CATALOG_DEFS:
         bid = meta_def["id"]
+        if bid == "def" and not has_lineup_defense:
+            continue  # lineup_defense 부재 시 def 배지는 생략 (크래시 방지)
         if len(meta_def["label"]) > 8:
             raise SystemExit(f"[build_badges] 배지 '{bid}' 표시 이름 '{meta_def['label']}' 이 8자를 넘습니다.")
         cnt = counts.get(bid, 0)
@@ -727,15 +758,16 @@ def build(quiet: bool = False) -> dict[str, Any]:
         if items:
             players_out[pid] = [[bid, val] for bid, val in items]
 
+    season_nums = sorted({int(y) for y in SEASONS if int(y) not in EXCLUDED_SEASONS})
     payload = {
         "meta": {
             "version": 1,
-            "generatedAt": "2026-12-23",
+            "generatedAt": datetime.now(KST).isoformat(timespec="seconds"),
             "schema": {
                 "players": "{playerId: [[badgeId, value], ...]} — 표시 문구는 catalog[].vt 의 {v} 치환",
                 "catalog": "badgeId → {id,label,emoji,tier,cat,desc,vt,count,topPct}",
             },
-            "seasons": "2008-2026",
+            "seasons": f"{season_nums[0]}-{season_nums[-1]}" if season_nums else "",
             "excludedSeasons": sorted(EXCLUDED_SEASONS),
             "forfeitGamesExcluded": True,
             "totalPlayers": total_players,
@@ -851,20 +883,67 @@ def print_report(
     print(f"예상 JSON 크기: {size_bytes / 1024:.1f} KB (목표 ≤ 200KB)")
 
 
-def main() -> int:
+def _strip_ts(payload: Any) -> Any:
+    if not isinstance(payload, dict):
+        return payload
+    q = dict(payload)
+    m = dict(q.get("meta") or {})
+    m.pop("generatedAt", None)
+    q["meta"] = m
+    return q
+
+
+def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Build public/data/games/player_badges.json")
     parser.add_argument("--out", default=str(OUT_PATH))
     parser.add_argument("--quiet", action="store_true")
-    args = parser.parse_args()
+    parser.add_argument("--force", action="store_true", help="배지 보유 선수 수가 기존 대비 10%% 이상 줄어도 강제로 덮어쓴다")
+    args = parser.parse_args(argv)
 
     out_path = Path(args.out)
     if not out_path.is_absolute():
         out_path = ROOT / out_path
 
-    payload = build(quiet=args.quiet)
-    text = json.dumps(payload, ensure_ascii=False, separators=(",", ":"))
+    try:
+        payload = build(quiet=args.quiet)
+    except SystemExit:
+        raise
+    except Exception as exc:  # noqa: BLE001 - Fail-Closed
+        print(f"❌ player_badges 빌드 중단: {exc}", file=sys.stderr)
+        return 1
+
+    old_payload: Any = None
+    if out_path.exists():
+        try:
+            old_payload = json.loads(out_path.read_text(encoding="utf-8"))
+        except (ValueError, OSError):
+            old_payload = None
+
+    # Fail-Closed: 배지 보유 선수 수 10% 이상 급감 시 기존 파일 보호
+    if isinstance(old_payload, dict):
+        old_players = old_payload.get("players") or {}
+        new_players = payload.get("players") or {}
+        if (
+            isinstance(old_players, dict)
+            and len(old_players) > 0
+            and len(new_players) < len(old_players) * 0.9
+            and not args.force
+        ):
+            print(
+                f"❌ player_badges 보유 선수 수 급감 ({len(old_players)} → {len(new_players)}) — "
+                "기존 파일을 보존하고 중단합니다 (의도한 재구성이면 --force).",
+                file=sys.stderr,
+            )
+            return 1
+        if _strip_ts(old_payload) == _strip_ts(payload):
+            print(f"[noop] player_badges 변경 없음 — {out_path.relative_to(ROOT)}")
+            return 0
+
+    text = json.dumps(payload, ensure_ascii=False, separators=(",", ":"), allow_nan=False)
     out_path.parent.mkdir(parents=True, exist_ok=True)
-    out_path.write_text(text, encoding="utf-8")
+    tmp = out_path.with_name(out_path.name + ".tmp")
+    tmp.write_text(text, encoding="utf-8")
+    os.replace(tmp, out_path)
     size_kb = out_path.stat().st_size / 1024
     print(f"wrote {out_path.relative_to(ROOT)} ({size_kb:.1f} KB)")
     if size_kb > 200:

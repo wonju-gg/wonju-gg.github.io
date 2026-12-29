@@ -48,6 +48,7 @@ from __future__ import annotations
 import argparse
 import json
 import math
+import os
 import statistics
 import sys
 from collections import defaultdict
@@ -69,6 +70,41 @@ KST = timezone(timedelta(hours=9))
 SEASON_RANGE = (2008, 2026)
 SEASONS: list[int] = [y for y in range(SEASON_RANGE[0], SEASON_RANGE[1] + 1) if not is_excluded_season(y)]
 PO_SEASON_RANGE = (2011, 2026)
+
+
+def discover_season_years() -> list[int]:
+    """공식 시즌표(batter/pitcher_seasons)에서 시즌을 동적으로 탐색 (2010 제외)."""
+    years: set[int] = set()
+    for name in ("batter_seasons.json", "pitcher_seasons.json"):
+        fp = DATA / name
+        if not fp.exists():
+            continue
+        try:
+            rows = _read_json(fp)
+        except Exception:  # noqa: BLE001
+            continue
+        for r in rows if isinstance(rows, list) else []:
+            if not isinstance(r, dict):
+                continue
+            try:
+                yr = int(r.get("season"))
+            except (TypeError, ValueError):
+                continue
+            if not is_excluded_season(yr) and yr >= 2000:
+                years.add(yr)
+    if not years:
+        years = set(range(SEASON_RANGE[0], SEASON_RANGE[1] + 1))
+    return sorted(years)
+
+
+def completed_max_season(years: list[int], now: datetime | None = None) -> int:
+    """완료된 최대 시즌 — 진행 중 시즌(현재 연도 11월 이전)은 제외해
+    2027 개막 직후 조기 가짜 타이틀/레전드(1~10월 소표본)가 생기는 것을 방지한다."""
+    if not years:
+        return SEASON_RANGE[1]
+    cur = now or datetime.now(KST)
+    valid = [y for y in years if y <= cur.year and not (y == cur.year and cur.month < 11)]
+    return max(valid) if valid else min(years)
 
 BATTER_MIN_PA = 300      # site 통산 티어 기준 (minPaCareer)
 PITCHER_MIN_OUTS = 180   # site 통산 티어 기준 (60이닝 = minOutsCareer)
@@ -142,6 +178,17 @@ class Builder:
         self.batter_rows = [r for r in self.batter_rows if not is_excluded_season(r.get("season"))]
         self.pitcher_rows = [r for r in self.pitcher_rows if not is_excluded_season(r.get("season"))]
 
+        # 동적 시즌 범위 + 진행 중 시즌(11월 이전) 제외
+        self.all_seasons: list[int] = discover_season_years()
+        self.max_season: int = completed_max_season(self.all_seasons)
+        self.season_range: tuple[int, int] = (min(self.all_seasons), self.max_season)
+        self.seasons: list[int] = [
+            y for y in self.all_seasons if y <= self.max_season and not is_excluded_season(y)
+        ]
+        allowed = set(self.seasons)
+        self.batter_rows = [r for r in self.batter_rows if int(r.get("season") or 0) in allowed]
+        self.pitcher_rows = [r for r in self.pitcher_rows if int(r.get("season") or 0) in allowed]
+
         self.woba_ref = 0.0
         self.lg_woba: dict[tuple[Any, str], float] = {}
         self.lg_woba_family: dict[tuple[Any, str], float] = {}
@@ -150,28 +197,56 @@ class Builder:
         self.pitcher_base_family: dict[tuple[Any, str], tuple[float, float]] = {}
         self.pitcher_base_all: tuple[float, float] | None = None
         self.po_games: dict[int, dict[str, Any]] = {g["game_idx"]: g for g in self.playoff.get("games") or []}
-        self.po_seasons = sorted({g["season"] for g in self.playoff.get("games") or [] if g.get("season")})
+        self.po_seasons = sorted(
+            {
+                g["season"]
+                for g in self.playoff.get("games") or []
+                if g.get("season") and not is_excluded_season(g.get("season")) and int(g.get("season")) in allowed
+            }
+        )
 
-        # 2026 참가 구단(활성) 이름 · 계보 마지막 이름으로 구단 표시명 결정
-        self.active_2026: dict[str, dict[str, str]] = {}
+        # 참가 구단(활성) — 최신 완료 시즌 기준. 개막 초반 극소 표본이면 직전 시즌과 합집합으로 방어.
+        self.active_2026: dict[str, dict[str, str]] = self._active_clubs()
+        self.lineage_by_id: dict[str, dict[str, Any]] = {
+            str(c.get("club_id")): c for c in (self.lineage.get("clubs") or [])
+        }
+
+    def _active_clubs(self) -> dict[str, dict[str, str]]:
+        by_season: dict[int, dict[str, dict[str, str]]] = defaultdict(dict)
         for g in self.schedule:
             try:
                 yr = int(g.get("season"))
             except (TypeError, ValueError):
                 continue
-            if yr != 2026 or is_forfeit_game(g):
+            if yr not in self.seasons:
+                continue
+            if is_forfeit_game(g) or g.get("stage"):
                 continue
             lg = g.get("league_norm")
             if lg not in ("북원", "영서"):
                 continue
+            blob = f"{g.get('league_norm') or ''} {g.get('league_label') or ''}"
+            if any(kw in blob for kw in ("시장기", "협회장기", "연합회장기")):
+                continue  # 컵대회 제외
             for side in ("1", "2"):
                 cid = str(g.get(f"team{side}_club_id") or "")
                 nm = (g.get(f"team{side}_name") or "").strip()
                 if cid and nm:
-                    self.active_2026[cid] = {"name": nm, "league": lg}
-        self.lineage_by_id: dict[str, dict[str, Any]] = {
-            str(c.get("club_id")): c for c in (self.lineage.get("clubs") or [])
-        }
+                    by_season[yr][cid] = {"name": nm, "league": lg}
+        if not by_season:
+            return {}
+        latest = max(by_season)
+        active = dict(by_season[latest])
+        prev_candidates = [y for y in by_season if y < latest]
+        if prev_candidates:
+            prev = max(prev_candidates)
+            prev_map = by_season[prev]
+            # 최신 시즌 구단 수가 직전 시즌의 80% 미만이면 개막 초반으로 보고 직전 시즌과 합집합
+            if len(prev_map) > 0 and len(active) < len(prev_map) * 0.8:
+                merged = dict(prev_map)
+                merged.update(active)
+                active = merged
+        return active
 
     def club_display(self, cid: str, fallback: str = "") -> str:
         cid = str(cid or "")
@@ -374,7 +449,7 @@ class Builder:
             s["avg"] = s["h"] / ab if ab > 0 else 0.0
             obp_den = ab + s["bb"] + s["hbp"] + s["sf"]
             s["obp"] = (s["h"] + s["bb"] + s["hbp"]) / obp_den if obp_den > 0 else 0.0
-            tb = (s["h"] - s["d2"] - s["d3"] - s["hr"]) + 2 * s["d2"] + 3 * s["d3"] + 4 * s["hr"]
+            tb = max(0, s["h"] - s["d2"] - s["d3"] - s["hr"]) + 2 * s["d2"] + 3 * s["d3"] + 4 * s["hr"]
             s["slg"] = tb / ab if ab > 0 else 0.0
             s["ops"] = s["obp"] + s["slg"]
             pools[(yr, lg)].append((pid, s, qual[(yr, lg, pid)]))
@@ -431,7 +506,10 @@ class Builder:
                 elig = [
                     (p, s)
                     for p, s in lst
-                    if s.get(key) is not None and s[key] > 0 and ((s["_qual"] if is_rate else True))
+                    if s.get(key) is not None
+                    # asc 지표(평균자책·WHIP)는 0.00(무자책·무안타)도 정상 포함 — >= 0
+                    and (s[key] >= 0 if direction == "asc" else s[key] > 0)
+                    and (s["_qual"] if is_rate else True)
                 ]
                 if not elig:
                     continue
@@ -498,13 +576,13 @@ class Builder:
                     "name": r.get("name") or "", "pa": pa, "league": r.get("league_name") or "",
                 }
 
-        # 포스트시즌 타격
+        # 포스트시즌 타격 (몰수/기권 경기 제외 · side 기반 club_id 폴백)
         for r in self.playoff.get("batting") or []:
             pid = self.rid(r.get("player_id"))
             g = self.po_games.get(r.get("game_idx"))
             if not pid or not g:
                 continue
-            if is_excluded_season(g.get("season")):
+            if is_excluded_season(g.get("season")) or is_forfeit_game(g):
                 continue
             a = ensure(pid)
             p = a["po"]
@@ -516,7 +594,9 @@ class Builder:
             if adj is not None and den > 0:
                 v = (adj - self.woba_ref) * (r.get("pa", 0) or 0) * self.runs_per_woba
                 a["po_raa"] += v
-                cid = str(r.get("club_id") or f"{g.get('away_club_id') or ''}")
+                side = str(r.get("side") or "")
+                fallback_cid = str(g.get(f"{side}_club_id") or "") if side in ("away", "home") else ""
+                cid = str(r.get("club_id") or fallback_cid or "")
                 if cid and cid in a["clubs"]:
                     a["clubs"][cid]["value"] += v
         return agg
@@ -574,11 +654,11 @@ class Builder:
                     "name": r.get("name") or "", "outs": outs, "league": r.get("league_name") or "",
                 }
 
-        # 포스트시즌 투구
+        # 포스트시즌 투구 (몰수/기권 경기 제외 · side 기반 club_id 폴백)
         for r in self.playoff.get("pitching") or []:
             pid = self.rid(r.get("player_id"))
             g = self.po_games.get(r.get("game_idx"))
-            if not pid or not g or is_excluded_season(g.get("season")):
+            if not pid or not g or is_excluded_season(g.get("season")) or is_forfeit_game(g):
                 continue
             a = ensure(pid)
             p = a["po"]
@@ -598,7 +678,9 @@ class Builder:
                 fip7, lg_era = fip
                 v = (lg_era - fip7) * outs / 21.0
                 a["po_rs"] += v
-                cid = str(r.get("club_id") or "")
+                side = str(r.get("side") or "")
+                fallback_cid = str(g.get(f"{side}_club_id") or "") if side in ("away", "home") else ""
+                cid = str(r.get("club_id") or fallback_cid or "")
                 if cid and cid in a["clubs"]:
                     a["clubs"][cid]["value"] += v
         return agg
@@ -684,13 +766,13 @@ class Builder:
             ab = a["ab"]
             obp_den = ab + a["bb"] + a["hbp"] + a["sf"]
             obp = (a["h"] + a["bb"] + a["hbp"]) / obp_den if obp_den > 0 else 0.0
-            tb = (a["h"] - a["d2"] - a["d3"] - a["hr"]) + 2 * a["d2"] + 3 * a["d3"] + 4 * a["hr"]
+            tb = max(0, a["h"] - a["d2"] - a["d3"] - a["hr"]) + 2 * a["d2"] + 3 * a["d3"] + 4 * a["hr"]
             slg = tb / ab if ab > 0 else 0.0
             po = a["po"]
             pab = po["ab"]
             p_obp_den = pab + po["bb"] + po["hbp"] + po["sf"]
             p_obp = (po["h"] + po["bb"] + po["hbp"]) / p_obp_den if p_obp_den > 0 else 0.0
-            p_tb = (po["h"] - po["d2"] - po["d3"] - po["hr"]) + 2 * po["d2"] + 3 * po["d3"] + 4 * po["hr"]
+            p_tb = max(0, po["h"] - po["d2"] - po["d3"] - po["hr"]) + 2 * po["d2"] + 3 * po["d3"] + 4 * po["hr"]
             p_slg = p_tb / pab if pab > 0 else 0.0
             seasons = sorted(a["seasons"])
             batters_out.append(
@@ -751,8 +833,9 @@ class Builder:
         for pid, a in pit_agg.items():
             if a["outs"] < PITCHER_MIN_OUTS:
                 continue
-            fip7 = a["fip_num"] / a["fip_den"] if a["fip_den"] > 0 else 0.0
             era7 = a["er"] * 21.0 / a["outs"] if a["outs"] > 0 else 0.0
+            # FIP 표본(fip_den)이 0 이면 0.00 이 아니라 ERA7 로 폴백 (허구의 완벽 수치 방지)
+            fip7 = a["fip_num"] / a["fip_den"] if a["fip_den"] > 0 else era7
             gg = gg_wins.get(pid, [])
             titles = p_titles.get(pid, [])
             p_pool.append(
@@ -929,7 +1012,17 @@ class Builder:
             }
 
         def name_of(pid: str) -> str:
-            return (pm.get(pid) or {}).get("name") or "이름 미상"
+            pm_name = (pm.get(pid) or {}).get("name")
+            if pm_name:
+                return str(pm_name)
+            # players_meta 에 없는 선수는 시즌표 최신 이름으로 폴백
+            b_latest = (bat_agg.get(pid) or {}).get("latest") or {}
+            if b_latest.get("name"):
+                return str(b_latest["name"])
+            p_latest = (pit_agg.get(pid) or {}).get("latest") or {}
+            if p_latest.get("name"):
+                return str(p_latest["name"])
+            return "이름 미상"
 
         # 구단별 후보 모으기 — 타자
         b_cands: dict[str, list[dict[str, Any]]] = defaultdict(list)
@@ -942,7 +1035,7 @@ class Builder:
                 bb = c["fields"]["bb"]
                 hbp = c["fields"]["hbp"]
                 sf = c["fields"]["sf"]
-                tb = (h - c["fields"]["d2"] - c["fields"]["d3"] - c["fields"]["hr"]) + 2 * c["fields"]["d2"] + 3 * c["fields"]["d3"] + 4 * c["fields"]["hr"]
+                tb = max(0, h - c["fields"]["d2"] - c["fields"]["d3"] - c["fields"]["hr"]) + 2 * c["fields"]["d2"] + 3 * c["fields"]["d3"] + 4 * c["fields"]["hr"]
                 obp = (h + bb + hbp) / (ab + bb + hbp + sf) if (ab + bb + hbp + sf) > 0 else 0.0
                 slg = tb / ab if ab > 0 else 0.0
                 seasons = sorted(c["seasons"])
@@ -1050,14 +1143,14 @@ class Builder:
                 "generatedAt": now,
                 "generatedBy": "scripts/build_hall_of_fame.py",
                 "title": "원주 야구 명예의 전당",
-                "basisLabel": "2008~2026 전체 시즌 기준 (공식 기록 없는 2010 · 몰수 제외)",
-                "subBasisLabel": "골든글러브 2008~2026(2010 없음) · 포스트시즌 2011~2026 합산",
-                "seasonRange": list(SEASON_RANGE),
-                "seasons": [str(y) for y in reversed(SEASONS)],
+                "basisLabel": f"{self.season_range[0]}~{self.season_range[1]} 전체 시즌 기준 (공식 기록 없는 2010 · 몰수 제외)",
+                "subBasisLabel": f"골든글러브 {self.season_range[0]}~{self.season_range[1]}(2010 없음) · 포스트시즌 {self.po_seasons[0] if self.po_seasons else PO_SEASON_RANGE[0]}~{self.po_seasons[-1] if self.po_seasons else self.max_season} 합산",
+                "seasonRange": list(self.season_range),
+                "seasons": [str(y) for y in reversed(self.seasons)],
                 "excludedSeasons": sorted(EXCLUDED_SEASONS),
                 "forfeitExcluded": True,
-                "playoffSeasons": [str(y) for y in reversed(self.po_seasons)] if self.po_seasons else [str(y) for y in range(PO_SEASON_RANGE[1], PO_SEASON_RANGE[0] - 1, -1)],
-                "playoffSeasonRange": list(PO_SEASON_RANGE),
+                "playoffSeasons": [str(y) for y in reversed(self.po_seasons)] if self.po_seasons else [],
+                "playoffSeasonRange": [PO_SEASON_RANGE[0], self.po_seasons[-1] if self.po_seasons else self.max_season],
                 "qualification": {
                     "batterMinPa": BATTER_MIN_PA,
                     "pitcherMinOuts": PITCHER_MIN_OUTS,
@@ -1133,10 +1226,42 @@ def main() -> int:
         out_path = ROOT / out_path
 
     builder = Builder(quiet=args.quiet)
-    payload = builder.build()
+    try:
+        payload = builder.build()
+    except Exception as exc:  # noqa: BLE001 - Fail-Closed
+        print(f"❌ hall_of_fame 빌드 중단: {exc}", file=sys.stderr)
+        return 1
+
+    # Fail-Closed: 레전드 · 구단이 비면 기존 파일을 덮어쓰지 않는다.
+    legends = payload.get("legends") or {}
+    if not (legends.get("batters") or []) or not (legends.get("pitchers") or []) or not (payload.get("clubs") or []):
+        print("❌ hall_of_fame 결과 레전드/구단 0건 — 기존 파일을 덮어쓰지 않습니다.", file=sys.stderr)
+        return 1
+
     out_path.parent.mkdir(parents=True, exist_ok=True)
-    text = json.dumps(payload, ensure_ascii=False, separators=(",", ":"))
-    out_path.write_text(text, encoding="utf-8")
+
+    def _strip_ts(p: Any) -> Any:
+        if not isinstance(p, dict):
+            return p
+        q = dict(p)
+        m = dict(q.get("meta") or {})
+        m.pop("generatedAt", None)
+        q["meta"] = m
+        return q
+
+    if out_path.exists():
+        try:
+            old = json.loads(out_path.read_text(encoding="utf-8"))
+        except (ValueError, OSError):
+            old = None
+        if old is not None and _strip_ts(old) == _strip_ts(payload):
+            print(f"[noop] hall_of_fame 변경 없음 — {out_path.relative_to(ROOT)}")
+            return 0
+
+    text = json.dumps(payload, ensure_ascii=False, separators=(",", ":"), allow_nan=False)
+    tmp = out_path.with_name(out_path.name + ".tmp")
+    tmp.write_text(text, encoding="utf-8")
+    os.replace(tmp, out_path)
     print(f"wrote {out_path.relative_to(ROOT)} ({len(text.encode('utf-8')) / 1024:.1f} KB)")
     return 0
 

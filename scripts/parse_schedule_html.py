@@ -8,7 +8,9 @@ and a compact aggregate summary to public/data/games/schedule_summary.json.
 
 from __future__ import annotations
 
+import argparse
 import json
+import os
 import re
 import sys
 from collections import Counter, defaultdict
@@ -46,35 +48,56 @@ def extract_q(href: str | None, key: str) -> str:
     return vals[0].strip() if vals and vals[0].strip() else ""
 
 
+def _atomic_write_text(path: Path, text: str) -> None:
+    """`.tmp` → `os.replace()` 원자적 저장 (중간 깨진 JSON 방지)."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_name(path.name + ".tmp")
+    tmp.write_text(text, encoding="utf-8")
+    os.replace(tmp, path)
+
+
 def normalize_league(label: str) -> tuple[str, str | None]:
+    """리그 라벨 → (league_norm, stage).
+
+    컵대회(시장기·협회장기·연합회장기)를 북원/영서보다 **우선** 판별한다
+    (예: "북원리그 시장기 대회" 는 컵대회). stage 키워드에 7강 · PO · PS 토큰 포함.
+    """
     raw = re.sub(r"\s+", " ", label or "").strip()
-    if "북원" in raw:
-        lg = "북원"
-    elif "영서" in raw:
-        lg = "영서"
-    elif "원주시장기" in raw or "시장기" in raw:
+    if "시장기" in raw:
         lg = "원주시장기"
     elif "연합회장기" in raw:
         lg = "연합회장기"
     elif "협회장기" in raw:
         lg = "협회장기"
+    elif "북원" in raw:
+        lg = "북원"
+    elif "영서" in raw:
+        lg = "영서"
     elif "부분류" in raw or "미분류" in raw:
         lg = "부분류"
     else:
         lg = raw or "기타"
 
-    stage = None
+    stage = _detect_stage(raw)
+    return lg, stage
+
+
+def _detect_stage(raw: str) -> str | None:
     for kw, st in (
         ("준결승", "준결승"), ("4강", "준결승"), ("결승", "결승"),
-        ("8강", "8강"), ("16강", "16강"),
+        ("8강", "8강"), ("16강", "16강"), ("7강", "7강"),
         ("와일드카드", "와일드카드"), ("플레이오프", "PO"),
         ("토너먼트", "토너먼트"), ("포스트시즌", "PS"),
         ("결정전", "결정전"), ("친선", "친선"), ("교류", "교류"), ("시범", "시범"),
     ):
         if kw in raw:
-            stage = st
-            break
-    return lg, stage
+            return st
+    # 영문 약어 토큰 — 앞뒤가 영문자가 아닐 때만 (예: "2021 PO", "PS 1차전")
+    if re.search(r"(?<![A-Za-z])PO(?![A-Za-z])", raw):
+        return "PO"
+    if re.search(r"(?<![A-Za-z])PS(?![A-Za-z])", raw):
+        return "PS"
+    return None
 
 
 def normalize_stadium(raw: str) -> str:
@@ -82,19 +105,23 @@ def normalize_stadium(raw: str) -> str:
 
 
 def time_bucket(time_str: str | None) -> str | None:
+    """시간대 버킷 — **단일 기준은 `parse_boxscore_html.build_date_fields()`**.
+
+    박스스코어와 같은 경계를 쓴다: <10 아침 · <12 오전 · <17 오후 · >=17 저녁.
+    """
     if not time_str or ":" not in time_str:
         return None
     try:
         hr = int(time_str.split(":")[0])
     except ValueError:
         return None
-    if hr < 11:
+    if hr < 10:
         return "아침"
-    if hr < 14:
-        return "낮"
+    if hr < 12:
+        return "오전"
     if hr < 17:
         return "오후"
-    return "야간"
+    return "저녁"
 
 
 def parse_team_block(div: Any) -> dict[str, Any]:
@@ -114,12 +141,19 @@ def parse_team_block(div: Any) -> dict[str, Any]:
                 score = int(txt)
             except ValueError:
                 score = None
+            # 음수 점수 방지 — 잘못 읽힌 음수는 결측(None)으로 둔다
+            if score is not None and score < 0:
+                score = None
     full_txt = div.get_text(" ", strip=True)
     forfeit_tag = "몰수승" if "몰수승" in full_txt else ("몰수패" if "몰수패" in full_txt else ("몰수" if "몰수" in full_txt else None))
     return {"club_id": club_id, "name": name, "score": score, "forfeit_tag": forfeit_tag}
 
 
-def main() -> int:
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description="게임원 일정/결과 HTML → schedule_games.json · schedule_summary.json")
+    parser.add_argument("--force", action="store_true", help="레코드 수 10%% 이상 급감해도 강제로 덮어쓴다")
+    args = parser.parse_args(argv)
+
     index_meta: dict[str, str] = {}
     if GAME_INDEX_PATH.exists():
         gi = json.loads(GAME_INDEX_PATH.read_text(encoding="utf-8"))
@@ -192,6 +226,12 @@ def main() -> int:
                 continue
 
             is_forfeit = bool(t1["forfeit_tag"] or t2["forfeit_tag"])
+            # tds[5] 상태 열 — 몰수 · 우천취소 · 노게임 표기 검사
+            status_txt = re.sub(r"\s+", " ", tds[5].get_text(" ", strip=True)) if len(tds) > 5 else ""
+            if not is_forfeit and "몰수" in status_txt:
+                is_forfeit = True
+            is_cancelled = ("우천" in status_txt) or ("취소" in status_txt)
+            is_no_game = "노게임" in status_txt
             s1, s2 = t1["score"], t2["score"]
             winner: str | None = None
             if s1 is not None and s2 is not None:
@@ -226,6 +266,14 @@ def main() -> int:
                 "winner": winner,
                 "is_forfeit": is_forfeit,
             }
+            if is_cancelled:
+                games_by_id[gid]["status"] = "cancelled"
+                if status_txt:
+                    games_by_id[gid]["status_note"] = status_txt
+            elif is_no_game:
+                games_by_id[gid]["status"] = "no_game"
+                if status_txt:
+                    games_by_id[gid]["status_note"] = status_txt
 
     games = sorted(
         games_by_id.values(),
@@ -241,6 +289,10 @@ def main() -> int:
         by_season[yk]["games"] += 1
         if g["is_forfeit"]:
             by_season[yk]["forfeits"] += 1
+        elif g.get("status") == "cancelled":
+            by_season[yk]["cancelled"] += 1
+        elif g.get("status") == "no_game":
+            by_season[yk]["no_game"] += 1
         elif g["team1_score"] is not None and g["team2_score"] is not None:
             by_season[yk]["played"] += 1
             by_season[yk]["runs"] += g["team1_score"] + g["team2_score"]
@@ -259,6 +311,10 @@ def main() -> int:
             "forfeits": c["forfeits"],
             "avg_runs_per_game": round(c["runs"] / played, 2) if played > 0 else None,
         }
+        if c["cancelled"]:
+            season_summary[yk]["cancelled"] = c["cancelled"]
+        if c["no_game"]:
+            season_summary[yk]["no_game"] = c["no_game"]
 
     summary_payload = {
         "total_games": len(games),
@@ -272,19 +328,43 @@ def main() -> int:
 
     OUT_GAMES_DIR.mkdir(parents=True, exist_ok=True)
     PUB_GAMES_DIR.mkdir(parents=True, exist_ok=True)
-    (OUT_GAMES_DIR / "schedule_games.json").write_text(
+
+    # Fail-Closed: 0건 또는 기존 대비 10% 이상 급감이면 기존 파일을 덮어쓰지 않는다 (--force 로 허용)
+    prev_total: int | None = None
+    prev_path = OUT_GAMES_DIR / "schedule_games.json"
+    if prev_path.exists():
+        try:
+            prev_rows = json.loads(prev_path.read_text(encoding="utf-8"))
+            if isinstance(prev_rows, list):
+                prev_total = len(prev_rows)
+        except (ValueError, OSError):
+            prev_total = None
+    if not games:
+        print("❌ 일정 파싱 결과 0건 — 기존 일정 산출물을 덮어쓰지 않습니다.", file=sys.stderr)
+        return 1
+    if prev_total and len(games) < prev_total * 0.9 and not args.force:
+        print(
+            f"❌ 일정 레코드 급감 ({prev_total} → {len(games)}, {(1 - len(games) / prev_total) * 100:.1f}% 감소) — "
+            "기존 파일을 보존하고 중단합니다 (의도한 축소면 --force).",
+            file=sys.stderr,
+        )
+        return 1
+
+    _atomic_write_text(
+        OUT_GAMES_DIR / "schedule_games.json",
         json.dumps(games, ensure_ascii=False, separators=(",", ":")),
-        encoding="utf-8",
     )
-    (OUT_GAMES_DIR / "schedule_summary.json").write_text(
+    _atomic_write_text(
+        OUT_GAMES_DIR / "schedule_summary.json",
         json.dumps(summary_payload, ensure_ascii=False, indent=2) + "\n",
-        encoding="utf-8",
     )
-    (PUB_GAMES_DIR / "schedule_summary.json").write_text(
+    _atomic_write_text(
+        PUB_GAMES_DIR / "schedule_summary.json",
         json.dumps(summary_payload, ensure_ascii=False, separators=(",", ":")),
-        encoding="utf-8",
     )
-    print(f"Parsed {len(games)} unique schedule games across {len(by_season)} seasons (errors={parse_errors}).")
+    print(
+        f"Parsed {len(games)} unique schedule games across {len(by_season)} seasons (errors={parse_errors})."
+    )
     return 0
 
 

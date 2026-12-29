@@ -39,6 +39,7 @@ from __future__ import annotations
 import argparse
 import json
 import math
+import os
 import re
 import sys
 from collections import Counter, defaultdict
@@ -51,7 +52,13 @@ ROOT = SCRIPTS.parent
 if str(SCRIPTS) not in sys.path:
     sys.path.insert(0, str(SCRIPTS))
 
-from core.loader import DATA, OUT_GAMES, is_excluded_season, is_forfeit_game  # noqa: E402
+from core.loader import (  # noqa: E402
+    DATA,
+    OUT_GAMES,
+    is_excluded_season,
+    is_forfeit_game,
+    is_regular_league_game,
+)
 
 OUT_PATH = DATA / "games" / "monthly_mvp.json"
 ALIAS_PATH = ROOT / "config" / "player-aliases.json"
@@ -96,14 +103,20 @@ CRITERIA_EXAMPLES: tuple[dict[str, int], ...] = (
 SEASON_FILE_RE = re.compile(r"^games_(\d{4})\.json$")
 
 
+#: 판정 키워드/함수는 core.loader SSOT(is_regular_league_game · CUP_KEYWORDS)를 사용한다.
+
+
 def _round_half_up(x: float) -> int:
-    """직관적 반올림 — 0.5 올림 (Python 기본 banker's rounding 과 다름)."""
-    return int(x + 0.5)
+    """직관적 반올림 — 0.5 올림 (Python 기본 banker's rounding 과 다름).
+
+    2.4999999999999996 같은 부동소수 오차가 2.5 미만으로 떨어져 2가 되지 않도록 +1e-12 보정.
+    """
+    return int(x + 0.5 + 1e-12)
 
 
 def _round_half_up_2(x: float) -> float:
     """소수 둘째 자리까지 0.5 올림 — 저장·표시용 avgTeamGames."""
-    return int(x * 100 + 0.5) / 100
+    return int(x * 100 + 0.5 + 1e-12) / 100
 
 
 def batter_min_pa(avg_team_games: float) -> int:
@@ -174,7 +187,10 @@ def _load_games(season: int) -> list[dict[str, Any]]:
     return [
         g
         for g in rows
-        if isinstance(g, dict) and not is_forfeit_game(g) and not is_excluded_season(g.get("season"))
+        if isinstance(g, dict)
+        and not is_forfeit_game(g)
+        and not is_excluded_season(g.get("season"))
+        and is_regular_league_game(g)
     ]
 
 
@@ -189,12 +205,15 @@ def _load_rows(prefix: str, season: int) -> list[dict[str, Any]]:
 
 
 def _month_of(game: dict[str, Any], season: int) -> tuple[int, int] | None:
-    """경기 → (연도, 월). `game_date` 우선, 없으면 `month` 사용."""
+    """경기 → (연도, 월). `game_date` 우선, 없으면 `month` 사용.
+
+    연도는 반드시 시즌과 일치해야 한다 (다른 해 날짜가 섞였을 때 월간 버킷 오염 방지).
+    """
     gd = str(game.get("game_date") or "").strip()
     if len(gd) >= 7 and gd[4] == "-":
         try:
             yr, mo = int(gd[:4]), int(gd[5:7])
-            if 1 <= mo <= 12:
+            if 1 <= mo <= 12 and yr == season:
                 return yr, mo
         except ValueError:
             pass
@@ -246,27 +265,40 @@ class MonthlyMvpBuilder:
             if not games:
                 continue
 
-            # game_idx → (month_key, 계열, 우리/원정 팀명 맵)
+            # game_idx → (month_key, 계열, 클럽명 맵)
             game_meta: dict[int, tuple[str, str, dict[str, str]]] = {}
             for g in games:
+                # 정규리그 전용 — 포스트시즌/스테이지 경기·컵대회 제외 (core.loader SSOT)
+                if not is_regular_league_game(g):
+                    continue
+                league_label = g.get("league_norm") or g.get("league_label")
                 ym = _month_of(g, season)
                 if ym is None:
                     continue
-                fam = _fam(g.get("league_norm") or g.get("league_label"))
+                fam = _fam(league_label)
                 if fam not in ("북원", "영서"):
                     continue
                 gid = _to_int(g.get("game_idx"))
                 if gid <= 0:
                     continue
-                clubs = {
-                    str(g.get("home_club_id") or "").strip(): str(g.get("home_name") or "").strip(),
-                    str(g.get("away_club_id") or "").strip(): str(g.get("away_name") or "").strip(),
-                }
-                game_meta[gid] = (f"{ym[0]:04d}-{ym[1]:02d}", fam, clubs)
+                home_cid = str(g.get("home_club_id") or "").strip()
+                away_cid = str(g.get("away_club_id") or "").strip()
+                home_nm = str(g.get("home_name") or "").strip()
+                away_nm = str(g.get("away_name") or "").strip()
+                # 빈 club_id 는 서로 충돌하지 않도록 side 폴백 키를 함께 둔다
+                clubs: dict[str, str] = {"side:home": home_nm, "side:away": away_nm}
+                if home_cid:
+                    clubs[home_cid] = home_nm
+                if away_cid:
+                    clubs[away_cid] = away_nm
+                month_key = f"{ym[0]:04d}-{ym[1]:02d}"
+                game_meta[gid] = (month_key, fam, clubs)
                 # avgTeamGames: 그 달 그 리그에서 1경기 이상 치른 팀들의 경기 수
-                for cid in clubs:
-                    if cid:
-                        team_games[(f"{ym[0]:04d}-{ym[1]:02d}", fam)][cid].add(gid)
+                # club_id 가 비면 팀명 키로 대체해 빈 키 하나로 합쳐지지 않게 한다.
+                for cid_raw, nm in ((home_cid, home_nm), (away_cid, away_nm)):
+                    team_key = cid_raw or f"name:{nm}"
+                    if team_key:
+                        team_games[(month_key, fam)][team_key].add(gid)
 
             for r in _load_rows("game_bat", season):
                 meta = game_meta.get(_to_int(r.get("game_idx")))
@@ -314,9 +346,11 @@ class MonthlyMvpBuilder:
                 name = str(r.get("name") or "").strip()
                 if name:
                     acc["names"][name] += 1
-                # 팀명은 경기 메타의 클럽명(우리/원정)을 합산
+                # 팀명은 경기 메타의 클럽명(club_id → side 폴백)을 합산
                 club_id = str(r.get("club_id") or "").strip()
-                team_name = clubs.get(club_id, "")
+                team_name = clubs.get(club_id, "") if club_id else ""
+                if not team_name:
+                    team_name = clubs.get(f"side:{r.get('side')}", "")
                 if team_name:
                     acc["team_names"][team_name] += 1
 
@@ -335,6 +369,8 @@ class MonthlyMvpBuilder:
                         "playerId": pid,
                         "outs": 0,
                         "er": 0,
+                        "er_outs": 0,
+                        "er_missing": 0,
                         "r": 0,
                         "h": 0,
                         "hr": 0,
@@ -347,8 +383,14 @@ class MonthlyMvpBuilder:
                         "team_names": Counter(),
                     }
                     pit[key] = acc
-                acc["outs"] += _to_int(r.get("outs"))
-                acc["er"] += _to_int(r.get("er"))
+                row_outs = _to_int(r.get("outs"))
+                acc["outs"] += row_outs
+                # er 가 None 인 등판은 0 으로 치환하지 않는다 — 별도 누적하고 ERA 산출에서 제외한다.
+                if r.get("er") is None:
+                    acc["er_missing"] += 1
+                else:
+                    acc["er"] += _to_int(r.get("er"))
+                    acc["er_outs"] += row_outs
                 acc["r"] += _to_int(r.get("r"))
                 acc["h"] += _to_int(r.get("h"))
                 acc["hr"] += _to_int(r.get("hr"))
@@ -361,7 +403,9 @@ class MonthlyMvpBuilder:
                 if name:
                     acc["names"][name] += 1
                 club_id = str(r.get("club_id") or "").strip()
-                team_name = clubs.get(club_id, "")
+                team_name = clubs.get(club_id, "") if club_id else ""
+                if not team_name:
+                    team_name = clubs.get(f"side:{r.get('side')}", "")
                 if team_name:
                     acc["team_names"][team_name] += 1
 
@@ -388,7 +432,7 @@ class MonthlyMvpBuilder:
     def _batter_metrics(self, acc: dict[str, Any]) -> dict[str, float | int | None]:
         ab, h, d2, d3, hr = acc["ab"], acc["h"], acc["d2"], acc["d3"], acc["hr"]
         bb, hbp, sf = acc["bb"], acc["hbp"], acc["sf"]
-        tb = (h - d2 - d3 - hr) + 2 * d2 + 3 * d3 + 4 * hr
+        tb = max(0, h - d2 - d3 - hr) + 2 * d2 + 3 * d3 + 4 * hr
         avg = (h / ab) if ab > 0 else None
         slg = (tb / ab) if ab > 0 else None
         obp_den = ab + bb + hbp + sf
@@ -462,6 +506,9 @@ class MonthlyMvpBuilder:
             if m_key != month_key or m_fam != fam:
                 continue
             if acc["outs"] < min_outs:
+                continue
+            # er 결측 등판이 있으면 0 치환하지 말고 ERA 산출에서 제외한다 (자격 불가).
+            if acc.get("er_missing", 0) > 0 or acc.get("er_outs", 0) != acc["outs"] or acc["outs"] <= 0:
                 continue
             era7 = acc["er"] * ERA_OUTS / acc["outs"]
             if not math.isfinite(era7):
@@ -622,6 +669,7 @@ def main(argv: list[str] | None = None) -> int:
         default=None,
         help="메모리 내 로직 검증용 시즌 (예: 2026) — 결과를 파일로 저장하지 않음",
     )
+    parser.add_argument("--force", action="store_true", help="기존 months 수가 줄어도 강제로 덮어쓴다")
     args = parser.parse_args(argv)
 
     test_mode = args.test_season is not None
@@ -647,9 +695,36 @@ def main(argv: list[str] | None = None) -> int:
         print("🧪 --dry-run: 파일을 저장하지 않았습니다.")
         return 0
 
-    out_text = json.dumps(data, ensure_ascii=False, separators=(",", ":"))
+    out_text = json.dumps(data, ensure_ascii=False, separators=(",", ":"), allow_nan=False)
+
+    # 기존 months 보다 줄어드는 재빌드는 중단 (원천 일시 결손으로 과거 월간 MVP 유실 방지) — --force 로 허용
+    existing: Any = None
+    if OUT_PATH.exists():
+        try:
+            existing = _read_json(OUT_PATH)
+        except Exception:  # noqa: BLE001
+            existing = None
+    existing_months = existing.get("months") if isinstance(existing, dict) else None
+    if isinstance(existing_months, list) and len(data["months"]) < len(existing_months) and not args.force:
+        print(
+            f"❌ 월간 MVP months 감소 ({len(existing_months)} → {len(data['months'])}) — 기존 파일을 보존하고 중단합니다 "
+            "(의도한 재구성이면 --force).",
+            file=sys.stderr,
+        )
+        return 1
+    if (
+        isinstance(existing, dict)
+        and existing.get("months") == data["months"]
+        and existing.get("criteria") == data["criteria"]
+        and existing.get("minSeason") == data["minSeason"]
+    ):
+        print(f"[noop] 월간 MVP 변경 없음 — months {len(data['months'])}개 · minSeason {data['minSeason']}")
+        return 0
+
     OUT_PATH.parent.mkdir(parents=True, exist_ok=True)
-    OUT_PATH.write_text(out_text, encoding="utf-8")
+    tmp = OUT_PATH.with_name(OUT_PATH.name + ".tmp")
+    tmp.write_text(out_text, encoding="utf-8")
+    os.replace(tmp, OUT_PATH)
     size = OUT_PATH.stat().st_size
     print(
         f"✅ {OUT_PATH.relative_to(ROOT)} ({size / 1024:.1f}KB) — "

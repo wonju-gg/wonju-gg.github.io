@@ -66,19 +66,33 @@ def count_home_runs(pas: Iterable[dict[str, Any]] | None) -> tuple[int, int]:
 
 def batter_line(row: dict[str, Any]) -> dict[str, Any]:
     """parse_batting_table() 행(또는 동일 필드 dict)을 공식용 라인으로 정규화한다."""
+    if not isinstance(row, dict):
+        return {
+            "name": "", "back_number": None, "s1": 0, "d2": 0, "d3": 0,
+            "hr_otf": 0, "hr_ground": 0, "hr_total": 0, "ab": 0, "h": 0,
+            "rbi": 0, "r": 0, "bb": 0, "hbp": 0, "sb": 0,
+        }
     s1 = _int(row.get("s1"))
     d2 = _int(row.get("d2"))
     d3 = _int(row.get("d3"))
     hr_total = _int(row.get("hr"))
     pas = row.get("pas_full") if row.get("pas_full") is not None else row.get("pas")
-    if "hr_otf" in row or "hr_ground" in row:
+    if any(k in row for k in ("hr_otf", "hr_ground", "hr_g")):
         hr_otf = _int(row.get("hr_otf"))
-        hr_ground = _int(row.get("hr_ground"))
+        hr_ground = _int(row.get("hr_ground") if "hr_ground" in row else row.get("hr_g"))
+        # 원천 총계가 있으면 그 합을 넘을 때 "그라운드 홈런을 우선 보호"하고 장외 쪽만 줄인다.
+        if hr_total <= 0:
+            hr_total = hr_otf + hr_ground
+        elif hr_otf + hr_ground > hr_total:
+            hr_ground = max(0, min(hr_ground, hr_total))
+            hr_otf = max(0, hr_total - hr_ground)
     elif pas:
         hr_otf, hr_ground = count_home_runs(pas)
-        # PA 파싱이 일부만 잡힌 경우 총 홈런과 어긋나면 부족분을 장외로 보정하지 않고 그대로 쓴다
+        # PA 파싱이 일부만 잡힌 경우 총 홈런과 어긋나면: 그라운드 홈런은 그대로 보존하고
+        # 장외 홈런만 총계 − 그라운드 로 줄인다 (그라운드가 장외로 역전 클램핑되지 않도록).
         if hr_otf + hr_ground > hr_total:
-            hr_otf, hr_ground = hr_total, 0
+            hr_ground = max(0, min(hr_ground, hr_total))
+            hr_otf = max(0, hr_total - hr_ground)
     else:
         hr_otf, hr_ground = hr_total, 0
     ab = _int(row.get("ab"))
@@ -154,7 +168,11 @@ def highlight_tags(line: dict[str, Any]) -> list[str]:
 
 
 def batter_summary(line: dict[str, Any]) -> str:
-    """카드용 한 줄 요약 — 예: `4타수 3안타(2루타 1·3루타 1) 4타점 2득점`."""
+    """카드용 한 줄 요약 — 예: `4타수 3안타(2루타 1·3루타 1) 사사구 1 4타점 2득점 도루 1`.
+
+    사사구(볼넷+사구)가 있으면 누락하지 않는다 — 볼넷만 있고 안타가 없는 경기가
+    `0타수 0안타 0타점 0득점` 으로만 보이지 않게 한다.
+    """
     extras: list[str] = []
     if _int(line.get("d2")) > 0:
         extras.append(f"2루타 {_int(line.get('d2'))}")
@@ -163,19 +181,30 @@ def batter_summary(line: dict[str, Any]) -> str:
     hit_txt = f"{_int(line.get('h'))}안타"
     if extras:
         hit_txt += f"({ '·'.join(extras) })"
+    bbhp = _int(line.get("bb")) + _int(line.get("hbp"))
+    bbhp_txt = f" 사사구 {bbhp}" if bbhp > 0 else ""
     sb = _int(line.get("sb"))
     sb_txt = f" 도루 {sb}" if sb > 0 else ""
     return (
-        f"{_int(line.get('ab'))}타수 {hit_txt} "
-        f"{_int(line.get('rbi'))}타점 {_int(line.get('r'))}득점{sb_txt}"
+        f"{_int(line.get('ab'))}타수 {hit_txt}"
+        f"{bbhp_txt} {_int(line.get('rbi'))}타점 {_int(line.get('r'))}득점{sb_txt}"
     )
+
+
+def _as_line(row: Any) -> dict[str, Any]:
+    """이미 정규화된 라인인지 판별해 안전하게 라인으로 만든다 (raw 행이면 batter_line)."""
+    if isinstance(row, dict) and "hr_ground" in row and "hr_otf" in row and "hr_total" in row:
+        return row
+    return batter_line(row)
 
 
 def pick_mvp_batter(batters: Iterable[dict[str, Any]]) -> dict[str, Any] | None:
     """수훈 타자 1명 선정 — 3.0 미만이면 None."""
     candidates: list[tuple[dict[str, Any], float]] = []
     for row in batters or []:
-        line = batter_line(row) if "hr_otf" not in row else row
+        if not isinstance(row, dict):
+            continue
+        line = _as_line(row)
         if not line.get("name"):
             continue
         score = batter_score(line)
@@ -206,18 +235,45 @@ def pick_mvp_batter(batters: Iterable[dict[str, Any]]) -> dict[str, Any] | None:
     return out
 
 
+def _pitcher_ip_str(row: dict[str, Any]) -> str:
+    """투수 표기 이닝 — `ip_str` 우선, 없으면 `outs`(아웃 수)에서 환산, 그래도 없으면 `0`."""
+    ip_str = str(row.get("ip_str") or "").strip()
+    if ip_str:
+        return ip_str
+    outs_raw = row.get("outs")
+    if outs_raw is not None and not isinstance(outs_raw, bool):
+        try:
+            outs = int(outs_raw)
+        except (TypeError, ValueError):
+            outs = None
+        if outs is not None and outs >= 0:
+            w, r = divmod(outs, 3)
+            return f"{w}.{r}" if r else str(w)
+    return "0"
+
+
 def pick_winning_pitcher(pitchers: Iterable[dict[str, Any]]) -> dict[str, Any] | None:
-    """승리 투수 — boxscore 투수 표의 결과 '승' 행. 없으면 None."""
+    """승리 투수 — boxscore 투수 표의 결과 '승'·'완투승'·'완봉승' 행. 없으면 None."""
     for row in pitchers or []:
+        if not isinstance(row, dict):
+            continue
         name = str(row.get("name") or "").strip()
         result = str(row.get("result") or "").strip()
-        if name and result == "승":
-            ip_str = str(row.get("ip_str") or "").strip() or "0"
+        if name and result in ("승", "완투승", "완봉승"):
+            ip_str = _pitcher_ip_str(row)
             summary = (
                 f"{ip_str}이닝 {_int(row.get('h'))}피안타 "
                 f"{_int(row.get('so'))}삼진 {_int(row.get('r'))}실점"
             )
-            return {"name": name, "summary": summary}
+            out: dict[str, Any] = {"name": name, "summary": summary}
+            bn = str(row.get("back_number") or row.get("back_num") or "").strip()
+            if bn in ("", "0", "-"):
+                bn = ""
+            if bn:
+                out["back_number"] = bn
+            if result != "승":
+                out["result"] = result
+            return out
     return None
 
 

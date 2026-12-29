@@ -7,10 +7,12 @@
    공식 시즌 기록이 없는 2010 시즌은 분석·집계에서 제외한다.
 2. 몰수/기권 경기: `is_forfeit_game(g)`
    박스스코어 스키마의 `is_forfeit_candidate` 와 일정 스키마의 `is_forfeit` 를 모두 인식한다.
-3. 박스스코어 경기 로드: `load_games(season, include_forfeits=False)`
+3. 박스스코어 경기 로드: `load_games(season, include_forfeits=False, regular_only=False)`
    `data/out/games/games_{season}.json` 을 읽는다. 제외 시즌은 항상 빈 리스트,
-   기본값은 몰수/기권 경기를 뺀다.
-4. 구단 계보: `load_team_lineage()` · `canonical_club_id(club_id)`
+   기본값은 몰수/기권 경기를 뺀다. `regular_only=True` 면 정규리그가 아닌 경기
+   (`stage` 있음 · 컵대회 시장기/협회장기/연합회장기)도 뺀다.
+4. 정규리그 판별: `is_regular_league_game(game)` — `stage` 없음 + 컵대회 라벨 아님.
+5. 구단 계보: `load_team_lineage()` · `canonical_club_id(club_id)`
    이름이 바뀐 구단을 같은 club_id 로 묶는다.
 
 새 스크립트 사용 예::
@@ -37,6 +39,9 @@ LINEAGE_PATH = GAMES / "team_lineage.json"
 #: 공식 시즌 기록이 없는 시즌 — 모든 분석·집계에서 제외한다.
 EXCLUDED_SEASONS: frozenset[int] = frozenset({2010})
 
+#: 컵대회(정규리그 아님) 라벨 키워드 — 시장기 · 협회장기 · 연합회장기
+CUP_KEYWORDS: tuple[str, ...] = ("시장기", "협회장기", "연합회장기")
+
 
 def _to_int_year(value: Any) -> int | None:
     """'2010', 2010, ' 2010 ' 같은 입력을 정수 연도로 정규화한다."""
@@ -58,19 +63,42 @@ def is_forfeit_game(game: dict[str, Any]) -> bool:
     """몰수/기권 경기 여부. 박스스코어·일정 두 스키마의 플래그를 모두 대응한다."""
     if not isinstance(game, dict):
         return False
-    return bool(game.get("is_forfeit_candidate") or game.get("is_forfeit"))
+    if game.get("is_forfeit_candidate") or game.get("is_forfeit"):
+        return True
+    # 2027 일정 스키마(schedule_upcoming): status == "forfeit"
+    return str(game.get("status") or "").strip().lower() == "forfeit"
+
+
+def is_regular_league_game(game: dict[str, Any]) -> bool:
+    """정규리그 경기 여부 (SSOT) — 스테이지(stage) 경기·컵대회(시장기/협회장기/연합회장기) 제외."""
+    if not isinstance(game, dict):
+        return False
+    if game.get("stage"):
+        return False
+    blob = f"{game.get('league_norm') or ''} {game.get('league_label') or ''}"
+    return not any(kw in blob for kw in CUP_KEYWORDS)
+
+
+def _reject_non_finite(value: str) -> Any:
+    """JSON NaN/Infinity 리터럴 차단 — 유한수 계약 위반을 파싱 단계에서 거부한다."""
+    raise ValueError(f"비유한 JSON 리터럴({value})은 허용되지 않습니다")
 
 
 def _read_json(path: Path) -> Any:
     with path.open(encoding="utf-8") as fp:
-        return json.load(fp)
+        return json.load(fp, parse_constant=_reject_non_finite)
 
 
-def load_games(season: Any, include_forfeits: bool = False) -> list[dict[str, Any]]:
+def load_games(
+    season: Any,
+    include_forfeits: bool = False,
+    regular_only: bool = False,
+) -> list[dict[str, Any]]:
     """`data/out/games/games_{season}.json` 박스스코어 경기 목록을 로드한다.
 
     - 제외 시즌(2010)이면 파일을 읽지 않고 항상 `[]` 를 돌려준다.
     - `include_forfeits=False`(기본)이면 몰수/기권 경기(`is_forfeit_game`)를 제외한다.
+    - `regular_only=True` 면 정규리그가 아닌 경기(`is_regular_league_game` False — stage·컵대회)를 제외한다.
     """
     if is_excluded_season(season):
         return []
@@ -83,9 +111,10 @@ def load_games(season: Any, include_forfeits: bool = False) -> list[dict[str, An
     rows = _read_json(path)
     if not isinstance(rows, list):
         return []
-    if include_forfeits:
-        return rows
-    return [g for g in rows if not is_forfeit_game(g)]
+    out = rows if include_forfeits else [g for g in rows if not is_forfeit_game(g)]
+    if regular_only:
+        out = [g for g in out if is_regular_league_game(g)]
+    return out
 
 
 @lru_cache(maxsize=1)

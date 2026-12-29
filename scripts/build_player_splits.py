@@ -22,27 +22,40 @@
 
 from __future__ import annotations
 
+import argparse
 import gzip
 import json
 import math
+import os
+import re
+import sys
 from collections import defaultdict
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
 
 ROOT = Path(__file__).resolve().parent.parent
+SCRIPTS = ROOT / "scripts"
+if str(SCRIPTS) not in sys.path:
+    sys.path.insert(0, str(SCRIPTS))
+
+from core.loader import is_excluded_season, is_forfeit_game, is_regular_league_game  # noqa: E402
+
 OUT_GAMES = ROOT / "data" / "out" / "games"
 PUB_GAMES = ROOT / "public" / "data" / "games"
 PO_PATH = ROOT / "public" / "data" / "playoff_boxscores.json"
 TRAITS_PATH = PUB_GAMES / "player_traits_map.json"
+ALIAS_PATH = ROOT / "config" / "player-aliases.json"
 OUT_PATH = PUB_GAMES / "player_splits.json"
 # 선수 ID 앞 2자(소문자) 샤드 — 프로필·비교 화면은 필요한 샤드 1개만 받는다
 SPLITS_DIR = PUB_GAMES / "splits"
 SHARD_PREFIX_LEN = 2
 
 MIN_SEASON = 2011
+#: 시즌 최대값 — `data/out/games/games_*.json` 을 동적으로 탐색한다 (2027+ 자동 반영)
 MAX_SEASON = 2026
 EXCLUDED_SEASONS = {2010}
+SEASON_FILE_RE = re.compile(r"^games_(\d{4})\.json$")
 
 H2H_MIN_PA = 6
 H2H_TOP_N = 5
@@ -84,7 +97,35 @@ FIELDS = {
 H2H_STAT_OFFSET = len(FIELDS["h2hEntry"])
 
 NON_AB_CODES = {"BB", "IBB", "HBP", "SH", "SF", "CI"}
-NON_PA_CODES = {"SUB", "BR_ONLY"}
+NON_PA_CODES = {"SUB", "BR_ONLY", "EMPTY", "UNKNOWN"}
+
+
+def discover_max_season() -> int:
+    """`data/out/games/games_*.json` 중 2010·결손 연도를 제외한 최대 시즌 (없으면 MAX_SEASON)."""
+    years: list[int] = []
+    if OUT_GAMES.exists():
+        for fp in OUT_GAMES.glob("games_*.json"):
+            m = SEASON_FILE_RE.match(fp.name)
+            if not m:
+                continue
+            yr = int(m.group(1))
+            if yr in EXCLUDED_SEASONS:
+                continue
+            years.append(yr)
+    return max(years) if years else MAX_SEASON
+
+
+def load_json_strict(path: Path, label: str, allow_missing: bool = True) -> Any:
+    """엄격 JSON 로드 — 깨진 JSON/NaN 은 Fail-Closed(예외)로 중단한다."""
+    if not path.exists():
+        if allow_missing:
+            return None
+        raise RuntimeError(f"{label} 없음: {path}")
+
+    def _reject(value: str) -> Any:
+        raise ValueError(f"비유한 JSON 리터럴({value})")
+
+    return json.loads(path.read_text(encoding="utf-8"), parse_constant=_reject)
 
 
 # ---------------------------------------------------------------------------
@@ -163,8 +204,14 @@ def build_pa_sequence(bat_rows: list[dict[str, Any]]) -> list[tuple[dict[str, An
 
     - 이닝 안에서는 타순이 사이클(1→2→…→끝→1…)로 돈다. 이닝의 첫 타자는 야구 타순 규칙상
       이전 이닝 마지막 타자의 다음 타순이므로, `(inning, 타순 사이클, sub_order, 원본 순서)` 로 소비한다.
-    - SUB/BR_ONLY 는 타석이 아니므로 제외한다.
+    - SUB/BR_ONLY/EMPTY/UNKNOWN 는 타석이 아니므로 제외한다.
+    - slot 이 없는 행에 유효 타석이 있으면 타순을 복원할 수 없으므로 None (Fail-Closed).
     """
+    for r in bat_rows:
+        if r.get("slot") is None:
+            for pa in r.get("pas") or []:
+                if pa and len(pa) >= 2 and str(pa[1]) not in NON_PA_CODES:
+                    return None
     slots = sorted({int(r["slot"]) for r in bat_rows if r.get("slot") is not None})
     if not slots:
         return None
@@ -310,13 +357,17 @@ def era7(er: int, outs: int) -> int:
 
 
 def new_pit() -> dict[str, int]:
-    return {"g": 0, "outs": 0, "er": 0, "so": 0, "h": 0, "hr": 0, "bb": 0}
+    return {"g": 0, "outs": 0, "er": 0, "er_outs": 0, "so": 0, "h": 0, "hr": 0, "bb": 0}
 
 
 def add_pit_row(acc: dict[str, int], row: dict[str, Any]) -> None:
     acc["g"] += 1
-    acc["outs"] += int(row.get("outs") or 0)
-    acc["er"] += int(row.get("er") or 0)
+    outs_i = int(row.get("outs") or 0)
+    acc["outs"] += outs_i
+    # er 결측(None)은 0 으로 치환하지 않는다 — er 가 있는 등판의 아웃 수만 er_outs 로 따로 누적
+    if row.get("er") is not None:
+        acc["er"] += int(row.get("er") or 0)
+        acc["er_outs"] = acc.get("er_outs", 0) + outs_i
     acc["so"] += int(row.get("so") or 0)
     acc["h"] += int(row.get("h") or 0)
     acc["hr"] += int(row.get("hr") or 0)
@@ -324,11 +375,11 @@ def add_pit_row(acc: dict[str, int], row: dict[str, Any]) -> None:
 
 
 def pit_stadium_tuple(a: dict[str, int]) -> list[Any]:
-    return [a["g"], a["outs"], a["er"], era7(a["er"], a["outs"]), a["so"]]
+    return [a["g"], a["outs"], a["er"], era7(a["er"], a.get("er_outs", a["outs"])), a["so"]]
 
 
 def pit_time_tuple(a: dict[str, int]) -> list[Any]:
-    return [a["g"], a["outs"], era7(a["er"], a["outs"]), a["so"]]
+    return [a["g"], a["outs"], era7(a["er"], a.get("er_outs", a["outs"])), a["so"]]
 
 
 def other_side(side: str) -> str:
@@ -403,7 +454,7 @@ def find_unique_partition(
 
 def load_json(path: Path, default: Any = None) -> Any:
     try:
-        return json.loads(path.read_text(encoding="utf-8"))
+        return load_json_strict(path, str(path))
     except Exception:  # noqa: BLE001
         return default
 
@@ -412,8 +463,21 @@ def load_json(path: Path, default: Any = None) -> Any:
 # 메인 빌드
 # ---------------------------------------------------------------------------
 def build() -> dict[str, Any]:
-    traits_doc = load_json(TRAITS_PATH, {}) or {}
+    max_season = discover_max_season()
+    try:
+        traits_doc = load_json_strict(TRAITS_PATH, "player_traits_map.json") or {}
+    except Exception as exc:  # noqa: BLE001 - 깨진 JSON 은 Fail-Closed
+        raise RuntimeError(f"player_traits_map.json 읽기 실패: {exc}") from exc
     traits = traits_doc.get("players", {}) or {}
+    try:
+        alias_doc = load_json_strict(ALIAS_PATH, "player-aliases.json") or {}
+    except Exception as exc:  # noqa: BLE001
+        raise RuntimeError(f"player-aliases.json 읽기 실패: {exc}") from exc
+    aliases: dict[str, str] = {str(k): str(v) for k, v in (alias_doc.get("aliases") or {}).items()}
+
+    def resolve(pid: Any) -> str:
+        key = str(pid or "")
+        return aliases.get(key, key)
 
     def hand_of(pid: str, key: str) -> str | None:
         t = traits.get(pid)
@@ -430,25 +494,42 @@ def build() -> dict[str, Any]:
 
     names_seen: dict[str, str] = {}
 
-    # 1) 정규리그 게임 메타
+    # 1) 정규리그 게임 메타 + 포스트시즌 game_idx(정규 집계에서 제외)
+    po_doc_pre = load_json_strict(PO_PATH, "playoff_boxscores.json") or {}
+    po_game_ids: set[int] = {
+        int(g["game_idx"]) for g in (po_doc_pre.get("games") or []) if isinstance(g, dict) and g.get("game_idx") is not None
+    }
     games_by_idx: dict[int, dict[str, Any]] = {}
     for fp in sorted(OUT_GAMES.glob("games_*.json")):
-        for g in load_json(fp, []) or []:
+        try:
+            rows = load_json_strict(fp, fp.name, allow_missing=False) or []
+        except Exception as exc:  # noqa: BLE001 - 깨진 원천은 Fail-Closed
+            raise RuntimeError(f"{fp.name} 읽기 실패: {exc}") from exc
+        for g in rows:
             games_by_idx[int(g["game_idx"])] = g
 
     selected: dict[int, dict[str, Any]] = {}
     excluded_forfeit = 0
     excluded_old = 0
+    excluded_non_regular = 0
+    excluded_po = 0
     for gid, g in games_by_idx.items():
         try:
             season = int(g.get("season") or 0)
         except Exception:  # noqa: BLE001
             continue
-        if season < MIN_SEASON or season > MAX_SEASON or season in EXCLUDED_SEASONS:
+        if season < MIN_SEASON or season > max_season or season in EXCLUDED_SEASONS or is_excluded_season(season):
             excluded_old += 1
             continue
-        if g.get("is_forfeit_candidate"):
+        if is_forfeit_game(g):
             excluded_forfeit += 1
+            continue
+        # 정규리그 전용 — stage 경기 · 컵대회(시장기/협회장기/연합회장기) · 포스트시즌 game_idx 제외
+        if not is_regular_league_game(g):
+            excluded_non_regular += 1
+            continue
+        if gid in po_game_ids:
+            excluded_po += 1
             continue
         selected[gid] = g
 
@@ -460,11 +541,20 @@ def build() -> dict[str, Any]:
     pit_rows_total = 0
     pit_rows_no_pid = 0
 
-    for yr in range(MIN_SEASON, MAX_SEASON + 1):
-        for r in load_json(OUT_GAMES / f"game_bat_{yr}.json", []) or []:
+    for yr in range(MIN_SEASON, max_season + 1):
+        if yr in EXCLUDED_SEASONS:
+            continue
+        try:
+            bat_rows_year = load_json_strict(OUT_GAMES / f"game_bat_{yr}.json", f"game_bat_{yr}.json") or []
+            pit_rows_year = load_json_strict(OUT_GAMES / f"game_pit_{yr}.json", f"game_pit_{yr}.json") or []
+        except Exception as exc:  # noqa: BLE001 - 깨진 원천은 Fail-Closed
+            raise RuntimeError(f"game_bat/pit {yr} 읽기 실패: {exc}") from exc
+        for r in bat_rows_year:
             gid = int(r.get("game_idx") or 0)
             if gid not in selected:
                 continue
+            if r.get("player_id"):
+                r["player_id"] = resolve(r.get("player_id"))
             side = str(r.get("side") or "")
             bat_by_game_side[(gid, side)].append(r)
             bat_rows_total += 1
@@ -473,10 +563,12 @@ def build() -> dict[str, Any]:
                 bat_rows_no_pid += 1
             elif r.get("name"):
                 names_seen[pid] = str(r["name"])
-        for r in load_json(OUT_GAMES / f"game_pit_{yr}.json", []) or []:
+        for r in pit_rows_year:
             gid = int(r.get("game_idx") or 0)
             if gid not in selected:
                 continue
+            if r.get("player_id"):
+                r["player_id"] = resolve(r.get("player_id"))
             side = str(r.get("side") or "")
             pit_by_game_side[(gid, side)].append(r)
             pit_rows_total += 1
@@ -706,9 +798,9 @@ def build() -> dict[str, Any]:
                             add_pa_code(vs_bats[p_pid][b_hand], code)
 
     # 5) 포스트시즌 (playoff_boxscores.json) — PO 출전 선수만 regularVsPo 표시
-    po_doc = load_json(PO_PATH, {}) or {}
+    po_doc = po_doc_pre
     po_games = {int(g["game_idx"]): g for g in (po_doc.get("games") or []) if g.get("game_idx") is not None}
-    po_forfeit = {gid for gid, g in po_games.items() if g.get("is_forfeit_candidate")}
+    po_forfeit = {gid for gid, g in po_games.items() if is_forfeit_game(g)}
     po_bat: dict[str, dict[str, int]] = defaultdict(new_bat)
     po_pit: dict[str, dict[str, int]] = defaultdict(new_pit)
     po_bat_rows = 0
@@ -724,6 +816,8 @@ def build() -> dict[str, Any]:
             continue
         if gid not in po_games:
             continue  # 경기 메타가 없는 행은 제외
+        pid = resolve(pid)
+        r["player_id"] = pid
         add_bat_row(po_bat[pid], r)
         po_bat_rows += 1
         if r.get("name"):
@@ -738,6 +832,8 @@ def build() -> dict[str, Any]:
             continue
         if gid not in po_games:
             continue
+        pid = resolve(pid)
+        r["player_id"] = pid
         add_pit_row(po_pit[pid], r)
         po_pit_rows += 1
 
@@ -1018,7 +1114,7 @@ def build() -> dict[str, Any]:
         "generatedAt": datetime.now(KST).isoformat(timespec="seconds"),
         "rateScale": RATE_SCALE,
         "roleKeys": {"b": "타자 스플릿", "p": "투수 스플릿"},
-        "seasonRange": [MIN_SEASON, MAX_SEASON],
+        "seasonRange": [MIN_SEASON, max_season],
         "excludedSeasons": sorted(EXCLUDED_SEASONS),
         "forfeitExcluded": True,
         "method": "상대 투수 확정 경기 기준(완투 + 투수교체 BF·기록 100% 일치) · 불일치 경기 제외",
@@ -1027,6 +1123,8 @@ def build() -> dict[str, Any]:
             "batters": len(bat_players),
             "pitchers": len(pit_players),
             "regularGames": len(selected),
+            "excludedNonRegularGames": excluded_non_regular,
+            "excludedPoGames": excluded_po,
             "teamGames": total_team_games,
             "cgGames": len(cg_game_ids),
             "cgTeamGames": cg_team_games,
@@ -1064,7 +1162,7 @@ def build() -> dict[str, Any]:
         },
         "fields": FIELDS,
         "notes": [
-            "2011~2026 정규리그 · 몰수경기(is_forfeit_candidate) · 2010 이하 제외",
+            f"{MIN_SEASON}~{max_season} 정규리그 · 몰수경기 · 스테이지/컵대회 경기 · 포스트시즌 game_idx · 2010 이하 제외",
             "players[선수ID].b = 타자 스플릿, .p = 투수 스플릿 (투타 겸업 분리)",
             "각 스플릿 값은 배열이며 필드 순서는 meta.fields 참고. AVG/OBP/SLG/OPS/ERA7 은 ×1000 정수(meta.rateScale)",
             "상대 투수 확정 경기 기준(완투 + 투수교체 BF·기록 100% 일치) · 불일치 경기 제외",
@@ -1080,35 +1178,63 @@ def build() -> dict[str, Any]:
     return {"meta": meta, "players": players}
 
 
+def _safe_prefix(player_id: Any) -> str:
+    """샤드 파일명 방어 — 소문자 a-z0-9_ 만 허용하고 2자로 패딩."""
+    raw = str(player_id)[:SHARD_PREFIX_LEN].lower()
+    prefix = re.sub(r"[^a-z0-9_]", "_", raw)
+    if len(prefix) < SHARD_PREFIX_LEN:
+        prefix = prefix.ljust(SHARD_PREFIX_LEN, "_")
+    return prefix
+
+
+def _write_if_changed_atomic(path: Path, text: str) -> bool:
+    if path.exists():
+        try:
+            if path.read_text(encoding="utf-8") == text:
+                return False
+        except (OSError, UnicodeDecodeError):
+            pass
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_name(path.name + ".tmp")
+    tmp.write_text(text, encoding="utf-8")
+    os.replace(tmp, path)
+    return True
+
+
 def write_split_shards(doc: dict[str, Any]) -> dict[str, Any]:
     """player_splits.json 의 players 를 player_id 앞 2자(소문자) 샤드로 분할한다.
 
     - public/data/games/splits/{prefix}.json : {"<playerId>": <players[playerId]>, ...}
     - public/data/games/splits/index.json    : {"meta": <원본 meta>, "shards": {prefix: 선수 수}, ...}
     전체 2.2MB(player_splits.json) 대신 필요한 선수의 샤드 1개(수 KB)만 받게 한다.
+    - 쓰기 완료 후에만 잔여 구형 샤드 삭제 · 내용 같으면 무저장 · allow_nan=False
     """
     players = doc.get("players") or {}
     shards: dict[str, dict[str, Any]] = {}
     for player_id, entry in players.items():
-        prefix = str(player_id)[:SHARD_PREFIX_LEN].lower()
-        if len(prefix) < SHARD_PREFIX_LEN:
-            prefix = prefix.ljust(SHARD_PREFIX_LEN, "_")
+        prefix = _safe_prefix(player_id)
         shards.setdefault(prefix, {})[player_id] = entry
 
     SPLITS_DIR.mkdir(parents=True, exist_ok=True)
-    for old in SPLITS_DIR.glob("*.json"):
-        if old.name != "index.json" and old.stem not in shards:
-            old.unlink()
-
     total_bytes = 0
     max_shard = (0, "")
+    changed = 0
+    written: set[str] = {"index.json"}
     for prefix in sorted(shards):
-        text = json.dumps(shards[prefix], ensure_ascii=False, separators=(",", ":"))
-        (SPLITS_DIR / f"{prefix}.json").write_text(text, encoding="utf-8")
+        text = json.dumps(shards[prefix], ensure_ascii=False, separators=(",", ":"), allow_nan=False)
+        fname = f"{prefix}.json"
+        if _write_if_changed_atomic(SPLITS_DIR / fname, text):
+            changed += 1
+        written.add(fname)
         size = len(text.encode("utf-8"))
         total_bytes += size
         if size > max_shard[0]:
             max_shard = (size, prefix)
+
+    # 쓰기 완료 후에만 잔여 구형 샤드 정리
+    for old in SPLITS_DIR.glob("*.json"):
+        if old.name not in written:
+            old.unlink()
 
     index = {
         "version": 1,
@@ -1118,25 +1244,78 @@ def write_split_shards(doc: dict[str, Any]) -> dict[str, Any]:
         "shards": {prefix: len(shards[prefix]) for prefix in sorted(shards)},
         "meta": doc["meta"],
     }
-    index_text = json.dumps(index, ensure_ascii=False, separators=(",", ":"))
-    (SPLITS_DIR / "index.json").write_text(index_text, encoding="utf-8")
+    index_text = json.dumps(index, ensure_ascii=False, separators=(",", ":"), allow_nan=False)
+    if _write_if_changed_atomic(SPLITS_DIR / "index.json", index_text):
+        changed += 1
     return {
         "shards": len(shards),
         "players": len(players),
         "bytes": total_bytes,
         "maxShard": max_shard,
         "indexBytes": len(index_text.encode("utf-8")),
+        "changedFiles": changed,
     }
 
 
-def main() -> int:
-    doc = build()
-    payload = json.dumps(doc, ensure_ascii=False, separators=(",", ":"))
-    OUT_PATH.write_text(payload, encoding="utf-8")
+def _strip_generated_at(meta: Any) -> Any:
+    if not isinstance(meta, dict):
+        return meta
+    return {k: v for k, v in meta.items() if k != "generatedAt"}
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description="WONJU.GG 선수 스플릿 경량 JSON 생성")
+    parser.add_argument("--force", action="store_true", help="선수 수가 기존 대비 10%% 이상 줄어도 강제로 덮어쓴다")
+    args = parser.parse_args(argv)
+
+    try:
+        doc = build()
+    except Exception as exc:  # noqa: BLE001 - Fail-Closed
+        print(f"❌ player_splits 빌드 중단: {exc}", file=sys.stderr)
+        return 1
+
+    meta = doc["meta"]
+    players = doc["players"]
+    if not players:
+        print("❌ player_splits 결과 선수 0명 — 기존 파일을 덮어쓰지 않습니다.", file=sys.stderr)
+        return 1
+
+    # Fail-Closed: 선수 수 10% 이상 급감 시 기존 파일 보호
+    existing_doc: Any = None
+    if OUT_PATH.exists():
+        try:
+            existing_doc = load_json_strict(OUT_PATH, "player_splits.json")
+        except Exception:  # noqa: BLE001
+            existing_doc = None
+    if isinstance(existing_doc, dict):
+        old_players = existing_doc.get("players") or {}
+        if (
+            isinstance(old_players, dict)
+            and len(old_players) > 0
+            and len(players) < len(old_players) * 0.9
+            and not args.force
+        ):
+            print(
+                f"❌ player_splits 선수 수 급감 ({len(old_players)} → {len(players)}) — 기존 파일을 보존하고 중단합니다 "
+                "(의도한 재구성이면 --force).",
+                file=sys.stderr,
+            )
+            return 1
+        if old_players == players and _strip_generated_at(existing_doc.get("meta")) == _strip_generated_at(meta):
+            # players·meta 가 같으면 generatedAt 만 다른 재저장을 하지 않는다.
+            doc = {"meta": existing_doc.get("meta") or {}, "players": players}
+            shard_stats = write_split_shards(doc)
+            print(
+                f"[noop] player_splits 변경 없음 — players {len(players):,}명 · "
+                f"샤드 {shard_stats['shards']}개 (갱신 {shard_stats['changedFiles']}파일)"
+            )
+            return 0
+
+    payload = json.dumps(doc, ensure_ascii=False, separators=(",", ":"), allow_nan=False)
+    _write_if_changed_atomic(OUT_PATH, payload)
     shard_stats = write_split_shards(doc)
     gz = len(gzip.compress(payload.encode("utf-8"), compresslevel=9))
     raw = len(payload.encode("utf-8"))
-    meta = doc["meta"]
     print(f"✅ {OUT_PATH.relative_to(ROOT)} 생성 완료")
     print(f"   players {meta['counts']['players']:,}명 (타자 {meta['counts']['batters']:,} · 투수 {meta['counts']['pitchers']:,})")
     c = meta["counts"]

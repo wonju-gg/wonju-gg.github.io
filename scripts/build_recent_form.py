@@ -17,10 +17,14 @@
                                                "p": {"lg","team","g":[[...],...]}}}}
 
   규칙
-    · 정규리그만 · 2010 시즌 제외 · 몰수/기권(is_forfeit_candidate) 경기 제외 (사이트 공통 기준)
-    · 각 선수·역할(타자/투수)의 **최신 시즌 주 소속** 경기만, 최근 날짜순 최대 5경기
-    · 기존 수치·계산식은 전혀 바꾸지 않는다(새 파일만 추가).
+    · 정규리그만 · 2010 시즌 제외 · 몰수/기권(is_forfeit_game) 경기 제외 · 컵대회/스테이지 경기 제외
+    · 각 선수·역할(타자/투수)의 **최신 시즌 주 소속** + 주 소속 리그와 같은 리그 경기만, 최근 날짜순 최대 5경기
+    · 투수 결측치(np·bf·er·hbp 등)는 0 이 아닌 null 로 보존
     · player-aliases.json 을 원천 레코드·경기 레코드 양쪽에 적용해 프론트 선수 ID와 맞춘다.
+
+  Fail-Closed
+    · 결과 선수 0명이면 기존 파일을 삭제/덮어쓰지 않고 exit 1
+    · 내용이 같으면 `[noop]`, 다르면 `.tmp → os.replace()` 원자적 저장
 
 Usage:
     python3 scripts/build_recent_form.py
@@ -30,6 +34,7 @@ from __future__ import annotations
 
 import json
 import os
+import sys
 from collections import defaultdict
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -41,6 +46,12 @@ OUT_GAMES_DIR = ROOT / "data" / "out" / "games"
 PUB_GAMES_DIR = ROOT / "public" / "data" / "games"
 OUT_DIR = PUB_GAMES_DIR / "recent_form"
 ALIAS_PATH = ROOT / "config" / "player-aliases.json"
+
+SCRIPTS = ROOT / "scripts"
+if str(SCRIPTS) not in sys.path:
+    sys.path.insert(0, str(SCRIPTS))
+
+from core.loader import is_excluded_season, is_forfeit_game, is_regular_league_game  # noqa: E402
 
 KST = timezone(timedelta(hours=9))
 EXCLUDED_SEASONS = {2010}
@@ -64,6 +75,18 @@ def load_aliases() -> dict[str, str]:
         return {str(k): str(v) for k, v in (data.get("aliases") or {}).items()}
     except Exception:  # noqa: BLE001
         return {}
+
+
+def _league_fam(label: Any) -> str:
+    """리그 라벨 → 계열 (북원/영서/토요/기타)."""
+    raw = str(label or "")
+    if "북원" in raw:
+        return "북원"
+    if "영서" in raw or "클래식" in raw or "챌린저" in raw or "챌린지" in raw or "첼린저" in raw:
+        return "영서"
+    if "토요" in raw:
+        return "토요"
+    return raw
 
 
 def web_season_files() -> list[tuple[int, Path]]:
@@ -97,6 +120,49 @@ def primary_season_records(
         if ordered:
             out[pid] = ordered[0]
     return out
+
+
+def _sort_date_key(g: dict[str, Any], year: int) -> tuple[str, str, int]:
+    """경기 정렬 키 — game_date(YYYY-MM-DD) 우선, 없으면 date_mmdd(MM.DD) 를 시즌과 합쳐 정규화."""
+    gd = str(g.get("game_date") or "").strip()
+    if len(gd) < 10 and str(g.get("date_mmdd") or "").strip():
+        mmdd = str(g.get("date_mmdd")).strip().replace(".", "-")
+        parts = mmdd.split("-")
+        if len(parts) == 2 and parts[0].isdigit() and parts[1].isdigit():
+            gd = f"{year:04d}-{int(parts[0]):02d}-{int(parts[1]):02d}"
+    if len(gd) >= 10:
+        gd = gd[:10]
+    return (gd, str(g.get("time") or ""), int(g.get("game_idx") or 0))
+
+
+def _opt_int(v: Any) -> int | None:
+    """결측(None·빈값)은 None 으로 보존, 값이 있으면 int 로 변환."""
+    if v is None or v == "":
+        return None
+    try:
+        return int(v)
+    except (TypeError, ValueError):
+        return None
+
+
+def _game_result_fallback(g: dict[str, Any], is_home: bool) -> str:
+    """팀 결과(res) — 기록 값 우선, 없으면 점수로 승/패/무 폴백."""
+    res = str((g.get("home_result") if is_home else g.get("away_result")) or "").strip()
+    if res:
+        return res
+    hs, as_ = g.get("home_score"), g.get("away_score")
+    if hs is None or as_ is None:
+        return ""
+    own, opp = (hs, as_) if is_home else (as_, hs)
+    try:
+        own_i, opp_i = int(own), int(opp)
+    except (TypeError, ValueError):
+        return ""
+    if own_i > opp_i:
+        return "승"
+    if own_i < opp_i:
+        return "패"
+    return "무"
 
 
 def build() -> dict[int, dict[str, Any]]:
@@ -135,6 +201,8 @@ def build() -> dict[int, dict[str, Any]]:
 
     games_cache: dict[int, dict[int, dict[str, Any]]] = {}
     rows_cache: dict[tuple[int, str], list[dict[str, Any]]] = {}
+    # (year, role) → club_id → pid → [(game, row, is_home)] — 연도별 1회 인덱싱
+    index_cache: dict[tuple[int, str], dict[str, dict[str, list[tuple[dict[str, Any], dict[str, Any], bool]]]]] = {}
 
     def get_games(year: int) -> dict[int, dict[str, Any]]:
         if year not in games_cache:
@@ -150,41 +218,70 @@ def build() -> dict[int, dict[str, Any]]:
             rows_cache[key] = load_json(fp) if fp.exists() else []
         return rows_cache[key]
 
+    def get_index(year: int, role: str) -> dict[str, dict[str, list[tuple[dict[str, Any], dict[str, Any], bool]]]]:
+        key = (year, role)
+        if key in index_cache:
+            return index_cache[key]
+        games = get_games(year)
+        rows = get_rows(year, role)
+        idx: dict[str, dict[str, list[tuple[dict[str, Any], dict[str, Any], bool]]]] = defaultdict(
+            lambda: defaultdict(list)
+        )
+        for r in rows:
+            g = games.get(int(r.get("game_idx") or 0))
+            if not g:
+                continue
+            if is_forfeit_game(g) or is_excluded_season(g.get("season") or year):
+                continue
+            # 정규리그 전용 — 스테이지(stage)·컵대회 제외
+            if not is_regular_league_game(g):
+                continue
+            row_club = str(r.get("club_id") or "").strip()
+            if not row_club:
+                continue  # 빈 club_id 차단
+            is_home = r.get("side") == "home"
+            own_club = str((g.get("home_club_id") if is_home else g.get("away_club_id")) or "").strip()
+            if not own_club or own_club != row_club:
+                continue
+            pid = resolve(r.get("player_id"))
+            if not pid:
+                continue
+            idx[row_club][pid].append((g, r, is_home))
+        index_cache[key] = idx
+        return idx
+
     def build_role(role: str, primary_map: dict[str, dict[str, Any]], keys: list[str]) -> None:
-        by_year_club: dict[tuple[int, str], list[tuple[str, str]]] = defaultdict(list)
+        by_year_club: dict[tuple[int, str], list[tuple[str, str, str]]] = defaultdict(list)
         for pid, rec in primary_map.items():
             year = int(rec.get("season") or 0)
             if not year or year in EXCLUDED_SEASONS or year not in available_years:
                 continue
-            club = str(rec.get("club_id") or "")
-            by_year_club[(year, club)].append((pid, str(rec.get("league_name") or ""), str(rec.get("team") or "")))
+            club = str(rec.get("club_id") or "").strip()
+            if not club:
+                continue  # 빈 club_id 차단
+            by_year_club[(year, club)].append(
+                (pid, str(rec.get("league_name") or ""), str(rec.get("team") or ""))
+            )
 
         assigned: dict[int, dict[str, dict[str, Any]]] = defaultdict(dict)
         for (year, club), targets in by_year_club.items():
-            games = get_games(year)
-            rows = get_rows(year, role)
-            by_pid: dict[str, list[tuple[dict[str, Any], dict[str, Any], bool]]] = defaultdict(list)
-            for r in rows:
-                g = games.get(int(r.get("game_idx") or 0))
-                if not g or g.get("is_forfeit_candidate"):
-                    continue
-                is_home = r.get("side") == "home"
-                own_club = str(g.get("home_club_id") if is_home else g.get("away_club_id"))
-                if own_club != club or str(r.get("club_id") or "") != club:
-                    continue
-                by_pid[resolve(r.get("player_id"))].append((g, r, is_home))
-
+            idx = get_index(year, role)
+            by_pid = idx.get(club) or {}
             for pid, league, team in targets:
                 items = by_pid.get(pid) or []
                 if not items:
                     continue
-                items.sort(
-                    key=lambda t: (
-                        str(t[0].get("game_date") or t[0].get("date_mmdd") or ""),
-                        str(t[0].get("time") or ""),
-                        int(t[0].get("game_idx") or 0),
-                    )
-                )
+                # 선수 주 소속 리그와 경기 리그 일치 필터
+                want_fam = _league_fam(league)
+                if want_fam in ("북원", "영서", "토요"):
+                    items = [
+                        t
+                        for t in items
+                        if _league_fam(t[0].get("league_norm") or t[0].get("league_label")) == want_fam
+                    ]
+                    if not items:
+                        continue
+                items = sorted(items, key=lambda t: _sort_date_key(t[0], year))
                 recent = list(reversed(items[-MAX_GAMES:]))
                 g_rows: list[list[Any]] = []
                 for g, r, is_home in recent:
@@ -193,14 +290,18 @@ def build() -> dict[int, dict[str, Any]]:
                     home_score = g.get("home_score")
                     away_score = g.get("away_score")
                     if home_score is not None and away_score is not None:
-                        ts = int(home_score if is_home else away_score)
-                        os_ = int(away_score if is_home else home_score)
+                        ts: int | None = int(home_score if is_home else away_score)
+                        os_: int | None = int(away_score if is_home else home_score)
                     else:
                         ts = None
                         os_ = None
                     opp = str((g.get("away_name") if is_home else g.get("home_name")) or "")
-                    res = str((g.get("home_result") if is_home else g.get("away_result")) or "")
-                    stats = [int(r.get(k) or 0) for k in PIT_KEYS] if role == "p" else [int(r.get(k) or 0) for k in keys]
+                    res = _game_result_fallback(g, is_home)
+                    if role == "p":
+                        # 투수 결측치(np·bf·er·hbp 등)는 0 으로 치환하지 않고 null 로 보존
+                        stats: list[Any] = [_opt_int(r.get(k)) for k in PIT_KEYS]
+                    else:
+                        stats = [int(r.get(k) or 0) for k in keys]
                     row: list[Any] = [date_txt, opp, ts, os_, res, *stats]
                     if role == "p":
                         row.append(str(r.get("result") or ""))
@@ -216,46 +317,86 @@ def build() -> dict[int, dict[str, Any]]:
     return players
 
 
+def _write_if_changed_atomic(path: Path, text: str) -> bool:
+    if path.exists():
+        try:
+            if path.read_text(encoding="utf-8") == text:
+                return False
+        except (OSError, UnicodeDecodeError):
+            pass
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_name(path.name + ".tmp")
+    tmp.write_text(text, encoding="utf-8")
+    os.replace(tmp, path)
+    return True
+
+
 def main() -> int:
-    players_by_year = build()
+    try:
+        players_by_year = build()
+    except Exception as exc:  # noqa: BLE001
+        print(f"❌ recent_form 빌드 중단: {exc}", file=sys.stderr)
+        return 1
+    total_players = sum(len(p) for p in players_by_year.values())
+    if total_players <= 0:
+        print("❌ recent_form 결과 선수 0명 — 기존 파일을 삭제/덮어쓰지 않습니다.", file=sys.stderr)
+        return 1
+
     OUT_DIR.mkdir(parents=True, exist_ok=True)
-    # 이전에 만들어진 연도 파일 중 더 이상 없는 연도는 제거(같은 폴더는 이 스크립트 전용)
     produced: set[int] = set()
+    changed = 0
     now = datetime.now(KST).isoformat(timespec="seconds")
     total_bytes = 0
     for year in sorted(players_by_year):
         players = players_by_year[year]
         if not players:
             continue
-        payload = {
-            "meta": {
-                "version": 1,
-                "generatedAt": now,
-                "season": year,
-                "maxGames": MAX_GAMES,
-                "scope": "정규리그 최근 최대 5경기 · 몰수/기권 경기 제외 · 2010 시즌 제외",
-                "fields": {"b": BAT_FIELDS, "p": PIT_FIELDS},
-                "teams": sorted({e["team"] for p in players.values() for e in p.values() if e.get("team")}),
-            },
-            "players": players,
-        }
         fp = OUT_DIR / f"{year}.json"
-        text = json.dumps(payload, ensure_ascii=False, separators=(",", ":"))
-        fp.write_text(text, encoding="utf-8")
+        meta = {
+            "version": 1,
+            "generatedAt": now,
+            "season": year,
+            "maxGames": MAX_GAMES,
+            "scope": "정규리그 최근 최대 5경기 · 몰수/기권 경기 제외 · 컵대회/포스트시즌 제외 · 2010 시즌 제외",
+            "fields": {"b": BAT_FIELDS, "p": PIT_FIELDS},
+            "teams": sorted({e["team"] for p in players.values() for e in p.values() if e.get("team")}),
+        }
+        # noop 판정: 기존 파일의 players·fields 가 같으면 generatedAt/scope 문구만 바뀐 재저장을 하지 않는다.
+        if fp.exists():
+            try:
+                old = load_json(fp)
+                if (
+                    isinstance(old, dict)
+                    and old.get("players") == players
+                    and old.get("meta", {}).get("fields") == meta["fields"]
+                ):
+                    produced.add(year)
+                    total_bytes += fp.stat().st_size
+                    continue
+            except (ValueError, OSError):
+                pass
+        payload = {"meta": meta, "players": players}
+        text = json.dumps(payload, ensure_ascii=False, separators=(",", ":"), allow_nan=False)
+        if _write_if_changed_atomic(fp, text):
+            changed += 1
         produced.add(year)
         total_bytes += fp.stat().st_size
         nb = sum(1 for p in players.values() if "b" in p)
         np_ = sum(1 for p in players.values() if "p" in p)
         print(f"  · recent_form/{year}.json — {len(players)}명 (타자 {nb} · 투수 {np_}) · {fp.stat().st_size / 1024:.1f}KB")
 
+    # 쓰기 완료 후에만 잔여 연도 파일 삭제
     for fp in OUT_DIR.glob("*.json"):
         if fp.stem.isdigit() and int(fp.stem) not in produced:
             fp.unlink()
 
-    print(
-        f"✅ 최근 5경기 폼 JSON {len(produced)}개 연도 · {total_bytes / 1024:.1f}KB "
-        f"(정규리그 · 몰수 제외 · 최대 {MAX_GAMES}경기)"
-    )
+    if changed == 0:
+        print(f"[noop] 최근 5경기 폼 변경 없음 — {len(produced)}개 연도 · {total_players}명")
+    else:
+        print(
+            f"✅ 최근 5경기 폼 JSON {len(produced)}개 연도({changed}개 갱신) · {total_bytes / 1024:.1f}KB "
+            f"(정규리그 · 몰수 제외 · 최대 {MAX_GAMES}경기)"
+        )
     return 0
 
 

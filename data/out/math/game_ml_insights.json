@@ -3397,22 +3397,22 @@
       }
     },
     "timeBuckets": {
-      "낮": {
-        "games": 2760,
-        "avgRuns": 19.93,
-        "runFactor": 99.0
+      "오후": {
+        "games": 3451,
+        "avgRuns": 20.26,
+        "runFactor": 99.7
       },
       "아침": {
-        "games": 2449,
-        "avgRuns": 20.52,
-        "runFactor": 101.3
+        "games": 1808,
+        "avgRuns": 20.66,
+        "runFactor": 102.3
       },
-      "오후": {
-        "games": 1814,
-        "avgRuns": 20.35,
-        "runFactor": 99.8
+      "오전": {
+        "games": 1764,
+        "avgRuns": 19.79,
+        "runFactor": 98.2
       },
-      "야간": {
+      "저녁": {
         "games": 23,
         "avgRuns": 21.83,
         "runFactor": 100.7

@@ -47,13 +47,22 @@ from __future__ import annotations
 import argparse
 import json
 import math
+import os
+import re
+import sys
 import time
 from collections import Counter, defaultdict
-from datetime import date
+from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
 
 ROOT = Path(__file__).resolve().parents[1]
+SCRIPTS = ROOT / "scripts"
+if str(SCRIPTS) not in sys.path:
+    sys.path.insert(0, str(SCRIPTS))
+
+from core.loader import is_excluded_season, is_forfeit_game, is_regular_league_game  # noqa: E402
+
 OUT = ROOT / "data" / "out"
 OUT_GAMES = OUT / "games"
 PUB_GAMES = ROOT / "public" / "data" / "games"
@@ -61,8 +70,27 @@ OUT_PATH = PUB_GAMES / "gold_glove.json"
 ALIAS_PATH = ROOT / "config" / "player-aliases.json"
 RULES_PATH = ROOT / "config" / "league-rules.json"
 
-SEASONS = [y for y in range(2008, 2027) if y != 2010]
 EXCLUDED_SEASONS = {2010}
+SEASON_FILE_RE = re.compile(r"^games_(\d{4})\.json$")
+KST = timezone(timedelta(hours=9))
+
+
+def discover_seasons() -> list[int]:
+    """`data/out/games/games_*.json` 에서 시즌을 동적으로 탐색한다 (2027+ 자동 반영, 2010 제외)."""
+    years: set[int] = set()
+    if OUT_GAMES.exists():
+        for fp in OUT_GAMES.glob("games_*.json"):
+            m = SEASON_FILE_RE.match(fp.name)
+            if not m:
+                continue
+            yr = int(m.group(1))
+            if yr in EXCLUDED_SEASONS or is_excluded_season(yr):
+                continue
+            years.add(yr)
+    return sorted(years) or [y for y in range(2008, 2027) if y not in EXCLUDED_SEASONS]
+
+
+SEASONS = discover_seasons()
 
 # 리그 정의 (config/league-rules.json 의 37/38 과 동일)
 LEAGUES = [
@@ -146,10 +174,11 @@ def clip(x: float, lo: float, hi: float) -> float:
 
 
 def league_of_text(text: str | None) -> str | None:
+    """리그 라벨 → 계열 id. 영서의 클래식/챌린저/챌린지(첼린저 포함)를 하나로 통일한다."""
     n = text or ""
     if "북원" in n:
         return "bukwon"
-    if "영서" in n:
+    if "영서" in n or "클래식" in n or "챌린저" in n or "챌린지" in n or "첼린저" in n:
         return "yeongseo"
     return None
 
@@ -175,23 +204,45 @@ def resolve_factory(aliases: dict[str, str]):
 
 
 def is_error_event(pa: Any) -> bool:
-    """ROE(실책출루) 이벤트 여부 — build_lineup_defense.py 와 동일."""
+    """ROE(실책출루) 이벤트 여부.
+
+    - `pa[1] == "ROE"` 또는 오류코드(`pa[5]`) 가 있으면 진짜 실책 이벤트.
+    - raw 첫 콤마 앞 토큰(outcome)에 '실' 이 있고, 도루실패/도실 같은 주루 이벤트가 아니면 실책.
+      (도루실패·도실 이벤트의 '실' 글자가 실책으로 오판되지 않게 차단)
+    """
     if not pa or len(pa) < 4:
         return False
     if pa[1] == "ROE":
         return True
+    if len(pa) > 5 and pa[5]:
+        return True
     raw = pa[8] if len(pa) > 8 else ""
-    return isinstance(raw, str) and "실" in raw
+    if not isinstance(raw, str):
+        return False
+    head = raw.split(",", 1)[0]
+    if "도루" in head or "도실" in head:
+        return False
+    return "실" in head
 
 
 # ── 수비 집계 (리그별, 2008~2026, 2010·몰수·0행 경기 제외) ───────────────────
 def defense_season(year: int, league_id: str, resolve) -> dict[str, Any] | None:
-    """박스스코어(game_bat_*) 선발 수비수 기준 추정 실책·기회·선발 횟수 집계 (리그 내 경기만)."""
+    """박스스코어(game_bat_*) 선발 수비수 기준 추정 실책·기회·선발 횟수 집계 (리그 내 경기만).
+
+    - 정규리그만(스테이지·컵대회 제외) · 몰수/기권 제외 · 2010 제외
+    - team 분리는 club_id 가 아니라 side(away/home) 기준 — 빈 club_id 충돌 방지
+    """
+    if year in EXCLUDED_SEASONS or is_excluded_season(year):
+        return None
     games = load_json(OUT_GAMES / f"games_{year}.json", []) or []
-    league_games = [g for g in games if league_of_game(g) == league_id]
+    league_games = [
+        g
+        for g in games
+        if league_of_game(g) == league_id and is_regular_league_game(g) and not is_forfeit_game(g)
+    ]
     if not league_games:
         return None
-    forfeit = {int(g["game_idx"]) for g in league_games if g.get("is_forfeit_candidate")}
+    forfeit = {int(g["game_idx"]) for g in league_games if is_forfeit_game(g)}
     league_gids = {int(g["game_idx"]) for g in league_games}
     gb = load_json(OUT_GAMES / f"game_bat_{year}.json", []) or []
     gp = load_json(OUT_GAMES / f"game_pit_{year}.json", []) or []
@@ -223,24 +274,28 @@ def defense_season(year: int, league_id: str, resolve) -> dict[str, Any] | None:
         if gid in forfeit:
             skipped_forfeit += 1
             continue
-        clubs = list({str(r.get("club_id")) for r in rows})
-        if len(clubs) != 2:
+        sides = ("away", "home")
+        rows_by_side: dict[str, list[dict]] = {s: [r for r in rows if str(r.get("side") or "") == s] for s in sides}
+        if any(not rows_by_side[s] for s in sides):
             skipped_zero += 1
             continue
-        pa_by_club: Counter = Counter()
+        pa_by_side: Counter = Counter()
         for r in rows:
-            pa_by_club[str(r.get("club_id"))] += int(r.get("pa") or 0)
-        if any(pa_by_club[c] <= 0 for c in clubs):
+            pa_by_side[str(r.get("side") or "")] += int(r.get("pa") or 0)
+        if any(pa_by_side[s] <= 0 for s in sides):
             skipped_zero += 1
             continue
         valid_games += 1
-        clubs_seen.update(clubs)
+        for r in rows:
+            cid = str(r.get("club_id") or "").strip()
+            if cid:
+                clubs_seen.add(cid)
 
         starters: dict[str, dict[str, dict]] = {}
-        for c in clubs:
+        for s in sides:
             smap: dict[str, dict] = {}
-            for r in rows:
-                if str(r.get("club_id")) != c or not r.get("is_starter"):
+            for r in rows_by_side[s]:
+                if not r.get("is_starter"):
                     continue
                 pos = RAW_TO_POS.get(r.get("position"))
                 if not pos or pos == "P":
@@ -254,13 +309,13 @@ def defense_season(year: int, league_id: str, resolve) -> dict[str, Any] | None:
                 prows = [
                     r
                     for r in pitg.get(gid, [])
-                    if str(r.get("club_id")) == c and r.get("is_starter")
+                    if str(r.get("side") or "") == s and r.get("is_starter")
                 ]
                 if prows:
                     smap["P"] = min(prows, key=lambda r: (r.get("order_idx") or 99))
-            starters[c] = smap
+            starters[s] = smap
 
-        for c, smap in starters.items():
+        for s, smap in starters.items():
             for pos, r in smap.items():
                 pid = resolve(r.get("player_id"))
                 if not pid:
@@ -270,8 +325,8 @@ def defense_season(year: int, league_id: str, resolve) -> dict[str, Any] | None:
                     lg_den[pos] += 1
 
         for r in rows:
-            c = str(r.get("club_id"))
-            opp = clubs[0] if clubs[1] == c else clubs[1]
+            s = str(r.get("side") or "")
+            opp = "home" if s == "away" else "away"
             smap = starters.get(opp, {})
             for pa in r.get("pas") or []:
                 zone = pa[3] if len(pa) > 3 else None
@@ -568,7 +623,7 @@ def merge_batter_season(rows: list[dict], lg_bat: dict[str, tuple[float, float]]
             "lslg": lslg,
             "x": x,
             "req_pa": int(req_pa) if req_pa is not None else 0,
-            "qualified": req_pa is not None and d["pa"] >= float(req_pa),
+            "qualified": bool(req_pa is not None and float(req_pa) > 0 and d["pa"] >= float(req_pa)),
         }
     return out
 
@@ -657,6 +712,7 @@ def merge_pitcher_season(rows: list[dict], base: dict[str, dict[str, float]]) ->
             min_app = int(tg) // 2 if tg is not None else None
         qualified = (
             req_outs is not None
+            and float(req_outs) > 0
             and d["outs"] >= float(req_outs)
             and (min_app is None or d["g"] >= float(min_app))
         )
@@ -1096,10 +1152,11 @@ def build(quiet: bool = False) -> dict[str, Any]:
         }
 
     # 4) 메타
+    seasons = discover_seasons()
     meta = {
         "version": 2,
-        "generatedAt": date.today().isoformat(),
-        "seasons": [str(y) for y in sorted(SEASONS, reverse=True)],
+        "generatedAt": datetime.now(KST).date().isoformat(),
+        "seasons": [str(y) for y in sorted(seasons, reverse=True)],
         "positions": POSITIONS,
         "leagues": [
             {"id": lg["id"], "name": lg["name"], "division": lg["division"], "groupCode": lg["groupCode"]}
@@ -1162,9 +1219,36 @@ def build(quiet: bool = False) -> dict[str, Any]:
 
     payload = {"meta": meta, "leagues": league_out}
 
-    text = json.dumps(payload, ensure_ascii=False, separators=(",", ":"))
+    # Fail-Closed: 유효 league-seasons 가 0 이면 기존 파일을 덮어쓰지 않는다.
+    if not ctx_by:
+        raise RuntimeError("gold_glove 유효 league-seasons 0건 — 기존 파일을 덮어쓰지 않습니다.")
+
+    text = json.dumps(payload, ensure_ascii=False, separators=(",", ":"), allow_nan=False)
     OUT_PATH.parent.mkdir(parents=True, exist_ok=True)
-    OUT_PATH.write_text(text, encoding="utf-8")
+
+    # noop: leagues·meta(생성시각 제외) 가 기존 파일과 같으면 무저장
+    def _meta_cmp(m: Any) -> Any:
+        if not isinstance(m, dict):
+            return m
+        return {k: v for k, v in m.items() if k != "generatedAt"}
+
+    if OUT_PATH.exists():
+        try:
+            old = json.loads(OUT_PATH.read_text(encoding="utf-8"))
+        except (ValueError, OSError):
+            old = None
+        if (
+            isinstance(old, dict)
+            and old.get("leagues") == league_out
+            and _meta_cmp(old.get("meta")) == _meta_cmp(meta)
+        ):
+            if not quiet:
+                print(f"[noop] gold_glove 변경 없음 — {OUT_PATH.relative_to(ROOT)} (league-seasons={len(ctx_by)})")
+            return payload
+
+    tmp = OUT_PATH.with_name(OUT_PATH.name + ".tmp")
+    tmp.write_text(text, encoding="utf-8")
+    os.replace(tmp, OUT_PATH)
 
     if not quiet:
         import gzip
@@ -1233,7 +1317,7 @@ def build(quiet: bool = False) -> dict[str, Any]:
             print(" ", w)
 
         print("\n[연도별 후보 수 (북원/영서)]")
-        for yr in [str(y) for y in sorted(SEASONS, reverse=True)]:
+        for yr in [str(y) for y in sorted(seasons, reverse=True)]:
             for lid in ["bukwon", "yeongseo"]:
                 dg = diagnostics.get(f"{lid}:{yr}")
                 if dg:
@@ -1242,12 +1326,17 @@ def build(quiet: bool = False) -> dict[str, Any]:
     return payload
 
 
-def main() -> None:
+def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description="Build gold_glove.json (league-split)")
     ap.add_argument("--quiet", action="store_true")
-    args = ap.parse_args()
-    build(quiet=args.quiet)
+    args = ap.parse_args(argv)
+    try:
+        build(quiet=args.quiet)
+    except Exception as exc:  # noqa: BLE001 - Fail-Closed
+        print(f"❌ gold_glove 빌드 중단: {exc}", file=sys.stderr)
+        return 1
+    return 0
 
 
 if __name__ == "__main__":
-    main()
+    raise SystemExit(main())

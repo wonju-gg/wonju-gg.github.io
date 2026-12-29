@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import re
 import sys
 import time
@@ -133,19 +134,22 @@ def decode_html(raw: bytes) -> str:
 
 
 def write_json_pair(name: str, payload: Any, out_only: bool = False, compact_out: bool = False) -> None:
+    """`.tmp → os.replace()` 원자적 저장 + allow_nan=False (NaN/Infinity 영구 기록 차단)."""
     OUT_DIR.mkdir(parents=True, exist_ok=True)
     out_text = (
-        json.dumps(payload, ensure_ascii=False, separators=(",", ":"))
+        json.dumps(payload, ensure_ascii=False, separators=(",", ":"), allow_nan=False)
         if compact_out
-        else json.dumps(payload, ensure_ascii=False, indent=2) + "\n"
+        else json.dumps(payload, ensure_ascii=False, indent=2, allow_nan=False) + "\n"
     )
-    (OUT_DIR / name).write_text(out_text, encoding="utf-8")
+    tmp_out = OUT_DIR / (name + ".tmp")
+    tmp_out.write_text(out_text, encoding="utf-8")
+    os.replace(tmp_out, OUT_DIR / name)
     if not out_only:
         PUB_DIR.mkdir(parents=True, exist_ok=True)
-        (PUB_DIR / name).write_text(
-            json.dumps(payload, ensure_ascii=False, separators=(",", ":")),
-            encoding="utf-8",
-        )
+        pub_text = json.dumps(payload, ensure_ascii=False, separators=(",", ":"), allow_nan=False)
+        tmp_pub = PUB_DIR / (name + ".tmp")
+        tmp_pub.write_text(pub_text, encoding="utf-8")
+        os.replace(tmp_pub, PUB_DIR / name)
 
 
 def to_int(text: str | None, default: int | None = None) -> int | None:
@@ -155,9 +159,13 @@ def to_int(text: str | None, default: int | None = None) -> int | None:
     if not cleaned or cleaned == "-":
         return default
     try:
-        return int(cleaned)
+        value = int(cleaned)
     except ValueError:
         return default
+    # 음수 방지 — "-" 가 섞여 잘못 읽힐 음수는 결측(default)으로 둔다.
+    if value < 0:
+        return default
+    return value
 
 
 def to_float(text: str | None, default: float | None = None) -> float | None:
@@ -229,17 +237,22 @@ def normalize_emblem_url(src: str | None) -> str:
 
 
 def normalize_league(league_label: str) -> tuple[str, str | None]:
+    """리그 라벨 → (league_norm, stage).
+
+    컵대회(시장기·협회장기·연합회장기)를 북원/영서보다 **우선** 판별한다
+    (parse_schedule_html.normalize_league 와 동일 규칙). stage 에 7강 · PO · PS 포함.
+    """
     raw = re.sub(r"\s+", " ", league_label or "").strip()
-    if "북원" in raw:
-        lg = "북원"
-    elif "영서" in raw:
-        lg = "영서"
-    elif "원주시장기" in raw or "시장기" in raw:
+    if "시장기" in raw:
         lg = "원주시장기"
     elif "연합회장기" in raw:
         lg = "연합회장기"
     elif "협회장기" in raw:
         lg = "협회장기"
+    elif "북원" in raw:
+        lg = "북원"
+    elif "영서" in raw:
+        lg = "영서"
     elif "부분류" in raw or "미분류" in raw:
         lg = "부분류"
     else:
@@ -248,7 +261,7 @@ def normalize_league(league_label: str) -> tuple[str, str | None]:
     stage = None
     for kw, st in (
         ("준결승", "준결승"), ("4강", "준결승"), ("결승", "결승"),
-        ("8강", "8강"), ("16강", "16강"),
+        ("8강", "8강"), ("16강", "16강"), ("7강", "7강"),
         ("와일드카드", "와일드카드"), ("플레이오프", "PO"),
         ("토너먼트", "토너먼트"), ("포스트시즌", "PS"),
         ("결정전", "결정전"), ("친선", "친선"), ("교류", "교류"), ("시범", "시범"),
@@ -256,6 +269,11 @@ def normalize_league(league_label: str) -> tuple[str, str | None]:
         if kw in raw:
             stage = st
             break
+    if stage is None:
+        if re.search(r"(?<![A-Za-z])PO(?![A-Za-z])", raw):
+            stage = "PO"
+        elif re.search(r"(?<![A-Za-z])PS(?![A-Za-z])", raw):
+            stage = "PS"
     return lg, stage
 
 
@@ -447,7 +465,7 @@ def parse_single_pa(raw_token: str) -> dict[str, Any]:
         bb_type = "GB"
         outcome = "DP" if num_seq.group(2).count("-") >= 2 else "GB"
     elif (
-        any(k in core for k in ("홈런", "만루홈", "솔로홈", "투런", "쓰리런", "장외홈", "그라운드홈", "런닝홈"))
+        any(k in core for k in ("홈런", "만루홈", "솔로홈", "투런", "쓰리런", "장외홈", "그라운드홈", "런닝홈", "러닝홈"))
         or core_u == "HR"
         or (core.endswith("홈") and not any(bad in core for bad in ("홈인", "홈아", "홈사", "홈승", "홈도", "홈태")))
     ):
@@ -456,9 +474,9 @@ def parse_single_pa(raw_token: str) -> dict[str, Any]:
         is_itphr = (
             "G홈" in core
             or "G홈런" in core
-            or any(k in core for k in ("그라운드", "런닝", "인사이드"))
+            or any(k in core for k in ("그라운드", "런닝", "러닝", "인사이드"))
         )
-        prefix = re.sub(r"(만루|솔로|투런|쓰리런)?(장외|그라운드|런닝|인사이드)?G?(홈런|홈)$", "", core)
+        prefix = re.sub(r"(만루|솔로|투런|쓰리런)?(장외|그라운드|런닝|러닝|인사이드)?G?(홈런|홈)$", "", core)
         for p, d, z, ow, lh in DIR_PREFIXES:
             if prefix.startswith(p):
                 direction, zone, over_wall, line_hit = d, z, ow, lh
@@ -955,6 +973,9 @@ def parse_batting_table(table: Tag, side: str) -> tuple[list[dict[str, Any]], di
                 foul_out += 1
 
         s1, d2, d3, hr = oc["1B"], oc["2B"], oc["3B"], oc["HR"]
+        # 장외/그라운드 홈런 분리 — 그라운드 홈런(ITPHR/LEGACY_4G)은 사이클링 히트에서 제외한다.
+        hr_otf = sum(1 for pa in pa_list if pa["outcome"] == "HR" and "ITPHR" not in (pa.get("flags") or []))
+        hr_g = hr - hr_otf
         tb = s1 + 2 * d2 + 3 * d3 + 4 * hr
         derived_pa = sum(1 for pa in pa_list if pa["is_pa"])
         derived_ab = sum(1 for pa in pa_list if pa["is_ab"])
@@ -980,6 +1001,8 @@ def parse_batting_table(table: Tag, side: str) -> tuple[list[dict[str, Any]], di
             "d2": d2,
             "d3": d3,
             "hr": hr,
+            "hr_otf": hr_otf,
+            "hr_g": hr_g,
             "tb": tb,
             "bb": oc["BB"],
             "ibb": oc["IBB"],
@@ -1007,7 +1030,7 @@ def parse_batting_table(table: Tag, side: str) -> tuple[list[dict[str, Any]], di
             "dir_cnt": dict(dc),
             "is_multi_hit": h >= 2,
             "is_multi_rbi": rbi >= 2,
-            "is_cycle": (s1 >= 1 and d2 >= 1 and d3 >= 1 and hr >= 1),
+            "is_cycle": (s1 >= 1 and d2 >= 1 and d3 >= 1 and hr_otf >= 1),
             "is_golden_sombrero": oc["SO"] >= 4,
             "pas_full": pa_list,
         })
@@ -1424,8 +1447,9 @@ def resolve_club_and_season(
 # ----------------------------------------------------------------------------
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--limit", type=int, default=0, help="테스트용 최대 파싱 경기 수(0=전체)")
+    parser.add_argument("--limit", type=int, default=0, help="테스트용 최대 파싱 경기 수(0=전체) — 1 이상이면 산출물을 저장하지 않음")
     parser.add_argument("--include-public-raw", action="store_true", help="public/data/games에도 거대 경기별 상세 JSON(game_bat/game_pit/games) 출력")
+    parser.add_argument("--force", action="store_true", help="총 경기 수가 기존 대비 10%% 이상 줄어도 강제로 저장")
     args = parser.parse_args()
 
     sources = discover_sources()
@@ -1479,16 +1503,29 @@ def main() -> int:
     league_counts: Counter[str] = Counter()
     stage_counts: Counter[str] = Counter()
 
-    def touch_club(cid: str, name: str, yr_key: str, emblem: str) -> None:
+    def touch_club(cid: str, name: str, yr_key: str, emblem: str, latest_key: tuple[int, str, int] | None = None) -> None:
         if not cid:
             return
-        c = clubs_acc.setdefault(cid, {"club_id": cid, "names": Counter(), "seasons": set(), "emblems": []})
+        c = clubs_acc.setdefault(
+            cid,
+            {
+                "club_id": cid, "names": Counter(), "seasons": set(), "emblems": [],
+                "latest_key": None, "latest_name": "", "latest_emblem": "",
+            },
+        )
         if name:
             c["names"][name] += 1
         if yr_key != "unknown":
             c["seasons"].add(yr_key)
         if emblem and emblem not in c["emblems"]:
             c["emblems"].append(emblem)
+        # 최신 경기 기준(season, game_date, game_idx) 팀명·엠블럼 추적 (최다 등장이 아님)
+        if latest_key is not None and (c["latest_key"] is None or latest_key > c["latest_key"]):
+            c["latest_key"] = latest_key
+            if name:
+                c["latest_name"] = name
+            if emblem:
+                c["latest_emblem"] = emblem
 
     def touch_player(pid: str, name: str, cid: str, yr_key: str, back_num: str | None, game_date: str | None) -> dict[str, Any]:
         p = players_acc.setdefault(pid, {
@@ -1672,8 +1709,13 @@ def main() -> int:
 
             away_name = away_hdr["name"] or linescore["away"].get("team_name", "")
             home_name = home_hdr["name"] or linescore["home"].get("team_name", "")
-            touch_club(away_cid, away_name, yr_key, away_hdr["emblem_url"])
-            touch_club(home_cid, home_name, yr_key, home_hdr["emblem_url"])
+            latest_key = (season if season is not None else 0, game_date or "", gid)
+            touch_club(away_cid, away_name, yr_key, away_hdr["emblem_url"], latest_key)
+            touch_club(home_cid, home_name, yr_key, home_hdr["emblem_url"], latest_key)
+
+            # 공개 집계 버킷의 누수 차단 기준: 2010 아님 · 몰수 아님 · 스테이지 경기 아님
+            # (원본 games_*.json 레코드는 그대로 보존한다)
+            is_official_regular = (yr_key != "2010") and (not is_forfeit_cand) and (stage is None)
 
             if mvp_pid:
                 mvp_pid = aliases.get(mvp_pid, mvp_pid)
@@ -1771,8 +1813,8 @@ def main() -> int:
             if media["has_video"]:
                 fa["has_video"] += 1
 
-            # 구장 통계 누적 (결측 H/E/B는 분모에서 분리)
-            if stadium_norm and not is_forfeit_cand and inn_played > 0 and away_r is not None and home_r is not None:
+            # 구장 통계 누적 (결측 H/E/B는 분모에서 분리 · 2010/몰수/스테이지 제외)
+            if stadium_norm and is_official_regular and inn_played > 0 and away_r is not None and home_r is not None:
                 st = stadium_acc.setdefault(stadium_norm, {
                     "stadium": stadium_disp, "stadium_norm": stadium_norm,
                     "seasons": set(), "games": 0, "innings": 0,
@@ -1797,8 +1839,12 @@ def main() -> int:
                 st["hr"] += (away_sum.get("hr") or 0) + (home_sum.get("hr") or 0)
                 st["sb"] += (away_sum.get("sb") or 0) + (home_sum.get("sb") or 0)
                 st["so"] += (away_sum.get("so") or 0) + (home_sum.get("so") or 0)
-                st["d2"] += len(game_sum.get("d2") or [])
-                st["d3"] += len(game_sum.get("t3") or [])
+                st["d2"] += sum(
+                    max(1, len(x.get("innings") or [])) for x in (game_sum.get("d2") or []) if isinstance(x, dict)
+                )
+                st["d3"] += sum(
+                    max(1, len(x.get("innings") or [])) for x in (game_sum.get("t3") or []) if isinstance(x, dict)
+                )
                 if flow["is_cold_candidate"]:
                     st["cold"] += 1
                 if flow["is_extra_innings"]:
@@ -1862,7 +1908,7 @@ def main() -> int:
                         else:
                             unknown_tokens[pa["raw"]] += 1
 
-                        if pa["outcome"] == "ROE":
+                        if pa["outcome"] == "ROE" and is_official_regular:
                             error_acc["by_season"][yr_key] += 1
                             error_acc["by_league"][lg_norm] += 1
                             if stadium_norm:
@@ -1873,10 +1919,10 @@ def main() -> int:
                                 error_acc["by_type"][pa["err_type"]] += 1
                             error_acc["by_inning"][str(pa["inning"])] += 1
 
-                        if pa["outcome"] == "HR" and stadium_norm and not is_forfeit_cand:
+                        if pa["outcome"] == "HR" and stadium_norm and is_official_regular:
                             stadium_hr_acc[stadium_norm][1 if "ITPHR" in pa["flags"] else 0] += 1
 
-                        if pid:
+                        if pid and is_official_regular:
                             add_spray(spray_acc[pid], yr_key, pa)
                             add_spray(spray_acc[pid], "career", pa)
                             if pa["outcome"] == "HR":
@@ -1901,7 +1947,8 @@ def main() -> int:
                         "ab": r["ab"], "h": r["h"], "rbi": r["rbi"], "r": r["r"], "sb": r["sb"],
                         "game_avg": r["game_avg"], "season_avg_snap": r["season_avg_snap"],
                         "pa": r["pa"], "pa_ab_match": r["pa_ab_match"],
-                        "s1": r["s1"], "d2": r["d2"], "d3": r["d3"], "hr": r["hr"], "tb": r["tb"],
+                        "s1": r["s1"], "d2": r["d2"], "d3": r["d3"], "hr": r["hr"],
+                        "hr_otf": r["hr_otf"], "hr_g": r["hr_g"], "tb": r["tb"],
                         "bb": r["bb"], "ibb": r["ibb"], "hbp": r["hbp"], "so": r["so"],
                         "sh": r["sh"], "sf": r["sf"], "roe": r["roe"], "fc": r["fc"], "dp": r["dp"], "ci": r["ci"],
                         "gb": r["gb"], "ld": r["ld"], "fb": r["fb"], "pu": r["pu"],
@@ -1920,11 +1967,25 @@ def main() -> int:
                     sum_mismatch_games.append({"game_idx": gid, "side": "both", "check": "game_sum_hr", "a": gs_hr, "b": parsed_hr})
 
             # 투수 기록 저장 + 1인 완투 상대 피타구 집계
+            # 실제 팀 수비 이어닝(outs) — 초공/말공 라인스코어의 non-None 이어닝 수로 계산
+            away_bat_outs = sum(1 for x in away_inn if x is not None) * 3
+            home_bat_outs = sum(1 for x in home_inn if x is not None) * 3
+            if away_bat_outs == 0 and inn_played > 0:
+                away_bat_outs = inn_played * 3
+            if home_bat_outs == 0 and inn_played > 0:
+                home_bat_outs = max(0, inn_played - 1) * 3 if linescore["home_bottom_skipped"] else inn_played * 3
             for side, cid, rows, opp_bat, opp_team_e in (
                 ("away", away_cid, pit_away, bat_home, away_heb_eff[1]),
                 ("home", home_cid, pit_home, bat_away, home_heb_eff[1]),
             ):
-                is_solo_cg_team = (len(rows) == 1 and inn_played >= 4 and (rows[0]["outs"] or 0) >= 9)
+                # 원정 투수는 말공(홈 타격 이어닝), 홈 투수는 초공(원정 타격 이어닝)을 책임진다.
+                expected_outs = home_bat_outs if side == "away" else away_bat_outs
+                is_solo_cg_team = (
+                    len(rows) == 1
+                    and expected_outs >= 12  # 최소 4이닝(12아웃) — 콜드/서리 방어
+                    and (rows[0]["outs"] or 0) >= expected_outs
+                )
+                cg_official = is_solo_cg_team and is_official_regular
                 for r in rows:
                     is_solo_cg = is_solo_cg_team
                     is_sho = is_solo_cg and (r["r"] == 0)
@@ -1933,6 +1994,8 @@ def main() -> int:
                         is_solo_cg
                         and r["h"] == 0 and r["bb"] == 0 and r["hbp"] == 0
                         and opp_team_e == 0
+                        and r["bf"] is not None and r["outs"] is not None
+                        and r["bf"] == r["outs"]  # 퍼펙트: 타자수 == 상대 아웃 수
                     )
                     pid = resolve_pid(r["player_id"], season, cid, r["name"])
                     r["player_id"] = pid
@@ -1943,12 +2006,12 @@ def main() -> int:
                             pm["gs_pit"] += 1
                         else:
                             pm["gr_pit"] += 1
-                        if is_solo_cg:
+                        if cg_official:
                             pm["cg_pit"] += 1
-                        if is_sho:
+                        if cg_official and is_sho:
                             pm["sho_pit"] += 1
 
-                    if is_solo_cg and pid:
+                    if cg_official and pid:
                         for scope in (yr_key, "career"):
                             pb = pitcher_bip_acc[pid].setdefault(scope, {
                                 "games": 0, "bf": 0, "dir": Counter(), "bb_type": Counter(), "out": Counter(), "bips": Counter(),
@@ -2019,6 +2082,36 @@ def main() -> int:
             prev_np = r.get("np")
             prev_outs = r.get("outs")
 
+    # --limit > 0 부분 파싱 모드: public/data/games/ · data/out/games/ 를 절대 덮어쓰지 않는다.
+    if args.limit > 0:
+        print(
+            f"🧪 --limit {args.limit} 부분 파싱 모드 — 산출물을 저장하지 않았습니다 "
+            f"(parsed games={sum(len(v) for v in games_by_year.values())}, errors={len(parse_errors)})."
+        )
+        return 0
+
+    # Fail-Closed: 0경기 또는 기존 총 경기 수 대비 10% 이상 급감이면 기존 산출물을 보존하고 중단한다.
+    new_total = sum(len(v) for v in games_by_year.values())
+    if new_total <= 0:
+        print("❌ 박스스코어 파싱 결과 0경기 — 기존 산출물을 덮어쓰지 않습니다.", file=sys.stderr)
+        return 1
+    prev_total: int | None = None
+    prev_index = OUT_DIR / "index.json"
+    if prev_index.exists():
+        try:
+            pi = json.loads(prev_index.read_text(encoding="utf-8"))
+            if isinstance(pi, dict) and pi.get("total_games") is not None:
+                prev_total = int(pi.get("total_games"))
+        except (ValueError, OSError, TypeError):
+            prev_total = None
+    if prev_total and new_total < prev_total * 0.9 and not args.force:
+        print(
+            f"❌ 박스스코어 경기 수 급감 ({prev_total} → {new_total}) — 기존 산출물을 보존하고 중단합니다 "
+            "(의도한 축소면 --force).",
+            file=sys.stderr,
+        )
+        return 1
+
     # 연도별 상세 JSON 저장 (기본: 오프라인 학습용 data/out/games에만 경량 compact 저장, public은 요약 파일만 배포)
     if not args.include_public_raw and PUB_DIR.exists():
         for pattern in ("games_*.json", "game_bat_*.json", "game_pit_*.json"):
@@ -2033,21 +2126,22 @@ def main() -> int:
         write_json_pair(f"game_pit_{yk}.json", pit_by_year[yk], out_only=not args.include_public_raw, compact_out=True)
 
     # clubs.json (동명 구단 club_idx 재등록 추적용 same_name_club_ids 포함)
+    # latest_name / latest_emblem_url 은 최다 등장이 아닌 (season, game_date, game_idx) 최신 경기 기준.
     name_to_cids: dict[str, list[str]] = defaultdict(list)
     for cid, c in clubs_acc.items():
-        if c["names"]:
-            ln = c["names"].most_common(1)[0][0]
-            name_to_cids[ln].append(cid)
+        ln = c.get("latest_name") or (c["names"].most_common(1)[0][0] if c["names"] else cid)
+        name_to_cids[ln].append(cid)
 
     clubs_out = {}
     for cid, c in sorted(clubs_acc.items()):
-        latest_name = c["names"].most_common(1)[0][0] if c["names"] else cid
+        latest_name = c.get("latest_name") or (c["names"].most_common(1)[0][0] if c["names"] else cid)
+        latest_emblem = c.get("latest_emblem") or (c["emblems"][-1] if c["emblems"] else "")
         clubs_out[cid] = {
             "club_id": cid,
             "latest_name": latest_name,
             "names_seen": [n for n, _ in c["names"].most_common()],
             "seasons_seen": sorted(c["seasons"]),
-            "latest_emblem_url": c["emblems"][-1] if c["emblems"] else "",
+            "latest_emblem_url": latest_emblem,
             "emblems": c["emblems"],
             "same_name_club_ids": sorted(x for x in name_to_cids.get(latest_name, []) if x != cid),
         }

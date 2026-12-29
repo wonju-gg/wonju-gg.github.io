@@ -20,6 +20,12 @@ Outputs (committed under public/data so GitHub Pages serves them statically):
 The website fetches only the shard(s) / year file(s) it actually needs, so opening a
 profile no longer downloads the whole 8.5MB spray summary or the 9.4MB archive bundle.
 
+Failure policy (Fail-Closed)
+- 2010(제외 시즌) 혼입 / recent·archive 연도 겹침 / spray_summary 누락(기존 샤드 존재 시) /
+  빈 spray_summary → 예외로 중단하고 기존 산출물을 깨지 않는다.
+- 쓰기는 `write_if_changed_atomic()` — 내용이 같으면 건드리지 않고, 다르면 `.tmp → os.replace()`.
+- 구형 파일 삭제는 새 파일 쓰기가 모두 끝난 뒤에만 수행한다.
+
 Usage:
     python3 scripts/build_sharded_data.py
 """
@@ -28,6 +34,9 @@ from __future__ import annotations
 
 import json
 import math
+import os
+import re
+import sys
 from pathlib import Path
 from typing import Any
 
@@ -41,6 +50,7 @@ SPRAY_DIR = GAMES_DIR / "spray"
 ALIAS_PATH = ROOT / "config" / "player-aliases.json"
 DEFAULT_CUTOFF_YEAR = 2025
 SPRAY_PREFIX_LEN = 2
+EXCLUDED_YEARS = frozenset({2010})
 
 
 def load_json(path: Path) -> Any:
@@ -48,12 +58,30 @@ def load_json(path: Path) -> Any:
 
 
 def dump_compact(payload: Any) -> str:
-    return json.dumps(payload, ensure_ascii=False, separators=(",", ":"))
+    return json.dumps(payload, ensure_ascii=False, separators=(",", ":"), allow_nan=False)
+
+
+def write_if_changed_atomic(path: Path, text: str) -> bool:
+    """내용이 기존 파일과 같으면 아무것도 하지 않고 False, 갱신 시 원자적 교체 후 True."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    if path.exists():
+        try:
+            if path.read_text(encoding="utf-8") == text:
+                return False
+        except (OSError, UnicodeDecodeError):
+            pass
+    tmp = path.with_name(path.name + ".tmp")
+    tmp.write_text(text, encoding="utf-8")
+    os.replace(tmp, path)
+    return True
 
 
 def normalize_back_number(value: Any) -> int | float | None:
-    """domain.ts normalizeBackNumber 와 동일: 유한수 & 0 초과만 인정, 그 외 null."""
-    if value is None or value == "":
+    """domain.ts normalizeBackNumber 와 동일: 유한수 & 0 초과만 인정, 그 외 null.
+
+    bool(True/False)은 숫자로 취급하지 않는다 (float(True) == 1.0 오탐 차단).
+    """
+    if value is None or value == "" or isinstance(value, bool):
         return None
     try:
         n = float(value)
@@ -64,15 +92,58 @@ def normalize_back_number(value: Any) -> int | float | None:
     return int(n) if n.is_integer() else n
 
 
+def _safe_spray_prefix(player_id: Any) -> str:
+    """타구 샤드 파일명 방어 — 소문자 a-z0-9_ 만 허용하고 2자로 패딩."""
+    raw = str(player_id)[:SPRAY_PREFIX_LEN].lower()
+    prefix = re.sub(r"[^a-z0-9_]", "_", raw)
+    if len(prefix) < SPRAY_PREFIX_LEN:
+        prefix = prefix.ljust(SPRAY_PREFIX_LEN, "_")
+    return prefix
+
+
 # ---------------------------------------------------------------------------
 # 1) 연도별 시즌 번들 + 인덱스 + 선수 디렉터리
 # ---------------------------------------------------------------------------
 def build_seasons() -> tuple[dict[str, Any], dict[int, dict[str, list[Any]]]]:
     recent = load_json(WEB_DIR / "seasons_recent.json")
     archive = load_json(WEB_DIR / "seasons_archive.json")
+    if not isinstance(recent, dict) or not isinstance(archive, dict):
+        raise RuntimeError("seasons_recent.json / seasons_archive.json 최상위가 객체가 아닙니다.")
 
-    cutoff = recent.get("cutoffYear", archive.get("cutoffYear", DEFAULT_CUTOFF_YEAR))
-    cutoff = int(cutoff) if isinstance(cutoff, (int, float)) else DEFAULT_CUTOFF_YEAR
+    cutoff_raw = recent.get("cutoffYear", archive.get("cutoffYear", DEFAULT_CUTOFF_YEAR))
+    cutoff = int(cutoff_raw) if isinstance(cutoff_raw, (int, float)) and not isinstance(cutoff_raw, bool) else DEFAULT_CUTOFF_YEAR
+
+    recent_rows = {
+        "b": recent.get("b") or [],
+        "p": recent.get("p") or [],
+    }
+    archive_rows = {
+        "b": archive.get("b") or [],
+        "p": archive.get("p") or [],
+    }
+
+    def years_of(rows_by_key: dict[str, list[Any]]) -> set[int]:
+        yrs: set[int] = set()
+        for rows in rows_by_key.values():
+            for row in rows:
+                if not isinstance(row, dict) or row.get("season") is None:
+                    continue
+                try:
+                    yrs.add(int(row.get("season")))
+                except (TypeError, ValueError):
+                    continue
+        return yrs
+
+    recent_years = years_of(recent_rows)
+    archive_years = years_of(archive_rows)
+    overlap = sorted(recent_years & archive_years)
+    if overlap:
+        raise RuntimeError(
+            f"seasons_recent.json 과 seasons_archive.json 의 연도가 겹칩니다: {overlap} — 한 시즌은 한쪽에만 있어야 합니다."
+        )
+    excluded_hit = sorted((recent_years | archive_years) & EXCLUDED_YEARS)
+    if excluded_hit:
+        raise RuntimeError(f"제외 시즌 {excluded_hit} 이(가) 시즌 번들에 섞여 있습니다 — 2010 은 절대 포함하면 안 됩니다.")
 
     buckets: dict[int, dict[str, list[Any]]] = {}
 
@@ -84,25 +155,25 @@ def build_seasons() -> tuple[dict[str, Any], dict[int, dict[str, list[Any]]]]:
                 year = int(row.get("season"))
             except (TypeError, ValueError):
                 continue
+            if year in EXCLUDED_YEARS:
+                continue
             bucket = buckets.setdefault(year, {"b": [], "p": []})
             bucket[key].append(row)
 
-    # recent(2025~) 먼저, archive(2008~2024) 나중 — 각 연도 내부 레코드 순서는 원본 유지
-    push("b", recent.get("b") or [])
-    push("p", recent.get("p") or [])
-    push("b", archive.get("b") or [])
-    push("p", archive.get("p") or [])
+    # recent(latest 2 seasons) 먼저, archive(나머지) 나중 — 각 연도 내부 레코드 순서는 원본 유지
+    push("b", recent_rows["b"])
+    push("p", recent_rows["p"])
+    push("b", archive_rows["b"])
+    push("p", archive_rows["p"])
 
     if not buckets:
         raise RuntimeError("시즌 번들에 레코드가 없습니다.")
 
     SEASONS_DIR.mkdir(parents=True, exist_ok=True)
-    for old in SEASONS_DIR.glob("*.json"):
-        if old.name not in ("index.json", "players.json"):
-            old.unlink()
-
     years = sorted(buckets.keys(), reverse=True)
     counts: dict[str, list[int]] = {}
+    written: set[str] = {"index.json", "players.json"}
+
     for year in years:
         payload = {
             "year": year,
@@ -110,7 +181,9 @@ def build_seasons() -> tuple[dict[str, Any], dict[int, dict[str, list[Any]]]]:
             "b": buckets[year]["b"],
             "p": buckets[year]["p"],
         }
-        (SEASONS_DIR / f"{year}.json").write_text(dump_compact(payload), encoding="utf-8")
+        fname = f"{year}.json"
+        write_if_changed_atomic(SEASONS_DIR / fname, dump_compact(payload))
+        written.add(fname)
         counts[str(year)] = [len(payload["b"]), len(payload["p"])]
 
     index = {
@@ -120,7 +193,13 @@ def build_seasons() -> tuple[dict[str, Any], dict[int, dict[str, list[Any]]]]:
         "years": years,
         "counts": counts,
     }
-    (SEASONS_DIR / "index.json").write_text(dump_compact(index), encoding="utf-8")
+    write_if_changed_atomic(SEASONS_DIR / "index.json", dump_compact(index))
+
+    # 새 파일을 모두 쓴 뒤에만 잔여 구형 연도 파일을 정리한다 (선삭제 금지)
+    for old in SEASONS_DIR.glob("*.json"):
+        if old.name not in written:
+            old.unlink()
+
     return index, buckets
 
 
@@ -151,13 +230,14 @@ def build_players(index: dict[str, Any], buckets: dict[int, dict[str, list[Any]]
                     teams_by_key.setdefault((type_key, pid), set()).add(team)
 
     player_years_out: dict[str, dict[str, list[int]]] = {}
-    for pid, by_type in player_years.items():
+    for pid in sorted(player_years.keys()):
+        by_type = player_years[pid]
         player_years_out[pid] = {
-            type_key: sorted(set(years), reverse=True) for type_key, years in by_type.items()
+            type_key: sorted(set(by_type[type_key]), reverse=True) for type_key in sorted(by_type.keys())
         }
 
     players: list[list[Any]] = []
-    for (type_key, pid), records in entries.items():
+    for (type_key, pid), records in sorted(entries.items()):
         volume_key = "pa" if type_key == "B" else "outs"
 
         def sort_key(r: dict[str, Any]) -> tuple[int, int, int]:
@@ -189,7 +269,8 @@ def build_players(index: dict[str, Any], buckets: dict[int, dict[str, list[Any]]
             row.append(teams)
         players.append(row)
 
-    players.sort(key=lambda r: (-int(r[3]), str(r[1] or "")))
+    # 결정적 정렬: 최신 연도 desc → 이름 → 역할(B/P) → pid
+    players.sort(key=lambda r: (-int(r[3]), str(r[1] or ""), str(r[2] or ""), str(r[0] or "")))
 
     payload = {
         "version": 1,
@@ -197,7 +278,7 @@ def build_players(index: dict[str, Any], buckets: dict[int, dict[str, list[Any]]
         "playerYears": player_years_out,
         "players": players,
     }
-    (SEASONS_DIR / "players.json").write_text(dump_compact(payload), encoding="utf-8")
+    write_if_changed_atomic(SEASONS_DIR / "players.json", dump_compact(payload))
     return payload
 
 
@@ -205,43 +286,55 @@ def build_players(index: dict[str, Any], buckets: dict[int, dict[str, list[Any]]
 # 2) 타구 방향(스프레이) 요약 — 선수 ID 첫 2자 샤드
 # ---------------------------------------------------------------------------
 def build_spray_shards() -> dict[str, Any]:
+    existing_shards = sorted(SPRAY_DIR.glob("*.json")) if SPRAY_DIR.exists() else []
     if not SPRAY_SRC.exists():
-        print(f"spray_summary.json 없음 — 샤드 생성을 건너뜁니다: {SPRAY_SRC}")
+        if existing_shards:
+            raise RuntimeError(
+                f"spray_summary.json 이 없는데 기존 샤드 {len(existing_shards)}개가 있습니다 — "
+                "깨진 원천으로 샤드를 덮어쓰지 않도록 중단합니다."
+            )
+        print(f"spray_summary.json 없음 — 기존 샤드도 없어 샤드 생성을 건너뜁니다: {SPRAY_SRC}")
         return {"shards": 0, "players": 0, "bytes": 0}
 
     spray = load_json(SPRAY_SRC)
     if not isinstance(spray, dict):
         raise RuntimeError("spray_summary.json 최상위가 객체가 아닙니다.")
+    if not spray:
+        raise RuntimeError("spray_summary.json 이 비어 있습니다 ({}) — 기존 샤드를 덮어쓰지 않습니다.")
 
     shards: dict[str, dict[str, Any]] = {}
     for player_id, value in spray.items():
-        prefix = str(player_id)[:SPRAY_PREFIX_LEN].lower()
-        if len(prefix) < SPRAY_PREFIX_LEN:
-            prefix = prefix.ljust(SPRAY_PREFIX_LEN, "_")
+        prefix = _safe_spray_prefix(player_id)
         shards.setdefault(prefix, {})[player_id] = value
 
     SPRAY_DIR.mkdir(parents=True, exist_ok=True)
-    for old in SPRAY_DIR.glob("*.json"):
-        if old.stem not in shards:
-            old.unlink()
-
     total_bytes = 0
-    for prefix, payload in shards.items():
-        text = dump_compact(payload)
-        (SPRAY_DIR / f"{prefix}.json").write_text(text, encoding="utf-8")
+    written: set[str] = set()
+    for prefix in sorted(shards.keys()):
+        text = dump_compact(shards[prefix])
+        fname = f"{prefix}.json"
+        write_if_changed_atomic(SPRAY_DIR / fname, text)
+        written.add(fname)
         total_bytes += len(text.encode("utf-8"))
+
+    # 쓰기 완료 후에만 잔여 구형 샤드 정리
+    for old in SPRAY_DIR.glob("*.json"):
+        if old.name not in written:
+            old.unlink()
 
     return {"shards": len(shards), "players": len(spray), "bytes": total_bytes}
 
 
 def main() -> int:
-    index, buckets = build_seasons()
-    players = build_players(index, buckets)
-    spray_stats = build_spray_shards()
+    try:
+        index, buckets = build_seasons()
+        players = build_players(index, buckets)
+        spray_stats = build_spray_shards()
+    except Exception as exc:  # noqa: BLE001 - Fail-Closed: 기존 산출물 유지하고 exit 1
+        print(f"❌ build_sharded_data 중단: {exc}", file=sys.stderr)
+        return 1
 
-    season_bytes = sum(
-        (SEASONS_DIR / f"{y}.json").stat().st_size for y in index["years"]
-    )
+    season_bytes = sum((SEASONS_DIR / f"{y}.json").stat().st_size for y in index["years"])
     index_bytes = (SEASONS_DIR / "index.json").stat().st_size
     players_bytes = (SEASONS_DIR / "players.json").stat().st_size
     latest_year = index["latestYear"]

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""핵심 공개 데이터 JSON 10종의 계약(contract) 명세와 검사기.
+"""핵심 공개 데이터 JSON 14종의 계약(contract) 명세와 검사기.
 
 `scripts/pipeline.py --check` 와 `--manifest` 가 이 명세를 그대로 사용한다.
 각 계약은 ① 경로 ② 필수 최상위 키 ③ 최소 행/키 수 ④ 제외 시즌(2010) 규칙을 담는다.
@@ -37,6 +37,9 @@ class CoreContract:
     schema_version: int = 1
     excluded_seasons: tuple[int, ...] = (2010,)
     exclusion_rule: str = ""
+    #: manifest.json 해시 추적 여부 — 별도 배치(fetch_upcoming_schedule.py 등)가 수시로 갱신하는
+    #: 파일(schedule_upcoming)은 계약(구조·2010 규칙)만 검사하고 manifest 해시에서는 뺸다.
+    in_manifest: bool = True
 
 
 CONTRACTS: tuple[CoreContract, ...] = (
@@ -145,6 +148,31 @@ CONTRACTS: tuple[CoreContract, ...] = (
         schema_version=1,
         exclusion_rule="meta.seasons 에 2010 없음 · meta.excludedSeasons 에 2010 포함 · 레전드/수상에 2010 없음",
     ),
+    CoreContract(
+        key="gym_leaders",
+        path="games/gym_leaders.json",
+        required_keys=("meta", "leagues"),
+        min_counts=(("leagues", 2),),
+        schema_version=1,
+        exclusion_rule="meta.season·prevSeason 에 2010 없음 · meta.excludedSeasons 에 2010 포함",
+    ),
+    CoreContract(
+        key="monthly_mvp",
+        path="games/monthly_mvp.json",
+        required_keys=("schemaVersion", "minSeason", "criteria", "months"),
+        min_counts=(),
+        schema_version=1,
+        exclusion_rule="minSeason >= 2011 · months[*].month 에 2010- 없음",
+    ),
+    CoreContract(
+        key="schedule_upcoming",
+        path="games/schedule_upcoming.json",
+        required_keys=("season", "updatedAt", "sourceUrl", "games"),
+        min_counts=(),
+        schema_version=1,
+        exclusion_rule="season != 2010 · games[*].date 에 2010 없음",
+        in_manifest=False,  # fetch_upcoming_schedule.py 가 별도 갱신 — manifest 해시 추적 제외
+    ),
 )
 
 CONTRACT_BY_KEY: dict[str, CoreContract] = {c.key: c for c in CONTRACTS}
@@ -167,9 +195,14 @@ def get_path(data: Any, dotted: str) -> Any:
     return cur
 
 
+def _reject_non_finite(value: str) -> Any:
+    """JSON NaN/Infinity 리터럴 차단 — 유한수 계약 위반을 파싱 단계에서 거부한다."""
+    raise ValueError(f"비유한 JSON 리터럴({value})은 허용되지 않습니다")
+
+
 def _read_json(path: Path) -> Any:
     with path.open(encoding="utf-8") as fp:
-        return json.load(fp)
+        return json.load(fp, parse_constant=_reject_non_finite)
 
 
 def _len_of(value: Any) -> int:
@@ -283,11 +316,45 @@ def _check_2010_rule(contract: CoreContract, data: Any) -> list[str]:
                     continue
                 if _is_2010(item.get("firstSeason")) or _is_2010(item.get("lastSeason")):
                     bad.append(f"{item.get('name')}:season")
-                for label in (item.get("gg") or []) + (item.get("titles") or []):
-                    if str(label).strip().startswith("2010"):
-                        bad.append(f"{item.get('name')}:{label}")
+                for tag in (item.get("gg") or []) + (item.get("titles") or []):
+                    if str(tag).strip().startswith("2010"):
+                        bad.append(f"{item.get('name')}:{tag}")
         if bad:
             errs.append(f"{label} 레전드 기록·수상에 제외 시즌 2010 이 있습니다: {bad[:3]}")
+    elif key == "gym_leaders":
+        if 2010 not in _ints(meta.get("excludedSeasons")):
+            errs.append(f"{label} meta.excludedSeasons 에 2010 이 없습니다")
+        if _is_2010(meta.get("season")) or _is_2010(meta.get("prevSeason")):
+            errs.append(f"{label} meta.season/prevSeason 에 제외 시즌 2010 이 있습니다")
+        leagues = data.get("leagues") if isinstance(data.get("leagues"), dict) else {}
+        for lid, league in leagues.items():
+            if not isinstance(league, dict):
+                continue
+            for gym in league.get("gyms") or []:
+                if not isinstance(gym, dict):
+                    continue
+                for who in ("champion", "challenger"):
+                    rec = gym.get(who)
+                    if isinstance(rec, dict) and _is_2010(rec.get("season")):
+                        errs.append(f"{label} leagues.{lid}.{gym.get('gymId')}.{who} season 이 2010 입니다")
+                for rec in gym.get("coChampions") or []:
+                    if isinstance(rec, dict) and _is_2010(rec.get("season")):
+                        errs.append(f"{label} leagues.{lid}.{gym.get('gymId')}.coChampions season 이 2010 입니다")
+    elif key == "monthly_mvp":
+        try:
+            if int(data.get("minSeason")) <= 2010:
+                errs.append(f"{label} minSeason 이 2010 이하입니다: {data.get('minSeason')!r}")
+        except (TypeError, ValueError):
+            errs.append(f"{label} minSeason 형식이 이상합니다: {data.get('minSeason')!r}")
+        for m in data.get("months") or []:
+            if isinstance(m, dict) and str(m.get("month") or "").startswith("2010"):
+                errs.append(f"{label} months 에 제외 시즌 2010 이 있습니다: {m.get('month')!r}")
+    elif key == "schedule_upcoming":
+        if _is_2010(data.get("season")):
+            errs.append(f"{label} season 이 제외 시즌 2010 입니다")
+        for g in data.get("games") or []:
+            if isinstance(g, dict) and str(g.get("date") or "").startswith("2010"):
+                errs.append(f"{label} games 에 제외 시즌 2010 경기가 있습니다: {g.get('date')!r}")
 
     return errs
 
@@ -385,7 +452,7 @@ def _player_split_shard_violations(data_dir: Path, players: Any) -> list[str]:
 
 
 def contract_violations(data_dir: Path | None = None) -> list[str]:
-    """10종 핵심 데이터 JSON을 읽어 계약 위반 목록을 돌려준다(파일 수정 없음)."""
+    """핵심 데이터 JSON(CONTRACTS 전종)을 읽어 계약 위반 목록을 돌려준다(파일 수정 없음)."""
     base = data_dir or DATA
     errors: list[str] = []
     for contract in CONTRACTS:

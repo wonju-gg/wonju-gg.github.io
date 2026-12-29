@@ -82,19 +82,29 @@ NORMALIZED_ALIASES = {
 
 
 class TableParser(HTMLParser):
+    """중첩 <table> 안전 파서 — 테이블 스택 + 행/셀 컨텍스트 스택으로 안쪽/바깥쪽을 섞지 않는다."""
+
     def __init__(self) -> None:
         super().__init__(convert_charrefs=True)
         self.tables: list[list[list[dict[str, object]]]] = []
-        self.table: list[list[dict[str, object]]] | None = None
+        self.stack: list[list[list[dict[str, object]]]] = []
         self.row: list[dict[str, object]] | None = None
         self.cell: dict[str, object] | None = None
+        self.row_ctx: list[list[dict[str, object]] | None] = []
+        self.cell_ctx: list[dict[str, object] | None] = []
 
     def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
         attributes = dict(attrs)
         if tag == "table":
-            self.table = []
-            self.tables.append(self.table)
-        elif tag == "tr" and self.table is not None:
+            table: list[list[dict[str, object]]] = []
+            self.tables.append(table)
+            self.stack.append(table)
+            # 바깥 행/셀 컨텍스트는 보관하고 안쪽 테이블용으로 새로 연다
+            self.row_ctx.append(self.row)
+            self.cell_ctx.append(self.cell)
+            self.row = None
+            self.cell = None
+        elif tag == "tr" and self.stack:
             self.row = []
         elif tag in {"td", "th"} and self.row is not None:
             self.cell = {"text": [], "hrefs": []}
@@ -110,12 +120,17 @@ class TableParser(HTMLParser):
             text = html.unescape(" ".join(self.cell["text"])).strip()
             self.row.append({"text": text, "hrefs": self.cell["hrefs"]})
             self.cell = None
-        elif tag == "tr" and self.row is not None and self.table is not None:
+        elif tag == "tr" and self.row is not None and self.stack:
             if self.row:
-                self.table.append(self.row)
+                self.stack[-1].append(self.row)
             self.row = None
         elif tag == "table":
-            self.table = None
+            if self.stack:
+                self.stack.pop()
+            if self.row_ctx:
+                self.row = self.row_ctx.pop()
+            if self.cell_ctx:
+                self.cell = self.cell_ctx.pop()
 
 
 class GroupSelectParser(HTMLParser):
@@ -187,11 +202,17 @@ def parse_number(value: str) -> int | float | None:
     return int(number) if number.is_integer() else number
 
 
-def parse_innings_to_outs(value: str) -> int:
-    """'12 1/3', '12⅓', '12.1', '2/3' 등을 아웃카운트 정수로 변환."""
-    cleaned = value.replace(",", "").replace("\u00a0", " ").strip()
-    if not cleaned or cleaned in {"-", "—", "N/A"}:
-        return 0
+def parse_innings_to_outs(value: str | None) -> int | None:
+    """'12 1/3', '12⅓', '12.1', '2/3' 등을 아웃카운트 정수로 변환.
+
+    결측('-', 'N/A', 빈값)이거나 '12.3' 같은 비정상 소수(소수 자리가 0/1/2 가 아님),
+    해석 불가 문자열이면 `None` 을 돌려준다 (0 이닝으로 뭉개지 않는다).
+    """
+    if value is None:
+        return None
+    cleaned = str(value).replace(",", "").replace("\u00a0", " ").strip()
+    if not cleaned or cleaned in {"-", "—", "–", "N/A"}:
+        return None
     cleaned = cleaned.replace("⅓", " 1/3").replace("⅔", " 2/3").strip()
 
     match = re.fullmatch(r"(\d+)\s+([012])\s*/\s*3", cleaned)
@@ -205,10 +226,7 @@ def parse_innings_to_outs(value: str) -> int:
         return int(match.group(1)) * 3 + int(match.group(2))
     if re.fullmatch(r"\d+", cleaned):
         return int(cleaned) * 3
-    try:
-        return int(round(float(cleaned) * 3))
-    except ValueError:
-        return 0
+    return None
 
 
 def format_innings(outs: int) -> str:
@@ -224,8 +242,9 @@ def calc_rate_per_outs(numerator: float, outs: int, multiplier: int, digits: int
 
 
 def season_from_file(path: Path, configured_seasons: set[int]) -> int | None:
-    matches = re.findall(r"(?<!\d)(20\d{2})(?!\d)", path.stem)
-    for match in matches:
+    # 페이지네이션 접미사(_p2 등)가 붙어도 연도 토큰만 정확히 잡는다 (예: pitcher_2026_p2 → 2026)
+    matches = re.findall(r"(?<![0-9])((?:19|20)\d{2})(?![0-9])", path.stem)
+    for match in reversed(matches):
         year = int(match)
         if year in configured_seasons:
             return year
@@ -259,9 +278,9 @@ def extract_rows(path: Path, config: dict) -> list[dict]:
     parser = TableParser()
     parser.feed(document)
     league_group_code, league_name = league_context(document, path, config)
-    configured_seasons = set(
-        range(config["seasonRange"]["start"], config["seasonRange"]["end"] + 1)
-    )
+    configured_seasons = {
+        s for s in range(config["seasonRange"]["start"], config["seasonRange"]["end"] + 1) if s != 2010
+    }
     file_season = season_from_file(path, configured_seasons)
     multiplier = config["gameRules"]["qualifiedMultiplier"]
     era_min_ratio = config["gameRules"].get("eraMinAppearanceRatio", 0.5)
@@ -288,24 +307,38 @@ def extract_rows(path: Path, config: dict) -> list[dict]:
 
         for row in table[header_index + 1:]:
             values: dict[str, str] = {}
+            cell_hrefs: dict[int, list[str]] = {}
             hrefs: list[str] = []
             anchor_text = ""
             for index, cell in enumerate(row):
-                hrefs.extend(cell["hrefs"])
-                if cell["hrefs"] and not anchor_text:
+                ch = [str(h) for h in (cell.get("hrefs") or [])]
+                cell_hrefs[index] = ch
+                hrefs.extend(ch)
+                if ch and not anchor_text:
                     anchor_text = str(cell["text"]).strip()
                 field = field_by_column.get(index)
                 if field:
                     values[field] = str(cell["text"]).strip()
 
-            player_id = query_value(hrefs, IDENTIFIER_KEYS["player_id"])
-            club_id = query_value(hrefs, IDENTIFIER_KEYS["club_id"])
+            # 컬럼별 href 우선 — 이름 컬럼에서 선수 링크, 그 다음 전체 href 폴백
+            field_index = {field: idx for idx, field in field_by_column.items()}
+            name_hrefs = cell_hrefs.get(field_index.get("name", -1), [])
+            team_hrefs = cell_hrefs.get(field_index.get("team", -1), [])
+            league_hrefs = cell_hrefs.get(field_index.get("league_id", -1), [])
+            player_id = query_value(name_hrefs, IDENTIFIER_KEYS["player_id"]) or query_value(
+                hrefs, IDENTIFIER_KEYS["player_id"]
+            )
+            club_id = (
+                query_value(team_hrefs, IDENTIFIER_KEYS["club_id"])
+                or query_value(name_hrefs, IDENTIFIER_KEYS["club_id"])
+                or query_value(hrefs, IDENTIFIER_KEYS["club_id"])
+            )
             if not player_id or not club_id:
                 continue
 
             season_value = parse_number(values.get("season", ""))
             season = int(season_value) if season_value is not None else file_season
-            if season not in configured_seasons:
+            if season not in configured_seasons or season == 2010:
                 continue
 
             raw_name = values.get("name") or anchor_text
@@ -320,14 +353,17 @@ def extract_rows(path: Path, config: dict) -> list[dict]:
                 name = raw_name.strip()
                 back_number = None
 
-            source_league_id = query_value(hrefs, IDENTIFIER_KEYS["league_id"])
+            source_league_id = query_value(league_hrefs, IDENTIFIER_KEYS["league_id"]) or query_value(
+                hrefs, IDENTIFIER_KEYS["league_id"]
+            )
             source_league_id = source_league_id or values.get("league_id")
             try:
                 league_id = int(source_league_id) if source_league_id else config["targetLeagueId"]
             except ValueError:
                 league_id = config["targetLeagueId"]
 
-            outs = parse_innings_to_outs(values.get("outs", ""))
+            outs_parsed = parse_innings_to_outs(values.get("outs", ""))
+            outs = outs_parsed if outs_parsed is not None else 0
             record: dict[str, object] = {
                 "player_id": player_id,
                 "club_id": club_id,
@@ -351,11 +387,22 @@ def extract_rows(path: Path, config: dict) -> list[dict]:
                 if number is not None:
                     record[field] = round(float(number), 3 if field == "win_pct" else 2)
 
+            # outs 기반 ERA/WHIP 재계산 검증 — 스크랩 값과 0.02 초과로 어긋나면 계산값을 채택한다.
+            era_calc = calc_era(int(record["er"]), outs, default_innings)
+            whip_calc = calc_rate_per_outs(int(record["h"]) + int(record["bb"]), outs, 3)
             if outs > 0:
-                record.setdefault("era", calc_era(int(record["er"]), outs, default_innings))
+                if record.get("era") is None or abs(float(record["era"]) - float(era_calc)) > 0.02:
+                    record["era"] = era_calc
+                if record.get("whip") is None or abs(float(record["whip"]) - float(whip_calc)) > 0.02:
+                    record["whip"] = whip_calc
                 record["era_7"] = calc_era(int(record["er"]), outs, 7)
                 record["era_9"] = calc_era(int(record["er"]), outs, 9)
-                record.setdefault("whip", calc_rate_per_outs(int(record["h"]) + int(record["bb"]), outs, 3))
+            else:
+                # outs == 0 키 통일 — 모든 레코드에 era/whip/era_7/era_9 키를 동일하게 둔다 (값은 None)
+                record["era"] = None
+                record["whip"] = None
+                record["era_7"] = None
+                record["era_9"] = None
 
             team_games_match = re.fullmatch(
                 r"\s*(\d+)\s*(?:\(\s*(\d+)\s*\))?\s*",
@@ -375,10 +422,13 @@ def extract_rows(path: Path, config: dict) -> list[dict]:
             qualified_appearances = (
                 int(record["g"]) >= min_appearances if min_appearances is not None else None
             )
-            era_eligible = (
-                bool(qualified_innings and qualified_appearances)
-                if qualified_innings is not None and qualified_appearances is not None
-                else False
+            # team_games == 0 이면 required_outs == 0 이 되어 0이닝 투수가 규정 충족(era_eligible=True)이 되던 버그 차단.
+            era_eligible = bool(
+                team_games is not None
+                and team_games > 0
+                and outs > 0
+                and qualified_innings
+                and qualified_appearances
             )
 
             record["total_team_games"] = total_team_games
@@ -491,10 +541,13 @@ def aggregate_career(records: list[dict], config: dict) -> list[dict]:
         required_outs = int(career["team_games"]) * multiplier * 3 if team_games_known else None
         min_appearances = math.floor(int(career["team_games"]) * era_min_ratio) if team_games_known else None
         qualified_innings = outs >= required_outs if required_outs is not None else None
-        era_eligible = (
-            bool(qualified_innings and int(career["g"]) >= min_appearances)
-            if qualified_innings is not None and min_appearances is not None
-            else False
+        era_eligible = bool(
+            team_games_known
+            and int(career["team_games"] or 0) > 0
+            and outs > 0
+            and qualified_innings
+            and min_appearances is not None
+            and int(career["g"]) >= min_appearances
         )
 
         career["era_eligible"] = era_eligible
@@ -528,18 +581,20 @@ def write_text(path: Path, content: str) -> None:
 
 def write_json(path: Path, value: object, compact: bool = False) -> None:
     if compact:
-        content = json.dumps(value, ensure_ascii=False, separators=(",", ":")) + "\n"
+        content = json.dumps(value, ensure_ascii=False, separators=(",", ":"), allow_nan=False) + "\n"
     else:
-        content = json.dumps(value, ensure_ascii=False, indent=2) + "\n"
+        content = json.dumps(value, ensure_ascii=False, indent=2, allow_nan=False) + "\n"
     write_text(path, content)
 
 
-def write_meta(path: Path, config: dict) -> None:
-    start = config["seasonRange"]["start"]
-    end = config["seasonRange"]["end"]
+def write_meta(path: Path, config: dict, seasons: list[int] | None = None) -> None:
+    if seasons is None:
+        start = config["seasonRange"]["start"]
+        end = config["seasonRange"]["end"]
+        seasons = [s for s in range(start, end + 1) if s != 2010]
     meta = {
         "leagueId": config["targetLeagueId"],
-        "seasons": list(range(start, end + 1)),
+        "seasons": sorted(set(int(s) for s in seasons if int(s) != 2010)),
         "defaultEraInnings": config["gameRules"]["defaultEraInnings"],
         "tieBreakers": config["tieBreakers"],
         "lastUpdated": datetime.now(timezone.utc).isoformat(timespec="seconds").replace(
@@ -549,7 +604,37 @@ def write_meta(path: Path, config: dict) -> None:
     write_json(path, meta, compact=True)
 
 
-def main() -> int:
+def _season_counts(records: list[dict]) -> dict[int, int]:
+    counts: dict[int, int] = {}
+    for r in records:
+        yr = int(r.get("season"))
+        counts[yr] = counts.get(yr, 0) + 1
+    return counts
+
+
+def _drop_season_drops(
+    new_counts: dict[int, int], existing_path: Path, label: str
+) -> list[str]:
+    drops: list[str] = []
+    if not existing_path.exists():
+        return drops
+    try:
+        old = json.loads(existing_path.read_text(encoding="utf-8"))
+    except (ValueError, OSError):
+        return drops
+    if not isinstance(old, list):
+        return drops
+    old_counts = _season_counts([r for r in old if isinstance(r, dict) and r.get("season") is not None])
+    for yr, old_n in sorted(old_counts.items()):
+        if yr == 2010:
+            continue
+        new_n = new_counts.get(yr, 0)
+        if old_n > 0 and new_n < old_n * 0.9:
+            drops.append(f"{label} {yr}: {old_n} → {new_n}건 ({(1 - new_n / old_n) * 100:.1f}% 감소)")
+    return drops
+
+
+def main(argv: list[str] | None = None) -> int:
     argument_parser = argparse.ArgumentParser(description=__doc__)
     argument_parser.add_argument(
         "--input",
@@ -560,7 +645,8 @@ def main() -> int:
     argument_parser.add_argument("--config", type=Path, default=DEFAULT_CONFIG)
     argument_parser.add_argument("--out-dir", type=Path, default=DEFAULT_OUT_DIR)
     argument_parser.add_argument("--public-dir", type=Path, default=DEFAULT_PUBLIC_DIR)
-    args = argument_parser.parse_args()
+    argument_parser.add_argument("--force", action="store_true", help="연도별 레코드 10%% 이상 급감해도 강제로 덮어쓴다")
+    args = argument_parser.parse_args(argv)
 
     config = json.loads(args.config.read_text(encoding="utf-8"))
     inputs = args.input if args.input is not None else sorted(
@@ -574,9 +660,19 @@ def main() -> int:
     records = deduplicate(
         [record for path in inputs for record in extract_rows(path, config)]
     )
+    # 2010 명시 제외
+    records = [r for r in records if int(r.get("season", 0)) != 2010]
     if not records:
-        print("No pitcher records found; existing JSON outputs were left unchanged.")
+        print("No pitcher records found; existing JSON outputs were left unchanged.", file=sys.stderr)
         return 2
+
+    # Fail-Closed: 연도별 레코드가 기존 대비 10% 이상 급감하면 기존 JSON 을 덮어쓰지 않는다
+    drops = _drop_season_drops(_season_counts(records), args.public_dir / "pitcher_seasons.json", "pitcher")
+    if drops and not args.force:
+        print("❌ 연도별 레코드 급감 — 기존 pitcher JSON 을 보존하고 중단합니다 (의도한 축소면 --force):", file=sys.stderr)
+        for line in drops:
+            print(f"  - {line}", file=sys.stderr)
+        return 1
 
     careers = aggregate_career(records, config)
     outputs = [
@@ -588,7 +684,7 @@ def main() -> int:
     for path, data, compact in outputs:
         write_json(path, data, compact=compact)
         print(f"Wrote {len(data)} records: {path}")
-    write_meta(args.public_dir / "meta.json", config)
+    write_meta(args.public_dir / "meta.json", config, seasons=sorted({int(r["season"]) for r in records}))
     print(f"Updated metadata: {args.public_dir / 'meta.json'}")
     return 0
 

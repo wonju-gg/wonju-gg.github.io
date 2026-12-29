@@ -1,0 +1,162 @@
+#!/usr/bin/env python3
+"""3단계 수학 정확도 패치 단위 테스트 (2026-12-29).
+
+대상: build_math_lab — 과분산 φ Gamma-Poisson 비교 · Huber δ · 마르코프 게이트 ·
+oddsRatioMatchup 불변식 · wFIP7 참고 문맥(그라운드 홈런 한계).
+"""
+
+from __future__ import annotations
+
+import math
+import sys
+import unittest
+from pathlib import Path
+
+import numpy as np
+
+ROOT = Path(__file__).resolve().parents[1]
+SCRIPTS = ROOT / "scripts"
+if str(SCRIPTS) not in sys.path:
+    sys.path.insert(0, str(SCRIPTS))
+
+
+class OverdispersionGammaTest(unittest.TestCase):
+    # 2026-12-29 통계 재검증 예시: 40이닝 자책 35점 vs 55점 (2026|37 사전 er7Gamma [3.938, 0.464])
+    A0, B0 = 3.938, 0.464
+    E = 40.0 * 3.0 / 21.0  # 7이닝 노출 단위
+
+    def test_poisson_phi1_matches_legacy_closed_form(self):
+        aA, bA = self.A0 + 35.0, self.B0 + self.E
+        aB, bB = self.A0 + 55.0, self.B0 + self.E
+        import build_math_lab as m
+
+        p = m.exact_prob_gamma_gt(aB, bB, aA, bA, phi=1.0)
+        self.assertAlmostEqual(p, 0.9792, places=4)
+
+    def test_phi35_reduces_confidence_to_about_86pct(self):
+        import build_math_lab as m
+
+        aA, bA = self.A0 + 35.0, self.B0 + self.E
+        aB, bB = self.A0 + 55.0, self.B0 + self.E
+        p1 = m.exact_prob_gamma_gt(aB, bB, aA, bA, phi=1.0)
+        p35 = m.exact_prob_gamma_gt(aB, bB, aA, bA, phi=m.PITCHER_ER_OVERDISPERSION_PHI)
+        self.assertAlmostEqual(m.PITCHER_ER_OVERDISPERSION_PHI, 3.5)
+        self.assertAlmostEqual(p35, 0.8646, delta=0.005)
+        self.assertLess(p35, p1)
+        self.assertGreater(p35, 0.5)
+        # 기본 래퍼는 실측 φ=3.5 를 적용해야 한다
+        self.assertAlmostEqual(m.compare_pitcher_rate_gt(aB, bB, aA, bA), p35, places=12)
+
+    def test_phi_preserves_mean_and_inflates_variance(self):
+        a, b = 12.0, 3.0
+        mean = a / b
+        var = a / (b ** 2)
+        for phi in (1.0, 2.35, 3.5, 8.58):
+            self.assertAlmostEqual((a / phi) / (b / phi), mean, places=12)
+            self.assertAlmostEqual((a / phi) / ((b / phi) ** 2), var * phi, places=10)
+
+    def test_gamma_poisson_mc_gate_with_phi(self):
+        import build_math_lab as m
+
+        rng = np.random.default_rng(20261219)
+        gaA, gbA, gaB, gbB = 30.0, 5.5, 22.0, 4.8
+        phi = m.PITCHER_ER_OVERDISPERSION_PHI
+        p = m.exact_prob_gamma_gt(gaA, gbA, gaB, gbB, phi=phi)
+        mc = float(np.mean(rng.gamma(gaA / phi, phi / gbA, 200_000) > rng.gamma(gaB / phi, phi / gbB, 200_000)))
+        self.assertLess(abs(p - mc), 0.005)
+
+
+class MarkovGateTest(unittest.TestCase):
+    PROBS = np.array([0.22, 0.05, 0.02, 0.01, 0.15, 0.15, 0.40])
+
+    def test_transition_rows_are_probabilities(self):
+        import build_math_lab as m
+
+        Q, r_abs, e = m.build_transitions(self.PROBS, 0.5, 0.1, 0.1)
+        self.assertEqual(Q.shape, (24, 24))
+        self.assertTrue(np.all(Q >= -1e-12))
+        self.assertTrue(np.all(r_abs >= -1e-12))
+        self.assertTrue(np.allclose(Q.sum(axis=1) + r_abs, 1.0, atol=1e-12))
+        re = np.linalg.solve(np.eye(24) - Q, e)
+        self.assertTrue(np.allclose((np.eye(24) - Q) @ re, e, atol=1e-10))
+
+    def test_monte_carlo_matches_analytic_re(self):
+        import build_math_lab as m
+
+        exact_half = m.expected_runs_7_homogeneous(self.PROBS, 0.5, 0.1, 0.1)[0] / 7.0
+        mc = m.simulate_half_inning_runs(self.PROBS, 0.5, 0.1, 0.1, n_sims=60_000)
+        self.assertLess(abs(mc - exact_half), 0.05)
+
+    def test_event_run_value_ordering(self):
+        import build_math_lab as m
+
+        v = m.markov_event_run_values(self.PROBS, 0.5, 0.1, 0.1)
+        self.assertGreater(v["HR"], v["3B"])
+        self.assertGreater(v["3B"], v["2B"])
+        self.assertGreater(v["2B"], v["1B"])
+        self.assertGreater(v["1B"], v["BB_HBP"])
+        self.assertGreater(v["BB_HBP"], v["SO"])
+
+
+class OddsRatioAndFipContextTest(unittest.TestCase):
+    def test_odds_ratio_matchup_invariants(self):
+        import build_math_lab as m
+
+        lg = np.array([0.22, 0.06, 0.01, 0.03, 0.14, 0.17, 0.37])
+        bat = np.array([0.26, 0.08, 0.02, 0.05, 0.16, 0.12, 0.31])
+        pit = np.array([0.19, 0.05, 0.015, 0.04, 0.16, 0.24, 0.305])
+        self.assertTrue(np.allclose(m.odds_ratio_matchup(bat, lg, lg), bat, atol=1e-9))
+        self.assertTrue(np.allclose(m.odds_ratio_matchup(lg, lg, lg), lg, atol=1e-9))
+        mix = m.odds_ratio_matchup(bat, pit, lg)
+        self.assertAlmostEqual(float(mix.sum()), 1.0, places=10)
+        self.assertTrue(np.all(mix > 0) and np.all(mix < 1))
+        self.assertGreater(float(np.max(np.abs(mix - bat))), 0.01)
+        # 단조성: 타자 홈런 확률을 올리면 맞대결 홈런 확률도 오른다
+        bat_hr = bat.copy()
+        bat_hr[3] += 0.05
+        bat_hr = bat_hr / bat_hr.sum()
+        self.assertGreater(m.odds_ratio_matchup(bat_hr, pit, lg)[3], mix[3])
+
+    def test_fip_context_marks_ground_hr_and_reference_wfip7(self):
+        import build_math_lab as m
+
+        ctx = m.compute_fip_context(
+            {"2026|37": {"pi": [0.22, 0.05, 0.02, 0.01, 0.15, 0.15, 0.40]}},
+            {"2026|37": {"adv": 0.5, "pRoe": 0.1, "sbWp": 0.1}},
+        )
+        hb = ctx["hrBreakdown"]
+        self.assertIsNotNone(hb)
+        self.assertEqual(hb["total"], 3564)
+        self.assertEqual(hb["overTheFence"], 737)
+        self.assertEqual(hb["ground"], 2827)
+        self.assertAlmostEqual(hb["groundShare"], 0.7932, places=4)
+        self.assertIn("그라운드", ctx["notes"]["homeRunSplit"])
+        ref = ctx["wonjuWfip7HrMatched"]["2026|37"]
+        self.assertAlmostEqual(ref["HR"], 10.111, places=3)
+        # MLB FIP7 볼넷 계수 2.333 대비 원주 마르코프 볼넷 가치가 훨씬 큼
+        self.assertGreater(ref["BB_HBP"], 2.333 * 2.0)
+
+
+class HuberDeltaTest(unittest.TestCase):
+    def test_default_delta_is_032_and_relaxes_downweighting(self):
+        import build_math_lab as m
+
+        self.assertAlmostEqual(m.HUBER_DELTA_DEFAULT, 0.32)
+        rng = np.random.default_rng(7)
+        n = 160
+        pids = [f"P{i}" for i in range(n)]
+        strata = ["2020|37" if i % 2 == 0 else "2021|37" for i in range(n)]
+        tenures = np.array([i % 5 for i in range(n)], dtype=float)
+        y = 0.85 + 0.02 * tenures + rng.normal(0, 0.12, n)
+        y[:8] += 1.0  # 이상치
+        exposures = np.full(n, 60.0)
+        r15 = m.fit_era_division_lmm(pids, strata, tenures, y, exposures, huber_delta=0.15)
+        r_def = m.fit_era_division_lmm(pids, strata, tenures, y, exposures)
+        self.assertAlmostEqual(r_def["huberDelta"], 0.32)
+        self.assertGreater(r15["huberDownweightedFrac"], r_def["huberDownweightedFrac"])
+        self.assertGreater(r_def["huberDownweightedFrac"], 0.0)
+        self.assertLessEqual(r_def["huberDownweightedFrac"], 1.0)
+
+
+if __name__ == "__main__":
+    unittest.main()

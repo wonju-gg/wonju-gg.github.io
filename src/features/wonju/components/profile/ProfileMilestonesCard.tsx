@@ -67,7 +67,7 @@ export function ProfileMilestonesCard({ milestones, mathForecasts, selectedPlaye
                           </div>
                           {hasPred && (
                             <div
-                              title={`최근 3년 가중 페이스(연 ${msPred.pacePerYr}${msPred.unit}) × 19년 커리어 생존율 반영`}
+                              title={`최근 3년 가중 페이스(연 ${msPred.pacePerYr}${msPred.unit}) × 19년 생존율(연 이탈 11~14%) 반영 · 약 ${msPred.estYears}시즌은 이탈 미반영 페이스 기준`}
                               className="pt-1 border-t border-line/50 flex items-center justify-between text-[11px] font-mono tabular-nums"
                             >
                               <span className="text-sky-300 font-bold">달성 예측 {msPred.probPct}%</span>

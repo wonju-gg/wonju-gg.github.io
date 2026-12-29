@@ -477,6 +477,15 @@ class RecentFormSplitsGoldGloveTest(unittest.TestCase):
         # 도루실패/도실 오탐 차단
         self.assertFalse(g.is_error_event([1, "1B", None, "LF", None, None, [], ["CS"], "좌안,도루실패,2루"]))
         self.assertFalse(g.is_error_event([1, "BB", None, None, None, None, [], ["CS"], "4구,도실,2루"]))
+        # 비실책 대괄호 토큰(낫아웃[W]/[P], 땅볼 토큰, 주루 토큰)은 실책이 아니다
+        self.assertFalse(g.is_error_event([2, "SO", None, None, None, "W", ["DTK"], [], "낫아웃+[W]"]))
+        self.assertFalse(g.is_error_event([3, "SO", None, None, None, "P", ["DTK"], [], "낫아웃+[P]"]))
+        self.assertFalse(g.is_error_event([2, "GB", "IF", "SS", "GB", "6-2-5-1", ["R"], ["BR_OUT"], "유땅R[6-2-5-1],주자아웃"]))
+        self.assertFalse(g.is_error_event([1, "FC", "IF", "3B", None, "5-4", [], ["BR_OUT"], "3야선[5-4],주자아웃"]))
+        # 실제 실책 코드 ^E[1-9] 는 ROE 가 아니어도 유지
+        self.assertTrue(g.is_error_event([5, "FC", "IF", "3B", None, "E5-4", [], [], "3야선[E5-4]"]))
+        self.assertTrue(g.is_error_event([4, "SO", None, None, None, "E2-3", ["DTK"], [], "낫아웃+[E2-3]"]))
+        self.assertFalse(g.is_error_event([1, "GB", None, "SS", None, "e6-1", [], [], "유땅"]))
         self.assertNotIn(2010, g.SEASONS)
         self.assertEqual(g.league_of_text("2020 영서리그 클래식부"), "yeongseo")
         self.assertEqual(g.league_of_text("2019 첼린저부"), "yeongseo")

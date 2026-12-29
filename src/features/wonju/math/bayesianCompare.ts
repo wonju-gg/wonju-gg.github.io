@@ -123,19 +123,34 @@ export function compareBetaWithRope(
   return { pAWin, pTie, pBWin, logBF10, bfLabel: label, bfTone: tone };
 }
 
-/** Gamma-Poisson ROPE comparison (lowerIsBetter=true for ERA7/WHIP: A wins when lambdaA < lambdaB - rope) */
+/**
+ * 실측 투수 과분산 계수 (2008~2026 · 2010 제외 · pitcher_seasons ≥10이닝 N≈1,986):
+ *  · 자책점(ER) 총 분산비(리그·시즌 평균 대비) φ≈8.45 — 선수 간 실제 실력 차이 포함
+ *  · 같은 투수 시즌 간 잔차 분산비(선수 평균 제거, N=1,767) φ≈3.03 → 순수 '운·경기 변동'
+ *  · WHIP(H+BB/이닝) 잔차 분산비 φ≈2.35
+ * 비교 모델은 선수 간 차이를 이중 계상하지 않도록 잔차 기준 + 보수적 감쇠값을 쓴다.
+ */
+export const PITCHER_ER_OVERDISPERSION_PHI = 3.5;
+export const PITCHER_WHIP_OVERDISPERSION_PHI = 2.35;
+
+/** Gamma-Poisson ROPE comparison (lowerIsBetter=true for ERA7/WHIP: A wins when lambdaA < lambdaB - rope)
+ *  phi > 1 은 Negative-Binomial/quasi-Poisson 과분산 보정: Gamma 사후분포의 분산만 φ배로 키우고
+ *  평균은 유지한다 — Gamma(a, b) → Gamma(a/φ, b/φ). BF는 포아송 대비 증거력을 1/φ로 감쇠한다. */
 export function compareGammaWithRope(
   aA: number, bA: number,
   aB: number, bB: number,
   rope = 0.5,
   lowerIsBetter = true,
   bfInputs?: { yA: number; eA: number; yB: number; eB: number; a0: number; b0: number },
+  phi = 1.0,
 ): { pAWin: number; pTie: number; pBWin: number; logBF10: number; bfLabel: string; bfTone: 'strong' | 'moderate' | 'weak' } {
+  const phiEff = Math.max(1e-6, phi);
+  const aAe = aA / phiEff, bAe = bA / phiEff, aBe = aB / phiEff, bBe = bB / phiEff;
   // Numerical integration on [0, maxX] via Simpson grid
-  const meanA = aA / Math.max(bA, 1e-6);
-  const sdA = Math.sqrt(aA) / Math.max(bA, 1e-6);
-  const meanB = aB / Math.max(bB, 1e-6);
-  const sdB = Math.sqrt(aB) / Math.max(bB, 1e-6);
+  const meanA = aAe / Math.max(bAe, 1e-6);
+  const sdA = Math.sqrt(aAe) / Math.max(bAe, 1e-6);
+  const meanB = aBe / Math.max(bBe, 1e-6);
+  const sdB = Math.sqrt(aBe) / Math.max(bBe, 1e-6);
   const maxX = Math.max(meanA + 6 * sdA, meanB + 6 * sdB, 15);
   const grid = 240;
   const h = maxX / grid;
@@ -149,7 +164,7 @@ export function compareGammaWithRope(
   const pdfB = new Float64Array(grid + 1);
   const cdfB = new Float64Array(grid + 1);
   for (let i = 0; i <= grid; i++) {
-    pdfB[i] = gammaPdf(i * h, aB, bB);
+    pdfB[i] = gammaPdf(i * h, aBe, bBe);
     if (i > 0) cdfB[i] = cdfB[i - 1] + 0.5 * h * (pdfB[i - 1] + pdfB[i]);
   }
   const normB = Math.max(cdfB[grid], 1e-12);
@@ -167,7 +182,7 @@ export function compareGammaWithRope(
   for (let i = 0; i <= grid; i++) {
     const x = i * h;
     const w = i === 0 || i === grid ? 1 : i % 2 === 1 ? 4 : 2;
-    const pa = gammaPdf(x, aA, bA);
+    const pa = gammaPdf(x, aAe, bAe);
     pAGt += w * pa * lookupCdfB(x - rope);
     pBGt += w * pa * (1 - lookupCdfB(x + rope));
   }
@@ -178,7 +193,7 @@ export function compareGammaWithRope(
   const pTie = Math.max(0, 1 - pAWin - pBWin);
 
   const logBF10 = bfInputs
-    ? logBayesFactorGammaPoisson(bfInputs.yA, bfInputs.eA, bfInputs.yB, bfInputs.eB, bfInputs.a0, bfInputs.b0)
+    ? logBayesFactorGammaPoisson(bfInputs.yA, bfInputs.eA, bfInputs.yB, bfInputs.eB, bfInputs.a0, bfInputs.b0) / phiEff
     : 0;
   const { label, tone } = bayesFactorLabel(logBF10);
   return { pAWin, pTie, pBWin, logBF10, bfLabel: label, bfTone: tone };
@@ -543,6 +558,8 @@ export function comparePitcherFipWithRope(params: {
   multA?: number;
   multB?: number;
   rope?: number;
+  /** Negative-Binomial 과분산 보정(1.0 = 순수 Poisson-Gamma). 기본 1.0 — HR/SO 실측 잔차 분산비 ≈1.0 */
+  phi?: number;
   seedKey: string;
   nSamples?: number;
 }): {
@@ -578,12 +595,14 @@ export function comparePitcherFipWithRope(params: {
     multA = 1,
     multB = 1,
     rope = 0.5,
+    phi = 1.0,
     seedKey,
     nSamples = 2500,
   } = params;
+  const phiEff = Math.max(1e-6, phi);
 
   const cacheKey = JSON.stringify([
-    hrA, bbA, soA, ipA, cFip7A, hrB, bbB, soB, ipB, cFip7B, priors, multA, multB, rope, seedKey, nSamples,
+    hrA, bbA, soA, ipA, cFip7A, hrB, bbB, soB, ipB, cFip7B, priors, multA, multB, rope, phi, seedKey, nSamples,
   ]);
   const cached = PITCHER_FIP_CACHE.get(cacheKey);
   if (cached) return cached;
@@ -602,14 +621,15 @@ export function comparePitcherFipWithRope(params: {
   let sumB = 0;
 
   for (let i = 0; i < nSamples; i++) {
-    const lamHrA = sampleGamma1(a0Hr + hrA, rand) / (priorIp + ipA);
-    const lamBbA = sampleGamma1(a0Bb + bbA, rand) / (priorIp + ipA);
-    const lamSoA = sampleGamma1(a0So + soA, rand) / (priorIp + ipA);
+    // posterior variance × phi (mean preserved): Gamma((a0+y)/φ, rate=(priorIp+ip)/φ)
+    const lamHrA = sampleGamma1((a0Hr + hrA) / phiEff, rand) / ((priorIp + ipA) / phiEff);
+    const lamBbA = sampleGamma1((a0Bb + bbA) / phiEff, rand) / ((priorIp + ipA) / phiEff);
+    const lamSoA = sampleGamma1((a0So + soA) / phiEff, rand) / ((priorIp + ipA) / phiEff);
     const fipA = Math.max(0, ((13 * lamHrA + 3 * lamBbA - 2 * lamSoA) * (7 / 9) + cFip7A) * multA);
 
-    const lamHrB = sampleGamma1(a0Hr + hrB, rand) / (priorIp + ipB);
-    const lamBbB = sampleGamma1(a0Bb + bbB, rand) / (priorIp + ipB);
-    const lamSoB = sampleGamma1(a0So + soB, rand) / (priorIp + ipB);
+    const lamHrB = sampleGamma1((a0Hr + hrB) / phiEff, rand) / ((priorIp + ipB) / phiEff);
+    const lamBbB = sampleGamma1((a0Bb + bbB) / phiEff, rand) / ((priorIp + ipB) / phiEff);
+    const lamSoB = sampleGamma1((a0So + soB) / phiEff, rand) / ((priorIp + ipB) / phiEff);
     const fipB = Math.max(0, ((13 * lamHrB + 3 * lamBbB - 2 * lamSoB) * (7 / 9) + cFip7B) * multB);
 
     valsA[i] = fipA;
@@ -645,9 +665,11 @@ export function comparePitcherFipWithRope(params: {
   const curveB = buildKdeCurve(valsB, minX, maxX, Math.max(sdB, 0.25), 90);
 
   const logBF10 =
-    logBayesFactorGammaPoisson(hrA, ipA, hrB, ipB, a0Hr, priorIp) +
-    logBayesFactorGammaPoisson(bbA, ipA, bbB, ipB, a0Bb, priorIp) +
-    logBayesFactorGammaPoisson(soA, ipA, soB, ipB, a0So, priorIp);
+    (
+      logBayesFactorGammaPoisson(hrA, ipA, hrB, ipB, a0Hr, priorIp) +
+      logBayesFactorGammaPoisson(bbA, ipA, bbB, ipB, a0Bb, priorIp) +
+      logBayesFactorGammaPoisson(soA, ipA, soB, ipB, a0So, priorIp)
+    ) / phiEff;
   const { label, tone } = bayesFactorLabel(logBF10);
 
   const pAWin = winsA / nSamples;

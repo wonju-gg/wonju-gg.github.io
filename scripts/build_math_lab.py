@@ -48,6 +48,19 @@ EPS = 1e-12
 # 7 타석 결과: [1B, 2B, 3B, HR, BB+HBP, SO, BIP_OUT]
 OUTCOME_NAMES = ["1B", "2B", "3B", "HR", "BB_HBP", "SO", "OUT"]
 
+# ── 실측 과분산 계수 (2026-12-29, 2008~2026 · 2010 제외 · pitcher_seasons.json ≥10이닝 N≈1,986) ──
+#   · 자책점(ER) 총 분산비(Pearson χ²/df, 리그·시즌 평균 대비): φ≈8.45 (통계 재검증 재현치 8.58, N=1,940)
+#     — 선수 간 실제 실력 차이가 섞여 있음.
+#   · 같은 투수 시즌 간 잔차 분산비(선수 평균 제거, N=1,767): φ≈3.03 → 순수 '운·경기 변동' 과분산.
+#   · WHIP(H+BB/이닝) 잔차 분산비: φ≈2.35.
+#   · 이벤트별 잔차 분산비: HR≈0.98 · SO≈1.08(사실상 Poisson) · BB≈1.79.
+# 비교 기본값은 선수 간 차이를 이중 계상하지 않도록 잔차 과분산 기준+보수적 감쇠 3.5 (리뷰 권고치와 일치).
+PITCHER_ER_OVERDISPERSION_PHI = 3.5
+PITCHER_WHIP_OVERDISPERSION_PHI = 2.35
+# Huber IRLS 기본값: δ=0.15 이면 관측치 53.0%가 감쇠(이상치가 아니라 정상 기록 다수),
+# δ=0.32 이면 18.8%로 완화(실측 2026-12-29, 타자 OPS LMM n=9,654).
+HUBER_DELTA_DEFAULT = 0.32
+
 
 # ----------------------------------------------------------------------------
 # 0. Null-safe utilities & schema adapters
@@ -225,9 +238,37 @@ def log_bayes_factor_bb(xA: float, nA: float, xB: float, nB: float, a0: float, b
     )
 
 
-def exact_prob_gamma_gt(aA: float, bA: float, aB: float, bB: float) -> float:
-    """Exact P(lambda_A > lambda_B) for Gamma(shape, rate) via regularized incomplete beta."""
-    return float(scipy_betainc(aB, aA, bB / (bA + bB)))
+def exact_prob_gamma_gt(aA: float, bA: float, aB: float, bB: float, phi: float = 1.0) -> float:
+    """Exact P(lambda_A > lambda_B) for Gamma(shape, rate) via regularized incomplete beta.
+
+    Overdispersion (Negative-Binomial / quasi-Poisson: Var = phi * mean) is handled by
+    inflating the Gamma posterior variance by phi while keeping its mean:
+    Gamma(a, b) -> Gamma(a / phi, b / phi). At phi = 1.0 this is the pure Poisson-Gamma case.
+    """
+    phi = max(float(phi), 1e-6)
+    aA_s, bA_s, aB_s, bB_s = aA / phi, bA / phi, aB / phi, bB / phi
+    return float(scipy_betainc(aB_s, aA_s, bB_s / (bA_s + bB_s)))
+
+
+def compare_pitcher_rate_gt(aA: float, bA: float, aB: float, bB: float, phi: float = PITCHER_ER_OVERDISPERSION_PHI) -> float:
+    """P(lambda_A > lambda_B) for pitcher rate posteriors with the measured ER overdispersion φ=3.5."""
+    return exact_prob_gamma_gt(aA, bA, aB, bB, phi=phi)
+
+
+def odds_ratio_matchup(batter_probs: np.ndarray, pitcher_probs: np.ndarray, league_probs: np.ndarray) -> np.ndarray:
+    """Tango (2007) multi-outcome odds-ratio matchup — Python reference mirroring
+    `oddsRatioMatchup()` in src/features/wonju/math/bayesianCompare.ts."""
+    b = np.asarray(batter_probs, dtype=np.float64)
+    p = np.asarray(pitcher_probs, dtype=np.float64)
+    l = np.asarray(league_probs, dtype=np.float64)
+
+    def odds(x: np.ndarray) -> np.ndarray:
+        c = np.clip(x, 1e-6, 1.0 - 1e-6)
+        return c / (1.0 - c)
+
+    o = (odds(b) * odds(p)) / odds(l)
+    raw = o / (1.0 + o)
+    return raw / max(float(raw.sum()), EPS)
 
 
 # ----------------------------------------------------------------------------
@@ -242,11 +283,15 @@ def fit_era_division_lmm(
     kappa: float = 35.0,
     lam_player: float = 2.5,
     lam_stratum: float = 0.5,
-    huber_delta: float = 0.15,
+    huber_delta: float = HUBER_DELTA_DEFAULT,
     n_irls: int = 8,
     ref_stratum: str | None = None,
 ) -> dict[str, Any]:
-    """Solves y_is = mu + theta_i + gamma_s + b1*tau + b2*tau^2 via sparse Huber-Ridge LSQR."""
+    """Solves y_is = mu + theta_i + gamma_s + b1*tau + b2*tau^2 via sparse Huber-Ridge LSQR.
+
+    huber_delta 기본 0.32: 실측 δ=0.15에서 53.0%가 감쇠되던 것을 18.8%로 완화.
+    (연차·연도·선수 효과는 구조적으로 겹쳐 해가 유일하지 않음 — Ridge 고정 + 한계 명시.)
+    """
     uniq_p = sorted(set(player_ids))
     uniq_s = sorted(set(strata))
     if ref_stratum not in uniq_s:
@@ -309,6 +354,8 @@ def fit_era_division_lmm(
         "strataEffects": strata_effects,
         "bridgePlayerCount": bridge_players,
         "obsCount": n_obs,
+        "huberDelta": float(huber_delta),
+        "huberDownweightedFrac": round(float(np.mean(abs_r > huber_delta)), 4),
     }
 
 
@@ -571,8 +618,133 @@ def _league_family_name(name: str) -> str:
     return n or "기타"
 
 
+def markov_event_run_values(probs: np.ndarray, adv: float, p_roe: float, sb_wp: float = 0.0) -> dict[str, float]:
+    """RE24 event run values relative to a BIP out from the calibrated 7-inning Markov chain.
+
+    Uses the same occupancy-weighted RE24 deltas as wonju_linear_weights(), but includes the
+    sac-fly branch of a BIP out (0.25·adv on 3B with <2 outs) so SO vs OUT is honest.
+    """
+    Q, _, e = build_transitions(probs, adv, p_roe, sb_wp)
+    re = np.linalg.solve(np.eye(24) - Q, e)
+    occ = np.linalg.solve(np.eye(24) - Q, np.eye(24))[0]
+    occ = occ / occ.sum()
+
+    def post_re(outs: int, bases: int, runs: float = 0.0) -> float:
+        if outs >= 3:
+            return float(runs)
+        if sb_wp > 0.0 and bases > 0:
+            b1, b2, b3 = bases & 1, (bases >> 1) & 1, (bases >> 2) & 1
+            fb = (b1 << 1) | (b2 << 2)
+            return (1.0 - sb_wp) * (runs + re[outs * 8 + bases]) + sb_wp * (runs + b3 + re[outs * 8 + fb])
+        return float(runs + re[outs * 8 + bases])
+
+    def delta(kind: str) -> float:
+        tot = 0.0
+        for s in range(24):
+            o, b = s // 8, s % 8
+            b1, b2, b3 = b & 1, (b >> 1) & 1, (b >> 2) & 1
+            if kind == "OUT_BIP":
+                if o < 2 and b3:
+                    sf = 0.25 * adv
+                    tot += occ[s] * ((1.0 - sf) * post_re(o + 1, b) + sf * (1.0 + post_re(o + 1, b & 3)) - re[s])
+                else:
+                    tot += occ[s] * (post_re(o + 1, b) - re[s])
+            elif kind == "SO":
+                tot += occ[s] * (post_re(o + 1, b) - re[s])
+            elif kind == "BB_HBP":
+                runs, nb1, nb2, nb3 = 0, 1, b2, b3
+                if b1:
+                    if b2:
+                        if b3:
+                            runs += 1
+                        nb3 = 1
+                    nb2 = 1
+                tot += occ[s] * (post_re(o, nb1 | (nb2 << 1) | (nb3 << 2), runs) - re[s])
+            elif kind == "HR":
+                tot += occ[s] * (post_re(o, 0, b1 + b2 + b3 + 1.0) - re[s])
+            elif kind == "1B":
+                r0 = post_re(o, 1 | (b1 << 1) | (b2 << 2), b3)
+                r1 = post_re(o, 1 | (b1 << 2), b2 + b3)
+                tot += occ[s] * ((1.0 - adv) * r0 + adv * r1 - re[s])
+            elif kind == "2B":
+                r0 = post_re(o, 2 | (b1 << 2), b2 + b3)
+                r1 = post_re(o, 2, b1 + b2 + b3)
+                tot += occ[s] * ((1.0 - adv) * r0 + adv * r1 - re[s])
+            elif kind == "3B":
+                tot += occ[s] * (post_re(o, 4, b1 + b2 + b3) - re[s])
+        return tot
+
+    d_out = delta("OUT_BIP")
+    return {
+        k: round(float(delta(k) - d_out), 4)
+        for k in ("HR", "BB_HBP", "SO", "1B", "2B", "3B")
+    }
+
+
+def compute_fip_context(batter_priors: dict[str, Any], markov_models: dict[str, Any]) -> dict[str, Any]:
+    """원주형 FIP7 참고 문맥 — 그라운드 홈런 비중 한계 + 마르코프 기반 wFIP7 계수 비교치."""
+    ctx: dict[str, Any] = {
+        "hrBreakdown": None,
+        "mlbFip9Coeffs": {"HR": 13.0, "BB_HBP": 3.0, "SO": -2.0},
+        "mlbFip7Coeffs": {"HR": round(13.0 * 7.0 / 9.0, 3), "BB_HBP": round(3.0 * 7.0 / 9.0, 3), "SO": round(-2.0 * 7.0 / 9.0, 3)},
+        "wonjuMarkovRunValueVsOut": {},
+        "wonjuWfip7HrMatched": {},
+        "notes": {
+            "homeRunSplit": (
+                "박스스코어 홈런의 79.3%가 그라운드 홈런이라 타구 과정에 수비가 개입한다 — "
+                "일반 FIP의 '수비 무관' 가정이 약해지므로 장외 홈런(hr_breakdown.otf)만 분리해 볼 필요가 있다."
+            ),
+            "wonjuWfip7": (
+                "MLB FIP7 계수(HR 10.11·BB 2.33·SO -1.56, 7이닝)를 원주 7이닝 마르코프 RE24 실행가치로 "
+                "환산하면 HR 기준을 10.111에 맞출 때 BB가 약 6~7(MLB의 2.7~3.0배)·SO는 약 0(전이행렬이 "
+                "삼진과 범타 아웃을 사실상 동일 취급)이다. 원본 사이트 FIP7 수치는 훼손하지 않고 참고치로만 기록."
+            ),
+            "hrBreakdownSource": "data/out/games/hr_breakdown.json (전체 시즌 키 합산 · 공식 기록은 2010 제외)",
+        },
+    }
+    hb_path = OUT_GAMES / "hr_breakdown.json"
+    if hb_path.exists():
+        try:
+            hb = json.loads(hb_path.read_text(encoding="utf-8"))
+            tot = sum(int(v.get("otf", 0)) + int(v.get("g", 0)) for v in hb.values())
+            otf = sum(int(v.get("otf", 0)) for v in hb.values())
+            g = sum(int(v.get("g", 0)) for v in hb.values())
+            if tot > 0:
+                ctx["hrBreakdown"] = {
+                    "total": tot,
+                    "overTheFence": otf,
+                    "ground": g,
+                    "overTheFenceShare": round(otf / tot, 4),
+                    "groundShare": round(g / tot, 4),
+                }
+        except (OSError, ValueError):
+            pass
+
+    latest_year = max(int(sk.split("|")[0]) for sk in batter_priors)
+    for sk in sorted(s for s in batter_priors if s.startswith(f"{latest_year}|")):
+        mk = markov_models.get(sk)
+        pi = batter_priors[sk].get("pi")
+        if not mk or not pi:
+            continue
+        probs = np.array(pi, dtype=np.float64)
+        probs = probs / max(float(probs.sum()), EPS)
+        v = markov_event_run_values(probs, float(mk["adv"]), float(mk["pRoe"]), float(mk.get("sbWp", 0.0)))
+        ctx["wonjuMarkovRunValueVsOut"][sk] = v
+        hr_v = v["HR"] if abs(v["HR"]) > EPS else EPS
+        ctx["wonjuWfip7HrMatched"][sk] = {
+            "HR": round(13.0 * 7.0 / 9.0, 3),
+            "BB_HBP": round(float(v["BB_HBP"]) / hr_v * (13.0 * 7.0 / 9.0), 3),
+            "SO": round(float(v["SO"]) / hr_v * (13.0 * 7.0 / 9.0), 3),
+        }
+    return ctx
+
+
 def load_boxscore_stratum_rates(batters: list[dict]) -> tuple[dict[str, dict[str, float]], dict[str, float]]:
-    """Loads observed ROE, DP, and SB+WP rates per stratum from cleaned data/out/games/*.json."""
+    """Loads observed ROE, DP, and SB+WP rates per stratum from cleaned data/out/games/*.json.
+
+    NOTE (2026-12-29 정정): DP(병살)는 24-상태 전이행렬에 없다. dp_obs 는 calibrate_amateur_markov()
+    에서 ROE 사전확률을 보수적으로 낮추는(roe_obs - 0.5·dp_obs) 보조 통계로만 쓰인다.
+    """
     default_rates = {"roe_obs": 0.135, "dp_obs": 0.025, "sb_wp_obs": 0.25}
     if not OUT_GAMES.is_dir():
         return {}, default_rates
@@ -650,7 +822,12 @@ def calibrate_amateur_markov(
     unearned_ratio: float,
     box_rates: dict[str, float] | None = None,
 ) -> dict[str, Any]:
-    """Calibrate (adv, p_roe, sb_wp) anchored to empirical boxscore ROE/DP/SB+WP rates."""
+    """Calibrate (adv, p_roe, sb_wp) anchored to empirical boxscore ROE/SB+WP rates.
+
+    한계(2026-12-29 정정): 파라미터 3개(adv·p_roe·sb_wp)로 actualR7 한 숫자를 맞추는 미달결정 문제다.
+    DP(병살)는 전이행렬에 모델링되어 있지 않으므로 '병살 보정'이라 표현하지 않는다.
+    markovCalibration 게이트는 적합값 재확인(in-sample)일 뿐 외부 예측검증이 아니다.
+    """
     if box_rates:
         roe_prior = float(np.clip(box_rates["roe_obs"] - 0.5 * box_rates["dp_obs"], 0.05, 0.19))
         sb_prior = float(np.clip(box_rates["sb_wp_obs"] * 0.28, 0.05, 0.15))
@@ -1051,7 +1228,77 @@ def write_pair(name: str, payload: Any) -> dict[str, Any]:
     }
 
 
-def run_verification_gates(markov_models: dict[str, Any]) -> dict[str, Any]:
+def simulate_half_inning_runs(
+    probs: np.ndarray,
+    adv: float,
+    p_roe: float,
+    sb_wp: float = 0.0,
+    n_sims: int = 60_000,
+    seed: int = 20261229,
+) -> float:
+    """Gate-only Monte-Carlo of one half-inning using the exact rules of build_transitions()."""
+    rng = np.random.default_rng(seed)
+    p = np.asarray(probs, dtype=np.float64)
+    p = p / max(float(p.sum()), EPS)
+    outs = np.zeros(n_sims, dtype=np.int8)
+    bases = np.zeros(n_sims, dtype=np.int8)
+    runs = np.zeros(n_sims, dtype=np.float64)
+    active = np.ones(n_sims, dtype=bool)
+    for _ in range(200):
+        idx = np.nonzero(active)[0]
+        if idx.size == 0:
+            break
+        # outcomes: 0 1B, 1 2B, 2 3B, 3 HR, 4 BB_HBP, 5 SO, 6 BIP_OUT
+        oc = rng.choice(7, size=idx.size, p=p)
+        o = outs[idx].astype(np.int32)
+        b = bases[idx].astype(np.int32)
+        b1, b2, b3 = b & 1, (b >> 1) & 1, (b >> 2) & 1
+        new_o = o.copy()
+        new_b = b.copy()
+        add_r = np.zeros(idx.size, dtype=np.float64)
+        adv_draw = rng.random(idx.size) < adv
+        m = oc == 0
+        add_r = np.where(m, np.where(adv_draw, b2 + b3, b3), add_r)
+        new_b = np.where(m, np.where(adv_draw, 1 | (b1 << 2), 1 | (b1 << 1) | (b2 << 2)), new_b)
+        m = oc == 1
+        add_r = np.where(m, np.where(adv_draw, b1 + b2 + b3, b2 + b3), add_r)
+        new_b = np.where(m, np.where(adv_draw, 2, 2 | (b1 << 2)), new_b)
+        m = oc == 2
+        add_r = np.where(m, b1 + b2 + b3, add_r)
+        new_b = np.where(m, 4, new_b)
+        m = oc == 3
+        add_r = np.where(m, b1 + b2 + b3 + 1, add_r)
+        new_b = np.where(m, 0, new_b)
+        m = oc == 4
+        add_r = np.where(m, np.where((b1 & b2 & b3) == 1, 1, 0), add_r)
+        new_b = np.where(m, 1 | ((b1 | b2) << 1) | ((b3 | (b1 & b2)) << 2), new_b)
+        m = oc == 5
+        new_o = np.where(m, o + 1, new_o)
+        m = oc == 6
+        sf = (o < 2) & (b3 == 1) & (rng.random(idx.size) < 0.25 * adv)
+        new_o = np.where(m, o + 1, new_o)
+        add_r = np.where(m & sf, 1, add_r)
+        new_b = np.where(m & sf, b & 3, new_b)
+        roe = (oc == 6) & (rng.random(idx.size) < p_roe)
+        add_r = np.where(roe, b3, add_r)
+        new_o = np.where(roe, o, new_o)
+        new_b = np.where(roe, ((b << 1) | 1) & 7, new_b)
+        # SB/WP/PB free-base advance: only on non-absorbed transitions with new bases > 0 (matches add())
+        sb_adv = (new_o < 3) & (new_b > 0) & (rng.random(idx.size) < sb_wp)
+        nb1, nb2, nb3 = new_b & 1, (new_b >> 1) & 1, (new_b >> 2) & 1
+        add_r = np.where(sb_adv, add_r + nb3, add_r)
+        new_b = np.where(sb_adv, (nb1 << 1) | (nb2 << 2), new_b)
+        runs[idx] += add_r
+        outs[idx] = new_o.astype(np.int8)
+        bases[idx] = new_b.astype(np.int8)
+        active[idx] = new_o < 3
+    return float(runs.mean())
+
+
+def run_verification_gates(
+    markov_models: dict[str, Any],
+    batter_priors: dict[str, Any] | None = None,
+) -> dict[str, Any]:
     rng = np.random.default_rng(20261219)
     n_mc = 100_000
 
@@ -1070,35 +1317,144 @@ def run_verification_gates(markov_models: dict[str, Any]) -> dict[str, Any]:
     p_mc_bb = float(np.mean(rng.beta(aA, bA, n_mc) > rng.beta(aB, bB, n_mc)))
     err_bb = abs(p_simp - p_mc_bb)
 
-    # 1B. Gamma-Poisson P(A>B) closed-form vs 100,000 MC
+    # 1B. Gamma-Poisson P(A>B) closed-form vs 100,000 MC (pure Poisson, φ=1.0)
     gaA, gbA, gaB, gbB = 30.0, 5.5, 22.0, 4.8
     p_ex_gp = exact_prob_gamma_gt(gaA, gbA, gaB, gbB)
     p_mc_gp = float(np.mean(rng.gamma(gaA, 1.0 / gbA, n_mc) > rng.gamma(gaB, 1.0 / gbB, n_mc)))
     err_gp = abs(p_ex_gp - p_mc_gp)
 
+    # 1C. Overdispersed (quasi-Poisson / Negative-Binomial) φ=3.5 closed-form vs MC
+    phi_gate = PITCHER_ER_OVERDISPERSION_PHI
+    p_ex_phi = exact_prob_gamma_gt(gaA, gbA, gaB, gbB, phi=phi_gate)
+    p_mc_phi = float(
+        np.mean(
+            rng.gamma(gaA / phi_gate, phi_gate / gbA, n_mc) > rng.gamma(gaB / phi_gate, phi_gate / gbB, n_mc)
+        )
+    )
+    err_phi = abs(p_ex_phi - p_mc_phi)
+
     # 2. log_bayes_factor_bb(0, 0, 0, 0) == 0.0
     bf0 = log_bayes_factor_bb(0, 0, 0, 0, 15.0, 35.0)
 
-    # 3. oddsRatioMatchup identity when pitcher == league average
+    # 3. Real odds-ratio matchup implementation — non-trivial invariants (replaces the old tautology
+    #    `odds(bat) * odds(lg) / odds(lg)`, which cancelled out and always passed).
     lg = np.array([0.22, 0.06, 0.01, 0.03, 0.14, 0.17, 0.37])
     bat = np.array([0.26, 0.08, 0.02, 0.05, 0.16, 0.12, 0.31])
-    odds = lambda p: p / (1.0 - p)
-    raw_or = (odds(bat) * odds(lg) / odds(lg))
-    or_p = raw_or / (1.0 + raw_or)
-    or_p /= or_p.sum()
-    max_or_err = float(np.max(np.abs(bat - or_p)))
+    pit = np.array([0.19, 0.05, 0.015, 0.04, 0.16, 0.24, 0.305])
+    out_neutral = odds_ratio_matchup(bat, lg, lg)
+    neutral_err = float(np.max(np.abs(out_neutral - bat)))
+    out_lg = odds_ratio_matchup(lg, lg, lg)
+    lg_err = float(np.max(np.abs(out_lg - lg)))
+    out_mix = odds_ratio_matchup(bat, pit, lg)
+    mix_sum_err = abs(float(out_mix.sum()) - 1.0)
+    mix_delta = float(np.max(np.abs(out_mix - bat)))
+    bat_hr = bat.copy()
+    bat_hr[3] += 0.05
+    bat_hr = bat_hr / bat_hr.sum()
+    out_hr = odds_ratio_matchup(bat_hr, pit, lg)
+    mono_ok = bool(out_hr[3] > out_mix[3])
+    or_pass = (
+        neutral_err < 1e-9
+        and lg_err < 1e-9
+        and mix_sum_err < 1e-9
+        and mix_delta > 0.01
+        and mono_ok
+    )
 
-    # 4. Markov calibratedR7 vs actualR7 (< 0.15)
+    # 4. Markov — (a) in-sample calibration fit (honest label), (b) transition matrix invariants,
+    #    (c) independent Monte-Carlo vs analytic RE.
     m_errs = [abs(m["calibratedR7"] - m["actualR7"]) for m in markov_models.values()]
     max_m_err = max(m_errs) if m_errs else 0.0
     m_pass_cnt = sum(1 for e in m_errs if e < 0.15)
 
+    trans_total = 0
+    trans_ok = 0
+    max_row_err = 0.0
+    max_solve_err = 0.0
+    for sk, mk in markov_models.items():
+        pi = (batter_priors or {}).get(sk, {}).get("pi")
+        if not pi:
+            continue
+        probs = np.array(pi, dtype=np.float64)
+        probs = probs / max(float(probs.sum()), EPS)
+        Q, r_abs, e_vec = build_transitions(probs, float(mk["adv"]), float(mk["pRoe"]), float(mk.get("sbWp", 0.0)))
+        trans_total += 1
+        row_err = float(np.max(np.abs(Q.sum(axis=1) + r_abs - 1.0)))
+        neg = bool((Q < -1e-12).any() or (r_abs < -1e-12).any())
+        eye = np.eye(24)
+        try:
+            re_vec = np.linalg.solve(eye - Q, e_vec)
+            res_err = float(np.max(np.abs((eye - Q) @ re_vec - e_vec)))
+        except np.linalg.LinAlgError:
+            re_vec = np.full(24, np.nan)
+            res_err = float("inf")
+        max_row_err = max(max_row_err, row_err)
+        max_solve_err = max(max_solve_err, res_err)
+        if row_err < 1e-9 and not neg and res_err < 1e-8 and np.isfinite(re_vec).all() and re_vec[0] > 0:
+            trans_ok += 1
+    trans_pass = trans_total > 0 and trans_ok == trans_total
+
+    mc_checks: dict[str, Any] = {}
+    if batter_priors:
+        latest_year = max(int(sk.split("|")[0]) for sk in batter_priors)
+        for sk in sorted(s for s in batter_priors if s.startswith(f"{latest_year}|")):
+            mk = markov_models.get(sk)
+            pi = batter_priors[sk].get("pi")
+            if not mk or not pi:
+                continue
+            probs = np.array(pi, dtype=np.float64)
+            probs = probs / max(float(probs.sum()), EPS)
+            exact_half = expected_runs_7_homogeneous(probs, float(mk["adv"]), float(mk["pRoe"]), float(mk.get("sbWp", 0.0)))[0] / 7.0
+            mc_mean = simulate_half_inning_runs(probs, float(mk["adv"]), float(mk["pRoe"]), float(mk.get("sbWp", 0.0)))
+            err_mc = abs(mc_mean - exact_half)
+            mc_checks[sk] = {
+                "exact": round(float(exact_half), 4),
+                "mc60k": round(float(mc_mean), 4),
+                "err": round(float(err_mc), 4),
+                "pass": err_mc < 0.05,
+            }
+    mc_pass = bool(mc_checks) and all(v["pass"] for v in mc_checks.values())
+
     gates = {
         "betaBinomialMC": {"exact": round(p_simp, 5), "mc100k": round(p_mc_bb, 5), "err": round(err_bb, 5), "pass": err_bb < 0.005},
         "gammaPoissonMC": {"exact": round(p_ex_gp, 5), "mc100k": round(p_mc_gp, 5), "err": round(err_gp, 5), "pass": err_gp < 0.005},
+        "gammaPoissonOverdispersionMC": {
+            "phi": phi_gate,
+            "exact": round(p_ex_phi, 5),
+            "mc100k": round(p_mc_phi, 5),
+            "err": round(err_phi, 5),
+            "pass": err_phi < 0.005,
+        },
         "logBayesFactorZero": {"value": bf0, "pass": bf0 == 0.0},
-        "oddsRatioIdentity": {"maxErr": max_or_err, "pass": max_or_err < 1e-9},
-        "markovCalibration": {"passedStrata": m_pass_cnt, "totalStrata": len(m_errs), "maxErr": round(max_m_err, 4), "pass": m_pass_cnt == len(m_errs)},
+        "oddsRatioMatchup": {
+            "neutralPitcherMaxErr": neutral_err,
+            "leagueVsLeagueMaxErr": lg_err,
+            "nontrivialSumErr": round(mix_sum_err, 12),
+            "nontrivialMaxDelta": round(mix_delta, 4),
+            "monotoneHr": mono_ok,
+            "pass": or_pass,
+            "note": "실제 odds_ratio_matchup() 구현을 항등 입력·비자명 입력·단조성으로 검증 (구 oddsRatioIdentity 는 약분 동어반복)",
+        },
+        "markovTransitionInvariants": {
+            "strataChecked": trans_total,
+            "passed": trans_ok,
+            "maxRowSumErr": round(max_row_err, 12),
+            "maxSolveResidual": round(max_solve_err, 12),
+            "pass": trans_pass,
+            "note": "행합=1·비음수·(I−Q)re=e 잔차 검증. DP(병살) 상태는 전이행렬에 없음",
+        },
+        "markovMonteCarlo": {
+            "strata": mc_checks,
+            "pass": mc_pass,
+            "note": "직접 시뮬레이션(6만 하프이닝)과 해석해 RE의 독립 수치 대조",
+        },
+        "markovCalibrationInSample": {
+            "passedStrata": m_pass_cnt,
+            "totalStrata": len(m_errs),
+            "maxErr": round(max_m_err, 4),
+            "pass": m_pass_cnt == len(m_errs),
+            "note": "3파라미터(adv·pRoe·sbWp)를 actualR7 1개에 맞춘 in-sample 적합도 — 외부 예측검증 아님",
+        },
     }
     gates["allPassed"] = all(g["pass"] for g in gates.values())
     return gates
@@ -1316,16 +1672,18 @@ def compute_career_dynamics_and_milestones(
             s_prev = 1.0
             prob_reach = 0.0
             lam_cum = 0.0
+            reach_prev = 0.0
             for k in range(1, 7):
                 age_mult = 1.0 if (ten_now + k) <= 8 else max(0.72, 1.0 - 0.025 * ((ten_now + k) - 8))
                 lam_cum += pace * age_mult
                 s_k = surv_prob(ten_now, k)
                 exit_prob_k = max(0.0, s_prev - s_k)
-                reach_k = float(poisson.sf(max(0, math.ceil(rem) - 1), max(0.05, lam_cum)))
-                prob_reach += exit_prob_k * reach_k
+                # 이탈은 k시즌을 뛰지 못하는 경우 → 지금까지(k-1시즌) 누적 페이스로만 달성 가능.
+                # (2026-12-29 이전에는 reach_k 를 곱해 이탈한 해의 페이스까지 인정 → 확률 과대)
+                prob_reach += exit_prob_k * reach_prev
+                reach_prev = float(poisson.sf(max(0, math.ceil(rem) - 1), max(0.05, lam_cum)))
                 s_prev = s_k
-            reach_tail = float(poisson.sf(max(0, math.ceil(rem) - 1), max(0.05, lam_cum)))
-            prob_reach += s_prev * reach_tail
+            prob_reach += s_prev * reach_prev
             prob_pct = int(round(max(1.0, min(99.0, prob_reach * 100.0))))
             if best_item is None or est_years < best_item["estYears"]:
                 best_item = {
@@ -1357,6 +1715,10 @@ def compute_career_dynamics_and_milestones(
         "kmSurvival": km_survival,
         "deltaAging": delta_aging,
         "rulesNote": "생년 미기재로 데뷔 연차(Tenure) 기준 · 2시즌 이상 미출전 시 종료 간주 (2025~2026 현역 우측 중도절단)",
+        "attritionNote": (
+            "마일스톤 달성 확률은 Kaplan-Meier 생존곡선(연 이탈 약 11~14%) 반영 — k시즌 전 이탈 시 k-1시즌 "
+            "누적 페이스로만 인정. estYears 는 이탈 미반영 페이스 기준 소요 시즌."
+        ),
     }
     return career_dynamics, ms_forecasts
 
@@ -1645,17 +2007,30 @@ def main() -> int:
     graph = build_dynasty_graph(batters, pitchers)
 
     # ---- Phase 1 Verification Gates
-    gates = run_verification_gates(markov_models)
+    gates = run_verification_gates(markov_models, batter_priors)
+    fip_context = compute_fip_context(batter_priors, markov_models)
 
     # ---- Save compact artifacts
     sizes = [
         write_pair("math_priors.json", {
-            "meta": {"generatedAt": datetime.now(timezone.utc).isoformat(timespec="seconds"), "latestYear": latest_year, "outcomes": OUTCOME_NAMES},
+            "meta": {
+                "generatedAt": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+                "latestYear": latest_year,
+                "outcomes": OUTCOME_NAMES,
+                "huberDelta": HUBER_DELTA_DEFAULT,
+                "overdispersionPhi": {"er": PITCHER_ER_OVERDISPERSION_PHI, "whip": PITCHER_WHIP_OVERDISPERSION_PHI},
+                "modelNotes": {
+                    "dpTransition": "DP(병살)는 24상태 전이행렬에 없다 — dp_obs는 ROE 사전확률 보조 조정에만 사용",
+                    "markovCalibration": "3파라미터(adv·pRoe·sbWp)를 actualR7 1값에 맞춘 미달결정 in-sample 적합",
+                    "lmmIdentifiability": "연차=시즌−데뷔연도로 연차·연도·선수 효과가 겹침 — Ridge 고정(lam_player=2.5·lam_stratum=0.5) + 한계 명시",
+                },
+            },
             "batterPriors": batter_priors,
             "pitcherPriors": pitcher_priors,
             "markov": markov_models,
             "translation": {"batterOpsLmm": bat_lmm, "quantileGrid": [round(float(x), 2) for x in grid_q], "batterOpsQuantiles": bat_quantiles},
             "stabilization": stabilization,
+            "fipContext": fip_context,
             "validation": gates,
         }),
         write_pair("math_forecasts.json", {
@@ -1670,9 +2045,11 @@ def main() -> int:
     ]
 
     print(f"Done. Strata(bat={len(batter_priors)}, pit={len(pitcher_priors)}), Bridge={bat_lmm['bridgePlayerCount']}")
+    print(f"LMM Huber δ={bat_lmm.get('huberDelta')} · downweighted={bat_lmm.get('huberDownweightedFrac', 0) * 100:.1f}% (obs={bat_lmm.get('obsCount')})")
+    print(f"FIP context: hrBreakdown={fip_context.get('hrBreakdown')} · wFip7(Hr-matched)={fip_context.get('wonjuWfip7HrMatched')}")
     print(f"ForecastCV ({forecast_ops['selectedModel']}): {forecast_ops['cv']}")
     print(f"MIP FDR (q<0.10): {len(mip_passed)} / {len(mip_qvals)} tested | DTW matched: {len(dtw_matches)} players | Milestone forecasts: {len(milestone_forecasts)}")
-    print(f"Gates: {gates}")
+    print(f"Gates allPassed={gates['allPassed']}: { {k: v.get('pass') for k, v in gates.items() if isinstance(v, dict)} }")
     for s in sizes:
         print(f"  {s['file']}: raw={s['rawKB']} KB | gzip={s['gzipKB']} KB")
     return 0 if gates["allPassed"] else 1

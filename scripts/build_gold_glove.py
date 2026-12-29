@@ -206,7 +206,10 @@ def resolve_factory(aliases: dict[str, str]):
 def is_error_event(pa: Any) -> bool:
     """ROE(실책출루) 이벤트 여부.
 
-    - `pa[1] == "ROE"` 또는 오류코드(`pa[5]`) 가 있으면 진짜 실책 이벤트.
+    - `pa[1] == "ROE"` 이면 실책 이벤트.
+    - `pa[5]` 대괄호 코드는 **실제 실책 코드 `^E[1-9]`** (예: `E5-3`, `E6-3`, `E2`) 만 허용한다.
+      비실책 대괄호 토큰(`W`·`P`·`p`·`w` 낫아웃, `1루공과`·`포스아웃`, 주루 토큰 등)은 제외
+      (2026-12-29 이전 `bool(pa[5])` 조건이 비실책 토큰 51건을 실책으로 오탐).
     - raw 첫 콤마 앞 토큰(outcome)에 '실' 이 있고, 도루실패/도실 같은 주루 이벤트가 아니면 실책.
       (도루실패·도실 이벤트의 '실' 글자가 실책으로 오판되지 않게 차단)
     """
@@ -214,7 +217,8 @@ def is_error_event(pa: Any) -> bool:
         return False
     if pa[1] == "ROE":
         return True
-    if len(pa) > 5 and pa[5]:
+    code = pa[5] if len(pa) > 5 else None
+    if code and re.match(r"^E[1-9]", str(code).strip()):
         return True
     raw = pa[8] if len(pa) > 8 else ""
     if not isinstance(raw, str):

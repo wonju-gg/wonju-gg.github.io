@@ -37,6 +37,8 @@ export interface MathPriorsData {
       strataEffects: Record<string, number>;
       bridgePlayerCount: number;
       obsCount: number;
+      huberDelta?: number;
+      huberDownweightedFrac?: number;
     };
     quantileGrid: number[];
     batterOpsQuantiles: Record<string, number[]>;
@@ -47,6 +49,14 @@ export interface MathPriorsData {
     method?: string;
   };
   validation?: Record<string, any>;
+  /** 원주형 FIP7 참고 문맥 — 그라운드 홈런 비중 한계 + 마르코프 기반 wFIP7 계수 비교치 (참고용). */
+  fipContext?: {
+    hrBreakdown?: { total: number; overTheFence: number; ground: number; overTheFenceShare: number; groundShare: number } | null;
+    mlbFip7Coeffs?: { HR: number; BB_HBP: number; SO: number };
+    wonjuMarkovRunValueVsOut?: Record<string, { HR: number; BB_HBP: number; SO: number }>;
+    wonjuWfip7HrMatched?: Record<string, { HR: number; BB_HBP: number; SO: number }>;
+    notes?: Record<string, string>;
+  };
 }
 
 export interface MathForecastsData {
@@ -63,6 +73,7 @@ export interface MathForecastsData {
     kmSurvival: Record<string, number>;
     deltaAging: { tenure: number; label: string; n: number; deltaOps: number; cumOps: number }[];
     rulesNote?: string;
+    attritionNote?: string;
   };
   milestoneForecasts?: Record<
     string,

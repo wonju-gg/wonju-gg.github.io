@@ -1,6 +1,6 @@
 {
   "meta": {
-    "generatedAt": "2026-12-21T10:03:04+00:00",
+    "generatedAt": "2026-12-29T02:48:33+00:00",
     "latestYear": 2026,
     "outcomes": [
       "1B",
@@ -10,7 +10,17 @@
       "BB_HBP",
       "SO",
       "OUT"
-    ]
+    ],
+    "huberDelta": 0.32,
+    "overdispersionPhi": {
+      "er": 3.5,
+      "whip": 2.35
+    },
+    "modelNotes": {
+      "dpTransition": "DP(병살)는 24상태 전이행렬에 없다 — dp_obs는 ROE 사전확률 보조 조정에만 사용",
+      "markovCalibration": "3파라미터(adv·pRoe·sbWp)를 actualR7 1값에 맞춘 미달결정 in-sample 적합",
+      "lmmIdentifiability": "연차=시즌−데뷔연도로 연차·연도·선수 효과가 겹침 — Ridge 고정(lam_player=2.5·lam_stratum=0.5) + 한계 명시"
+    }
   },
   "batterPriors": {
     "2008|1": {
@@ -2051,48 +2061,50 @@
   "translation": {
     "batterOpsLmm": {
       "refStratum": "2026|38",
-      "intercept": 0.9899,
-      "tenureSlope": 0.01015,
-      "tenureQuad": -0.001391,
+      "intercept": 0.9943,
+      "tenureSlope": 0.00959,
+      "tenureQuad": -0.001458,
       "strataEffects": {
         "2026|38": 0.0,
-        "2008|1": -0.0633,
-        "2009|3": -0.0285,
-        "2011|5": -0.0134,
-        "2011|6": 0.0185,
-        "2012|7": 0.0317,
-        "2012|8": -0.011,
-        "2013|10": -0.0793,
-        "2013|9": -0.0751,
-        "2014|11": -0.0313,
-        "2014|12": 0.0327,
-        "2014|13": -0.0462,
-        "2015|14": 0.0328,
-        "2015|15": 0.0604,
-        "2016|16": -0.0268,
-        "2016|17": -0.0849,
-        "2017|18": -0.0221,
-        "2017|19": -0.0581,
-        "2018|20": -0.0759,
-        "2018|21": -0.0526,
-        "2019|22": -0.0193,
-        "2019|23": -0.0123,
-        "2020|25": 0.0163,
-        "2020|26": 0.025,
-        "2021|27": 0.0084,
-        "2021|28": 0.0347,
-        "2022|29": -0.0257,
-        "2022|30": 0.0134,
-        "2023|31": -0.1034,
-        "2023|32": -0.0502,
-        "2024|33": -0.0238,
-        "2024|34": -0.0639,
-        "2025|35": -0.0975,
-        "2025|36": 0.0032,
-        "2026|37": -0.0478
+        "2008|1": -0.0665,
+        "2009|3": -0.0284,
+        "2011|5": -0.0262,
+        "2011|6": 0.0131,
+        "2012|7": 0.0339,
+        "2012|8": -0.0239,
+        "2013|10": -0.0974,
+        "2013|9": -0.076,
+        "2014|11": -0.0371,
+        "2014|12": 0.0312,
+        "2014|13": -0.0667,
+        "2015|14": 0.0205,
+        "2015|15": 0.065,
+        "2016|16": -0.0247,
+        "2016|17": -0.0941,
+        "2017|18": -0.027,
+        "2017|19": -0.07,
+        "2018|20": -0.0817,
+        "2018|21": -0.0631,
+        "2019|22": -0.0233,
+        "2019|23": -0.0187,
+        "2020|25": 0.0112,
+        "2020|26": 0.0275,
+        "2021|27": -0.0019,
+        "2021|28": 0.0181,
+        "2022|29": -0.034,
+        "2022|30": 0.0055,
+        "2023|31": -0.1027,
+        "2023|32": -0.051,
+        "2024|33": -0.0323,
+        "2024|34": -0.0721,
+        "2025|35": -0.1117,
+        "2025|36": -0.0036,
+        "2026|37": -0.0534
       },
       "bridgePlayerCount": 1475,
-      "obsCount": 9654
+      "obsCount": 9654,
+      "huberDelta": 0.32,
+      "huberDownweightedFrac": 0.1883
     },
     "quantileGrid": [
       0.05,
@@ -2904,6 +2916,60 @@
       }
     }
   },
+  "fipContext": {
+    "hrBreakdown": {
+      "total": 3564,
+      "overTheFence": 737,
+      "ground": 2827,
+      "overTheFenceShare": 0.2068,
+      "groundShare": 0.7932
+    },
+    "mlbFip9Coeffs": {
+      "HR": 13.0,
+      "BB_HBP": 3.0,
+      "SO": -2.0
+    },
+    "mlbFip7Coeffs": {
+      "HR": 10.111,
+      "BB_HBP": 2.333,
+      "SO": -1.556
+    },
+    "wonjuMarkovRunValueVsOut": {
+      "2026|37": {
+        "HR": 2.4613,
+        "BB_HBP": 1.5612,
+        "SO": -0.0075,
+        "1B": 1.7087,
+        "2B": 1.9561,
+        "3B": 2.1745
+      },
+      "2026|38": {
+        "HR": 2.5763,
+        "BB_HBP": 1.766,
+        "SO": -0.0072,
+        "1B": 1.9105,
+        "2B": 2.1326,
+        "3B": 2.3354
+      }
+    },
+    "wonjuWfip7HrMatched": {
+      "2026|37": {
+        "HR": 10.111,
+        "BB_HBP": 6.413,
+        "SO": -0.031
+      },
+      "2026|38": {
+        "HR": 10.111,
+        "BB_HBP": 6.931,
+        "SO": -0.028
+      }
+    },
+    "notes": {
+      "homeRunSplit": "박스스코어 홈런의 79.3%가 그라운드 홈런이라 타구 과정에 수비가 개입한다 — 일반 FIP의 '수비 무관' 가정이 약해지므로 장외 홈런(hr_breakdown.otf)만 분리해 볼 필요가 있다.",
+      "wonjuWfip7": "MLB FIP7 계수(HR 10.11·BB 2.33·SO -1.56, 7이닝)를 원주 7이닝 마르코프 RE24 실행가치로 환산하면 HR 기준을 10.111에 맞출 때 BB가 약 6~7(MLB의 2.7~3.0배)·SO는 약 0(전이행렬이 삼진과 범타 아웃을 사실상 동일 취급)이다. 원본 사이트 FIP7 수치는 훼손하지 않고 참고치로만 기록.",
+      "hrBreakdownSource": "data/out/games/hr_breakdown.json (전체 시즌 키 합산 · 공식 기록은 2010 제외)"
+    }
+  },
   "validation": {
     "betaBinomialMC": {
       "exact": 0.8151,
@@ -2917,19 +2983,58 @@
       "err": 0.00073,
       "pass": true
     },
+    "gammaPoissonOverdispersionMC": {
+      "phi": 3.5,
+      "exact": 0.63842,
+      "mc100k": 0.63881,
+      "err": 0.00039,
+      "pass": true
+    },
     "logBayesFactorZero": {
       "value": 0.0,
       "pass": true
     },
-    "oddsRatioIdentity": {
-      "maxErr": 5.551115123125783e-17,
-      "pass": true
+    "oddsRatioMatchup": {
+      "neutralPitcherMaxErr": 5.551115123125783e-17,
+      "leagueVsLeagueMaxErr": 2.7755575615628914e-17,
+      "nontrivialSumErr": 0.0,
+      "nontrivialMaxDelta": 0.0578,
+      "monotoneHr": true,
+      "pass": true,
+      "note": "실제 odds_ratio_matchup() 구현을 항등 입력·비자명 입력·단조성으로 검증 (구 oddsRatioIdentity 는 약분 동어반복)"
     },
-    "markovCalibration": {
+    "markovTransitionInvariants": {
+      "strataChecked": 35,
+      "passed": 35,
+      "maxRowSumErr": 0.0,
+      "maxSolveResidual": 0.0,
+      "pass": true,
+      "note": "행합=1·비음수·(I−Q)re=e 잔차 검증. DP(병살) 상태는 전이행렬에 없음"
+    },
+    "markovMonteCarlo": {
+      "strata": {
+        "2026|37": {
+          "exact": 1.7057,
+          "mc60k": 1.7194,
+          "err": 0.0137,
+          "pass": true
+        },
+        "2026|38": {
+          "exact": 2.1041,
+          "mc60k": 2.1239,
+          "err": 0.0198,
+          "pass": true
+        }
+      },
+      "pass": true,
+      "note": "직접 시뮬레이션(6만 하프이닝)과 해석해 RE의 독립 수치 대조"
+    },
+    "markovCalibrationInSample": {
       "passedStrata": 35,
       "totalStrata": 35,
       "maxErr": 0.09,
-      "pass": true
+      "pass": true,
+      "note": "3파라미터(adv·pRoe·sbWp)를 actualR7 1개에 맞춘 in-sample 적합도 — 외부 예측검증 아님"
     },
     "allPassed": true
   }

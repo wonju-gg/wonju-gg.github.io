@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Activity, ArrowLeftRight, Camera, Sparkles } from 'lucide-react';
 import {
+  PITCHER_ER_OVERDISPERSION_PHI,
+  PITCHER_WHIP_OVERDISPERSION_PHI,
   compareBatterDirichletWithRope,
   compareBetaWithRope,
   compareGammaWithRope,
@@ -275,16 +277,17 @@ export function BayesianSameRolePanel({
       const postAB = a0 + yB;
       const postBB = b0 + eB;
       const rope = 0.15;
-      const cmp = compareGammaWithRope(postAA, postBA, postAB, postBB, rope, true, { yA, eA, yB, eB, a0, b0 });
+      const phi = PITCHER_WHIP_OVERDISPERSION_PHI;
+      const cmp = compareGammaWithRope(postAA, postBA, postAB, postBB, rope, true, { yA, eA, yB, eB, a0, b0 }, phi);
       const meanA = postAA / postBA;
-      const sdA = Math.sqrt(postAA) / postBA;
+      const sdA = Math.sqrt(postAA) / postBA * Math.sqrt(phi);
       const meanB = postAB / postBB;
-      const sdB = Math.sqrt(postAB) / postBB;
+      const sdB = Math.sqrt(postAB) / postBB * Math.sqrt(phi);
       const minX = Math.max(0.2, Math.min(meanA - 3.2 * sdA, meanB - 3.2 * sdB));
       const maxX = Math.min(6, Math.max(meanA + 3.4 * sdA, meanB + 3.4 * sdB, 2.5));
       return {
         mode: 'PITCHER' as const,
-        modelLabel: 'Gamma-Poisson 사후분포 (수비·운 분리 WHIP)',
+        modelLabel: `Gamma-Poisson 사후분포 (수비·운 분리 WHIP · 과분산 φ=${phi} 보정)`,
         label: '이닝당 출루허용 (WHIP)',
         ropeLabel: `±${rope.toFixed(2)}`,
         diffStrata,
@@ -299,8 +302,8 @@ export function BayesianSameRolePanel({
         unit: '이닝',
         minX,
         maxX,
-        curveA: sampleGammaCurve(postAA, postBA, minX, maxX, 90),
-        curveB: sampleGammaCurve(postAB, postBB, minX, maxX, 90),
+        curveA: sampleGammaCurve(postAA / phi, postBA / phi, minX, maxX, 90),
+        curveB: sampleGammaCurve(postAB / phi, postBB / phi, minX, maxX, 90),
         formatVal: (v: number) => v.toFixed(2),
         jsd,
         jsdPct,
@@ -402,6 +405,7 @@ export function BayesianSameRolePanel({
     const postBB = (applyL4 ? b0 : b0B) + eB;
 
     const rope = 0.5;
+    const phi = PITCHER_ER_OVERDISPERSION_PHI;
     const cmp = compareGammaWithRope(postAA, postBA, postAB, postBB, rope, true, {
       yA,
       eA,
@@ -409,19 +413,19 @@ export function BayesianSameRolePanel({
       eB,
       a0,
       b0,
-    });
+    }, phi);
     const meanA = postAA / postBA;
-    const sdA = Math.sqrt(postAA) / postBA;
+    const sdA = Math.sqrt(postAA) / postBA * Math.sqrt(phi);
     const meanB = postAB / postBB;
-    const sdB = Math.sqrt(postAB) / postBB;
+    const sdB = Math.sqrt(postAB) / postBB * Math.sqrt(phi);
     const minX = Math.max(0, Math.min(meanA - 3.2 * sdA, meanB - 3.2 * sdB));
     const maxX = Math.min(25, Math.max(meanA + 3.5 * sdA, meanB + 3.5 * sdB, 8));
-    const curveA = sampleGammaCurve(postAA, postBA, minX, maxX, 90);
-    const curveB = sampleGammaCurve(postAB, postBB, minX, maxX, 90);
+    const curveA = sampleGammaCurve(postAA / phi, postBA / phi, minX, maxX, 90);
+    const curveB = sampleGammaCurve(postAB / phi, postBB / phi, minX, maxX, 90);
 
     return {
       mode: 'PITCHER' as const,
-      modelLabel: 'Gamma-Poisson 사후분포',
+      modelLabel: `Gamma-Poisson 사후분포 (ERA · 과분산 φ=${phi} 보정)`,
       label: `평균자책점 ERA (${eraBasis}이닝)`,
       ropeLabel: `±${(rope * basisScale).toFixed(2)}`,
       diffStrata,
@@ -1000,6 +1004,12 @@ export function BayesianSameRolePanel({
           • 사후분포 모형: {analysis.modelLabel} · 동급 허용 범위(ROPE) {analysis.ropeLabel} — 두 선수의 차이가 이 범위 안이면
           '사실상 동급'으로 봅니다.
         </p>
+        {compareType === 'PITCHER' && (
+          <p>
+            • 과분산 보정: 실제 자책점·WHIP는 포아송 분산보다 커서(같은 투수 시즌 간 잔차 분산비 ER φ≈3.0~3.5 · WHIP φ≈2.35)
+            사후분포 분산을 φ배로 키우고 베이즈 팩터는 1/φ로 감쇠해 확률을 보수적으로 봅니다 — 자책점 φ={PITCHER_ER_OVERDISPERSION_PHI} · WHIP φ={PITCHER_WHIP_OVERDISPERSION_PHI}.
+          </p>
+        )}
         <p>
           • 베이즈 팩터(BF): log(BF₁₀) = {analysis.cmp.logBF10.toFixed(2)} (Jeffreys 척도). 10 이상 '근거 강함',
           3 이상 '근거 보통', 그 미만은 '차이 미미·표본 부족'으로 해석합니다. BF는 두 선수의 차이가 우연이 아니라는 증거의 강도입니다.

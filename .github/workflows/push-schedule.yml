@@ -92,7 +92,7 @@ jobs:
             MSG="🚨 [WONJU.GG] 웹 푸시 배치 실패!
           - 모드: ${RUN_MODE}
           - 로그: $RUN_URL"
-            curl -sS --max-time 10 -X POST "https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/sendMessage" \
+            curl -sS -o /dev/null --max-time 10 -X POST "https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/sendMessage" \
               -d "chat_id=${TELEGRAM_CHAT_ID}" \
               --data-urlencode "text=${MSG}" || true
           fi

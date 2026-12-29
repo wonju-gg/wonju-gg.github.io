@@ -333,17 +333,22 @@ describe('★ 내 팀 팀별 알림 — 소스 가드(모달 · 홈 카드 연�
     expect(src.indexOf('removeMyTeamFromList')).toBeLessThan(src.indexOf('setMyTeams('));
   });
 
-  it('MyTeamsHomeSection — 카드별 알림 상태가 팀별 notify 와 연동된다', async () => {
+  it('MyTeamsHomeSection — 카드 알림 버튼은 제거 · 상단 안내 캡션의 알림 팀 수만 notify 와 연동된다', async () => {
     const { readFileSync } = await import('node:fs');
     const src = readFileSync('src/features/wonju/components/MyTeamsHomeSection.tsx', 'utf8');
     expect(src).toContain('useTeamNotifyMap');
     expect(src).toContain('buildEffectiveNotifyMap');
-    expect(src).toContain('resolveTeamNotifyOn');
-    expect(src).toContain('planPushSync');
-    expect(src).toContain('data-push-on={alertOn ? \'true\' : \'false\'}');
-    expect(src).toContain('알림 켜짐');
-    expect(src).toContain('알림 꺼짐');
-    expect(src).toContain('teamNotifyKey');
+    expect(src).toContain('describeAlertSummary');
+    expect(src).toContain('my-teams-alarm-caption');
+    expect(src).toContain('data-alert-count={alertSummary.count}');
+    // 2026-12-29 — 홈 카드 안 `🔔 알림 켜짐` 토글 제거(팀별 ON/OFF 는 MyTeamsModal 에서만)
+    expect(src).not.toContain('my-team-push-');
+    expect(src).not.toContain('data-push-on');
+    expect(src).not.toContain('알림 켜짐');
+    expect(src).not.toContain('알림 꺼짐');
+    expect(src).not.toContain('planPushSync');
+    expect(src).not.toContain('applyPushSync');
+    expect(src).not.toContain('teamNotifyKey');
   });
 
   it('금지 파일(스크립트·워크플로)은 이 기능에서 수정하지 않는다 — team_ids 계약 그대로', async () => {

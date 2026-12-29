@@ -33,6 +33,7 @@ import {
   updatePushTeams,
   usePushSetupState
 } from '../webPush';
+import { OFFICER_HOME_QUIET_LINK, officerBadgeText, useOfficerState } from '../officerAuth';
 
 // ============================================================================
 // 홈 상단 ★ 내 팀 요약 섹션
@@ -45,13 +46,19 @@ import {
 
 export default function MyTeamsHomeSection({
   onOpenTeam,
-  onOpenModal
+  onOpenModal,
+  onOpenOfficerApply
 }: {
   onOpenTeam: (team: string) => void;
   onOpenModal: () => void;
+  /** 감독·단장·총무 권한 신청 모달 열기 (하단 1줄 링크 · 승인 임원 골드 배지) */
+  onOpenOfficerApply?: () => void;
 }) {
   const teams = useMyTeams().slice(0, MY_TEAMS_MAX);
   const notifyStore = useTeamNotifyMap();
+  // 승인된 감독·단장·총무 세션이면 하단 1줄이 골드 배지(`✅ {직책} · 권한 확인`)로 바뀐다.
+  // 세션이 없으면 네트워크 요청 0 — 일반 방문자는 조용한 1줄 링크만 본다.
+  const officer = useOfficerState();
   const [manifest, setManifest] = useState<EmblemManifest | null>(null);
   const [games, setGames] = useState<ScheduleGame[]>([]);
   const [official, setOfficial] = useState<unknown>(null);
@@ -336,6 +343,31 @@ export default function MyTeamsHomeSection({
           );
         })}
       </div>
+
+      {/* 감독·단장·총무 진입점 — 카드 맨 아래 조용한 회색 1줄(승인된 임원은 골드 배지) */}
+      {onOpenOfficerApply && (
+        <div className="flex justify-center">
+          {officer.approved ? (
+            <button
+              type="button"
+              onClick={onOpenOfficerApply}
+              data-testid="my-teams-officer-badge"
+              className="inline-flex min-h-[44px] w-full max-w-[420px] items-center justify-center rounded-xl border border-[#FACC15]/50 bg-[#FACC15]/10 px-3 text-[14px] leading-snug font-black text-[#FACC15] transition-colors hover:bg-[#FACC15]/20 active:scale-[0.99] motion-reduce:active:scale-100"
+            >
+              {officerBadgeText(officer.approved)}
+            </button>
+          ) : (
+            <button
+              type="button"
+              onClick={onOpenOfficerApply}
+              data-testid="my-teams-officer-apply-link"
+              className="min-h-[40px] w-full max-w-[420px] px-2 text-center text-[12px] leading-snug font-bold text-ink-3 transition-colors hover:text-ink-2"
+            >
+              {OFFICER_HOME_QUIET_LINK}
+            </button>
+          )}
+        </div>
+      )}
     </section>
   );
 }

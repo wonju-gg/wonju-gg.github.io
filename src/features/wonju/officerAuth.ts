@@ -1,0 +1,973 @@
+// ============================================================================
+// 감독·단장·총무 권한 신청 — 카카오 로그인 + Supabase(officer_applications) 실연동
+//   · 카카오 OAuth(Supabase Auth provider=kakao) 로그인 → 액세스 토큰을 받아
+//     localStorage(wgg_kakao_session_v1)에 보관한다.
+//   · 로그인한 본인은 `officer_applications` 에 권한 신청(status: 'pending')을 넣고,
+//     본인 신청 목록(GET)을 읽는다 — SELECT/INSERT 권한은 Supabase RLS 가 강제한다
+//     (user_id = auth.uid() · status = 'pending').
+//   · 관리자(public.is_wonju_admin())는 전체 목록을 읽고
+//     approved / rejected / revoked 로 한 번에 바꾼다(PATCH · 관리자 RLS).
+//   · 관리자 호출은 FeedbackModal 의 adminFetch(토큰 자동 갱신)를 그대로 넘겨 쓴다.
+//   · 비밀번호 · service_role 키 · 관리자 이메일 · 토큰은 코드에 하드코딩하지 않는다.
+//   · 새 npm 패키지 0 — supabase-js 없이 VITE_SUPABASE_URL + araw fetch 만 쓴다.
+//   · 커스텀 이벤트(wgg:officer-changed)로 홈 배지·모달 상태를 즉시 동기화한다.
+// ============================================================================
+
+import { useEffect, useMemo, useState } from 'react';
+import { normalizePathname } from './urlParams';
+import { normalizeTeamKey, type EmblemManifest } from './schedule';
+
+// ── 상수 ────────────────────────────────────────────────────────────────────
+
+export const KAKAO_SESSION_STORAGE_KEY = 'wgg_kakao_session_v1';
+export const OFFICER_APPLY_QUERY_KEY = 'apply';
+export const OFFICER_APPLY_QUERY_VALUE = 'officer';
+export const OFFICER_REDIRECT_PATH = '/?apply=officer';
+export const OFFICER_APPLICATIONS_TABLE = 'officer_applications';
+export const OFFICER_SESSION_EVENT = 'wgg:officer-changed';
+export const OFFICER_ADMIN_LIST_LIMIT = 200;
+
+/** 직책 — 감독(manager) · 단장(president) · 총무(secretary) */
+export const OFFICER_ROLES = ['manager', 'president', 'secretary'] as const;
+export type OfficerRole = (typeof OFFICER_ROLES)[number];
+
+export const OFFICER_ROLE_LABELS: Record<OfficerRole, string> = {
+  manager: '감독',
+  president: '단장',
+  secretary: '총무'
+};
+
+/** 신청 상태 — 대기 · 승인 · 반려 · 해제 */
+export const OFFICER_APPLICATION_STATUSES = ['pending', 'approved', 'rejected', 'revoked'] as const;
+export type OfficerApplicationStatus = (typeof OFFICER_APPLICATION_STATUSES)[number];
+
+/** 관리자가 바꿀 수 있는 상태 — 승인 · 거절 · 권한 해제 */
+export const OFFICER_ADMIN_DECISIONS = ['approved', 'rejected', 'revoked'] as const;
+export type OfficerAdminDecision = (typeof OFFICER_ADMIN_DECISIONS)[number];
+
+export const OFFICER_STATUS_LABELS: Record<OfficerApplicationStatus, string> = {
+  pending: '⏳ 승인 대기 중',
+  approved: '✅ 승인됨',
+  rejected: '❌ 반려됨',
+  revoked: '권한 해제됨'
+};
+
+// ── 화면 문구 (50~60대 형님들 기준 · 쉬운 우리말만) ─────────────────────────
+
+export const OFFICER_APPLY_TITLE = '감독·단장·총무 권한 신청';
+export const OFFICER_APPLY_GUIDE = '감독·단장·총무님이면 카카오로 간단히 권한을 신청할 수 있어요';
+export const OFFICER_APPLY_LOGIN_NOTE = '카카오로 시작한 뒤 팀과 직책을 골라 신청하면 돼요';
+export const OFFICER_KAKAO_LOGIN_LABEL = '카카오로 시작하기';
+export const OFFICER_APPLY_FORM_TITLE = '권한 신청하기';
+export const OFFICER_APPLY_SUBMIT_LABEL = '신청하기';
+export const OFFICER_APPLY_SUBMITTING_LABEL = '신청 중...';
+export const OFFICER_OPEN_LINEUP_LABEL = '오더지 작성 열기';
+export const OFFICER_OPEN_LINEUP_NOTE = '오더지 작성 화면은 다음 단계에서 연결돼요. 승인은 완료됐어요!';
+export const OFFICER_LOGOUT_LABEL = '로그아웃';
+export const OFFICER_HOME_QUIET_LINK = '혹시 감독·총무·단장님이신가요? 권한 신청 →';
+export const OFFICER_MODAL_LINK = '감독·단장·총무 권한 신청 →';
+export const OFFICER_ADMIN_SECTION_TITLE = '운영진 권한 신청 관리';
+export const OFFICER_ADMIN_EMPTY = '아직 들어온 권한 신청이 없어요.';
+export const OFFICER_ADMIN_APPROVE_LABEL = '승인';
+export const OFFICER_ADMIN_REJECT_LABEL = '거절';
+export const OFFICER_ADMIN_REVOKE_LABEL = '권한 해제';
+export const OFFICER_ADMIN_REFRESH_LABEL = '새로고침';
+
+export const OFFICER_NO_TEAMS_MESSAGE = '팀 목록을 불러오지 못했어요. 잠시 후 다시 열어 주세요.';
+
+// ── 안내 메시지 ─────────────────────────────────────────────────────────────
+
+export const OFFICER_DUPLICATE_MESSAGE =
+  '이미 같은 팀·직책으로 신청했어요. 관리자 승인을 기다려 주세요.';
+export const OFFICER_LOGIN_REQUIRED_MESSAGE = '카카오 로그인을 먼저 해 주세요.';
+export const OFFICER_LOGIN_EXPIRED_MESSAGE = '카카오 로그인이 만료됐어요. 다시 로그인해 주세요.';
+export const OFFICER_INVALID_INPUT_MESSAGE = '팀과 직책, 내 이름을 모두 골라 주세요.';
+export const OFFICER_SUBMIT_ERROR_MESSAGE = '신청하지 못했어요. 잠시 후 다시 시도해 주세요.';
+export const OFFICER_NETWORK_MESSAGE = '인터넷 연결을 확인하고 다시 시도해 주세요.';
+export const OFFICER_LIST_ERROR_MESSAGE =
+  '권한 신청 목록을 불러오지 못했어요. 잠시 후 다시 시도해 주세요.';
+export const OFFICER_DECIDE_ERROR_MESSAGE = '변경하지 못했어요. 잠시 후 다시 시도해 주세요.';
+export const OFFICER_ADMIN_FORBIDDEN_MESSAGE = '관리자 권한이 없어요.';
+
+// ── 타입 ────────────────────────────────────────────────────────────────────
+
+export type OfficerStorage =
+  | {
+      getItem(key: string): string | null;
+      setItem(key: string, value: string): void;
+      removeItem?(key: string): void;
+    }
+  | null
+  | undefined;
+
+export type KakaoSession = {
+  accessToken: string;
+  refreshToken: string;
+  /** epoch ms */
+  expiresAt: number;
+  userId: string;
+  email: string;
+  nickname: string;
+};
+
+export type KakaoAuthHash = {
+  accessToken: string;
+  refreshToken: string;
+  expiresIn: number;
+  tokenType: string;
+  type: string;
+};
+
+export type KakaoUser = {
+  id: string;
+  email: string;
+  nickname: string;
+};
+
+export type OfficerApplication = {
+  id: string;
+  userId: string;
+  teamId: string;
+  teamName: string;
+  role: OfficerRole;
+  applicantName: string;
+  kakaoNickname: string;
+  kakaoEmail: string;
+  officialMatch: boolean;
+  status: OfficerApplicationStatus;
+  createdAt: string;
+  decidedAt: string;
+};
+
+export type OfficerApplicationInput = {
+  teamId: string;
+  teamName: string;
+  role: OfficerRole | '';
+  applicantName: string;
+};
+
+export type OfficerSubmitResult =
+  | { ok: true; application: OfficerApplication | null }
+  | {
+      ok: false;
+      code: 'duplicate' | 'unauthorized' | 'forbidden' | 'invalid' | 'network' | 'error';
+      status: number;
+      message: string;
+    };
+
+export type OfficerDecisionResult = {
+  ok: boolean;
+  status: number;
+  message: string;
+  application: OfficerApplication | null;
+};
+
+export type OfficerApiOptions = {
+  baseUrl?: string;
+  anonKey?: string;
+  fetchImpl?: typeof fetch;
+};
+
+export type AdminFetcher = (path: string, init?: RequestInit) => Promise<Response>;
+
+export type OfficerAdminOptions = OfficerApiOptions & {
+  fetcher?: AdminFetcher;
+  now?: number;
+};
+
+export type KakaoLoginUrlOptions = {
+  origin?: string;
+  supabaseUrl?: string;
+  redirectTo?: string;
+};
+
+export class OfficerAuthError extends Error {
+  status: number;
+  constructor(message: string, status = 0) {
+    super(message);
+    this.name = 'OfficerAuthError';
+    this.status = status;
+  }
+}
+
+// ── 환경 · 저장소 ────────────────────────────────────────────────────────────
+
+function envSupabaseUrl(): string {
+  return String(import.meta.env.VITE_SUPABASE_URL ?? '')
+    .trim()
+    .replace(/\/+$/, '');
+}
+
+function envSupabaseAnonKey(): string {
+  return String(import.meta.env.VITE_SUPABASE_ANON_KEY ?? '').trim();
+}
+
+function resolveBaseUrl(override?: string): string {
+  const raw = override != null ? override : envSupabaseUrl();
+  return String(raw ?? '')
+    .trim()
+    .replace(/\/+$/, '');
+}
+
+function resolveAnonKey(override?: string): string {
+  const raw = override != null ? override : envSupabaseAnonKey();
+  return String(raw ?? '').trim();
+}
+
+function defaultStorage(): OfficerStorage {
+  if (typeof window === 'undefined') return null;
+  try {
+    return window.localStorage;
+  } catch {
+    return null;
+  }
+}
+
+function resolveFetch(fetchImpl?: typeof fetch): typeof fetch {
+  if (fetchImpl) return fetchImpl;
+  return fetch;
+}
+
+// ── 상태 판별 · 문구 헬퍼 ────────────────────────────────────────────────────
+
+export function isOfficerRole(value: unknown): value is OfficerRole {
+  return typeof value === 'string' && (OFFICER_ROLES as readonly string[]).includes(value);
+}
+
+export function isOfficerApplicationStatus(value: unknown): value is OfficerApplicationStatus {
+  return (
+    typeof value === 'string' && (OFFICER_APPLICATION_STATUSES as readonly string[]).includes(value)
+  );
+}
+
+export function isOfficerAdminDecision(value: unknown): value is OfficerAdminDecision {
+  return (
+    typeof value === 'string' && (OFFICER_ADMIN_DECISIONS as readonly string[]).includes(value)
+  );
+}
+
+/** `⏳ 승인 대기 중` / `✅ {팀} {직책} 승인됨` / `❌ 반려됨` / `권한 해제됨` */
+export function officerStatusText(
+  app: Pick<OfficerApplication, 'status' | 'teamName' | 'role'> | null | undefined
+): string {
+  if (!app) return '';
+  if (app.status === 'approved') {
+    return `✅ ${String(app.teamName ?? '').trim()} ${OFFICER_ROLE_LABELS[app.role]} 승인됨`;
+  }
+  if (app.status === 'rejected') return '❌ 반려됨';
+  if (app.status === 'revoked') return '권한 해제됨';
+  return '⏳ 승인 대기 중';
+}
+
+/** 승인된 임원 홈 배지 — `✅ {직책} · 권한 확인` (승인 전이면 빈 문자열) */
+export function officerBadgeText(
+  app: Pick<OfficerApplication, 'status' | 'role'> | null | undefined
+): string {
+  if (!app || app.status !== 'approved') return '';
+  return `✅ ${OFFICER_ROLE_LABELS[app.role]} · 권한 확인`;
+}
+
+/** 승인된 신청 1건(가장 최근 승인) — 없으면 null */
+export function findApprovedOfficer(
+  apps: readonly OfficerApplication[] | null | undefined
+): OfficerApplication | null {
+  const list = Array.isArray(apps) ? apps.filter((a) => a && a.status === 'approved') : [];
+  if (list.length === 0) return null;
+  return [...list].sort((a, b) => String(b.decidedAt).localeCompare(String(a.decidedAt)))[0];
+}
+
+const ADMIN_STATUS_ORDER: Record<OfficerApplicationStatus, number> = {
+  pending: 0,
+  approved: 1,
+  rejected: 2,
+  revoked: 3
+};
+
+/** 관리자 목록 정렬 — 대기 → 승인됨 → 반려 → 해제 (같은 상태는 최신순) */
+export function sortApplicationsForAdmin(
+  apps: readonly OfficerApplication[] | null | undefined
+): OfficerApplication[] {
+  const list: OfficerApplication[] = Array.isArray(apps)
+    ? (apps as OfficerApplication[]).filter(Boolean)
+    : [];
+  return [...list].sort((a, b) => {
+    const order = ADMIN_STATUS_ORDER[a.status] - ADMIN_STATUS_ORDER[b.status];
+    if (order !== 0) return order;
+    return String(b.createdAt).localeCompare(String(a.createdAt));
+  });
+}
+
+/** 관리자 카드 1줄 — `팀명 · 직책 · 이름 · 카카오 닉네임` */
+export function formatAdminApplicationLine(
+  app: Pick<
+    OfficerApplication,
+    'teamName' | 'role' | 'applicantName' | 'kakaoNickname'
+  >
+): string {
+  const team = String(app.teamName ?? '').trim() || '팀 없음';
+  const role = OFFICER_ROLE_LABELS[app.role] ?? '';
+  const name = String(app.applicantName ?? '').trim() || '이름 없음';
+  const nick = String(app.kakaoNickname ?? '').trim() || '카카오 닉네임 없음';
+  return `${team} · ${role} · ${name} · ${nick}`;
+}
+
+/**
+ * 팀명 → team_id(게임원 club_id 우선).
+ *   1) 명시적 clubId 가 있으면 그것
+ *   2) 엠블럼 매니페스트 이름 색인(nameIndex)의 club_id
+ *   3) 이름이 모호(ambiguousNames)하거나 매니페스트에 없으면 정규화 팀명
+ */
+export function resolveOfficerTeamId(
+  teamName: string,
+  manifest?: EmblemManifest | null,
+  explicitClubId?: string
+): string {
+  const cid = String(explicitClubId ?? '').trim();
+  if (cid) return cid;
+  const key = normalizeTeamKey(teamName);
+  if (!key) return '';
+  if (manifest) {
+    if (manifest.ambiguousNames && manifest.ambiguousNames[key]) return key;
+    const matched = manifest.nameIndex ? manifest.nameIndex[key] : '';
+    if (matched) return matched;
+  }
+  return key;
+}
+
+/** Supabase row → OfficerApplication (형식이 깨지면 null) */
+export function normalizeOfficerApplication(raw: unknown): OfficerApplication | null {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+  const r = raw as Record<string, unknown>;
+  const id = String(r.id ?? '').trim();
+  if (!id) return null;
+  if (!isOfficerRole(r.role)) return null;
+  const status: OfficerApplicationStatus = isOfficerApplicationStatus(r.status)
+    ? r.status
+    : 'pending';
+  return {
+    id,
+    userId: String(r.user_id ?? '').trim(),
+    teamId: String(r.team_id ?? '').trim(),
+    teamName: String(r.team_name ?? '').trim(),
+    role: r.role,
+    applicantName: String(r.applicant_name ?? '').trim(),
+    kakaoNickname: String(r.kakao_nickname ?? '').trim(),
+    kakaoEmail: String(r.kakao_email ?? '').trim(),
+    officialMatch: r.official_match === true,
+    status,
+    createdAt: String(r.created_at ?? '').trim(),
+    decidedAt: String(r.decided_at ?? '').trim()
+  };
+}
+
+// ── 카카오 OAuth URL · 콜백 해시 ─────────────────────────────────────────────
+
+/**
+ * 카카오 로그인 URL —
+ * `${supabaseUrl}/auth/v1/authorize?provider=kakao&redirect_to=${encodeURIComponent(origin + '/?apply=officer')}`
+ */
+export function buildKakaoLoginUrl(options: KakaoLoginUrlOptions = {}): string {
+  const base = resolveBaseUrl(options.supabaseUrl);
+  const origin = String(
+    options.origin !== undefined
+      ? options.origin
+      : typeof window !== 'undefined' && window.location
+        ? window.location.origin
+        : ''
+  ).replace(/\/+$/, '');
+  const redirectTo = options.redirectTo ?? `${origin}${OFFICER_REDIRECT_PATH}`;
+  return `${base}/auth/v1/authorize?provider=kakao&redirect_to=${encodeURIComponent(redirectTo)}`;
+}
+
+/** `#access_token=...&refresh_token=...&expires_in=...` 해시 파싱 — 없거나 깨졌으면 null */
+export function parseAuthHash(raw: string | null | undefined): KakaoAuthHash | null {
+  let text = String(raw ?? '').trim();
+  if (!text) return null;
+  if (text.startsWith('#')) text = text.slice(1);
+  if (text.startsWith('?')) text = text.slice(1);
+  if (!text.includes('access_token=')) return null;
+  let params: URLSearchParams;
+  try {
+    params = new URLSearchParams(text);
+  } catch {
+    return null;
+  }
+  const accessToken = String(params.get('access_token') ?? '').trim();
+  if (!accessToken) return null;
+  const refreshToken = String(params.get('refresh_token') ?? '').trim();
+  const rawExp = Number(params.get('expires_in'));
+  const expiresIn = Number.isFinite(rawExp) && rawExp > 0 ? Math.floor(rawExp) : 3600;
+  return {
+    accessToken,
+    refreshToken,
+    expiresIn,
+    tokenType: String(params.get('token_type') ?? '').trim(),
+    type: String(params.get('type') ?? '').trim()
+  };
+}
+
+/** 주소 해시가 로그인 콜백(토큰 또는 오류)인지 */
+export function isAuthCallbackHash(raw: string | null | undefined): boolean {
+  const text = String(raw ?? '');
+  if (!text || text.length < 2) return false;
+  return /(^|[#&?])(access_token|refresh_token|error|error_description)=/.test(text);
+}
+
+/** 주소창에서 해시 토큰을 즉시 지운다 (history.replaceState · 실패해도 예외 없음) */
+export function stripAuthCallbackHash(): void {
+  if (typeof window === 'undefined') return;
+  try {
+    const pathname = normalizePathname(window.location.pathname);
+    const search = window.location.search || '';
+    window.history.replaceState(null, '', `${pathname}${search}`);
+  } catch {
+    // URL 조작이 막힌 환경에서도 화면은 그대로 동작한다.
+  }
+}
+
+// ── 세션 저장/복원 ───────────────────────────────────────────────────────────
+
+export function dispatchOfficerChanged(): void {
+  if (typeof window === 'undefined') return;
+  try {
+    window.dispatchEvent(new Event(OFFICER_SESSION_EVENT));
+  } catch {
+    // 이벤트를 막아 둔 환경은 무시
+  }
+}
+
+export function saveKakaoSession(
+  session: KakaoSession,
+  storage: OfficerStorage = defaultStorage()
+): boolean {
+  if (!session || !String(session.accessToken ?? '').trim() || !String(session.userId ?? '').trim()) {
+    return false;
+  }
+  try {
+    if (!storage) return false;
+    storage.setItem(KAKAO_SESSION_STORAGE_KEY, JSON.stringify(session));
+    dispatchOfficerChanged();
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export function loadKakaoSession(
+  storage: OfficerStorage = defaultStorage(),
+  now: number = Date.now()
+): KakaoSession | null {
+  try {
+    const raw = storage?.getItem(KAKAO_SESSION_STORAGE_KEY) ?? null;
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as Record<string, unknown> | null;
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return null;
+    const accessToken = String(parsed.accessToken ?? '').trim();
+    const userId = String(parsed.userId ?? '').trim();
+    if (!accessToken || !userId) return null;
+    const refreshToken = String(parsed.refreshToken ?? '').trim();
+    const expiresAt = Number(parsed.expiresAt);
+    const safeExpiresAt = Number.isFinite(expiresAt) ? expiresAt : 0;
+    if (safeExpiresAt <= now && !refreshToken) return null;
+    return {
+      accessToken,
+      refreshToken,
+      expiresAt: safeExpiresAt,
+      userId,
+      email: String(parsed.email ?? '').trim(),
+      nickname: String(parsed.nickname ?? '').trim()
+    };
+  } catch {
+    return null;
+  }
+}
+
+export function clearKakaoSession(storage: OfficerStorage = defaultStorage()): void {
+  try {
+    storage?.removeItem?.(KAKAO_SESSION_STORAGE_KEY);
+  } catch {
+    // 저장소가 막힌 환경은 무시
+  }
+  dispatchOfficerChanged();
+}
+
+// ── Supabase Auth (/auth/v1/user · refresh) ──────────────────────────────────
+
+/** `/auth/v1/user` 로 user.id · email · nickname(user_metadata.name || nickname) 조회 */
+export async function fetchKakaoUser(
+  accessToken: string,
+  options: OfficerApiOptions = {}
+): Promise<KakaoUser | null> {
+  const token = String(accessToken ?? '').trim();
+  if (!token) return null;
+  const base = resolveBaseUrl(options.baseUrl);
+  const anon = resolveAnonKey(options.anonKey);
+  const fetchImpl = resolveFetch(options.fetchImpl);
+  let res: Response;
+  try {
+    res = await fetchImpl(`${base}/auth/v1/user`, {
+      method: 'GET',
+      headers: {
+        apikey: anon,
+        Authorization: `Bearer ${token}`,
+        Accept: 'application/json'
+      }
+    });
+  } catch {
+    return null;
+  }
+  if (!res.ok) return null;
+  const data = await res.json().catch(() => null);
+  if (!data || typeof data !== 'object') return null;
+  const u = data as Record<string, unknown>;
+  const meta =
+    u.user_metadata && typeof u.user_metadata === 'object' && !Array.isArray(u.user_metadata)
+      ? (u.user_metadata as Record<string, unknown>)
+      : {};
+  const id = String(u.id ?? '').trim();
+  if (!id) return null;
+  const email = String(u.email ?? meta.email ?? '').trim();
+  const nickname = String(
+    meta.name ?? meta.nickname ?? meta.full_name ?? meta.preferred_username ?? ''
+  ).trim();
+  return { id, email, nickname };
+}
+
+/**
+ * 콜백 해시 소비 — 해시 파싱 → 주소창 해시 제거 → `/auth/v1/user` 조회 →
+ * wgg_kakao_session_v1 저장. 토큰이 없거나 실패해도 예외 없이 null.
+ */
+export async function consumeKakaoCallback(
+  rawHash: string | null | undefined,
+  options: OfficerApiOptions & { storage?: OfficerStorage; now?: number } = {}
+): Promise<KakaoSession | null> {
+  const hash = String(rawHash ?? '').trim();
+  const parsed = parseAuthHash(hash);
+  if (isAuthCallbackHash(hash)) stripAuthCallbackHash();
+  if (!parsed) return null;
+  const user = await fetchKakaoUser(parsed.accessToken, options);
+  if (!user || !user.id) return null;
+  const now = options.now ?? Date.now();
+  const session: KakaoSession = {
+    accessToken: parsed.accessToken,
+    refreshToken: parsed.refreshToken,
+    expiresAt: now + parsed.expiresIn * 1000,
+    userId: user.id,
+    email: user.email,
+    nickname: user.nickname
+  };
+  saveKakaoSession(session, options.storage);
+  return session;
+}
+
+/**
+ * 만료가 가까우면(60초 전) refresh_token 으로 한 번 갱신한다.
+ * 갱신 실패 시 null (저장된 세션은 지우지 않는다 — 다시 시도 가능).
+ */
+export async function ensureFreshKakaoSession(
+  session: KakaoSession | null,
+  options: OfficerApiOptions & { now?: number } = {}
+): Promise<KakaoSession | null> {
+  if (!session || !String(session.accessToken ?? '').trim()) return null;
+  const now = options.now ?? Date.now();
+  if (session.expiresAt > now + 60_000) return session;
+  if (!session.refreshToken) return null;
+  const base = resolveBaseUrl(options.baseUrl);
+  const anon = resolveAnonKey(options.anonKey);
+  const fetchImpl = resolveFetch(options.fetchImpl);
+  try {
+    const res = await fetchImpl(`${base}/auth/v1/token?grant_type=refresh_token`, {
+      method: 'POST',
+      headers: {
+        apikey: anon,
+        'Content-Type': 'application/json',
+        Accept: 'application/json'
+      },
+      body: JSON.stringify({ refresh_token: session.refreshToken })
+    });
+    if (!res.ok) return null;
+    const data = (await res.json().catch(() => null)) as Record<string, unknown> | null;
+    if (!data || typeof data.access_token !== 'string' || !data.access_token) return null;
+    const rawExp = Number(data.expires_in);
+    const expiresIn = Number.isFinite(rawExp) && rawExp > 0 ? Math.floor(rawExp) : 3600;
+    const next: KakaoSession = {
+      ...session,
+      accessToken: data.access_token,
+      refreshToken:
+        typeof data.refresh_token === 'string' && data.refresh_token
+          ? data.refresh_token
+          : session.refreshToken,
+      expiresAt: now + expiresIn * 1000
+    };
+    saveKakaoSession(next);
+    return next;
+  } catch {
+    return null;
+  }
+}
+
+// ── officer_applications REST ────────────────────────────────────────────────
+
+const OFFICER_SELECT_FIELDS =
+  'id,user_id,team_id,team_name,role,applicant_name,kakao_nickname,kakao_email,official_match,status,created_at,decided_at';
+
+function parseApplicationList(data: unknown): OfficerApplication[] | null {
+  if (!Array.isArray(data)) return null;
+  const out: OfficerApplication[] = [];
+  for (const item of data) {
+    const app = normalizeOfficerApplication(item);
+    if (app) out.push(app);
+  }
+  return out;
+}
+
+/**
+ * 권한 신청하기 — POST /rest/v1/officer_applications (status: 'pending').
+ * 같은 (user_id, team_id, role) 중복이면(409 · 23505) duplicate 안내를 돌려준다.
+ */
+export async function submitOfficerApplication(
+  session: KakaoSession | null,
+  input: OfficerApplicationInput,
+  options: OfficerApiOptions = {}
+): Promise<OfficerSubmitResult> {
+  if (!session || !String(session.accessToken ?? '').trim()) {
+    return {
+      ok: false,
+      code: 'unauthorized',
+      status: 401,
+      message: OFFICER_LOGIN_REQUIRED_MESSAGE
+    };
+  }
+  if (!String(session.userId ?? '').trim()) {
+    return {
+      ok: false,
+      code: 'unauthorized',
+      status: 401,
+      message: OFFICER_LOGIN_REQUIRED_MESSAGE
+    };
+  }
+  const teamId = String(input?.teamId ?? '').trim();
+  const teamName = String(input?.teamName ?? '').trim();
+  const applicantName = String(input?.applicantName ?? '')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, 40);
+  const role = input?.role;
+  if (!teamId || !teamName || !isOfficerRole(role) || !applicantName) {
+    return {
+      ok: false,
+      code: 'invalid',
+      status: 0,
+      message: OFFICER_INVALID_INPUT_MESSAGE
+    };
+  }
+
+  const base = resolveBaseUrl(options.baseUrl);
+  const anon = resolveAnonKey(options.anonKey);
+  const fetchImpl = resolveFetch(options.fetchImpl);
+  let res: Response;
+  try {
+    res = await fetchImpl(`${base}/rest/v1/${OFFICER_APPLICATIONS_TABLE}`, {
+      method: 'POST',
+      headers: {
+        apikey: anon,
+        Authorization: `Bearer ${session.accessToken}`,
+        'Content-Type': 'application/json',
+        Accept: 'application/json',
+        Prefer: 'return=representation'
+      },
+      body: JSON.stringify({
+        user_id: session.userId,
+        team_id: teamId,
+        team_name: teamName,
+        role,
+        applicant_name: applicantName,
+        kakao_nickname: String(session.nickname ?? '').trim() || null,
+        kakao_email: String(session.email ?? '').trim() || null,
+        official_match: false,
+        status: 'pending'
+      })
+    });
+  } catch {
+    return { ok: false, code: 'network', status: 0, message: OFFICER_NETWORK_MESSAGE };
+  }
+
+  const data = await res.json().catch(() => null);
+  if (res.ok) {
+    const row = Array.isArray(data) ? data[0] : data;
+    return { ok: true, application: normalizeOfficerApplication(row) };
+  }
+  const errCode = data && typeof data === 'object' ? String((data as Record<string, unknown>).code ?? '') : '';
+  if (res.status === 409 || errCode === '23505') {
+    return { ok: false, code: 'duplicate', status: 409, message: OFFICER_DUPLICATE_MESSAGE };
+  }
+  if (res.status === 401) {
+    return { ok: false, code: 'unauthorized', status: 401, message: OFFICER_LOGIN_EXPIRED_MESSAGE };
+  }
+  if (res.status === 403) {
+    return {
+      ok: false,
+      code: 'forbidden',
+      status: 403,
+      message: OFFICER_SUBMIT_ERROR_MESSAGE
+    };
+  }
+  return {
+    ok: false,
+    code: 'error',
+    status: res.status,
+    message: OFFICER_SUBMIT_ERROR_MESSAGE
+  };
+}
+
+/** 내 신청 목록 — GET /rest/v1/officer_applications (RLS: 본인 것만) */
+export async function fetchMyApplications(
+  session: KakaoSession | null,
+  options: OfficerApiOptions = {}
+): Promise<OfficerApplication[]> {
+  if (!session || !String(session.accessToken ?? '').trim() || !String(session.userId ?? '').trim()) {
+    throw new OfficerAuthError(OFFICER_LOGIN_REQUIRED_MESSAGE, 401);
+  }
+  const base = resolveBaseUrl(options.baseUrl);
+  const anon = resolveAnonKey(options.anonKey);
+  const fetchImpl = resolveFetch(options.fetchImpl);
+  const path = `/rest/v1/${OFFICER_APPLICATIONS_TABLE}?select=${OFFICER_SELECT_FIELDS}&user_id=eq.${encodeURIComponent(
+    session.userId
+  )}&order=created_at.desc`;
+  let res: Response;
+  try {
+    res = await fetchImpl(`${base}${path}`, {
+      method: 'GET',
+      headers: {
+        apikey: anon,
+        Authorization: `Bearer ${session.accessToken}`,
+        Accept: 'application/json'
+      }
+    });
+  } catch {
+    throw new OfficerAuthError(OFFICER_NETWORK_MESSAGE, 0);
+  }
+  if (res.status === 401) throw new OfficerAuthError(OFFICER_LOGIN_EXPIRED_MESSAGE, 401);
+  if (!res.ok) throw new OfficerAuthError(OFFICER_LIST_ERROR_MESSAGE, res.status);
+  const data = await res.json().catch(() => null);
+  const list = parseApplicationList(data);
+  if (!list) throw new OfficerAuthError(OFFICER_LIST_ERROR_MESSAGE, res.status);
+  return list;
+}
+
+function errorStatus(err: unknown): number {
+  if (err && typeof err === 'object' && typeof (err as { status?: unknown }).status === 'number') {
+    return (err as { status: number }).status;
+  }
+  return 0;
+}
+
+function errorMessage(err: unknown, fallback: string): string {
+  if (err && typeof err === 'object' && typeof (err as { message?: unknown }).message === 'string') {
+    const msg = (err as { message: string }).message;
+    if (msg) return msg;
+  }
+  return fallback;
+}
+
+async function adminRequest(
+  path: string,
+  init: RequestInit,
+  adminToken: string,
+  options: OfficerAdminOptions
+): Promise<Response> {
+  if (options.fetcher) {
+    // adminFetch(토큰 자동 갱신 · 401/403 AdminApiError)를 그대로 쓴다 — 던지는 예외는 그대로 전달
+    return options.fetcher(path, init);
+  }
+  const base = resolveBaseUrl(options.baseUrl);
+  const anon = resolveAnonKey(options.anonKey);
+  const fetchImpl = resolveFetch(options.fetchImpl);
+  try {
+    return await fetchImpl(`${base}${path}`, {
+      ...init,
+      headers: {
+        ...((init.headers as Record<string, string> | undefined) ?? {}),
+        apikey: anon,
+        Authorization: `Bearer ${adminToken}`
+      }
+    });
+  } catch {
+    throw new OfficerAuthError(OFFICER_NETWORK_MESSAGE, 0);
+  }
+}
+
+/** 관리자 — 전체 권한 신청 목록 GET · 최신순 최대 200건 */
+export async function fetchAllApplicationsAdmin(
+  adminToken: string,
+  options: OfficerAdminOptions = {}
+): Promise<OfficerApplication[]> {
+  const token = String(adminToken ?? '').trim();
+  if (!token) throw new OfficerAuthError(OFFICER_LOGIN_REQUIRED_MESSAGE, 401);
+  const path = `/rest/v1/${OFFICER_APPLICATIONS_TABLE}?select=${OFFICER_SELECT_FIELDS}&order=created_at.desc&limit=${OFFICER_ADMIN_LIST_LIMIT}`;
+  let res: Response;
+  try {
+    res = await adminRequest(path, { headers: { Accept: 'application/json' } }, token, options);
+  } catch (err) {
+    throw err instanceof OfficerAuthError || err instanceof Error
+      ? err
+      : new OfficerAuthError(OFFICER_NETWORK_MESSAGE, 0);
+  }
+  if (res.status === 401) throw new OfficerAuthError(OFFICER_LOGIN_EXPIRED_MESSAGE, 401);
+  if (res.status === 403) throw new OfficerAuthError(OFFICER_ADMIN_FORBIDDEN_MESSAGE, 403);
+  if (!res.ok) throw new OfficerAuthError(OFFICER_LIST_ERROR_MESSAGE, res.status);
+  const data = await res.json().catch(() => null);
+  const list = parseApplicationList(data);
+  if (!list) throw new OfficerAuthError(OFFICER_LIST_ERROR_MESSAGE, res.status);
+  return list;
+}
+
+/**
+ * 관리자 — 승인(approved) · 거절(rejected) · 권한 해제(revoked) 한 번에 PATCH.
+ * `id` 형식·허용 상태를 먼저 검사한다.
+ */
+export async function decideApplicationAdmin(
+  adminToken: string,
+  id: string,
+  nextStatus: OfficerAdminDecision,
+  options: OfficerAdminOptions = {}
+): Promise<OfficerDecisionResult> {
+  const token = String(adminToken ?? '').trim();
+  const targetId = String(id ?? '').trim();
+  if (!token) {
+    return { ok: false, status: 401, message: OFFICER_LOGIN_REQUIRED_MESSAGE, application: null };
+  }
+  if (!/^[0-9a-fA-F-]{8,64}$/.test(targetId) || !isOfficerAdminDecision(nextStatus)) {
+    return { ok: false, status: 0, message: OFFICER_DECIDE_ERROR_MESSAGE, application: null };
+  }
+  const path = `/rest/v1/${OFFICER_APPLICATIONS_TABLE}?id=eq.${encodeURIComponent(targetId)}`;
+  const now = options.now ?? Date.now();
+  let res: Response;
+  try {
+    res = await adminRequest(
+      path,
+      {
+        method: 'PATCH',
+        headers: {
+          'Content-Type': 'application/json',
+          Accept: 'application/json',
+          Prefer: 'return=representation'
+        },
+        body: JSON.stringify({ status: nextStatus, decided_at: new Date(now).toISOString() })
+      },
+      token,
+      options
+    );
+  } catch (err) {
+    return {
+      ok: false,
+      status: errorStatus(err),
+      message: errorMessage(err, OFFICER_NETWORK_MESSAGE),
+      application: null
+    };
+  }
+  if (res.status === 401) {
+    return { ok: false, status: 401, message: OFFICER_LOGIN_EXPIRED_MESSAGE, application: null };
+  }
+  if (res.status === 403) {
+    return { ok: false, status: 403, message: OFFICER_ADMIN_FORBIDDEN_MESSAGE, application: null };
+  }
+  if (!res.ok) {
+    return { ok: false, status: res.status, message: OFFICER_DECIDE_ERROR_MESSAGE, application: null };
+  }
+  const data = await res.json().catch(() => null);
+  const row = Array.isArray(data) ? data[0] : data;
+  return {
+    ok: true,
+    status: res.status,
+    message: '변경했어요.',
+    application: normalizeOfficerApplication(row)
+  };
+}
+
+// ── ?apply=officer 쿼리 ─────────────────────────────────────────────────────
+
+/** `?apply=officer` 이면 'officer' (그 밖의 값·없음은 null) */
+export function parseApplyParam(search: string | null | undefined): 'officer' | null {
+  let raw = String(search ?? '').trim();
+  if (!raw) return null;
+  const q = raw.indexOf('?');
+  if (q >= 0) raw = raw.slice(q + 1);
+  const hash = raw.indexOf('#');
+  if (hash >= 0) raw = raw.slice(0, hash);
+  if (!raw) return null;
+  try {
+    const value = new URLSearchParams(raw).get(OFFICER_APPLY_QUERY_KEY);
+    return String(value ?? '').trim().toLowerCase() === OFFICER_APPLY_QUERY_VALUE ? 'officer' : null;
+  } catch {
+    return null;
+  }
+}
+
+// ── 내 임원 상태 훅 (홈 배지 · 모달 동기화) ──────────────────────────────────
+
+export type OfficerState = {
+  session: KakaoSession | null;
+  applications: OfficerApplication[];
+  approved: OfficerApplication | null;
+  loading: boolean;
+};
+
+/**
+ * 로그인한 카카오 세션이 있으면 내 권한 신청 목록을 불러와 승인 여부를 돌려준다.
+ * 세션이 없으면 네트워크 요청 0 — 일반 방문자는 아무것도 하지 않는다.
+ * 권한 신청·로그아웃·관리자 승인(wgg:officer-changed) 때마다 자동으로 다시 읽는다.
+ */
+export function useOfficerState(): OfficerState {
+  const [session, setSession] = useState<KakaoSession | null>(() => loadKakaoSession());
+  const [applications, setApplications] = useState<OfficerApplication[]>([]);
+  const [loading, setLoading] = useState(false);
+
+  useEffect(() => {
+    let alive = true;
+    const sync = async () => {
+      const stored = loadKakaoSession();
+      if (!alive) return;
+      setSession(stored);
+      if (!stored) {
+        setApplications([]);
+        setLoading(false);
+        return;
+      }
+      setLoading(true);
+      try {
+        const fresh = await ensureFreshKakaoSession(stored);
+        if (!alive) return;
+        if (!fresh) {
+          setApplications([]);
+          return;
+        }
+        const list = await fetchMyApplications(fresh);
+        if (alive) setApplications(list);
+      } catch (err) {
+        if (!alive) return;
+        if (err instanceof OfficerAuthError && err.status === 401) {
+          clearKakaoSession();
+          setSession(null);
+        }
+        setApplications([]);
+      } finally {
+        if (alive) setLoading(false);
+      }
+    };
+    void sync();
+    const onChange = () => {
+      void sync();
+    };
+    window.addEventListener(OFFICER_SESSION_EVENT, onChange);
+    window.addEventListener('storage', onChange);
+    return () => {
+      alive = false;
+      window.removeEventListener(OFFICER_SESSION_EVENT, onChange);
+      window.removeEventListener('storage', onChange);
+    };
+  }, []);
+
+  const approved = useMemo(() => findApprovedOfficer(applications), [applications]);
+  return { session, applications, approved, loading };
+}

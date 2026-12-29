@@ -10,10 +10,13 @@
 
 /**
  * 앱이 인식하는 URL 쿼리 키 전체 — 페이지 상태(useWonjuPage.ts) + 화면 안 로컬 상태
- * (기록실 rtab/rleague/rpos/rmode/ryear · 골든글러브 gleague/gmode/gyear/gview) + 초대 링크 join.
+ * (기록실 rtab/rleague/rpos/rmode/ryear · 골든글러브 gleague/gmode/gyear/gview) + 초대 링크 join
+ * + 권한 신청 apply.
  * 목록에 없는 키(예: ?period=9999)는 잘못된 파라미터로 보고 URL 에서 조용히 제거한다.
  * · join : 감독 전용 초대 링크 `?join=WLV-4821` — MemberJoinModal 이 읽고 닫을 때 직접 제거한다.
  *   페이지 상태 스냅샷이 다른 키를 정리할 때 join 은 건드리지 않는다.
+ * · apply : 감독·단장·총무 권한 신청 `?apply=officer` — 카카오 로그인 콜백 주소이자
+ *   OfficerApplyModal 자동 오픈 키. 닫을 때 App(wonju.tsx)이 직접 제거한다.
  */
 export const APP_QUERY_KEYS = [
   'view',
@@ -44,7 +47,8 @@ export const APP_QUERY_KEYS = [
   'gmode',
   'gyear',
   'gview',
-  'join'
+  'join',
+  'apply'
 ] as const;
 
 const APP_QUERY_KEY_SET: ReadonlySet<string> = new Set(APP_QUERY_KEYS);

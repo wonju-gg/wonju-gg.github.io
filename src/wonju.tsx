@@ -11,9 +11,28 @@ import { ViewSkeleton } from './features/wonju/components/Skeleton';
 import { BaseballSpinner } from './features/wonju/components/BaseballSpinner';
 import MyTeamsModal from './features/wonju/components/MyTeamsModal';
 import MemberJoinModal from './features/wonju/components/MemberJoinModal';
+import OfficerApplyModal from './features/wonju/components/OfficerApplyModal';
 import { useMyTeams } from './features/wonju/myTeams';
 import { buildRosterTeams, parseJoinCode } from './features/wonju/adminLineup';
+import {
+  consumeKakaoCallback,
+  isAuthCallbackHash,
+  parseApplyParam
+} from './features/wonju/officerAuth';
 import { writeQueryParam } from './features/wonju/urlParams';
+
+// 카카오 로그인 콜백 해시(#access_token=...)는 첫 렌더·URL 정리(replaceState)보다 먼저
+// 모듈 로드 시점에 붙잡아 둔다 — effects 순서에 따라 해시가 먼저 지워지는 것을 막는다.
+const INITIAL_AUTH_HASH = typeof window !== 'undefined' ? window.location.hash : '';
+
+function initialOfficerApplyOpen(): boolean {
+  if (typeof window === 'undefined') return false;
+  try {
+    return parseApplyParam(window.location.search) === 'officer';
+  } catch {
+    return false;
+  }
+}
 
 const LeaderboardView = lazy(() => import('./features/wonju/components/LeaderboardView'));
 const RecordsView = lazy(() => import('./features/wonju/components/RecordsView'));
@@ -32,6 +51,41 @@ export default function App() {
   const openMyTeams = useCallback(() => setMyTeamsModalOpen(true), []);
   const closeMyTeams = useCallback(() => setMyTeamsModalOpen(false), []);
   const myTeams = useMyTeams();
+
+  // 감독·단장·총무 권한 신청(?apply=officer) — 진입 시 자동 오픈, 닫으면 ?apply= 정리.
+  const [officerApplyOpen, setOfficerApplyOpen] = useState<boolean>(() =>
+    initialOfficerApplyOpen()
+  );
+  const openOfficerApply = useCallback(() => setOfficerApplyOpen(true), []);
+  const closeOfficerApply = useCallback(() => {
+    setOfficerApplyOpen(false);
+    writeQueryParam('apply', null);
+  }, []);
+  // 깨진 ?apply= 값(예: ?apply=xxx)은 모달 없이 주소에서 조용히 정리한다.
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    try {
+      const search = window.location.search;
+      if (new URLSearchParams(search).has('apply') && parseApplyParam(search) !== 'officer') {
+        writeQueryParam('apply', null);
+      }
+    } catch {
+      // URL 조작이 막힌 환경은 무시
+    }
+  }, []);
+  // 카카오 로그인 콜백 — 해시 토큰을 세션(wgg_kakao_session_v1)으로 바꾸고 해시를 지운다.
+  useEffect(() => {
+    if (!INITIAL_AUTH_HASH || !isAuthCallbackHash(INITIAL_AUTH_HASH)) return;
+    let alive = true;
+    void consumeKakaoCallback(INITIAL_AUTH_HASH)
+      .then((session) => {
+        if (alive && session) setOfficerApplyOpen(true);
+      })
+      .catch(() => undefined);
+    return () => {
+      alive = false;
+    };
+  }, []);
 
   // 감독 전용 초대 링크(?join=WLV-4821) — 유효한 코드가 있을 때만 팀원 등록 모달을 연다.
   //   · ?join= 없는 일반 방문자에게는 아예 렌더하지 않는다(0개 노출).
@@ -351,6 +405,7 @@ export default function App() {
                 onOpenSchedule={openScheduleView}
                 onOpenMyTeam={handleOpenMyTeam}
                 onOpenMyTeams={openMyTeams}
+                onOpenOfficerApply={openOfficerApply}
                 basisDate={lastUpdated}
               />
             )}
@@ -474,7 +529,12 @@ export default function App() {
       <MobileBottomNav activeView={activeView} onChangeView={setActiveView} />
       <GlossaryModal open={showGlossary} onClose={() => setShowGlossary(false)} />
       <TierGuideModal open={showTierGuide} onClose={() => setShowTierGuide(false)} position={positionTab} />
-      <MyTeamsModal open={myTeamsModalOpen} onClose={closeMyTeams} />
+      <MyTeamsModal open={myTeamsModalOpen} onClose={closeMyTeams} onOpenOfficerApply={openOfficerApply} />
+      <OfficerApplyModal
+        open={officerApplyOpen}
+        teams={feedbackRosters}
+        onClose={closeOfficerApply}
+      />
       {joinCode && (
         <MemberJoinModal open code={joinCode} rosters={feedbackRosters} onClose={closeJoinModal} />
       )}

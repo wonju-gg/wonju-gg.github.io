@@ -1,0 +1,1085 @@
+import { readFileSync } from 'node:fs';
+import { createElement } from 'react';
+import { describe, expect, it, vi } from 'vitest';
+import { renderToStaticMarkup } from 'react-dom/server';
+import OfficerApplyModal from '../components/OfficerApplyModal';
+import { normalizeEmblemManifest } from '../schedule';
+import {
+  KAKAO_SESSION_STORAGE_KEY,
+  OFFICER_ADMIN_DECISIONS,
+  OFFICER_ADMIN_EMPTY,
+  OFFICER_ADMIN_SECTION_TITLE,
+  OFFICER_APPLICATIONS_TABLE,
+  OFFICER_APPLY_GUIDE,
+  OFFICER_APPLY_LOGIN_NOTE,
+  OFFICER_APPLY_QUERY_KEY,
+  OFFICER_APPLY_QUERY_VALUE,
+  OFFICER_APPLY_SUBMIT_LABEL,
+  OFFICER_APPLY_TITLE,
+  OFFICER_DUPLICATE_MESSAGE,
+  OFFICER_HOME_QUIET_LINK,
+  OFFICER_INVALID_INPUT_MESSAGE,
+  OFFICER_KAKAO_LOGIN_LABEL,
+  OFFICER_LOGIN_EXPIRED_MESSAGE,
+  OFFICER_LOGIN_REQUIRED_MESSAGE,
+  OFFICER_LOGOUT_LABEL,
+  OFFICER_MODAL_LINK,
+  OFFICER_NETWORK_MESSAGE,
+  OFFICER_OPEN_LINEUP_LABEL,
+  OFFICER_OPEN_LINEUP_NOTE,
+  OFFICER_REDIRECT_PATH,
+  OFFICER_ROLES,
+  OFFICER_ROLE_LABELS,
+  OFFICER_SESSION_EVENT,
+  OFFICER_STATUS_LABELS,
+  OFFICER_SUBMIT_ERROR_MESSAGE,
+  OFFICER_APPLICATION_STATUSES,
+  OfficerAuthError,
+  buildKakaoLoginUrl,
+  clearKakaoSession,
+  consumeKakaoCallback,
+  decideApplicationAdmin,
+  ensureFreshKakaoSession,
+  fetchAllApplicationsAdmin,
+  fetchKakaoUser,
+  fetchMyApplications,
+  findApprovedOfficer,
+  formatAdminApplicationLine,
+  isAuthCallbackHash,
+  isOfficerAdminDecision,
+  isOfficerApplicationStatus,
+  isOfficerRole,
+  loadKakaoSession,
+  normalizeOfficerApplication,
+  officerBadgeText,
+  officerStatusText,
+  parseApplyParam,
+  parseAuthHash,
+  resolveOfficerTeamId,
+  saveKakaoSession,
+  sortApplicationsForAdmin,
+  submitOfficerApplication,
+  type KakaoSession,
+  type OfficerApplication
+} from '../officerAuth';
+
+// ── 공통 헬퍼 ────────────────────────────────────────────────────────────────
+
+function jsonResponse(body: unknown, status = 200): Response {
+  return {
+    ok: status >= 200 && status < 300,
+    status,
+    json: async () => body
+  } as unknown as Response;
+}
+
+class MemoryStorage {
+  data = new Map<string, string>();
+  getItem(key: string): string | null {
+    return this.data.has(key) ? (this.data.get(key) as string) : null;
+  }
+  setItem(key: string, value: string): void {
+    this.data.set(key, String(value));
+  }
+  removeItem(key: string): void {
+    this.data.delete(key);
+  }
+}
+
+class ThrowingStorage {
+  getItem(): string | null {
+    throw new Error('storage blocked');
+  }
+  setItem(): void {
+    throw new Error('storage blocked');
+  }
+  removeItem(): void {
+    throw new Error('storage blocked');
+  }
+}
+
+function makeSession(over: Partial<KakaoSession> = {}): KakaoSession {
+  return {
+    accessToken: 'kakao-access-token',
+    refreshToken: 'kakao-refresh-token',
+    expiresAt: Date.now() + 3600 * 1000,
+    userId: '11111111-2222-3333-4444-555555555555',
+    email: 'fan@example.com',
+    nickname: '야구팬',
+    ...over
+  };
+}
+
+function rowFrom(over: Record<string, unknown> = {}): Record<string, unknown> {
+  return {
+    id: 'aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee',
+    user_id: '11111111-2222-3333-4444-555555555555',
+    team_id: '3085',
+    team_name: 'WOLVES',
+    role: 'manager',
+    applicant_name: '원영식',
+    kakao_nickname: '야구팬',
+    kakao_email: 'fan@example.com',
+    official_match: false,
+    status: 'pending',
+    created_at: '2026-12-29T08:00:00.000Z',
+    decided_at: null,
+    ...over
+  };
+}
+
+function appFrom(over: Partial<OfficerApplication> = {}): OfficerApplication {
+  const base = normalizeOfficerApplication(rowFrom());
+  if (!base) throw new Error('row fixture broken');
+  return { ...base, ...over };
+}
+
+// ── 1) 카카오 로그인 URL ──────────────────────────────────────────────────────
+
+describe('buildKakaoLoginUrl — 카카오 OAuth 로그인 URL', () => {
+  it('Supabase authorize · provider=kakao · redirect_to=origin + /?apply=officer (URL 인코딩)', () => {
+    const url = buildKakaoLoginUrl({
+      origin: 'https://wonju-gg.github.io',
+      supabaseUrl: 'https://abc.supabase.co/'
+    });
+    expect(url).toBe(
+      'https://abc.supabase.co/auth/v1/authorize?provider=kakao&redirect_to=' +
+        encodeURIComponent('https://wonju-gg.github.io/?apply=officer')
+    );
+    expect(url).toContain('provider=kakao');
+    expect(url).toContain('redirect_to=https%3A%2F%2Fwonju-gg.github.io%2F%3Fapply%3Dofficer');
+    expect(url.endsWith(encodeURIComponent('https://wonju-gg.github.io/?apply=officer'))).toBe(true);
+  });
+
+  it('origin 끝 슬래시 · supabaseUrl 끝 슬래시를 정리한다', () => {
+    const url = buildKakaoLoginUrl({
+      origin: 'https://wonju-gg.github.io/',
+      supabaseUrl: 'https://abc.supabase.co///'
+    });
+    expect(url.startsWith('https://abc.supabase.co/auth/v1/authorize?provider=kakao&redirect_to=')).toBe(
+      true
+    );
+    expect(url).toContain(encodeURIComponent('https://wonju-gg.github.io/?apply=officer'));
+    expect(url).not.toContain('//auth');
+  });
+
+  it('redirectTo 를 직접 넘기면 그 주소로 콜백한다 · 기본 경로는 /?apply=officer', () => {
+    expect(OFFICER_REDIRECT_PATH).toBe('/?apply=officer');
+    const custom = buildKakaoLoginUrl({
+      origin: 'https://example.com',
+      supabaseUrl: 'https://abc.supabase.co',
+      redirectTo: 'https://example.com/?apply=officer&x=1'
+    });
+    expect(custom).toContain(encodeURIComponent('https://example.com/?apply=officer&x=1'));
+    // 옵션 없이도 예외 없이 provider=kakao 가 포함된다
+    expect(buildKakaoLoginUrl()).toContain('provider=kakao');
+  });
+});
+
+// ── 2) 콜백 해시 파싱 ─────────────────────────────────────────────────────────
+
+describe('parseAuthHash — #access_token=… 콜백 해시 파싱', () => {
+  it('#access_token · refresh_token · expires_in 을 꺼낸다', () => {
+    const parsed = parseAuthHash(
+      '#access_token=AAA&refresh_token=BBB&expires_in=3600&token_type=bearer&type=bearer'
+    );
+    expect(parsed).toEqual({
+      accessToken: 'AAA',
+      refreshToken: 'BBB',
+      expiresIn: 3600,
+      tokenType: 'bearer',
+      type: 'bearer'
+    });
+  });
+
+  it('# 없이 · ? 로 시작해도 파싱 · expires_in 이 없거나 이상하면 3600초', () => {
+    const noHash = parseAuthHash('access_token=AAA&refresh_token=BBB');
+    expect(noHash?.accessToken).toBe('AAA');
+    expect(noHash?.expiresIn).toBe(3600);
+    const badExp = parseAuthHash('#access_token=AAA&expires_in=abc');
+    expect(badExp?.expiresIn).toBe(3600);
+    const question = parseAuthHash('?access_token=CCC&expires_in=120');
+    expect(question?.expiresIn).toBe(120);
+  });
+
+  it('토큰이 없거나 빈 값·오류 해시는 null', () => {
+    expect(parseAuthHash('')).toBeNull();
+    expect(parseAuthHash(null)).toBeNull();
+    expect(parseAuthHash(undefined)).toBeNull();
+    expect(parseAuthHash('#refresh_token=BBB')).toBeNull();
+    expect(parseAuthHash('#access_token=')).toBeNull();
+    expect(parseAuthHash('#error=access_denied&error_description=nope')).toBeNull();
+  });
+
+  it('isAuthCallbackHash — 토큰·오류 해시만 true (일반 앵커 #top 은 false)', () => {
+    expect(isAuthCallbackHash('#access_token=AAA')).toBe(true);
+    expect(isAuthCallbackHash('#error=access_denied')).toBe(true);
+    expect(isAuthCallbackHash('access_token=AAA')).toBe(true);
+    expect(isAuthCallbackHash('#top')).toBe(false);
+    expect(isAuthCallbackHash('')).toBe(false);
+    expect(isAuthCallbackHash(null)).toBe(false);
+  });
+});
+
+// ── 3) 세션 저장/복원(wgg_kakao_session_v1) ──────────────────────────────────
+
+describe('wgg_kakao_session_v1 — 카카오 세션 저장/복원/삭제', () => {
+  it('저장 → 복원 라운드트립 · 저장 키는 wgg_kakao_session_v1', () => {
+    expect(KAKAO_SESSION_STORAGE_KEY).toBe('wgg_kakao_session_v1');
+    const store = new MemoryStorage();
+    const session = makeSession();
+    expect(saveKakaoSession(session, store)).toBe(true);
+    expect(store.getItem(KAKAO_SESSION_STORAGE_KEY)).toBeTruthy();
+    expect(JSON.parse(store.getItem(KAKAO_SESSION_STORAGE_KEY) as string).accessToken).toBe(
+      'kakao-access-token'
+    );
+    expect(loadKakaoSession(store)).toEqual(session);
+    clearKakaoSession(store);
+    expect(loadKakaoSession(store)).toBeNull();
+  });
+
+  it('만료됨 + refresh_token 없음 → null · refresh_token 있으면 복원 · 깨진 값은 null', () => {
+    const store = new MemoryStorage();
+    const expired = makeSession({ expiresAt: Date.now() - 1000, refreshToken: '' });
+    saveKakaoSession(expired, store);
+    expect(loadKakaoSession(store)).toBeNull();
+
+    const expiredWithRefresh = makeSession({ expiresAt: Date.now() - 1000 });
+    saveKakaoSession(expiredWithRefresh, store);
+    expect(loadKakaoSession(store)?.refreshToken).toBe('kakao-refresh-token');
+
+    store.setItem(KAKAO_SESSION_STORAGE_KEY, '{broken');
+    expect(loadKakaoSession(store)).toBeNull();
+    store.setItem(KAKAO_SESSION_STORAGE_KEY, JSON.stringify({ accessToken: 'x' }));
+    expect(loadKakaoSession(store)).toBeNull();
+    store.setItem(KAKAO_SESSION_STORAGE_KEY, '[]');
+    expect(loadKakaoSession(store)).toBeNull();
+  });
+
+  it('저장소가 막혀도 예외 없음 · 빈 세션은 저장하지 않는다', () => {
+    const blocked = new ThrowingStorage();
+    expect(() => saveKakaoSession(makeSession(), blocked)).not.toThrow();
+    expect(saveKakaoSession(makeSession(), blocked)).toBe(false);
+    expect(loadKakaoSession(blocked)).toBeNull();
+    expect(() => clearKakaoSession(blocked)).not.toThrow();
+
+    const store = new MemoryStorage();
+    expect(saveKakaoSession(makeSession({ accessToken: '' }), store)).toBe(false);
+    expect(saveKakaoSession(makeSession({ userId: '' }), store)).toBe(false);
+  });
+
+  it('커스텀 이벤트 이름 — wgg:officer-changed', () => {
+    expect(OFFICER_SESSION_EVENT).toBe('wgg:officer-changed');
+  });
+});
+
+// ── 4) /auth/v1/user · 콜백 소비 ─────────────────────────────────────────────
+
+describe('fetchKakaoUser · consumeKakaoCallback — user.id · email · nickname', () => {
+  it('GET /auth/v1/user · Bearer 토큰 · apikey · user_metadata.name 우선', async () => {
+    const calls: Array<{ url: string; init: RequestInit }> = [];
+    const fetchImpl = vi.fn(async (url: string, init: RequestInit) => {
+      calls.push({ url: String(url), init });
+      return jsonResponse({
+        id: '11111111-2222-3333-4444-555555555555',
+        email: 'fan@example.com',
+        user_metadata: { name: '영식', nickname: '닉네임' }
+      });
+    });
+    const user = await fetchKakaoUser('AAA', {
+      baseUrl: 'https://abc.supabase.co',
+      anonKey: 'anon-key',
+      fetchImpl: fetchImpl as unknown as typeof fetch
+    });
+    expect(user).toEqual({
+      id: '11111111-2222-3333-4444-555555555555',
+      email: 'fan@example.com',
+      nickname: '영식'
+    });
+    expect(calls[0].url).toBe('https://abc.supabase.co/auth/v1/user');
+    const headers = calls[0].init.headers as Record<string, string>;
+    expect(headers.Authorization).toBe('Bearer AAA');
+    expect(headers.apikey).toBe('anon-key');
+  });
+
+  it('name 이 없으면 nickname · 이메일 없으면 빈 문자열 · 실패는 null', async () => {
+    const fetchImpl = vi.fn(async () =>
+      jsonResponse({ id: 'u1', user_metadata: { nickname: '닉' } })
+    );
+    const user = await fetchKakaoUser('AAA', {
+      baseUrl: 'https://abc.supabase.co',
+      anonKey: 'anon-key',
+      fetchImpl: fetchImpl as unknown as typeof fetch
+    });
+    expect(user).toEqual({ id: 'u1', email: '', nickname: '닉' });
+
+    const unauthorized = vi.fn(async () => jsonResponse({}, 401));
+    await expect(
+      fetchKakaoUser('bad', {
+        baseUrl: 'https://abc.supabase.co',
+        fetchImpl: unauthorized as unknown as typeof fetch
+      })
+    ).resolves.toBeNull();
+
+    const rejecting = vi.fn(async () => {
+      throw new Error('offline');
+    });
+    await expect(
+      fetchKakaoUser('AAA', {
+        baseUrl: 'https://abc.supabase.co',
+        fetchImpl: rejecting as unknown as typeof fetch
+      })
+    ).resolves.toBeNull();
+    await expect(fetchKakaoUser('', {})).resolves.toBeNull();
+  });
+
+  it('consumeKakaoCallback — 해시 → /auth/v1/user 조회 → wgg_kakao_session_v1 저장', async () => {
+    const store = new MemoryStorage();
+    const fetchImpl = vi.fn(async (url: string) => {
+      expect(String(url)).toBe('https://abc.supabase.co/auth/v1/user');
+      return jsonResponse({
+        id: '11111111-2222-3333-4444-555555555555',
+        email: 'fan@example.com',
+        user_metadata: { name: '영식' }
+      });
+    });
+    const session = await consumeKakaoCallback(
+      '#access_token=AAA&refresh_token=BBB&expires_in=3600&token_type=bearer&type=bearer',
+      {
+        storage: store,
+        baseUrl: 'https://abc.supabase.co',
+        anonKey: 'anon-key',
+        fetchImpl: fetchImpl as unknown as typeof fetch,
+        now: 1_000_000
+      }
+    );
+    expect(session).toEqual({
+      accessToken: 'AAA',
+      refreshToken: 'BBB',
+      expiresAt: 1_000_000 + 3600 * 1000,
+      userId: '11111111-2222-3333-4444-555555555555',
+      email: 'fan@example.com',
+      nickname: '영식'
+    });
+    expect(loadKakaoSession(store, 1_000_000)).toEqual(session);
+  });
+
+  it('consumeKakaoCallback — 토큰 없음/오류/조회 실패는 null · 해시가 아니면 fetch 0회', async () => {
+    const store = new MemoryStorage();
+    const fetchImpl = vi.fn(async () => jsonResponse({}));
+    await expect(
+      consumeKakaoCallback('#error=access_denied&error_description=denied', {
+        storage: store,
+        fetchImpl: fetchImpl as unknown as typeof fetch
+      })
+    ).resolves.toBeNull();
+    await expect(consumeKakaoCallback('#top', { storage: store })).resolves.toBeNull();
+    await expect(consumeKakaoCallback('', { storage: store })).resolves.toBeNull();
+    expect(fetchImpl).toHaveBeenCalledTimes(0);
+    expect(loadKakaoSession(store)).toBeNull();
+
+    // /auth/v1/user 가 401 → 저장하지 않고 null
+    const badUser = vi.fn(async () => jsonResponse({}, 401));
+    await expect(
+      consumeKakaoCallback('#access_token=AAA&refresh_token=BBB&expires_in=3600', {
+        storage: store,
+        baseUrl: 'https://abc.supabase.co',
+        fetchImpl: badUser as unknown as typeof fetch
+      })
+    ).resolves.toBeNull();
+    expect(loadKakaoSession(store)).toBeNull();
+  });
+
+  it('소스 가드 — 해시 토큰은 history.replaceState + normalizePathname 으로 주소창에서 제거', () => {
+    const src = readFileSync('src/features/wonju/officerAuth.ts', 'utf8');
+    expect(src).toContain('window.history.replaceState(null, \'\', `${pathname}${search}`)');
+    expect(src).toContain('normalizePathname(window.location.pathname)');
+    expect(src).toContain('isAuthCallbackHash(hash)');
+    expect(src).toContain('stripAuthCallbackHash()');
+    // 비밀값 하드코딩 0
+    expect(src).not.toContain('hopedad');
+    expect(src).not.toContain('service_role_key');
+    expect(src).not.toContain('eyJ');
+  });
+});
+
+// ── 5) 세션 갱신(ensureFreshKakaoSession) ────────────────────────────────────
+
+describe('ensureFreshKakaoSession — 만료 임박 시 refresh_token 으로 한 번 갱신', () => {
+  it('여유 있으면 네트워크 요청 0 · 그대로 돌려준다', async () => {
+    const fetchImpl = vi.fn(async () => jsonResponse({}));
+    const session = makeSession({ expiresAt: Date.now() + 10 * 60 * 1000 });
+    const out = await ensureFreshKakaoSession(session, {
+      fetchImpl: fetchImpl as unknown as typeof fetch
+    });
+    expect(out).toBe(session);
+    expect(fetchImpl).toHaveBeenCalledTimes(0);
+  });
+
+  it('만료가 가까우면 POST /auth/v1/token?grant_type=refresh_token → 새 토큰 저장', async () => {
+    const calls: Array<{ url: string; init: RequestInit }> = [];
+    const fetchImpl = vi.fn(async (url: string, init: RequestInit) => {
+      calls.push({ url: String(url), init });
+      return jsonResponse({ access_token: 'NEW_ACCESS', refresh_token: 'NEW_REFRESH', expires_in: 3600 });
+    });
+    const expired = makeSession({ expiresAt: 1000 });
+    const out = await ensureFreshKakaoSession(expired, {
+      baseUrl: 'https://abc.supabase.co',
+      anonKey: 'anon-key',
+      fetchImpl: fetchImpl as unknown as typeof fetch,
+      now: 2000
+    });
+    expect(calls[0].url).toBe('https://abc.supabase.co/auth/v1/token?grant_type=refresh_token');
+    expect(calls[0].init.method).toBe('POST');
+    expect(JSON.parse(String(calls[0].init.body))).toEqual({ refresh_token: 'kakao-refresh-token' });
+    expect(out?.accessToken).toBe('NEW_ACCESS');
+    expect(out?.refreshToken).toBe('NEW_REFRESH');
+    expect(out?.expiresAt).toBe(2000 + 3600 * 1000);
+    expect(out?.userId).toBe(expired.userId);
+  });
+
+  it('refresh_token 이 없거나 갱신 실패면 null (예외 0)', async () => {
+    const noRefresh = makeSession({ expiresAt: 1000, refreshToken: '' });
+    await expect(ensureFreshKakaoSession(noRefresh, { now: 2000 })).resolves.toBeNull();
+
+    const failing = vi.fn(async () => jsonResponse({}, 400));
+    const out = await ensureFreshKakaoSession(makeSession({ expiresAt: 1000 }), {
+      baseUrl: 'https://abc.supabase.co',
+      fetchImpl: failing as unknown as typeof fetch,
+      now: 2000
+    });
+    expect(out).toBeNull();
+    await expect(ensureFreshKakaoSession(null, {})).resolves.toBeNull();
+  });
+});
+
+// ── 6) 권한 신청하기(INSERT) ─────────────────────────────────────────────────
+
+describe('submitOfficerApplication — POST /rest/v1/officer_applications', () => {
+  it('성공 — body(user_id·team_id·team_name·role·applicant_name·kakao_nickname·kakao_email·status pending) · Bearer · apikey', async () => {
+    const calls: Array<{ url: string; init: RequestInit }> = [];
+    const fetchImpl = vi.fn(async (url: string, init: RequestInit) => {
+      calls.push({ url: String(url), init });
+      return jsonResponse([rowFrom({ id: 'new-app-id-0001' })], 201);
+    });
+    const session = makeSession();
+    const res = await submitOfficerApplication(
+      session,
+      { teamId: '3085', teamName: 'WOLVES', role: 'manager', applicantName: '  원영식  ' },
+      { baseUrl: 'https://abc.supabase.co', anonKey: 'anon-key', fetchImpl: fetchImpl as unknown as typeof fetch }
+    );
+    expect(res.ok).toBe(true);
+    if (res.ok) {
+      expect(res.application?.id).toBe('new-app-id-0001');
+      expect(res.application?.status).toBe('pending');
+      expect(res.application?.teamName).toBe('WOLVES');
+      expect(res.application?.role).toBe('manager');
+    }
+    expect(calls).toHaveLength(1);
+    expect(calls[0].url).toBe(`https://abc.supabase.co/rest/v1/${OFFICER_APPLICATIONS_TABLE}`);
+    expect(calls[0].init.method).toBe('POST');
+    const headers = calls[0].init.headers as Record<string, string>;
+    expect(headers.Authorization).toBe('Bearer kakao-access-token');
+    expect(headers.apikey).toBe('anon-key');
+    expect(headers.Prefer).toBe('return=representation');
+    expect(JSON.parse(String(calls[0].init.body))).toEqual({
+      user_id: session.userId,
+      team_id: '3085',
+      team_name: 'WOLVES',
+      role: 'manager',
+      applicant_name: '원영식',
+      kakao_nickname: '야구팬',
+      kakao_email: 'fan@example.com',
+      official_match: false,
+      status: 'pending'
+    });
+  });
+
+  it('중복 (user_id, team_id, role) — 409 또는 code 23505 → duplicate 안내', async () => {
+    for (const status of [409, 400]) {
+      const fetchImpl = vi.fn(async () =>
+        jsonResponse({ code: '23505', message: 'duplicate key value violates unique constraint' }, status)
+      );
+      const res = await submitOfficerApplication(
+        makeSession(),
+        { teamId: '3085', teamName: 'WOLVES', role: 'manager', applicantName: '원영식' },
+        { baseUrl: 'https://abc.supabase.co', fetchImpl: fetchImpl as unknown as typeof fetch }
+      );
+      expect(res.ok).toBe(false);
+      if (!res.ok) {
+        expect(res.code).toBe('duplicate');
+        expect(res.status).toBe(409);
+        expect(res.message).toBe(OFFICER_DUPLICATE_MESSAGE);
+        expect(res.message).toContain('이미 같은 팀·직책으로 신청했어요');
+      }
+    }
+  });
+
+  it('401 → 로그인 만료 메시지 · 403 → 신청 실패 메시지 · 500 → 신청 실패 메시지 · 네트워크 오류', async () => {
+    const cases: Array<[number, string]> = [
+      [401, OFFICER_LOGIN_EXPIRED_MESSAGE],
+      [403, OFFICER_SUBMIT_ERROR_MESSAGE],
+      [500, OFFICER_SUBMIT_ERROR_MESSAGE]
+    ];
+    for (const [status, message] of cases) {
+      const fetchImpl = vi.fn(async () => jsonResponse({ message: 'nope' }, status));
+      const res = await submitOfficerApplication(
+        makeSession(),
+        { teamId: '3085', teamName: 'WOLVES', role: 'secretary', applicantName: '원영식' },
+        { baseUrl: 'https://abc.supabase.co', fetchImpl: fetchImpl as unknown as typeof fetch }
+      );
+      expect(res.ok).toBe(false);
+      if (!res.ok) {
+        expect(res.message).toBe(message);
+        expect(res.status).toBe(status);
+      }
+    }
+    const rejecting = vi.fn(async () => {
+      throw new Error('offline');
+    });
+    const offline = await submitOfficerApplication(
+      makeSession(),
+      { teamId: '3085', teamName: 'WOLVES', role: 'president', applicantName: '원영식' },
+      { baseUrl: 'https://abc.supabase.co', fetchImpl: rejecting as unknown as typeof fetch }
+    );
+    expect(offline.ok).toBe(false);
+    if (!offline.ok) {
+      expect(offline.code).toBe('network');
+      expect(offline.message).toBe(OFFICER_NETWORK_MESSAGE);
+    }
+  });
+
+  it('세션 없음 → unauthorized · 입력 누락(팀·직책·이름) → invalid (fetch 0회)', async () => {
+    const fetchImpl = vi.fn(async () => jsonResponse({}));
+    const noSession = await submitOfficerApplication(
+      null,
+      { teamId: '3085', teamName: 'WOLVES', role: 'manager', applicantName: '원영식' },
+      { fetchImpl: fetchImpl as unknown as typeof fetch }
+    );
+    expect(noSession.ok).toBe(false);
+    if (!noSession.ok) {
+      expect(noSession.code).toBe('unauthorized');
+      expect(noSession.message).toBe(OFFICER_LOGIN_REQUIRED_MESSAGE);
+    }
+    for (const input of [
+      { teamId: '', teamName: 'WOLVES', role: 'manager' as const, applicantName: '원영식' },
+      { teamId: '3085', teamName: 'WOLVES', role: '' as const, applicantName: '원영식' },
+      { teamId: '3085', teamName: 'WOLVES', role: 'manager' as const, applicantName: '   ' }
+    ]) {
+      const res = await submitOfficerApplication(makeSession(), input, {
+        fetchImpl: fetchImpl as unknown as typeof fetch
+      });
+      expect(res.ok).toBe(false);
+      if (!res.ok) {
+        expect(res.code).toBe('invalid');
+        expect(res.message).toBe(OFFICER_INVALID_INPUT_MESSAGE);
+      }
+    }
+    expect(fetchImpl).toHaveBeenCalledTimes(0);
+  });
+});
+
+// ── 7) 내 신청 목록(GET) ─────────────────────────────────────────────────────
+
+describe('fetchMyApplications — 본인 신청 목록 GET', () => {
+  it('user_id=eq. · Bearer 세션 토큰 · 최신순 · 정규화', async () => {
+    const calls: Array<{ url: string; init: RequestInit }> = [];
+    const fetchImpl = vi.fn(async (url: string, init: RequestInit) => {
+      calls.push({ url: String(url), init });
+      return jsonResponse([
+        rowFrom({ id: 'app-1', status: 'approved', decided_at: '2026-12-29T09:00:00.000Z' }),
+        rowFrom({ id: 'app-2', role: 'president', status: 'pending' })
+      ]);
+    });
+    const session = makeSession();
+    const list = await fetchMyApplications(session, {
+      baseUrl: 'https://abc.supabase.co',
+      anonKey: 'anon-key',
+      fetchImpl: fetchImpl as unknown as typeof fetch
+    });
+    expect(list).toHaveLength(2);
+    expect(list[0].id).toBe('app-1');
+    expect(list[0].status).toBe('approved');
+    expect(list[0].decidedAt).toBe('2026-12-29T09:00:00.000Z');
+    expect(list[1].role).toBe('president');
+    expect(calls[0].url).toContain('/rest/v1/officer_applications?select=');
+    expect(calls[0].url).toContain(`user_id=eq.${session.userId}`);
+    expect(calls[0].url).toContain('order=created_at.desc');
+    expect((calls[0].init.headers as Record<string, string>).Authorization).toBe(
+      'Bearer kakao-access-token'
+    );
+  });
+
+  it('세션 없음 · 401 · 500 · 네트워크 오류 → OfficerAuthError', async () => {
+    await expect(fetchMyApplications(null, {})).rejects.toBeInstanceOf(OfficerAuthError);
+    for (const [status, msg] of [
+      [401, OFFICER_LOGIN_EXPIRED_MESSAGE],
+      [500, '권한 신청 목록을 불러오지 못했어요']
+    ] as Array<[number, string]>) {
+      const fetchImpl = vi.fn(async () => jsonResponse({}, status));
+      await expect(
+        fetchMyApplications(makeSession(), {
+          baseUrl: 'https://abc.supabase.co',
+          fetchImpl: fetchImpl as unknown as typeof fetch
+        })
+      ).rejects.toMatchObject({ status, message: expect.stringContaining(msg) });
+    }
+    const rejecting = vi.fn(async () => {
+      throw new Error('offline');
+    });
+    await expect(
+      fetchMyApplications(makeSession(), {
+        baseUrl: 'https://abc.supabase.co',
+        fetchImpl: rejecting as unknown as typeof fetch
+      })
+    ).rejects.toMatchObject({ status: 0, message: OFFICER_NETWORK_MESSAGE });
+  });
+});
+
+// ── 8) 관리자 전체 목록 · 승인/거절/해제 ─────────────────────────────────────
+
+describe('fetchAllApplicationsAdmin · decideApplicationAdmin — 관리자 전용', () => {
+  it('전체 목록 GET — 관리자 토큰 Bearer · select 필드 · limit 200', async () => {
+    const calls: Array<{ url: string; init: RequestInit }> = [];
+    const fetchImpl = vi.fn(async (url: string, init: RequestInit) => {
+      calls.push({ url: String(url), init });
+      return jsonResponse([rowFrom()]);
+    });
+    const list = await fetchAllApplicationsAdmin('admin-token', {
+      baseUrl: 'https://abc.supabase.co',
+      anonKey: 'anon-key',
+      fetchImpl: fetchImpl as unknown as typeof fetch
+    });
+    expect(list).toHaveLength(1);
+    expect(calls[0].url).toContain('/rest/v1/officer_applications?select=');
+    expect(calls[0].url).toContain('order=created_at.desc');
+    expect(calls[0].url).toContain('limit=200');
+    const headers = calls[0].init.headers as Record<string, string>;
+    expect(headers.Authorization).toBe('Bearer admin-token');
+    expect(headers.apikey).toBe('anon-key');
+  });
+
+  it('adminFetch(fetcher) 를 넘기면 그 함수로 path 를 호출한다 (구조 전역 fetch 미사용)', async () => {
+    const fetcher = vi.fn(async () => jsonResponse([rowFrom({ status: 'approved' })]));
+    const list = await fetchAllApplicationsAdmin('admin-token', { fetcher });
+    expect(list).toHaveLength(1);
+    expect(list[0].status).toBe('approved');
+    expect(fetcher).toHaveBeenCalledTimes(1);
+    const [path, init] = fetcher.mock.calls[0] as unknown as [string, RequestInit];
+    expect(String(path).startsWith('/rest/v1/officer_applications?select=')).toBe(true);
+    expect((init.headers as Record<string, string>).Accept).toBe('application/json');
+  });
+
+  it('401 · 403 · 500 · 배열 아님 → OfficerAuthError · 빈 토큰은 요청 0회', async () => {
+    await expect(fetchAllApplicationsAdmin('', {})).rejects.toMatchObject({ status: 401 });
+    const cases: Array<[number, string]> = [
+      [401, OFFICER_LOGIN_EXPIRED_MESSAGE],
+      [403, '관리자 권한이 없어요'],
+      [500, '권한 신청 목록을 불러오지 못했어요']
+    ];
+    for (const [status, msg] of cases) {
+      const fetchImpl = vi.fn(async () => jsonResponse({}, status));
+      await expect(
+        fetchAllApplicationsAdmin('admin-token', {
+          baseUrl: 'https://abc.supabase.co',
+          fetchImpl: fetchImpl as unknown as typeof fetch
+        })
+      ).rejects.toMatchObject({ status, message: expect.stringContaining(msg) });
+    }
+    const notArray = vi.fn(async () => jsonResponse({ message: 'nope' }));
+    await expect(
+      fetchAllApplicationsAdmin('admin-token', {
+        baseUrl: 'https://abc.supabase.co',
+        fetchImpl: notArray as unknown as typeof fetch
+      })
+    ).rejects.toBeInstanceOf(OfficerAuthError);
+  });
+
+  it('decideApplicationAdmin — PATCH id=eq.{id} · body { status, decided_at } · 허용 상태 3종', async () => {
+    expect(OFFICER_ADMIN_DECISIONS).toEqual(['approved', 'rejected', 'revoked']);
+    for (const next of OFFICER_ADMIN_DECISIONS) {
+      const calls: Array<{ url: string; init: RequestInit }> = [];
+      const fetchImpl = vi.fn(async (url: string, init: RequestInit) => {
+        calls.push({ url: String(url), init });
+        return jsonResponse([rowFrom({ id: 'aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee', status: next, decided_at: '2026-12-29T10:00:00.000Z' })]);
+      });
+      const res = await decideApplicationAdmin(
+        'admin-token',
+        'aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee',
+        next,
+        {
+          baseUrl: 'https://abc.supabase.co',
+          anonKey: 'anon-key',
+          fetchImpl: fetchImpl as unknown as typeof fetch,
+          now: Date.parse('2026-12-29T10:00:00.000Z')
+        }
+      );
+      expect(res.ok).toBe(true);
+      expect(res.application?.status).toBe(next);
+      expect(calls[0].url).toBe(
+        'https://abc.supabase.co/rest/v1/officer_applications?id=eq.aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee'
+      );
+      expect(calls[0].init.method).toBe('PATCH');
+      expect(JSON.parse(String(calls[0].init.body))).toEqual({
+        status: next,
+        decided_at: '2026-12-29T10:00:00.000Z'
+      });
+      expect((calls[0].init.headers as Record<string, string>).Authorization).toBe(
+        'Bearer admin-token'
+      );
+    }
+  });
+
+  it('decideApplicationAdmin — 잘못된 id · 허용 밖 상태(pending)는 요청 없이 거절 · adminFetch(fetcher) 사용', async () => {
+    const fetchImpl = vi.fn(async () => jsonResponse({}));
+    const badId = await decideApplicationAdmin('admin-token', 'bad id!', 'approved', {
+      fetchImpl: fetchImpl as unknown as typeof fetch
+    });
+    expect(badId.ok).toBe(false);
+    const badStatus = await decideApplicationAdmin(
+      'admin-token',
+      'aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee',
+      'pending' as unknown as 'approved',
+      { fetchImpl: fetchImpl as unknown as typeof fetch }
+    );
+    expect(badStatus.ok).toBe(false);
+    expect(fetchImpl).toHaveBeenCalledTimes(0);
+    expect(isOfficerAdminDecision('pending')).toBe(false);
+    expect(isOfficerAdminDecision('approved')).toBe(true);
+
+    const fetcher = vi.fn(async () => jsonResponse([rowFrom({ status: 'approved' })]));
+    const res = await decideApplicationAdmin(
+      'admin-token',
+      'aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee',
+      'approved',
+      { fetcher }
+    );
+    expect(res.ok).toBe(true);
+    expect(fetcher).toHaveBeenCalledTimes(1);
+    expect(String((fetcher.mock.calls[0] as unknown as [string])[0])).toBe(
+      '/rest/v1/officer_applications?id=eq.aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee'
+    );
+
+    // adminFetch 가 던진 401 AdminApiError 성질(status)은 그대로 전달
+    const throwing = vi.fn(async () => {
+      const err = new Error('로그인이 만료됐어요. 다시 로그인해 주세요.') as Error & { status: number };
+      err.status = 401;
+      throw err;
+    });
+    const errRes = await decideApplicationAdmin(
+      'admin-token',
+      'aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee',
+      'revoked',
+      { fetcher: throwing }
+    );
+    expect(errRes.ok).toBe(false);
+    expect(errRes.status).toBe(401);
+    expect(errRes.message).toBe('로그인이 만료됐어요. 다시 로그인해 주세요.');
+  });
+});
+
+// ── 9) 순수 헬퍼 — 상태 문구 · 정렬 · 팀 ID ────────────────────────────────
+
+describe('순수 헬퍼 — 직책/상태 문구 · 승인 배지 · 정렬 · 팀 ID', () => {
+  it('직책 3종(감독·단장·총무) · 상태 4종(대기·승인·반려·해제)', () => {
+    expect(OFFICER_ROLES).toEqual(['manager', 'president', 'secretary']);
+    expect(OFFICER_ROLE_LABELS).toEqual({ manager: '감독', president: '단장', secretary: '총무' });
+    expect(OFFICER_APPLICATION_STATUSES).toEqual(['pending', 'approved', 'rejected', 'revoked']);
+    expect(isOfficerRole('manager')).toBe(true);
+    expect(isOfficerRole('coach')).toBe(false);
+    expect(isOfficerApplicationStatus('approved')).toBe(true);
+    expect(isOfficerApplicationStatus('done')).toBe(false);
+    expect(OFFICER_STATUS_LABELS.pending).toBe('⏳ 승인 대기 중');
+    expect(OFFICER_STATUS_LABELS.approved).toBe('✅ 승인됨');
+    expect(OFFICER_STATUS_LABELS.rejected).toBe('❌ 반려됨');
+    expect(OFFICER_STATUS_LABELS.revoked).toBe('권한 해제됨');
+  });
+
+  it('officerStatusText — ⏳ 승인 대기 중 / ✅ {팀} {직책} 승인됨 / ❌ 반려됨 / 권한 해제됨', () => {
+    expect(officerStatusText(appFrom({ status: 'pending' }))).toBe('⏳ 승인 대기 중');
+    expect(officerStatusText(appFrom({ status: 'approved', teamName: 'WOLVES', role: 'manager' }))).toBe(
+      '✅ WOLVES 감독 승인됨'
+    );
+    expect(officerStatusText(appFrom({ status: 'approved', teamName: '원주다저스', role: 'secretary' }))).toBe(
+      '✅ 원주다저스 총무 승인됨'
+    );
+    expect(officerStatusText(appFrom({ status: 'rejected' }))).toBe('❌ 반려됨');
+    expect(officerStatusText(appFrom({ status: 'revoked' }))).toBe('권한 해제됨');
+    expect(officerStatusText(null)).toBe('');
+  });
+
+  it('officerBadgeText · findApprovedOfficer — 승인된 임원 `✅ {직책} · 권한 확인`', () => {
+    expect(officerBadgeText(appFrom({ status: 'approved', role: 'president' }))).toBe(
+      '✅ 단장 · 권한 확인'
+    );
+    expect(officerBadgeText(appFrom({ status: 'approved', role: 'secretary' }))).toBe(
+      '✅ 총무 · 권한 확인'
+    );
+    expect(officerBadgeText(appFrom({ status: 'pending' }))).toBe('');
+    expect(officerBadgeText(null)).toBe('');
+    const pending = appFrom({ id: 'p1', status: 'pending' });
+    const approved = appFrom({ id: 'a1', status: 'approved', decidedAt: '2026-12-29T10:00:00.000Z' });
+    expect(findApprovedOfficer([pending])).toBeNull();
+    expect(findApprovedOfficer([pending, approved])?.id).toBe('a1');
+    expect(findApprovedOfficer([])).toBeNull();
+    expect(findApprovedOfficer(null)).toBeNull();
+  });
+
+  it('sortApplicationsForAdmin — 대기 → 승인됨 → 반려 → 해제 (같은 상태는 최신순)', () => {
+    const apps = [
+      appFrom({ id: 'r1', status: 'revoked', createdAt: '2026-12-29T01:00:00.000Z' }),
+      appFrom({ id: 'p1', status: 'pending', createdAt: '2026-12-29T02:00:00.000Z' }),
+      appFrom({ id: 'a1', status: 'approved', createdAt: '2026-12-29T03:00:00.000Z' }),
+      appFrom({ id: 'p2', status: 'pending', createdAt: '2026-12-29T04:00:00.000Z' }),
+      appFrom({ id: 'j1', status: 'rejected', createdAt: '2026-12-29T05:00:00.000Z' })
+    ];
+    expect(sortApplicationsForAdmin(apps).map((a) => a.id)).toEqual(['p2', 'p1', 'a1', 'j1', 'r1']);
+    // 원본 불변
+    expect(apps.map((a) => a.id)).toEqual(['r1', 'p1', 'a1', 'p2', 'j1']);
+  });
+
+  it('formatAdminApplicationLine — 팀명 · 직책 · 이름 · 카카오 닉네임', () => {
+    const app = appFrom({ teamName: 'WOLVES', role: 'manager', applicantName: '원영식', kakaoNickname: '야구팬' });
+    expect(formatAdminApplicationLine(app)).toBe('WOLVES · 감독 · 원영식 · 야구팬');
+    expect(formatAdminApplicationLine({ ...app, kakaoNickname: '' })).toBe(
+      'WOLVES · 감독 · 원영식 · 카카오 닉네임 없음'
+    );
+  });
+
+  it('normalizeOfficerApplication — 깨진 값 null · status 없으면 pending · official_match boolean', () => {
+    expect(normalizeOfficerApplication(null)).toBeNull();
+    expect(normalizeOfficerApplication({ role: 'manager' })).toBeNull();
+    expect(normalizeOfficerApplication({ id: 'x', role: 'coach' })).toBeNull();
+    const app = normalizeOfficerApplication(rowFrom({ status: undefined, official_match: true }));
+    expect(app?.status).toBe('pending');
+    expect(app?.officialMatch).toBe(true);
+    expect(app?.decidedAt).toBe('');
+  });
+
+  it('resolveOfficerTeamId — 명시 clubId 우선 · 매니페스트 nameIndex · 모호/없음은 정규화 팀명', () => {
+    const manifest = normalizeEmblemManifest({
+      clubs: {
+        '3085': { name: 'WOLVES', names: ['WOLVES'], src: '/emblems/3085.webp' },
+        '39876': { name: '노블레스', names: ['노블레스'], src: '/emblems/39876.webp' }
+      },
+      nameIndex: { wolves: '3085', 노블레스: '39876' },
+      ambiguousNames: { 원야회: ['1', '2'] }
+    });
+    expect(resolveOfficerTeamId('WOLVES', manifest)).toBe('3085');
+    expect(resolveOfficerTeamId('wolves', manifest)).toBe('3085');
+    expect(resolveOfficerTeamId('노블레스', manifest)).toBe('39876');
+    expect(resolveOfficerTeamId('WOLVES', manifest, '9999')).toBe('9999');
+    expect(resolveOfficerTeamId('원야회', manifest)).toBe('원야회');
+    expect(resolveOfficerTeamId('없는팀', manifest)).toBe('없는팀');
+    expect(resolveOfficerTeamId('', manifest)).toBe('');
+  });
+
+  it('parseApplyParam — ?apply=officer 만 officer · 다른 값/없음 null · 쿼리 앞 ? 유무 허용', () => {
+    expect(OFFICER_APPLY_QUERY_KEY).toBe('apply');
+    expect(OFFICER_APPLY_QUERY_VALUE).toBe('officer');
+    expect(parseApplyParam('?apply=officer')).toBe('officer');
+    expect(parseApplyParam('apply=officer&view=team')).toBe('officer');
+    expect(parseApplyParam('?view=team&apply=OFFICER')).toBe('officer');
+    expect(parseApplyParam('?apply=officer#access_token=A')).toBe('officer');
+    expect(parseApplyParam('?apply=other')).toBeNull();
+    expect(parseApplyParam('?apply=')).toBeNull();
+    expect(parseApplyParam('')).toBeNull();
+    expect(parseApplyParam(null)).toBeNull();
+  });
+});
+
+// ── 10) UI 문구 가드 — 외국어·개발 용어 0 ────────────────────────────────────
+
+describe('UI 문구 가드 — 쉬운 우리말만 (외국어·개발 용어 0)', () => {
+  it('화면에 보이는 문구 상수에 영문/개발 용어가 없다', () => {
+    const visible = [
+      OFFICER_APPLY_TITLE,
+      OFFICER_APPLY_GUIDE,
+      OFFICER_APPLY_LOGIN_NOTE,
+      OFFICER_KAKAO_LOGIN_LABEL,
+      OFFICER_APPLY_SUBMIT_LABEL,
+      OFFICER_OPEN_LINEUP_LABEL,
+      OFFICER_OPEN_LINEUP_NOTE,
+      OFFICER_LOGOUT_LABEL,
+      OFFICER_HOME_QUIET_LINK,
+      OFFICER_MODAL_LINK,
+      OFFICER_ADMIN_SECTION_TITLE,
+      OFFICER_ADMIN_EMPTY,
+      OFFICER_DUPLICATE_MESSAGE,
+      OFFICER_INVALID_INPUT_MESSAGE,
+      OFFICER_LOGIN_EXPIRED_MESSAGE,
+      OFFICER_NETWORK_MESSAGE,
+      OFFICER_SUBMIT_ERROR_MESSAGE,
+      ...Object.values(OFFICER_ROLE_LABELS),
+      ...Object.values(OFFICER_STATUS_LABELS)
+    ];
+    for (const text of visible) {
+      expect(text).not.toMatch(/[A-Za-z]/);
+      expect(text).not.toMatch(/oauth|supabase|token|api|json|fetch|error|login/i);
+    }
+    expect(OFFICER_APPLY_TITLE).toBe('감독·단장·총무 권한 신청');
+    expect(OFFICER_KAKAO_LOGIN_LABEL).toBe('카카오로 시작하기');
+    expect(OFFICER_HOME_QUIET_LINK).toBe('혹시 감독·총무·단장님이신가요? 권한 신청 →');
+    expect(OFFICER_MODAL_LINK).toBe('감독·단장·총무 권한 신청 →');
+    expect(OFFICER_ADMIN_SECTION_TITLE).toBe('운영진 권한 신청 관리');
+    expect(OFFICER_ADMIN_EMPTY).toBe('아직 들어온 권한 신청이 없어요.');
+    expect(OFFICER_OPEN_LINEUP_LABEL).toBe('오더지 작성 열기');
+    expect(OFFICER_APPLY_SUBMIT_LABEL).toBe('신청하기');
+    expect(OFFICER_LOGOUT_LABEL).toBe('로그아웃');
+  });
+});
+
+// ── 11) OfficerApplyModal — 미로그인 SSR · 큰 글씨 · ?apply=officer ──────────
+
+describe('OfficerApplyModal — 감독·단장·총무 권한 신청 모달', () => {
+  const TEAMS = [
+    { name: 'WOLVES', league: '북원', players: [] },
+    { name: '원주다저스', league: '영서', players: [] }
+  ];
+
+  it('open=false 면 아무것도 렌더하지 않는다', () => {
+    expect(
+      renderToStaticMarkup(
+        createElement(OfficerApplyModal, { open: false, teams: TEAMS, onClose: () => {} })
+      )
+    ).toBe('');
+  });
+
+  it('미로그인 — 제목 `감독·단장·총무 권한 신청` · 안내 1줄 · 노란 카카오 버튼(provider=kakao · #FEE500 · #191919 · min-h-[54px])', () => {
+    const html = renderToStaticMarkup(
+      createElement(OfficerApplyModal, { open: true, teams: TEAMS, onClose: () => {} })
+    );
+    expect(html).toContain('data-testid="officer-apply-modal"');
+    expect(html).toContain('감독·단장·총무 권한 신청');
+    expect(html).toContain(OFFICER_APPLY_GUIDE);
+    expect(html).toContain('data-testid="officer-kakao-login"');
+    expect(html).toContain('카카오로 시작하기');
+    expect(html).toContain('provider=kakao');
+    expect(html).toContain('apply%3Dofficer');
+    expect(html).toContain('bg-[#FEE500]');
+    expect(html).toContain('text-[#191919]');
+    expect(html).toContain('min-h-[54px]');
+    // 미로그인 화면에는 신청 폼·로그아웃·상태 목록이 없다
+    expect(html).not.toContain('data-testid="officer-apply-form"');
+    expect(html).not.toContain('data-testid="officer-logout"');
+    expect(html).not.toContain('오더지 작성 열기');
+  });
+
+  it('큰 글씨 모달 — createPortal(document.body) · z-[130] · 22px 제목 · 44px 닫기 · 안내 1줄', () => {
+    const comp = readFileSync('src/features/wonju/components/OfficerApplyModal.tsx', 'utf8');
+    expect(comp).toContain('createPortal(content, document.body)');
+    expect(comp).toContain('z-[130]');
+    expect(comp).toContain('text-[22px]');
+    expect(comp).toContain('h-11 w-11');
+    expect(comp).toContain('if (!open) return null;');
+    expect(comp).toContain('OFFICER_APPLY_GUIDE');
+    expect(comp).toContain('data-testid="officer-apply-close"');
+    expect(comp).toContain('data-testid="officer-apply-note"');
+  });
+
+  it('로그인 화면 소스 가드 — 내 신청 상태 4종 · 오더지 작성 열기 · 팀 드롭다운 · 직책 3버튼 · 내 이름 · 신청하기 · 로그아웃', () => {
+    const comp = readFileSync('src/features/wonju/components/OfficerApplyModal.tsx', 'utf8');
+    expect(comp).toContain('officer-login-line');
+    expect(comp).toContain('officer-logout');
+    expect(comp).toContain('officerStatusText(app)');
+    expect(comp).toContain('officer-my-apps');
+    expect(comp).toContain('officerBadgeText(approved)');
+    expect(comp).toContain('data-testid="officer-open-lineup"');
+    expect(comp).toContain('OFFICER_OPEN_LINEUP_LABEL');
+    expect(comp).toContain('OFFICER_OPEN_LINEUP_NOTE');
+    expect(comp).toContain('data-testid="officer-apply-form"');
+    expect(comp).toContain('data-testid="officer-team-select"');
+    expect(comp).toContain('OFFICER_ROLES.map');
+    expect(comp).toContain('data-testid={`officer-role-${r}`}');
+    expect(comp).toContain('data-testid="officer-name-input"');
+    expect(comp).toContain('data-testid="officer-submit"');
+    expect(comp).toContain('min-h-[58px]');
+    expect(comp).toContain('submitOfficerApplication(');
+    expect(comp).toContain('fetchMyApplications(');
+    expect(comp).toContain('resolveOfficerTeamId(');
+    expect(comp).toContain('clearKakaoSession()');
+    // 비밀값·하드코딩 0
+    expect(comp).not.toContain('hopedad');
+    expect(comp).not.toContain('service_role');
+  });
+
+  it('진입점 소스 가드 — 홈 ★ 내 팀 하단 1줄 링크 · 골드 배지 · 내 팀 모달 하단 링크 · App 연결', () => {
+    const home = readFileSync('src/features/wonju/components/MyTeamsHomeSection.tsx', 'utf8');
+    expect(home).toContain('OFFICER_HOME_QUIET_LINK');
+    expect(home).toContain('my-teams-officer-apply-link');
+    expect(home).toContain('my-teams-officer-badge');
+    expect(home).toContain('officerBadgeText(officer.approved)');
+    expect(home).toContain('useOfficerState()');
+    expect(home).toContain('onOpenOfficerApply');
+
+    const modal = readFileSync('src/features/wonju/components/MyTeamsModal.tsx', 'utf8');
+    expect(modal).toContain('OFFICER_MODAL_LINK');
+    expect(modal).toContain('my-teams-officer-apply-link');
+    expect(modal).toContain('onOpenOfficerApply');
+    expect(modal.indexOf('my-teams-officer-apply-link')).toBeGreaterThan(
+      modal.indexOf('data-testid="my-teams-save"')
+    );
+
+    const lb = readFileSync('src/features/wonju/components/LeaderboardView.tsx', 'utf8');
+    expect(lb).toContain('onOpenOfficerApply?: () => void;');
+    expect(lb).toContain('onOpenOfficerApply={onOpenOfficerApply}');
+
+    const app = readFileSync('src/wonju.tsx', 'utf8');
+    expect(app).toContain("import OfficerApplyModal from './features/wonju/components/OfficerApplyModal';");
+    expect(app).toContain('parseApplyParam(window.location.search)');
+    expect(app).toContain('writeQueryParam(\'apply\', null)');
+    expect(app).toContain('consumeKakaoCallback(INITIAL_AUTH_HASH)');
+    expect(app).toContain('isAuthCallbackHash(INITIAL_AUTH_HASH)');
+    expect(app).toContain('<OfficerApplyModal');
+    expect(app).toContain('teams={feedbackRosters}');
+    expect(app).toContain('onOpenOfficerApply={openOfficerApply}');
+    // ?apply=officer 로 자동 오픈 · 닫으면 ?apply= 정리
+    expect(app).toContain("useState<boolean>(() =>");
+    // ?join= 초대 링크와 같은 방식으로 URL 에서 정리
+    const url = readFileSync('src/features/wonju/urlParams.ts', 'utf8');
+    expect(url).toContain("'apply'");
+    expect(url).toContain('APP_QUERY_KEYS');
+  });
+});
+
+// ── 12) 관리자 승인 UI(FeedbackModal) 소스 가드 ─────────────────────────────
+
+describe('관리자 승인 UI — FeedbackModal 오더지(테스트) 탭 상단 `운영진 권한 신청 관리`', () => {
+  const src = readFileSync('src/features/wonju/components/FeedbackModal.tsx', 'utf8');
+
+  it('운영진 권한 신청 관리 섹션 — 제목 · 빈 목록 1줄 · 승인/거절/권한 해제 원탭 버튼', () => {
+    expect(src).toContain('OFFICER_ADMIN_SECTION_TITLE');
+    expect(src).toContain('data-testid="admin-officer-applications"');
+    expect(src).toContain('OFFICER_ADMIN_EMPTY');
+    expect(src).toContain('admin-officer-list');
+    expect(src).toContain('admin-officer-item-');
+    expect(src).toContain('admin-officer-approve-');
+    expect(src).toContain('admin-officer-reject-');
+    expect(src).toContain('admin-officer-revoke-');
+    expect(src).toContain('OFFICER_ADMIN_APPROVE_LABEL');
+    expect(src).toContain('OFFICER_ADMIN_REJECT_LABEL');
+    expect(src).toContain('OFFICER_ADMIN_REVOKE_LABEL');
+    expect(src).toContain('formatAdminApplicationLine(app)');
+    expect(src).toContain('OFFICER_STATUS_LABELS[app.status]');
+    expect(src).toContain('sortApplicationsForAdmin(officerApps)');
+  });
+
+  it('관리자 로그인(session) + 오더지(테스트) 탭에서만 불러온다 — adminFetch 사용 · 실DB 연동', () => {
+    expect(src).toContain('fetchAllApplicationsAdmin(token, {');
+    expect(src).toContain('decideApplicationAdmin(token, id, nextStatus, {');
+    expect(src).toContain('fetcher: adminFetch');
+    expect(src).toContain('adminTab !== "lineup"');
+    expect(src).toContain('!session');
+    // 섹션은 오더지 탭의 관리자 세션 블록(adminTab === "lineup" && session) 안, AdminLineupTestTab 보다 위
+    const lineupBlockAt = src.indexOf('{adminTab === "lineup" && session && (');
+    const sectionAt = src.indexOf('data-testid="admin-officer-applications"');
+    const lineupTabAt = src.indexOf('<AdminLineupTestTab rosters={rosters} isAdmin={Boolean(session)}');
+    expect(lineupBlockAt).toBeGreaterThan(-1);
+    expect(sectionAt).toBeGreaterThan(lineupBlockAt);
+    expect(lineupTabAt).toBeGreaterThan(sectionAt);
+    // 승인 → approved · 거절 → rejected · 권한 해제 → revoked
+    expect(src).toContain('decideOfficerApplication(app.id, "approved")');
+    expect(src).toContain('decideOfficerApplication(app.id, "rejected")');
+    expect(src).toContain('decideOfficerApplication(app.id, "revoked")');
+  });
+});

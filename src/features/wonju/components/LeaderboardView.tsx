@@ -127,6 +127,8 @@ export type LeaderboardViewProps = {
   onOpenMyTeam?: (team: string) => void;
   /** ★ 내 팀 선택 모달 열기 (홈 카드의 변경 · 알림 안내) */
   onOpenMyTeams?: () => void;
+  /** 감독·단장·총무 권한 신청 모달 열기 (★ 내 팀 카드 맨 아래 1줄 링크 · 승인 임원 골드 배지) */
+  onOpenOfficerApply?: () => void;
   /** 데이터 기준일(meta.json lastUpdated) */
   basisDate?: string | null;
 };
@@ -308,6 +310,7 @@ function LeaderboardView({
   onOpenSchedule,
   onOpenMyTeam,
   onOpenMyTeams,
+  onOpenOfficerApply,
   basisDate
 }: LeaderboardViewProps) {
   // TOP 4 카드 리그 — 하단 필터바 리그(leagueFilter: 북원리그/영서리그)와 하나의 상태를 공유한다.
@@ -720,7 +723,11 @@ function LeaderboardView({
           <>
             {/* ★ 내 팀 — 선택한 사용자에게만 홈 최상단 요약 카드(0팀이면 null → 라이브 홈 UI 100% 유지) */}
             {onOpenMyTeam && onOpenMyTeams && (
-              <MyTeamsHomeSection onOpenTeam={onOpenMyTeam} onOpenModal={onOpenMyTeams} />
+              <MyTeamsHomeSection
+                onOpenTeam={onOpenMyTeam}
+                onOpenModal={onOpenMyTeams}
+                onOpenOfficerApply={onOpenOfficerApply}
+              />
             )}
 
             {/* 📅 2027 경기일정 — 모바일 전용 1줄 진입 카드 (PC(sm+)는 상단 메뉴의 '일정' 버튼으로만 — 중복 제거) */}

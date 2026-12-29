@@ -37,6 +37,22 @@ import { loadTeamRankingsOfficial } from "../math/mathData";
 import { BaseballSpinner } from "./BaseballSpinner";
 import AdminLineupTestTab from "./AdminLineupTestTab";
 import type { RosterTeam } from "../adminLineup";
+import {
+  OFFICER_ADMIN_APPROVE_LABEL,
+  OFFICER_ADMIN_EMPTY,
+  OFFICER_ADMIN_REFRESH_LABEL,
+  OFFICER_ADMIN_REJECT_LABEL,
+  OFFICER_ADMIN_REVOKE_LABEL,
+  OFFICER_ADMIN_SECTION_TITLE,
+  OFFICER_STATUS_LABELS,
+  OfficerAuthError,
+  decideApplicationAdmin,
+  fetchAllApplicationsAdmin,
+  formatAdminApplicationLine,
+  sortApplicationsForAdmin,
+  type OfficerAdminDecision,
+  type OfficerApplication,
+} from "../officerAuth";
 
 // ============================================================================
 // 「기록 정정·의견 보내기」 — 익명 · 비공개 제보함 (Supabase REST INSERT 전용)
@@ -460,6 +476,17 @@ export default function FeedbackModal({ open, onClose, rosters }: FeedbackModalP
   const [pushCountsLoaded, setPushCountsLoaded] = useState(false);
   const [pushCountsLoading, setPushCountsLoading] = useState(false);
 
+  // ── 관리자 전용: 운영진 권한 신청 관리(officer_applications 실DB) ──
+  const [officerApps, setOfficerApps] = useState<OfficerApplication[] | null>(
+    null,
+  );
+  const [officerAppsLoaded, setOfficerAppsLoaded] = useState(false);
+  const [officerAppsLoading, setOfficerAppsLoading] = useState(false);
+  const [officerAppsError, setOfficerAppsError] = useState<string | null>(
+    null,
+  );
+  const [officerBusyId, setOfficerBusyId] = useState<string | null>(null);
+
   const trimmed = message.trim();
   const length = message.length;
   const tooShort = trimmed.length < MIN_MESSAGE;
@@ -629,6 +656,11 @@ export default function FeedbackModal({ open, onClose, rosters }: FeedbackModalP
     setPushCounts(null);
     setPushCountsLoaded(false);
     setPushCountsLoading(false);
+    setOfficerApps(null);
+    setOfficerAppsLoaded(false);
+    setOfficerAppsLoading(false);
+    setOfficerAppsError(null);
+    setOfficerBusyId(null);
   }, []);
 
   // 액세스 토큰을 돌려준다. 만료가 가까우면 refresh_token 으로 한 번 미리 갱신한다.
@@ -775,6 +807,125 @@ export default function FeedbackModal({ open, onClose, rosters }: FeedbackModalP
     pushCountsLoading,
     loadPushCounts,
   ]);
+
+  // ── 운영진 권한 신청 관리(관리자 전용 · 오더지(테스트) 탭 상단) ──
+  //   · 관리자 세션이 있을 때만 불러온다 · adminFetch(토큰 자동 갱신 포함)를 그대로 넘긴다.
+  const loadOfficerApplications = useCallback(async () => {
+    if (!sessionRef.current) return;
+    setOfficerAppsLoading(true);
+    setOfficerAppsError(null);
+    try {
+      const token = await getFreshAccessToken();
+      if (!token) return;
+      const list = await fetchAllApplicationsAdmin(token, {
+        fetcher: adminFetch,
+      });
+      if (!sessionRef.current) return;
+      setOfficerApps(list);
+    } catch (err) {
+      const status =
+        err instanceof AdminApiError || err instanceof OfficerAuthError
+          ? err.status
+          : 0;
+      if (status === 401) {
+        setOfficerApps(null);
+        setOfficerAppsLoaded(false);
+        setLoginError(null);
+        setLoginNotice(err instanceof Error ? err.message : "로그인이 만료됐어요. 다시 로그인해 주세요.");
+        setPane("login");
+        return;
+      }
+      setOfficerApps(null);
+      setOfficerAppsError(
+        err instanceof Error && err.message
+          ? err.message
+          : "권한 신청 목록을 불러오지 못했어요. 잠시 후 다시 시도해 주세요.",
+      );
+    } finally {
+      setOfficerAppsLoading(false);
+      setOfficerAppsLoaded(true);
+    }
+  }, [adminFetch, getFreshAccessToken]);
+
+  // 관리자 오더지(테스트) 탭을 열면 한 번 불러온다(관리자 세션에서만).
+  useEffect(() => {
+    if (!open || pane !== "list" || !session || adminTab !== "lineup") {
+      return;
+    }
+    if (officerAppsLoading || officerAppsLoaded) return;
+    void loadOfficerApplications();
+  }, [
+    open,
+    pane,
+    session,
+    adminTab,
+    officerAppsLoaded,
+    officerAppsLoading,
+    loadOfficerApplications,
+  ]);
+
+  // 승인 · 거절 · 권한 해제 — 원탭으로 PATCH 후 목록을 바로 갱신한다.
+  const decideOfficerApplication = useCallback(
+    async (id: string, nextStatus: OfficerAdminDecision) => {
+      if (officerBusyId || !sessionRef.current) return;
+      setOfficerBusyId(id);
+      setOfficerAppsError(null);
+      try {
+        const token = await getFreshAccessToken();
+        if (!token) return;
+        const res = await decideApplicationAdmin(token, id, nextStatus, {
+          fetcher: adminFetch,
+        });
+        if (!sessionRef.current) return;
+        if (!res.ok) {
+          if (res.status === 401) {
+            setOfficerApps(null);
+            setOfficerAppsLoaded(false);
+            setLoginError(null);
+            setLoginNotice(res.message);
+            setPane("login");
+            return;
+          }
+          setOfficerAppsError(res.message);
+          return;
+        }
+        setOfficerApps((prev) =>
+          prev
+            ? prev.map((a) =>
+                a.id === id
+                  ? res.application ?? {
+                      ...a,
+                      status: nextStatus,
+                      decidedAt: new Date().toISOString(),
+                    }
+                  : a,
+              )
+            : prev,
+        );
+      } catch (err) {
+        const status =
+          err instanceof AdminApiError || err instanceof OfficerAuthError
+            ? err.status
+            : 0;
+        if (status === 401) {
+          setOfficerApps(null);
+          setOfficerAppsLoaded(false);
+          setLoginError(null);
+          setLoginNotice(err instanceof Error ? err.message : "로그인이 만료됐어요. 다시 로그인해 주세요.");
+          setPane("login");
+          return;
+        }
+        setOfficerAppsError(
+          err instanceof Error && err.message
+            ? err.message
+            : "변경하지 못했어요. 잠시 후 다시 시도해 주세요.",
+        );
+      } finally {
+        setOfficerBusyId(null);
+      }
+    },
+    [adminFetch, getFreshAccessToken, officerBusyId],
+  );
 
   const changeAnalyticsDays = (days: AnalyticsRangeDays) => {
     if (analyticsDays === days) return;
@@ -1780,6 +1931,144 @@ export default function FeedbackModal({ open, onClose, rosters }: FeedbackModalP
                         ← 제보 작성
                       </button>
                     </div>
+
+                    {/* ── 운영진 권한 신청 관리 (관리자 전용 · officer_applications 실DB) ── */}
+                    <section
+                      data-testid="admin-officer-applications"
+                      aria-label={OFFICER_ADMIN_SECTION_TITLE}
+                      className="space-y-2 rounded-xl border border-brand/50 bg-card-2 p-3"
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <h3 className="flex min-w-0 items-center gap-1.5 truncate text-[13px] font-black text-white">
+                          <ShieldCheck className="h-3.5 w-3.5 shrink-0 text-brand-soft" />
+                          <span className="truncate">{OFFICER_ADMIN_SECTION_TITLE}</span>
+                        </h3>
+                        <button
+                          type="button"
+                          onClick={() => void loadOfficerApplications()}
+                          disabled={officerAppsLoading}
+                          data-testid="admin-officer-refresh"
+                          className="inline-flex h-8 shrink-0 items-center gap-1 rounded-lg border border-line bg-card px-2 text-[12px] font-bold text-ink-2 hover:text-white disabled:opacity-50"
+                        >
+                          <RefreshCw
+                            className={`h-3 w-3 ${officerAppsLoading ? "animate-spin" : ""}`}
+                          />
+                          {OFFICER_ADMIN_REFRESH_LABEL}
+                        </button>
+                      </div>
+
+                      {officerAppsLoading && !officerApps && (
+                        <p className="inline-flex items-center gap-1.5 text-[12px] text-ink-3">
+                          <BaseballSpinner size={14} />
+                          권한 신청 불러오는 중...
+                        </p>
+                      )}
+
+                      {officerAppsError && (
+                        <div
+                          role="alert"
+                          data-testid="admin-officer-error"
+                          className="space-y-1.5 rounded-lg border border-rose-400/30 bg-rose-500/10 px-3 py-2"
+                        >
+                          <p className="text-[12px] leading-relaxed font-bold text-rose-200">
+                            {officerAppsError}
+                          </p>
+                          <button
+                            type="button"
+                            onClick={() => void loadOfficerApplications()}
+                            disabled={officerAppsLoading}
+                            className="h-8 rounded-lg border border-line bg-card-2 px-3 text-[12px] font-bold text-ink-2 hover:text-white disabled:opacity-50"
+                          >
+                            다시 시도
+                          </button>
+                        </div>
+                      )}
+
+                      {officerApps && officerApps.length === 0 && (
+                        <p data-testid="admin-officer-empty" className="text-[12px] text-ink-3">
+                          {OFFICER_ADMIN_EMPTY}
+                        </p>
+                      )}
+
+                      {officerApps && officerApps.length > 0 && (
+                        <ul data-testid="admin-officer-list" className="space-y-2">
+                          {sortApplicationsForAdmin(officerApps).map((app) => {
+                            const busy = officerBusyId !== null;
+                            return (
+                              <li
+                                key={app.id}
+                                data-testid={`admin-officer-item-${app.id}`}
+                                data-status={app.status}
+                                className="space-y-1.5 rounded-lg border border-line bg-card px-2.5 py-2"
+                              >
+                                <div className="flex items-start justify-between gap-2">
+                                  <p
+                                    data-testid={`admin-officer-line-${app.id}`}
+                                    className="min-w-0 flex-1 text-[12.5px] leading-snug font-black break-words text-white"
+                                  >
+                                    {formatAdminApplicationLine(app)}
+                                  </p>
+                                  <span
+                                    data-testid={`admin-officer-status-${app.id}`}
+                                    className={`inline-flex shrink-0 items-center rounded-md border px-1.5 py-0.5 text-[11px] font-bold whitespace-nowrap ${
+                                      app.status === "pending"
+                                        ? "border-amber-400/40 bg-amber-400/10 text-amber-200"
+                                        : app.status === "approved"
+                                          ? "border-emerald-400/40 bg-emerald-400/10 text-emerald-200"
+                                          : app.status === "rejected"
+                                            ? "border-rose-400/40 bg-rose-500/10 text-rose-200"
+                                            : "border-line bg-card-2 text-ink-2"
+                                    }`}
+                                  >
+                                    {OFFICER_STATUS_LABELS[app.status]}
+                                  </span>
+                                </div>
+                                {app.status === "pending" && (
+                                  <div className="flex items-center gap-1.5">
+                                    <button
+                                      type="button"
+                                      data-testid={`admin-officer-approve-${app.id}`}
+                                      onClick={() =>
+                                        void decideOfficerApplication(app.id, "approved")
+                                      }
+                                      disabled={busy}
+                                      className="h-9 flex-1 rounded-lg bg-emerald-600/85 text-[12.5px] font-black text-white transition-[filter] hover:brightness-110 disabled:opacity-50 active:scale-[0.98] motion-reduce:active:scale-100"
+                                    >
+                                      {OFFICER_ADMIN_APPROVE_LABEL}
+                                    </button>
+                                    <button
+                                      type="button"
+                                      data-testid={`admin-officer-reject-${app.id}`}
+                                      onClick={() =>
+                                        void decideOfficerApplication(app.id, "rejected")
+                                      }
+                                      disabled={busy}
+                                      className="h-9 flex-1 rounded-lg border border-rose-400/50 bg-rose-500/10 text-[12.5px] font-black text-rose-200 disabled:opacity-50 active:scale-[0.98] motion-reduce:active:scale-100"
+                                    >
+                                      {OFFICER_ADMIN_REJECT_LABEL}
+                                    </button>
+                                  </div>
+                                )}
+                                {app.status === "approved" && (
+                                  <button
+                                    type="button"
+                                    data-testid={`admin-officer-revoke-${app.id}`}
+                                    onClick={() =>
+                                      void decideOfficerApplication(app.id, "revoked")
+                                    }
+                                    disabled={busy}
+                                    className="h-9 w-full rounded-lg border border-line bg-card-2 text-[12.5px] font-bold text-ink-2 transition-colors hover:text-white disabled:opacity-50 active:scale-[0.98] motion-reduce:active:scale-100"
+                                  >
+                                    {OFFICER_ADMIN_REVOKE_LABEL}
+                                  </button>
+                                )}
+                              </li>
+                            );
+                          })}
+                        </ul>
+                      )}
+                    </section>
+
                     <AdminLineupTestTab rosters={rosters} isAdmin={Boolean(session)} onSendTest={sendLineupTest} />
                   </div>
                 )}

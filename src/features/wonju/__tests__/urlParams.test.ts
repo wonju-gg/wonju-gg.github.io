@@ -12,8 +12,8 @@ import {
 
 describe('urlParams — URL 쿼리 검증 · 정규화 계약', () => {
   describe('APP_QUERY_KEYS · isKnownQueryKey', () => {
-    it('앱이 인식하는 29개 키를 모두 포함한다 (초대 링크 join 추가 · 하늘 미리보기 sky·rain · 팀 7이닝 타순 ttab 제거)', () => {
-      expect(APP_QUERY_KEYS).toHaveLength(29);
+    it('앱이 인식하는 30개 키를 모두 포함한다 (초대 링크 join · 권한 신청 apply 추가 · 하늘 미리보기 sky·rain · 팀 7이닝 타순 ttab 제거)', () => {
+      expect(APP_QUERY_KEYS).toHaveLength(30);
       for (const key of [
         'view',
         'player',
@@ -43,12 +43,15 @@ describe('urlParams — URL 쿼리 검증 · 정규화 계약', () => {
         'gmode',
         'gyear',
         'gview',
-        'join'
+        'join',
+        'apply'
       ]) {
         expect(isKnownQueryKey(key)).toBe(true);
       }
       // 감독 전용 초대 링크 키 — 페이지 상태 스냅샷이 정리하지 않고 그대로 남긴다 (닫을 때 MemberJoinModal 이 직접 제거)
       expect(isKnownQueryKey('join')).toBe(true);
+      // 권한 신청 키 — ?apply=officer 를 페이지 상태 스냅샷이 정리하지 않고 유지한다 (닫을 때 App 이 직접 제거)
+      expect(isKnownQueryKey('apply')).toBe(true);
       // 삭제된 7이닝 타순 서브탭 키는 더 이상 앱이 인식하지 않는다 → URL 에서 조용히 제거
       expect(isKnownQueryKey('ttab')).toBe(false);
       // 예전 하늘 미리보기 키는 더 이상 앱이 인식하지 않는다 → URL 에서 조용히 제거

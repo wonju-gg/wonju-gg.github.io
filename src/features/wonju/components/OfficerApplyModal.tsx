@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Check, LogOut, ShieldCheck, X } from 'lucide-react';
+import { TeamEmblem } from './ScheduleGameCard';
 import {
   OFFICER_APPLY_FORM_TITLE,
   OFFICER_APPLY_GUIDE,
@@ -47,13 +48,28 @@ import { useDialogA11y } from './Shared';
 //     (#FEE500 · 글자 #191919 · min-h-[54px]) → Supabase 카카오 OAuth 로 이동.
 //   · 로그인 완료: 내 신청 상태 목록(⏳ 승인 대기 중 / ✅ {팀} {직책} 승인됨 /
 //     ❌ 반려됨 / 권한 해제됨) + 승인된 임원이면 `오더지 작성 열기` 안내 버튼 +
-//     신규 신청 폼(팀 드롭다운 · 감독/단장/총무 3버튼 · 내 이름 · `신청하기`) + `로그아웃`.
+//     신규 신청 폼(커스텀 팀 선택 · 감독/단장/총무 3버튼 · 내 이름 · `신청하기`) + `로그아웃`.
+//   · 2026-12-29: 구식 흰색 네이티브 select 박스 제거 → 럭셔리 다크 네이비
+//     `북원 | 영서` 2탭 + 팀 로고(TeamEmblem) 커스텀 바텀시트(createPortal · z-[140]).
+//     안드로이드 기본 라디오 창 대신 다크 UI 그대로, 탭 한 번 = 선택 즉시 반영 & 시트 자동 닫힘.
 //   · URL ?apply=officer 로 진입하면 App(wonju.tsx)이 이 모달을 자동으로 연다.
 //     닫으면 App 이 ?apply= 를 주소에서 정리한다.
 //   · 로그인 토큰(wgg_kakao_session_v1)은 이 기기 localStorage 에만 보관한다.
 // ============================================================================
 
 export const OFFICER_APPLY_TRUST_NOTE = '신청은 관리자가 확인한 뒤 승인해요';
+
+type OfficerLeagueTab = '북원' | '영서';
+const OFFICER_LEAGUE_TABS: OfficerLeagueTab[] = ['북원', '영서'];
+const OFFICER_LEAGUE_TAB_TESTID: Record<OfficerLeagueTab, string> = {
+  북원: 'bukwon',
+  영서: 'yeongseo'
+};
+
+/** 팀의 리그 표기 — '영서'만 영서, 나머지(빈 값 포함)는 북원으로 본다 */
+function leagueOfTeam(team: { league?: string } | null | undefined): OfficerLeagueTab {
+  return team?.league === '영서' ? '영서' : '북원';
+}
 
 export type OfficerApplyModalProps = {
   /** 열림 여부 */
@@ -73,6 +89,10 @@ export default function OfficerApplyModal({ open, teams, onClose }: OfficerApply
   const [appsError, setAppsError] = useState<string | null>(null);
 
   const [teamName, setTeamName] = useState('');
+  const [pickerOpen, setPickerOpen] = useState(false);
+  const [leagueTab, setLeagueTab] = useState<OfficerLeagueTab>('북원');
+  const pickerTriggerRef = useRef<HTMLButtonElement | null>(null);
+  const pickerPanelRef = useRef<HTMLDivElement | null>(null);
   const [role, setRole] = useState<OfficerRole | ''>('');
   const [applicantName, setApplicantName] = useState('');
   const [submitting, setSubmitting] = useState(false);
@@ -87,19 +107,25 @@ export default function OfficerApplyModal({ open, teams, onClose }: OfficerApply
     () => sortTeamsForSelect(Array.isArray(teams) ? teams : []),
     [teams]
   );
-  const teamGroups = useMemo(() => {
-    const groups: { league: string; teams: RosterTeam[] }[] = [];
+  // `북원 | 영서` 2탭 — 원칙적으로 리그 분리(원야회 북원 · 원야회S 영서처럼 이름이 달라도 정확히 구분).
+  // 리그 표기가 비어 있는 팀은 어느 탭에서도 찾을 수 있게 양쪽에 둔다.
+  const leagueTeams = useMemo(() => {
+    const buckets: Record<OfficerLeagueTab, RosterTeam[]> = { 북원: [], 영서: [] };
     for (const team of sortedTeams) {
-      const label = team.league || '';
-      let g = groups.find((x) => x.league === label);
-      if (!g) {
-        g = { league: label, teams: [] };
-        groups.push(g);
+      if (!team.league) {
+        buckets.북원.push(team);
+        buckets.영서.push(team);
+        continue;
       }
-      g.teams.push(team);
+      buckets[leagueOfTeam(team)].push(team);
     }
-    return groups;
+    return buckets;
   }, [sortedTeams]);
+  const selectedTeam = useMemo(
+    () => sortedTeams.find((t) => t.name === teamName) ?? null,
+    [sortedTeams, teamName]
+  );
+  const selectedLeague = leagueOfTeam(selectedTeam);
 
   const kakaoLoginUrl = useMemo(() => buildKakaoLoginUrl(), []);
 
@@ -135,12 +161,75 @@ export default function OfficerApplyModal({ open, teams, onClose }: OfficerApply
   useEffect(() => {
     if (!open) return;
     setTeamName('');
+    setPickerOpen(false);
+    setLeagueTab('북원');
     setRole('');
     setApplicantName('');
     setSubmitMessage(null);
     setLineupNote(false);
     setAppsError(null);
   }, [open]);
+
+  const openPicker = useCallback(() => {
+    setLeagueTab(leagueOfTeam(sortedTeams.find((t) => t.name === teamName) ?? null));
+    setPickerOpen(true);
+  }, [sortedTeams, teamName]);
+
+  const closePicker = useCallback(() => {
+    setPickerOpen(false);
+    pickerTriggerRef.current?.focus({ preventScroll: true });
+  }, []);
+
+  const chooseTeam = useCallback((team: RosterTeam) => {
+    setTeamName(team.name);
+    setSubmitMessage(null);
+    setPickerOpen(false);
+    pickerTriggerRef.current?.focus({ preventScroll: true });
+  }, []);
+
+  // 시트가 열려 있는 동안: 패널로 포커스 · Escape 닫기 · Tab 가둠.
+  // 모달(useDialogA11y)의 document 버블 리스너보다 먼저(캡처) 가로채 Escape 가 모달까지 닫히지 않게 한다.
+  useEffect(() => {
+    if (!pickerOpen) return;
+    const panel = pickerPanelRef.current;
+    panel?.focus({ preventScroll: true });
+    const focusablesOf = (el: HTMLElement) =>
+      Array.from(
+        el.querySelectorAll<HTMLElement>(
+          'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
+        )
+      ).filter((node) => node.offsetParent !== null);
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        e.stopPropagation();
+        closePicker();
+        return;
+      }
+      if (e.key === 'Tab' && pickerPanelRef.current) {
+        e.stopPropagation();
+        const nodes = focusablesOf(pickerPanelRef.current);
+        if (nodes.length === 0) {
+          e.preventDefault();
+          return;
+        }
+        const first = nodes[0];
+        const last = nodes[nodes.length - 1];
+        const active = document.activeElement;
+        if (e.shiftKey) {
+          if (active === first || active === pickerPanelRef.current) {
+            e.preventDefault();
+            last.focus();
+          }
+        } else if (active === last) {
+          e.preventDefault();
+          first.focus();
+        }
+      }
+    };
+    document.addEventListener('keydown', onKeyDown, true);
+    return () => document.removeEventListener('keydown', onKeyDown, true);
+  }, [pickerOpen, closePicker]);
 
   // 열려 있는 동안 세션을 동기화하고, 내 신청 목록을 불러온다(세션이 있을 때만 요청).
   useEffect(() => {
@@ -184,6 +273,8 @@ export default function OfficerApplyModal({ open, teams, onClose }: OfficerApply
     setSession(null);
     setApps([]);
     setAppsError(null);
+    setPickerOpen(false);
+    setTeamName('');
     setRole('');
     setApplicantName('');
     setSubmitMessage(null);
@@ -251,6 +342,170 @@ export default function OfficerApplyModal({ open, teams, onClose }: OfficerApply
 
   const nickname = session?.nickname || session?.email || '카카오';
   const canSubmit = Boolean(teamName && role && applicantName.trim()) && !submitting;
+
+  // ── 럭셔리 다크 바텀시트: `북원 | 영서` 2탭 + 2열 팀 로고 카드 그리드 (z-[140] · document.body 포털) ──
+  const teamSheet = pickerOpen ? (
+    <div
+      data-testid="officer-team-sheet"
+      className="fixed inset-0 z-[140] flex w-full items-end justify-center overflow-hidden bg-black/80 p-0 backdrop-blur-[2px] wgg-fade-in sm:items-center sm:p-4"
+      onClick={(e) => {
+        if (e.target === e.currentTarget) closePicker();
+      }}
+    >
+      <div
+        ref={pickerPanelRef}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="officer-team-sheet-title"
+        tabIndex={-1}
+        data-testid="officer-team-sheet-panel"
+        className="flex max-h-[86dvh] w-full min-w-0 flex-col overflow-hidden rounded-t-3xl border border-gold/30 bg-[#0B1120] shadow-2xl outline-none wgg-pop-in sm:max-w-[480px] sm:rounded-3xl"
+        onClick={(e) => e.stopPropagation()}
+      >
+        <div className="flex shrink-0 items-center justify-between gap-2 border-b border-line px-4 pt-4 pb-3">
+          <div className="min-w-0">
+            <p className="text-[11px] font-bold tracking-[0.16em] text-gold-soft/80">리그 · 팀</p>
+            <h2
+              id="officer-team-sheet-title"
+              className="mt-0.5 text-[20px] leading-tight font-black text-white"
+            >
+              팀 선택
+            </h2>
+          </div>
+          <button
+            type="button"
+            data-testid="officer-team-sheet-close"
+            aria-label="닫기"
+            onClick={closePicker}
+            className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-line bg-card-2 text-ink-2 transition-colors hover:text-white active:scale-[0.96] motion-reduce:active:scale-100"
+          >
+            <X className="h-5 w-5" aria-hidden="true" />
+          </button>
+        </div>
+
+        {/* 북원 | 영서 2탭 — 북원 골드 활성 · 영서 블루 활성 */}
+        <div className="shrink-0 px-4 pt-3">
+          <div
+            role="tablist"
+            aria-label="리그 선택"
+            className="grid grid-cols-2 gap-1 rounded-xl border border-line/70 bg-card-2/70 p-1"
+          >
+            {OFFICER_LEAGUE_TABS.map((league) => {
+              const active = leagueTab === league;
+              const count = leagueTeams[league].length;
+              const activeCls =
+                league === '북원'
+                  ? 'border-[#FACC15] bg-[#FACC15] text-[#17120a] shadow-sm'
+                  : 'border-[#38BDF8] bg-[#38BDF8] text-[#082032] shadow-sm';
+              const dotCls = league === '북원' ? 'bg-[#FACC15]' : 'bg-[#38BDF8]';
+              return (
+                <button
+                  key={league}
+                  type="button"
+                  role="tab"
+                  id={`officer-team-tab-${OFFICER_LEAGUE_TAB_TESTID[league]}`}
+                  aria-selected={active}
+                  aria-controls={`officer-team-panel-${OFFICER_LEAGUE_TAB_TESTID[league]}`}
+                  data-testid={`officer-team-tab-${OFFICER_LEAGUE_TAB_TESTID[league]}`}
+                  data-league={league}
+                  onClick={() => setLeagueTab(league)}
+                  className={`inline-flex h-12 touch-manipulation items-center justify-center gap-1.5 rounded-lg border px-2 text-[16px] font-black whitespace-nowrap transition-colors active:scale-[0.98] motion-reduce:active:scale-100 ${
+                    active
+                      ? activeCls
+                      : 'border-transparent text-ink-2 hover:text-white'
+                  }`}
+                >
+                  <span
+                    aria-hidden="true"
+                    className={`h-1.5 w-1.5 rounded-full ${dotCls} ${active ? 'opacity-100' : 'opacity-70'}`}
+                  />
+                  {league}
+                  <span
+                    className={`text-[12px] font-bold tabular-nums ${
+                      active ? 'opacity-70' : 'text-ink-3'
+                    }`}
+                  >
+                    {count}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
+        {/* 2열 팀 카드 그리드 — 탭 한 번으로 선택 즉시 반영 & 시트 닫힘 */}
+        <div
+          className="min-h-0 flex-1 touch-pan-y overflow-y-auto overscroll-contain px-4 py-3"
+          style={{ WebkitOverflowScrolling: 'touch' }}
+        >
+          <div
+            id={`officer-team-panel-${OFFICER_LEAGUE_TAB_TESTID[leagueTab]}`}
+            role="tabpanel"
+            aria-labelledby={`officer-team-tab-${OFFICER_LEAGUE_TAB_TESTID[leagueTab]}`}
+            data-testid="officer-team-grid"
+            data-league={leagueTab}
+            className="grid grid-cols-2 gap-2"
+          >
+            {leagueTeams[leagueTab].length === 0 ? (
+              <p
+                data-testid="officer-teams-empty-tab"
+                className="col-span-2 py-8 text-center text-[13px] font-bold text-ink-2"
+              >
+                {leagueTab}리그에 등록된 팀이 없어요.
+              </p>
+            ) : (
+              leagueTeams[leagueTab].map((t) => {
+                const active = t.name === teamName;
+                const league = leagueOfTeam(t);
+                const tid = t.clubId || t.name;
+                return (
+                  <button
+                    key={t.name}
+                    type="button"
+                    aria-pressed={active}
+                    data-testid={`officer-team-choice-${tid}`}
+                    data-team={t.name}
+                    data-league={league}
+                    onClick={() => chooseTeam(t)}
+                    className={`relative flex min-h-[54px] min-w-0 touch-manipulation items-center gap-2 rounded-xl border px-2.5 py-2 text-left transition-colors active:scale-[0.98] motion-reduce:active:scale-100 ${
+                      active
+                        ? league === '북원'
+                          ? 'border-gold bg-gold/10 ring-1 ring-gold/45'
+                          : 'border-[#38BDF8] bg-[#38BDF8]/10 ring-1 ring-[#38BDF8]/45'
+                        : 'border-line/70 bg-card-2/70 hover:border-white/25 hover:bg-white/[0.06]'
+                    }`}
+                  >
+                    <TeamEmblem name={t.name} clubId={t.clubId} manifest={manifest} size={30} />
+                    <span className="min-w-0 flex-1 text-[14px] leading-snug font-extrabold break-words text-white">
+                      {t.name}
+                    </span>
+                    {active && (
+                      <span
+                        aria-hidden="true"
+                        className={`inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full ${
+                          league === '북원'
+                            ? 'bg-gold text-[#17120a]'
+                            : 'bg-[#38BDF8] text-[#082032]'
+                        }`}
+                      >
+                        <Check className="h-3 w-3" strokeWidth={3} />
+                      </span>
+                    )}
+                  </button>
+                );
+              })
+            )}
+          </div>
+        </div>
+
+        <div className="shrink-0 border-t border-line bg-[#0B1120] px-4 pt-2.5 pb-[calc(0.75rem+env(safe-area-inset-bottom))]">
+          <p className="text-center text-[12px] leading-relaxed text-ink-3">
+            리그를 고른 뒤 팀을 누르면 바로 선택돼요
+          </p>
+        </div>
+      </div>
+    </div>
+  ) : null;
 
   const content = (
     <div
@@ -434,32 +689,62 @@ export default function OfficerApplyModal({ open, teams, onClose }: OfficerApply
                   {OFFICER_APPLY_FORM_TITLE}
                 </h3>
 
-                <label className="block space-y-1.5">
+                <div className="block space-y-1.5">
                   <span className="block text-[14px] font-black text-slate-100">팀</span>
-                  <select
-                    data-testid="officer-team-select"
-                    aria-label="팀 선택"
-                    value={teamName}
-                    onChange={(e) => {
-                      setTeamName(e.target.value);
-                      setSubmitMessage(null);
+                  <button
+                    ref={pickerTriggerRef}
+                    type="button"
+                    data-testid="officer-team-picker-btn"
+                    data-league={selectedTeam ? selectedLeague : ''}
+                    data-team={teamName}
+                    aria-haspopup="dialog"
+                    aria-expanded={pickerOpen}
+                    aria-label={selectedTeam ? `팀 변경 — ${selectedLeague} ${selectedTeam.name}` : '팀 선택'}
+                    onClick={() => {
+                      if (pickerOpen) closePicker();
+                      else openPicker();
                     }}
-                    className="min-h-[54px] w-full min-w-0 rounded-xl border-2 border-line bg-card-2 px-3 text-[16px] font-bold text-white outline-none focus:border-gold/60"
+                    className={`flex min-h-[54px] w-full min-w-0 touch-manipulation items-center gap-2.5 rounded-xl border-2 px-3 text-left transition-colors active:scale-[0.99] motion-reduce:active:scale-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gold/60 ${
+                      selectedTeam
+                        ? 'border-gold/60 bg-[#0F1A2E] hover:border-gold'
+                        : 'border-gold/30 bg-card-2 hover:border-gold/60'
+                    }`}
                   >
-                    <option value="">팀 선택</option>
-                    {teamGroups.map((group) => (
-                      <optgroup
-                        key={group.league || '기타'}
-                        label={group.league ? `${group.league}리그` : '기타'}
-                      >
-                        {group.teams.map((t) => (
-                          <option key={t.name} value={t.name}>
-                            {t.name}
-                          </option>
-                        ))}
-                      </optgroup>
-                    ))}
-                  </select>
+                    {selectedTeam ? (
+                      <>
+                        <TeamEmblem
+                          name={selectedTeam.name}
+                          clubId={selectedTeam.clubId}
+                          manifest={manifest}
+                          size={34}
+                        />
+                        <span
+                          data-testid="officer-team-picker-league"
+                          data-league={selectedLeague}
+                          className={`inline-flex shrink-0 items-center rounded-md px-1.5 py-0.5 text-[11px] leading-none font-extrabold whitespace-nowrap ring-1 ${
+                            selectedLeague === '북원'
+                              ? 'bg-gold/15 text-gold-soft ring-gold/40'
+                              : 'bg-sky-500/15 text-sky-200 ring-sky-400/35'
+                          }`}
+                        >
+                          {selectedLeague}
+                        </span>
+                        <span
+                          data-testid="officer-team-picker-name"
+                          className="min-w-0 flex-1 truncate text-[17px] leading-snug font-black text-white"
+                        >
+                          {selectedTeam.name}
+                        </span>
+                      </>
+                    ) : (
+                      <span className="min-w-0 flex-1 text-[16px] font-bold text-ink-2">
+                        팀 선택
+                      </span>
+                    )}
+                    <span className="inline-flex shrink-0 items-center gap-0.5 text-[12px] font-bold text-gold-soft">
+                      ▾ {selectedTeam ? '변경' : '선택'}
+                    </span>
+                  </button>
                   {sortedTeams.length === 0 && (
                     <span
                       data-testid="officer-teams-empty"
@@ -468,7 +753,7 @@ export default function OfficerApplyModal({ open, teams, onClose }: OfficerApply
                       {OFFICER_NO_TEAMS_MESSAGE}
                     </span>
                   )}
-                </label>
+                </div>
 
                 <div className="space-y-1.5">
                   <span id="officer-role-label" className="block text-[14px] font-black text-slate-100">
@@ -565,6 +850,18 @@ export default function OfficerApplyModal({ open, teams, onClose }: OfficerApply
 
   // 모달 바깥(모달 안 모달·스크롤 상자)에 갇히지 않도록 document.body 로 포털
   // · SSR(테스트)에서는 document 가 없으므로 그대로 마크업을 돌려준다.
-  if (typeof document === 'undefined') return content;
-  return createPortal(content, document.body);
+  if (typeof document === 'undefined') {
+    return (
+      <>
+        {content}
+        {teamSheet}
+      </>
+    );
+  }
+  return (
+    <>
+      {createPortal(content, document.body)}
+      {teamSheet ? createPortal(teamSheet, document.body) : null}
+    </>
+  );
 }

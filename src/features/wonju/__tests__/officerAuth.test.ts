@@ -986,7 +986,7 @@ describe('OfficerApplyModal — 감독·단장·총무 권한 신청 모달', ()
     expect(comp).toContain('data-testid="officer-apply-note"');
   });
 
-  it('로그인 화면 소스 가드 — 내 신청 상태 4종 · 오더지 작성 열기 · 팀 드롭다운 · 직책 3버튼 · 내 이름 · 신청하기 · 로그아웃', () => {
+  it('로그인 화면 소스 가드 — 내 신청 상태 4종 · 오더지 작성 열기 · 커스텀 팀 피커 · 직책 3버튼 · 내 이름 · 신청하기 · 로그아웃', () => {
     const comp = readFileSync('src/features/wonju/components/OfficerApplyModal.tsx', 'utf8');
     expect(comp).toContain('officer-login-line');
     expect(comp).toContain('officer-logout');
@@ -997,7 +997,7 @@ describe('OfficerApplyModal — 감독·단장·총무 권한 신청 모달', ()
     expect(comp).toContain('OFFICER_OPEN_LINEUP_LABEL');
     expect(comp).toContain('OFFICER_OPEN_LINEUP_NOTE');
     expect(comp).toContain('data-testid="officer-apply-form"');
-    expect(comp).toContain('data-testid="officer-team-select"');
+    expect(comp).toContain('data-testid="officer-team-picker-btn"');
     expect(comp).toContain('OFFICER_ROLES.map');
     expect(comp).toContain('data-testid={`officer-role-${r}`}');
     expect(comp).toContain('data-testid="officer-name-input"');
@@ -1010,6 +1010,48 @@ describe('OfficerApplyModal — 감독·단장·총무 권한 신청 모달', ()
     // 비밀값·하드코딩 0
     expect(comp).not.toContain('hopedad');
     expect(comp).not.toContain('service_role');
+  });
+
+  it('팀 선택 리뉴얼 소스 가드 — 네이티브 <select> 제거 · 북원|영서 2탭 + 팀 로고 커스텀 바텀시트(z-[140] · document.body 포털)', () => {
+    const comp = readFileSync('src/features/wonju/components/OfficerApplyModal.tsx', 'utf8');
+    // 구식 흰색 네이티브 select 완전 제거
+    expect(comp).not.toContain('<select');
+    expect(comp).not.toContain('</select>');
+    expect(comp).not.toContain('officer-team-select');
+    expect(comp).not.toContain('<option');
+    expect(comp).not.toContain('<optgroup');
+    // 커스텀 트리거 — 실제 팀 엠블럼 + 리그 배지 + 팀명 + ▾ 변경/선택 힌트
+    expect(comp).toContain('officer-team-picker-btn');
+    expect(comp).toContain('officer-team-picker-league');
+    expect(comp).toContain('officer-team-picker-name');
+    expect(comp).toContain('<TeamEmblem');
+    expect(comp).toContain("from './ScheduleGameCard'");
+    expect(comp).toContain("▾ {selectedTeam ? '변경' : '선택'}");
+    // 북원 | 영서 2탭 (골드/블루 활성) + 2열 팀 카드 그리드 + 선택 즉시 닫힘
+    expect(comp).toContain("const OFFICER_LEAGUE_TABS: OfficerLeagueTab[] = ['북원', '영서'];");
+    expect(comp).toContain('officer-team-tab-${OFFICER_LEAGUE_TAB_TESTID[league]}');
+    expect(comp).toContain("북원: 'bukwon'");
+    expect(comp).toContain("영서: 'yeongseo'");
+    expect(comp).toContain('#FACC15');
+    expect(comp).toContain('#38BDF8');
+    expect(comp).toContain('grid-cols-2 gap-2');
+    expect(comp).toContain('min-h-[54px]');
+    expect(comp).toContain('officer-team-choice-${tid}');
+    expect(comp).toContain('onClick={() => chooseTeam(t)}');
+    expect(comp).toContain('setPickerOpen(false);');
+    // 럭셔리 다크 바텀시트 — createPortal z-[140] · 모달 내부 transform 없음
+    expect(comp).toContain('z-[140]');
+    expect(comp).toContain('officer-team-sheet');
+    expect(comp).toContain('createPortal(teamSheet, document.body)');
+    expect(comp).toContain('bg-[#0B1120]');
+    expect(comp).not.toContain('translate-y');
+    // 제출 데이터 계약 유지 (team_id · team_name · role · applicant_name · pending)
+    expect(comp).toContain('resolveOfficerTeamId(teamName, manifest, selectedTeam?.clubId)');
+    expect(comp).toContain('submitOfficerApplication(active, {');
+    expect(comp).toContain('teamId,');
+    expect(comp).toContain('teamName,');
+    expect(comp).toContain('role,');
+    expect(comp).toContain('applicantName');
   });
 
   it('진입점 소스 가드 — 홈 ★ 내 팀 하단 1줄 링크 · 골드 배지 · 내 팀 모달 하단 링크 · App 연결', () => {

@@ -51,6 +51,9 @@ jobs:
             fi
           done
 
+      - name: Install Python test dependencies
+        run: pip install --no-cache-dir "beautifulsoup4>=4.12,<5" "Pillow>=10,<14" "requests>=2.31,<3"
+
       - name: Unit tests
         run: |
           npx vitest run

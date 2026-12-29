@@ -16,6 +16,8 @@
 import { useEffect, useMemo, useState } from 'react';
 import { normalizePathname } from './urlParams';
 import { normalizeTeamKey, type EmblemManifest } from './schedule';
+import { isKakaoTalkInApp } from './kakaoInApp';
+import { getPushSetupState } from './webPush';
 
 // ── 상수 ────────────────────────────────────────────────────────────────────
 
@@ -63,6 +65,12 @@ export const OFFICER_APPLY_SUBMIT_LABEL = '신청하기';
 export const OFFICER_APPLY_SUBMITTING_LABEL = '신청 중...';
 export const OFFICER_OPEN_LINEUP_LABEL = '오더지 작성 열기';
 export const OFFICER_OPEN_LINEUP_NOTE = '오더지 작성 화면은 다음 단계에서 연결돼요. 승인은 완료됐어요!';
+// 신청자 기기 Web Push 결과 알림 — 신청 폼 `신청하기` 버튼 위 상태 안내 1줄 + 보조 버튼
+export const OFFICER_PUSH_READY_MESSAGE = '🔔 승인·거절 결과를 이 기기 알림으로 바로 알려 드려요';
+export const OFFICER_PUSH_HINT_MESSAGE = '💡 알림을 켜 두면 승인·거절 결과를 바로 받을 수 있어요';
+export const OFFICER_PUSH_ENABLE_LABEL = '알림 켜기';
+export const OFFICER_PUSH_ENABLING_LABEL = '켜는 중...';
+export const OFFICER_PUSH_ENABLE_FAILED_MESSAGE = '알림을 켜지 못했어요. 잠시 후 다시 시도해 주세요';
 export const OFFICER_LOGOUT_LABEL = '로그아웃';
 export const OFFICER_HOME_QUIET_LINK = '혹시 감독·총무·단장님이신가요? 권한 신청 →';
 export const OFFICER_MODAL_LINK = '감독·단장·총무 권한 신청 →';
@@ -144,6 +152,11 @@ export type OfficerApplicationInput = {
   teamName: string;
   role: OfficerRole | '';
   applicantName: string;
+  /**
+   * 이 기기의 Web Push 구독 객체(PushSubscription.toJSON()) — 있으면 `officer_applications.push_subscription`
+   * jsonb 컬럼에 함께 저장한다. 없거나 null 이면 본문에서 생략(컬럼 미생성 환경에서도 안전).
+   */
+  pushSubscription?: Record<string, unknown> | null;
 };
 
 export type OfficerSubmitResult =
@@ -607,6 +620,60 @@ export async function ensureFreshKakaoSession(
   }
 }
 
+// ── 신청자 기기 Web Push 구독 읽기 · 안내 가능 여부 ───────────────────────────
+
+/**
+ * 푸시 신청 본문에 넣을 push_subscription 정리 — endpoint(비어 있지 않은 문자열)가 있는
+ * 객체만 통과시키고 그 밖(배열 · 원시값 · endpoint 없음)은 null.
+ */
+export function normalizePushSubscription(value: unknown): Record<string, unknown> | null {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
+  const rec = value as Record<string, unknown>;
+  const endpoint = typeof rec.endpoint === 'string' ? rec.endpoint.trim() : '';
+  if (!endpoint || endpoint.length > 1000) return null;
+  return rec;
+}
+
+/**
+ * 이 기기에 이미 구독돼 있는 Web Push 구독 객체(PushSubscription.toJSON())를 읽는다.
+ * · 권한 granted + /sw.js 등록 + 구독 있음 → `{ endpoint, expirationTime?, keys? }`
+ * · SSR · 미지원 · SW 미등록 · 미구독 · 권한 없음 · 오류 → 조용히 null (예외 0 · 무한 대기 0)
+ *   (navigator.serviceWorker.ready 는 SW 미등록 시 영영 안 끝나므로 getRegistration 으로 먼저 확인한다.)
+ */
+export async function readCurrentPushSubscription(): Promise<Record<string, unknown> | null> {
+  if (typeof navigator === 'undefined' || typeof Notification === 'undefined') return null;
+  try {
+    if (!('serviceWorker' in navigator) || !navigator.serviceWorker) return null;
+    if (Notification.permission !== 'granted') return null;
+    const registration =
+      (await navigator.serviceWorker.getRegistration()) ??
+      (await navigator.serviceWorker.getRegistration('/'));
+    if (!registration || !registration.pushManager) return null;
+    const sub = await registration.pushManager.getSubscription();
+    if (!sub) return null;
+    if (typeof sub.toJSON !== 'function') return null;
+    return normalizePushSubscription(sub.toJSON());
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * 신청 폼에서 `알림 켜기`를 권할 수 있는 환경인지 — 지원 · VAPID/Supabase 설정 ·
+ * iOS 홈 화면 추가 불필요 · 권한 거부 아님 · 카카오톡 인앱 브라우저 아님.
+ * 미지원 · 카톡 인앱이면 조용히 숨겨 신청 폼은 그대로 동작한다.
+ */
+export function canOfferOfficerPush(): boolean {
+  if (typeof window === 'undefined' || typeof navigator === 'undefined') return false;
+  try {
+    if (isKakaoTalkInApp(navigator.userAgent)) return false;
+    const setup = getPushSetupState();
+    return setup.supported && setup.canEnable && !setup.iosNeedsInstall;
+  } catch {
+    return false;
+  }
+}
+
 // ── officer_applications REST ────────────────────────────────────────────────
 
 const OFFICER_SELECT_FIELDS =
@@ -666,6 +733,20 @@ export async function submitOfficerApplication(
   const base = resolveBaseUrl(options.baseUrl);
   const anon = resolveAnonKey(options.anonKey);
   const fetchImpl = resolveFetch(options.fetchImpl);
+  const body: Record<string, unknown> = {
+    user_id: session.userId,
+    team_id: teamId,
+    team_name: teamName,
+    role,
+    applicant_name: applicantName,
+    kakao_nickname: String(session.nickname ?? '').trim() || null,
+    kakao_email: String(session.email ?? '').trim() || null,
+    official_match: false,
+    status: 'pending'
+  };
+  // 현재 기기 푸시 구독이 있으면 함께 저장(컬럼 미생성 환경에서도 안전하도록 없으면 키 자체를 생략)
+  const pushSubscription = normalizePushSubscription(input?.pushSubscription);
+  if (pushSubscription) body.push_subscription = pushSubscription;
   let res: Response;
   try {
     res = await fetchImpl(`${base}/rest/v1/${OFFICER_APPLICATIONS_TABLE}`, {
@@ -677,17 +758,7 @@ export async function submitOfficerApplication(
         Accept: 'application/json',
         Prefer: 'return=representation'
       },
-      body: JSON.stringify({
-        user_id: session.userId,
-        team_id: teamId,
-        team_name: teamName,
-        role,
-        applicant_name: applicantName,
-        kakao_nickname: String(session.nickname ?? '').trim() || null,
-        kakao_email: String(session.email ?? '').trim() || null,
-        official_match: false,
-        status: 'pending'
-      })
+      body: JSON.stringify(body)
     });
   } catch {
     return { ok: false, code: 'network', status: 0, message: OFFICER_NETWORK_MESSAGE };

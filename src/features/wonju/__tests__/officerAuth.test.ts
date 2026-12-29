@@ -27,6 +27,11 @@ import {
   OFFICER_NETWORK_MESSAGE,
   OFFICER_OPEN_LINEUP_LABEL,
   OFFICER_OPEN_LINEUP_NOTE,
+  OFFICER_PUSH_ENABLE_FAILED_MESSAGE,
+  OFFICER_PUSH_ENABLE_LABEL,
+  OFFICER_PUSH_ENABLING_LABEL,
+  OFFICER_PUSH_HINT_MESSAGE,
+  OFFICER_PUSH_READY_MESSAGE,
   OFFICER_REDIRECT_PATH,
   OFFICER_ROLES,
   OFFICER_ROLE_LABELS,
@@ -36,6 +41,7 @@ import {
   OFFICER_APPLICATION_STATUSES,
   OfficerAuthError,
   buildKakaoLoginUrl,
+  canOfferOfficerPush,
   clearKakaoSession,
   consumeKakaoCallback,
   decideApplicationAdmin,
@@ -51,10 +57,12 @@ import {
   isOfficerRole,
   loadKakaoSession,
   normalizeOfficerApplication,
+  normalizePushSubscription,
   officerBadgeText,
   officerStatusText,
   parseApplyParam,
   parseAuthHash,
+  readCurrentPushSubscription,
   resolveOfficerTeamId,
   saveKakaoSession,
   sortApplicationsForAdmin,
@@ -908,6 +916,11 @@ describe('UI 문구 가드 — 쉬운 우리말만 (외국어·개발 용어 0)'
       OFFICER_APPLY_SUBMIT_LABEL,
       OFFICER_OPEN_LINEUP_LABEL,
       OFFICER_OPEN_LINEUP_NOTE,
+      OFFICER_PUSH_READY_MESSAGE,
+      OFFICER_PUSH_HINT_MESSAGE,
+      OFFICER_PUSH_ENABLE_LABEL,
+      OFFICER_PUSH_ENABLING_LABEL,
+      OFFICER_PUSH_ENABLE_FAILED_MESSAGE,
       OFFICER_LOGOUT_LABEL,
       OFFICER_HOME_QUIET_LINK,
       OFFICER_MODAL_LINK,
@@ -934,6 +947,9 @@ describe('UI 문구 가드 — 쉬운 우리말만 (외국어·개발 용어 0)'
     expect(OFFICER_OPEN_LINEUP_LABEL).toBe('오더지 작성 열기');
     expect(OFFICER_APPLY_SUBMIT_LABEL).toBe('신청하기');
     expect(OFFICER_LOGOUT_LABEL).toBe('로그아웃');
+    expect(OFFICER_PUSH_READY_MESSAGE).toBe('🔔 승인·거절 결과를 이 기기 알림으로 바로 알려 드려요');
+    expect(OFFICER_PUSH_HINT_MESSAGE).toBe('💡 알림을 켜 두면 승인·거절 결과를 바로 받을 수 있어요');
+    expect(OFFICER_PUSH_ENABLE_LABEL).toBe('알림 켜기');
   });
 });
 
@@ -1132,5 +1148,254 @@ describe('관리자 승인 UI — FeedbackModal 오더지(테스트) 탭 상단 
     expect(src).toContain('decideOfficerApplication(app.id, "approved")');
     expect(src).toContain('decideOfficerApplication(app.id, "rejected")');
     expect(src).toContain('decideOfficerApplication(app.id, "revoked")');
+  });
+});
+
+// ── 13) 신청자 기기 푸시 구독 저장(push_subscription) ─────────────────────────
+
+const PUSH_SUB_FIXTURE = {
+  endpoint: 'https://fcm.googleapis.com/fcm/send/qa-endpoint-1234567890',
+  expirationTime: null,
+  keys: { p256dh: 'qa-p256dh-key', auth: 'qa-auth-key' }
+};
+
+describe('submitOfficerApplication — push_subscription 본문 포함/생략', () => {
+  it('pushSubscription 이 있으면 POST 본문에 push_subscription 을 그대로 포함한다 (기존 필드 유지)', async () => {
+    const calls: Array<{ url: string; init: RequestInit }> = [];
+    const fetchImpl = vi.fn(async (url: string, init: RequestInit) => {
+      calls.push({ url: String(url), init });
+      return jsonResponse([rowFrom({ id: 'push-app-0001', push_subscription: PUSH_SUB_FIXTURE })], 201);
+    });
+    const session = makeSession();
+    const res = await submitOfficerApplication(
+      session,
+      {
+        teamId: '3085',
+        teamName: 'WOLVES',
+        role: 'manager',
+        applicantName: '원영식',
+        pushSubscription: PUSH_SUB_FIXTURE
+      },
+      { baseUrl: 'https://abc.supabase.co', anonKey: 'anon-key', fetchImpl: fetchImpl as unknown as typeof fetch }
+    );
+    expect(res.ok).toBe(true);
+    expect(calls).toHaveLength(1);
+    const body = JSON.parse(String(calls[0].init.body));
+    expect(body.push_subscription).toEqual(PUSH_SUB_FIXTURE);
+    expect(body.push_subscription.endpoint).toBe(PUSH_SUB_FIXTURE.endpoint);
+    expect(body.push_subscription.keys).toEqual(PUSH_SUB_FIXTURE.keys);
+    expect(body).toMatchObject({
+      user_id: session.userId,
+      team_id: '3085',
+      team_name: 'WOLVES',
+      role: 'manager',
+      applicant_name: '원영식',
+      official_match: false,
+      status: 'pending'
+    });
+  });
+
+  it('없음/undefined/null/깨진 값이면 push_subscription 키 자체를 생략한다 (컬럼 미생성 환경 안전)', async () => {
+    for (const pushSubscription of [
+      undefined,
+      null,
+      {} as Record<string, unknown>,
+      { endpoint: '' },
+      { endpoint: '   ' },
+      { endpoint: 123 },
+      ['not-an-object'] as unknown as Record<string, unknown>,
+      'string-sub' as unknown as Record<string, unknown>
+    ]) {
+      const calls: Array<{ init: RequestInit }> = [];
+      const fetchImpl = vi.fn(async (_url: string, init: RequestInit) => {
+        calls.push({ init });
+        return jsonResponse([rowFrom()], 201);
+      });
+      const res = await submitOfficerApplication(
+        makeSession(),
+        { teamId: '3085', teamName: 'WOLVES', role: 'manager', applicantName: '원영식', pushSubscription },
+        { baseUrl: 'https://abc.supabase.co', fetchImpl: fetchImpl as unknown as typeof fetch }
+      );
+      expect(res.ok).toBe(true);
+      const body = JSON.parse(String(calls[0].init.body));
+      expect(Object.prototype.hasOwnProperty.call(body, 'push_subscription')).toBe(false);
+    }
+  });
+
+  it('normalizePushSubscription — endpoint 문자열이 있는 객체만 통과', () => {
+    expect(normalizePushSubscription(PUSH_SUB_FIXTURE)).toEqual(PUSH_SUB_FIXTURE);
+    expect(normalizePushSubscription({ endpoint: '  https://push.example/abc  ' })).toEqual({
+      endpoint: '  https://push.example/abc  '
+    });
+    expect(normalizePushSubscription(null)).toBeNull();
+    expect(normalizePushSubscription(undefined)).toBeNull();
+    expect(normalizePushSubscription([])).toBeNull();
+    expect(normalizePushSubscription('x')).toBeNull();
+    expect(normalizePushSubscription({})).toBeNull();
+    expect(normalizePushSubscription({ endpoint: '' })).toBeNull();
+    expect(normalizePushSubscription({ endpoint: 'a'.repeat(1001) })).toBeNull();
+  });
+});
+
+describe('readCurrentPushSubscription — 현재 기기 구독 읽기(SSR·미지원 안전)', () => {
+  it('SSR/Node(Notification 없음)에서 예외 없이 null · 동기 Promise 반환', async () => {
+    await expect(readCurrentPushSubscription()).resolves.toBeNull();
+  });
+
+  it('권한 granted + 등록 + 구독 있음 → sub.toJSON() 객체 반환', async () => {
+    const getRegistration = vi.fn(async () => ({
+      pushManager: {
+        getSubscription: vi.fn(async () => ({ toJSON: () => PUSH_SUB_FIXTURE }))
+      }
+    }));
+    vi.stubGlobal('Notification', { permission: 'granted' });
+    vi.stubGlobal('navigator', { userAgent: 'Chrome', serviceWorker: { getRegistration } });
+    try {
+      await expect(readCurrentPushSubscription()).resolves.toEqual(PUSH_SUB_FIXTURE);
+      expect(getRegistration).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('권한 default/denied · serviceWorker 없음 · 등록 없음 · 구독 없음 · 예외 → 모두 null', async () => {
+    // 권한 없음 — serviceWorker 를 아예 문의하지 않는다
+    const getRegistrationDenied = vi.fn();
+    vi.stubGlobal('Notification', { permission: 'default' });
+    vi.stubGlobal('navigator', { userAgent: 'Chrome', serviceWorker: { getRegistration: getRegistrationDenied } });
+    await expect(readCurrentPushSubscription()).resolves.toBeNull();
+    expect(getRegistrationDenied).toHaveBeenCalledTimes(0);
+    vi.unstubAllGlobals();
+
+    // serviceWorker 미지원
+    vi.stubGlobal('Notification', { permission: 'granted' });
+    vi.stubGlobal('navigator', { userAgent: 'Chrome' });
+    await expect(readCurrentPushSubscription()).resolves.toBeNull();
+    vi.unstubAllGlobals();
+
+    // SW 미등록 → getRegistration() undefined (ready() 로 무한 대기하지 않는다)
+    vi.stubGlobal('Notification', { permission: 'granted' });
+    vi.stubGlobal('navigator', {
+      userAgent: 'Chrome',
+      serviceWorker: { getRegistration: vi.fn(async () => undefined) }
+    });
+    await expect(readCurrentPushSubscription()).resolves.toBeNull();
+    vi.unstubAllGlobals();
+
+    // 구독 없음
+    vi.stubGlobal('Notification', { permission: 'granted' });
+    vi.stubGlobal('navigator', {
+      userAgent: 'Chrome',
+      serviceWorker: {
+        getRegistration: vi.fn(async () => ({ pushManager: { getSubscription: vi.fn(async () => null) } }))
+      }
+    });
+    await expect(readCurrentPushSubscription()).resolves.toBeNull();
+    vi.unstubAllGlobals();
+
+    // 깨진 toJSON(endpoint 없음) · 예외 발생
+    vi.stubGlobal('Notification', { permission: 'granted' });
+    vi.stubGlobal('navigator', {
+      userAgent: 'Chrome',
+      serviceWorker: {
+        getRegistration: vi.fn(async () => ({
+          pushManager: { getSubscription: vi.fn(async () => ({ toJSON: () => ({ keys: {} }) })) }
+        }))
+      }
+    });
+    await expect(readCurrentPushSubscription()).resolves.toBeNull();
+    vi.unstubAllGlobals();
+
+    vi.stubGlobal('Notification', { permission: 'granted' });
+    vi.stubGlobal('navigator', {
+      userAgent: 'Chrome',
+      serviceWorker: {
+        getRegistration: vi.fn(async () => {
+          throw new Error('blocked');
+        })
+      }
+    });
+    await expect(readCurrentPushSubscription()).resolves.toBeNull();
+    vi.unstubAllGlobals();
+  });
+});
+
+describe('canOfferOfficerPush — 알림 켜기 안내 가능 여부', () => {
+  it('SSR/Node → false · 카카오톡 인앱 브라우저 → false', () => {
+    expect(canOfferOfficerPush()).toBe(false);
+    vi.stubGlobal('window', { PushManager: function PushManager() {} });
+    vi.stubGlobal('Notification', { permission: 'default' });
+    vi.stubGlobal('navigator', { userAgent: 'Mozilla/5.0 KAKAOTALK 11.0', serviceWorker: {} });
+    try {
+      expect(canOfferOfficerPush()).toBe(false);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('지원 + VAPID/Supabase 설정 + 권한 default → true · 권한 denied/미설정 → false', () => {
+    vi.stubEnv('VITE_VAPID_PUBLIC_KEY', 'BTestVapidPublicKey');
+    vi.stubEnv('VITE_SUPABASE_URL', 'https://abc.supabase.co');
+    vi.stubEnv('VITE_SUPABASE_ANON_KEY', 'anon-key');
+    vi.stubGlobal('window', { PushManager: function PushManager() {} });
+    vi.stubGlobal('navigator', { userAgent: 'Mozilla/5.0 Chrome/120', serviceWorker: {} });
+    try {
+      vi.stubGlobal('Notification', { permission: 'default' });
+      expect(canOfferOfficerPush()).toBe(true);
+      vi.stubGlobal('Notification', { permission: 'granted' });
+      expect(canOfferOfficerPush()).toBe(true);
+      vi.stubGlobal('Notification', { permission: 'denied' });
+      expect(canOfferOfficerPush()).toBe(false);
+    } finally {
+      vi.unstubAllGlobals();
+      vi.unstubAllEnvs();
+    }
+  });
+});
+
+describe('신청자 푸시 구독 저장 — 소스 가드', () => {
+  it('officerAuth.ts — push_subscription 은 구독이 있을 때만 본문에 넣는다', () => {
+    const src = readFileSync('src/features/wonju/officerAuth.ts', 'utf8');
+    expect(src).toContain('pushSubscription?: Record<string, unknown> | null;');
+    expect(src).toContain('export function normalizePushSubscription(');
+    expect(src).toContain('export async function readCurrentPushSubscription(');
+    expect(src).toContain('const pushSubscription = normalizePushSubscription(input?.pushSubscription);');
+    expect(src).toContain('if (pushSubscription) body.push_subscription = pushSubscription;');
+    expect(src).toContain("navigator.serviceWorker.getRegistration()");
+    expect(src).toContain("if (Notification.permission !== 'granted') return null;");
+    expect(src).toContain("if (isKakaoTalkInApp(navigator.userAgent)) return false;");
+    // 컬럼 없이 재시도하는 임시 우회 없음(컬럼은 SQL 로 생성) · 비밀값 하드코딩 0
+    expect(src).not.toContain('PGRST204');
+    expect(src).not.toContain('service_role_key');
+  });
+
+  it('OfficerApplyModal.tsx — 신청하기 위 상태 1줄(구독됨/미구독+알림 켜기) · 신청 시 구독 읽어 전송', () => {
+    const comp = readFileSync('src/features/wonju/components/OfficerApplyModal.tsx', 'utf8');
+    expect(comp).toContain("import { ensurePushSubscription } from '../webPush';");
+    expect(comp).toContain('OFFICER_PUSH_READY_MESSAGE');
+    expect(comp).toContain('OFFICER_PUSH_HINT_MESSAGE');
+    expect(comp).toContain('OFFICER_PUSH_ENABLE_LABEL');
+    expect(comp).toContain('data-testid="officer-push-ready"');
+    expect(comp).toContain('data-testid="officer-push-hint"');
+    expect(comp).toContain('data-testid="officer-push-enable"');
+    expect(comp).toContain('data-testid="officer-push-message"');
+    expect(comp).toContain('const handleEnablePush = useCallback(async () => {');
+    expect(comp).toContain('await ensurePushSubscription()');
+    expect(comp).toContain('await readCurrentPushSubscription()');
+    expect(comp).toContain('pushSubscription\n      });');
+    expect(comp).toContain('const pushSubscription = await readCurrentPushSubscription();');
+    // 상태 안내는 신청하기 버튼보다 위, 제출 버튼은 그대로(form submit)
+    expect(comp.indexOf('officer-push-ready')).toBeLessThan(comp.indexOf('data-testid="officer-submit"'));
+    expect(comp.indexOf('officer-push-hint')).toBeLessThan(comp.indexOf('data-testid="officer-submit"'));
+    // 구독만 만들고 push_subscriptions 테이블에는 쓰지 않는다
+    expect(comp).not.toContain('subscribeTeamPush');
+    expect(comp).not.toContain('push_sub_upsert');
+  });
+
+  it('webPush.ts — 공용 구독 흐름 ensurePushSubscription 추출 · subscribeTeamPush 가 재사용', () => {
+    const src = readFileSync('src/features/wonju/webPush.ts', 'utf8');
+    expect(src).toContain('export async function ensurePushSubscription(');
+    expect(src).toContain('const ensured = await ensurePushSubscription(vapidPublicKey);');
+    expect(src).toContain('const saved = await saveSubscription(ensured.subscription, teamIds);');
   });
 });

@@ -18,6 +18,11 @@ import {
   OFFICER_NO_TEAMS_MESSAGE,
   OFFICER_OPEN_LINEUP_LABEL,
   OFFICER_OPEN_LINEUP_NOTE,
+  OFFICER_PUSH_ENABLE_FAILED_MESSAGE,
+  OFFICER_PUSH_ENABLE_LABEL,
+  OFFICER_PUSH_ENABLING_LABEL,
+  OFFICER_PUSH_HINT_MESSAGE,
+  OFFICER_PUSH_READY_MESSAGE,
   OFFICER_ROLES,
   OFFICER_ROLE_LABELS,
   OFFICER_SESSION_EVENT,
@@ -28,14 +33,17 @@ import {
   fetchMyApplications,
   findApprovedOfficer,
   loadKakaoSession,
+  canOfferOfficerPush,
   officerBadgeText,
   officerStatusText,
+  readCurrentPushSubscription,
   resolveOfficerTeamId,
   submitOfficerApplication,
   type KakaoSession,
   type OfficerApplication,
   type OfficerRole
 } from '../officerAuth';
+import { ensurePushSubscription } from '../webPush';
 import { getEmblemManifest } from '../dataClient';
 import { sortTeamsForSelect, type RosterTeam } from '../adminLineup';
 import type { EmblemManifest } from '../schedule';
@@ -102,6 +110,11 @@ export default function OfficerApplyModal({ open, teams, onClose }: OfficerApply
   } | null>(null);
   const [lineupNote, setLineupNote] = useState(false);
   const [manifest, setManifest] = useState<EmblemManifest | null>(null);
+  // 신청자 기기 Web Push 구독 — 있으면 신청 본문 push_subscription 에 함께 저장된다.
+  const [pushSub, setPushSub] = useState<Record<string, unknown> | null>(null);
+  const [pushOffering, setPushOffering] = useState(false);
+  const [pushEnabling, setPushEnabling] = useState(false);
+  const [pushMessage, setPushMessage] = useState<string | null>(null);
 
   const sortedTeams = useMemo(
     () => sortTeamsForSelect(Array.isArray(teams) ? teams : []),
@@ -168,6 +181,9 @@ export default function OfficerApplyModal({ open, teams, onClose }: OfficerApply
     setSubmitMessage(null);
     setLineupNote(false);
     setAppsError(null);
+    setPushSub(null);
+    setPushMessage(null);
+    setPushEnabling(false);
   }, [open]);
 
   const openPicker = useCallback(() => {
@@ -268,6 +284,45 @@ export default function OfficerApplyModal({ open, teams, onClose }: OfficerApply
     };
   }, [open]);
 
+  // 로그인 상태로 열릴 때 이 기기의 푸시 구독 여부를 읽어 안내 1줄을 고른다.
+  useEffect(() => {
+    if (!open || !session) {
+      setPushSub(null);
+      setPushMessage(null);
+      return;
+    }
+    let alive = true;
+    setPushMessage(null);
+    setPushOffering(canOfferOfficerPush());
+    readCurrentPushSubscription().then((sub) => {
+      if (alive) setPushSub(sub);
+    });
+    return () => {
+      alive = false;
+    };
+  }, [open, session]);
+
+  // `알림 켜기` — 기존 공용 구독 흐름(권한 → /sw.js → PushManager) 재사용 · push_subscriptions 에는 쓰지 않는다.
+  const handleEnablePush = useCallback(async () => {
+    if (pushEnabling) return;
+    setPushEnabling(true);
+    setPushMessage(null);
+    try {
+      const res = await ensurePushSubscription();
+      if (!res.ok) {
+        setPushMessage(res.notice || OFFICER_PUSH_ENABLE_FAILED_MESSAGE);
+        return;
+      }
+      const sub = await readCurrentPushSubscription();
+      setPushSub(sub);
+      if (!sub) setPushMessage(OFFICER_PUSH_ENABLE_FAILED_MESSAGE);
+    } catch {
+      setPushMessage(OFFICER_PUSH_ENABLE_FAILED_MESSAGE);
+    } finally {
+      setPushEnabling(false);
+    }
+  }, [pushEnabling]);
+
   const handleLogout = useCallback(() => {
     clearKakaoSession();
     setSession(null);
@@ -298,11 +353,14 @@ export default function OfficerApplyModal({ open, teams, onClose }: OfficerApply
     try {
       const fresh = await ensureFreshKakaoSession(session);
       const active = fresh ?? session;
+      // 신청 직전 이 기기의 구독 객체를 다시 읽어 함께 전송한다(없으면 생략).
+      const pushSubscription = await readCurrentPushSubscription();
       const res = await submitOfficerApplication(active, {
         teamId,
         teamName,
         role,
-        applicantName
+        applicantName,
+        pushSubscription
       });
       if (res.ok) {
         const created = res.application;
@@ -819,6 +877,45 @@ export default function OfficerApplyModal({ open, teams, onClose }: OfficerApply
                     }`}
                   >
                     {submitMessage.text}
+                  </p>
+                )}
+
+                {/* 신청 결과 알림 상태 1줄 — 이미 구독됨 / 미구독(알림 켜기) / 미지원은 조용히 숨김 */}
+                {pushSub ? (
+                  <p
+                    data-testid="officer-push-ready"
+                    className="rounded-xl border border-gold/30 bg-gold/[0.08] px-3 py-2 text-[13px] leading-relaxed font-bold text-gold-soft"
+                  >
+                    {OFFICER_PUSH_READY_MESSAGE}
+                  </p>
+                ) : pushOffering ? (
+                  <div
+                    data-testid="officer-push-hint"
+                    className="flex items-center gap-2 rounded-xl border border-line/80 bg-card-2/70 px-3 py-2"
+                  >
+                    <p className="min-w-0 flex-1 text-[12.5px] leading-snug font-bold text-ink-2">
+                      {OFFICER_PUSH_HINT_MESSAGE}
+                    </p>
+                    <button
+                      type="button"
+                      data-testid="officer-push-enable"
+                      disabled={pushEnabling}
+                      onClick={() => {
+                        void handleEnablePush();
+                      }}
+                      className="inline-flex min-h-[40px] shrink-0 items-center justify-center rounded-lg border border-gold/45 bg-gold/10 px-3 text-[13px] font-black whitespace-nowrap text-gold transition-colors hover:bg-gold/20 disabled:opacity-50 active:scale-[0.98] motion-reduce:active:scale-100"
+                    >
+                      {pushEnabling ? OFFICER_PUSH_ENABLING_LABEL : OFFICER_PUSH_ENABLE_LABEL}
+                    </button>
+                  </div>
+                ) : null}
+                {pushMessage && (
+                  <p
+                    data-testid="officer-push-message"
+                    role="status"
+                    className="rounded-xl border border-amber-400/35 bg-amber-400/10 px-3 py-2 text-[12.5px] leading-relaxed font-bold text-amber-100"
+                  >
+                    {pushMessage}
                   </p>
                 )}
 

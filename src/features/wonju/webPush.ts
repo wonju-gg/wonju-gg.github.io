@@ -130,6 +130,13 @@ export interface PushActionResult {
   endpoint?: string;
 }
 
+export interface EnsurePushSubscriptionResult {
+  ok: boolean;
+  reason?: PushFailReason;
+  notice: string;
+  subscription?: PushSubscription;
+}
+
 function getDefaultStorage(): StorageLike {
   if (typeof window === 'undefined') return null;
   try {
@@ -340,13 +347,14 @@ async function deleteSubscription(endpoint: string): Promise<void> {
 // ── 공개 API ─────────────────────────────────────────────────────────────────
 
 /**
- * 선택한 팀(들)에 대해 Web Push 구독을 만들거나 갱신한다.
- * · 미지원 · iOS 미설치 · VAPID/Supabase 미설정 · 권한 거부는 예외 없이 안내 결과로 반환한다.
+ * 브라우저 Web Push 구독(권한 요청 → /sw.js 등록 → PushManager.subscribe)만 보장하는 공용 흐름.
+ * · push_subscriptions 테이블 · 로컬 알림 플래그에는 쓰지 않는다 — 팀 알림(`subscribeTeamPush`)과
+ *   운영진 권한 신청 결과 알림(`OfficerApplyModal`)이 같은 권한·SW·VAPID 흐름을 재사용한다.
+ * · 미지원 · iOS 홈 화면 미추가 · VAPID 미설정 · 권한 거부는 예외 없이 안내 결과로 반환한다.
  */
-export async function subscribeTeamPush(
-  teamIds: string[],
+export async function ensurePushSubscription(
   vapidPublicKey: string = getVapidPublicKey()
-): Promise<PushActionResult> {
+): Promise<EnsurePushSubscriptionResult> {
   const env = detectPushEnv();
   const setup = resolvePushSetup({ ...env, vapidKey: vapidPublicKey });
   if (setup.iosNeedsInstall) {
@@ -355,7 +363,7 @@ export async function subscribeTeamPush(
   if (!setup.supported) {
     return { ok: false, reason: 'unsupported', notice: PUSH_NOTICE.unsupported };
   }
-  if (!vapidPublicKey || !env.supabaseReady) {
+  if (!vapidPublicKey) {
     return { ok: false, reason: 'not-configured', notice: PUSH_NOTICE['not-configured'] };
   }
   if (setup.permission === 'denied') {
@@ -382,12 +390,46 @@ export async function subscribeTeamPush(
         applicationServerKey: urlBase64ToUint8Array(vapidPublicKey) as BufferSource
       });
     }
-    const saved = await saveSubscription(subscription, teamIds);
+    return { ok: true, notice: PUSH_NOTICE.enabled, subscription };
+  } catch {
+    return {
+      ok: false,
+      reason: 'subscribe-failed',
+      notice: '알림을 켜지 못했어요. 잠시 후 다시 시도해 주세요'
+    };
+  }
+}
+
+/**
+ * 선택한 팀(들)에 대해 Web Push 구독을 만들거나 갱신한다.
+ * · 미지원 · iOS 미설치 · VAPID/Supabase 미설정 · 권한 거부는 예외 없이 안내 결과로 반환한다.
+ */
+export async function subscribeTeamPush(
+  teamIds: string[],
+  vapidPublicKey: string = getVapidPublicKey()
+): Promise<PushActionResult> {
+  const env = detectPushEnv();
+  const setup = resolvePushSetup({ ...env, vapidKey: vapidPublicKey });
+  if (setup.iosNeedsInstall) {
+    return { ok: false, reason: 'ios-install', notice: PUSH_NOTICE['ios-install'] };
+  }
+  if (!setup.supported) {
+    return { ok: false, reason: 'unsupported', notice: PUSH_NOTICE.unsupported };
+  }
+  if (!vapidPublicKey || !env.supabaseReady) {
+    return { ok: false, reason: 'not-configured', notice: PUSH_NOTICE['not-configured'] };
+  }
+  const ensured = await ensurePushSubscription(vapidPublicKey);
+  if (!ensured.ok || !ensured.subscription) {
+    return { ok: false, reason: ensured.reason, notice: ensured.notice };
+  }
+  try {
+    const saved = await saveSubscription(ensured.subscription, teamIds);
     writeFlag(true);
     return {
       ok: true,
       saved,
-      endpoint: subscription.endpoint,
+      endpoint: ensured.subscription.endpoint,
       notice: saved
         ? PUSH_NOTICE.enabled
         : '알림은 켜졌지만 서버 저장에 실패했어요. 잠시 후 다시 시도해 주세요'

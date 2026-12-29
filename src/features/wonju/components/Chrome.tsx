@@ -202,11 +202,14 @@ export function AppHeader({
       {/* 홈 활성 시 1·2단 헤더 뒤에 하늘 배경(이미지 + 다크 페이드 + 빗줄기).
           PC 고정 nav(sm:sticky)는 overflow-hidden 안에 들어가면 sticky 가 깨지므로 이 블록 밖에 그대로 둔다.
           2026-12-29: overflow-hidden 은 헤더 래퍼가 아니라 SkyBackdrop 자체에만 둔다 — 래퍼에 있으면
-          검색 드롭다운이 헤더 하단(모바일 152px·PC 158px)에서 잘려 45px만 보였던 P1 버그. */}
+          검색 드롭다운이 헤더 하단(모바일 152px·PC 158px)에서 잘려 45px만 보였던 P1 버그.
+          2026-12-29 (2): `isolate` 만 있고 z-index 가 없어 검색 드롭다운(z-[85])이 이 블록의 쌓임 맥락
+          (z-auto)에 갇혀 `★ 내 팀` 카드·하단 5탭 내비(z-40) 뒤로 파묻히던 P0 버그 → `relative z-[60] isolate`.
+          본문 카드·하단 내비보다 위, 모달(z-[90]+)보다는 아래. */}
       <div
         data-testid="header-sky-block"
         data-sky-header={showSky ? 'true' : 'false'}
-        className={showSky ? 'relative isolate sky-header-text-shadow' : undefined}
+        className={showSky ? 'relative z-[60] isolate sky-header-text-shadow' : undefined}
       >
       {showSky && <SkyBackdrop phase={sky.phase} raining={sky.raining} variant="header" />}
       {/* 1단: 상단 스트립 */}
@@ -287,11 +290,15 @@ export function AppHeader({
               · sm~lg: 남는 공간의 가운데(mx-auto) · xl+: 뷰포트 정중앙에 고정(left-1/2 + translate)
               · 모바일(<640px): 기존 flex 그대로 */}
           {/* z-index(2026-12-27): xl 의 translate 가 쌓임 맥락을 만들어 드롭다운(z-50)이 하단 내비(z-40) 뒤로 가려지던 P0 버그 수정.
-              검색 영역을 z-[80] 으로 올려 내비(z-40)보다 위, 모달(z-[90])보다는 아래에 둔다. */}
+              검색 영역을 z-[80] 으로 올려 내비(z-40)보다 위, 모달(z-[90])보다는 아래에 둔다.
+              2026-12-29 (2): 모바일(<640px) 검색 드롭다운 풀폭 — 검색 영역은 `sm:relative`(모바일은 static)라서
+              드롭다운(absolute)이 한 단계 위 `relative flex` 행 컨테이너 기준으로 펼쳐진다(화면 폭 - 좌우 12px).
+              검색 아이콘·지우기 X·.GG 배지는 안쪽 `relative` 래퍼를 기준으로 그대로 배치한다. */}
           <div
-            className="relative z-[80] flex-1 max-w-[520px] sm:max-w-[680px] sm:mx-auto xl:absolute xl:left-1/2 xl:top-1/2 xl:mx-0 xl:w-[680px] xl:max-w-[calc(100%-600px)] xl:-translate-x-1/2 xl:-translate-y-1/2"
+            className="z-[80] flex-1 max-w-[520px] sm:relative sm:max-w-[680px] sm:mx-auto xl:absolute xl:left-1/2 xl:top-1/2 xl:mx-0 xl:w-[680px] xl:max-w-[calc(100%-600px)] xl:-translate-x-1/2 xl:-translate-y-1/2"
             ref={searchRef}
           >
+            <div className="relative">
             <Search className="w-4 h-4 sm:w-4.5 sm:h-4.5 text-ink-3 absolute left-3.5 sm:left-4 top-1/2 -translate-y-1/2 pointer-events-none" />
             <input
               ref={searchInputRef}
@@ -334,11 +341,18 @@ export function AppHeader({
                 .GG
               </span>
             )}
+            </div>
 
+            {/* 드롭다운 패널 — 모바일(<640px): 행 컨테이너 기준 풀폭(`left-0 right-0 top-full mt-2`) + 화면 높이에 맞춘
+                내부 스크롤(`max-h-[calc(100dvh-230px)] overflow-y-auto overscroll-contain`)로 하단 5탭 내비 위에서 잘림 0.
+                sm+ : 검색창 기준(`sm:top-auto` = 입력창 바로 아래) · 원래 폭·`overflow-hidden` 그대로. */}
             {searchOpen &&
               searchQuery.trim().length === 0 &&
               (pinnedTeam || recentTeams.length > 0 || recentSearches.length > 0 || featuredSearchChips.length > 0) && (
-              <div className="absolute left-0 right-0 mt-2 bg-card-2 border border-line rounded-xl shadow-2xl overflow-hidden z-[85] divide-y divide-line/60">
+              <div
+                data-testid="search-dropdown-empty"
+                className="absolute left-0 right-0 top-full mt-2 sm:top-auto bg-card-2 border border-line rounded-xl shadow-2xl z-[85] divide-y divide-line/60 max-h-[calc(100dvh-230px)] overflow-y-auto overscroll-contain sm:max-h-none sm:overflow-hidden"
+              >
                 {(pinnedTeam || recentTeams.length > 0) && onOpenTeam && (
                   <div className="p-3.5 space-y-2">
                     <span className="text-[11px] font-bold text-amber-300 inline-flex items-center gap-1.5">
@@ -449,7 +463,10 @@ export function AppHeader({
             )}
 
             {searchOpen && searchQuery.trim().length > 0 && (
-              <div className="absolute left-0 right-0 mt-2 bg-card-2 border border-line rounded-xl shadow-2xl overflow-hidden z-[85]">
+              <div
+                data-testid="search-dropdown-results"
+                className="absolute left-0 right-0 top-full mt-2 sm:top-auto bg-card-2 border border-line rounded-xl shadow-2xl z-[85] max-h-[calc(100dvh-230px)] overflow-y-auto overscroll-contain sm:max-h-none sm:overflow-hidden"
+              >
                 {searchResults.length === 0 ? (
                   <div className="p-4 text-center text-xs text-ink-2">일치하는 선수 또는 팀이 없습니다.</div>
                 ) : (

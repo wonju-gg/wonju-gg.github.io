@@ -66,7 +66,8 @@ describe('compareBasis — 1:1 비교 합산 라벨', () => {
 describe('알짜 4건 UI 소스 가드', () => {
   it('헤더 래퍼에서 overflow-hidden 을 빼고 SkyBackdrop 자체에만 둔다', () => {
     const chrome = readFileSync('src/features/wonju/components/Chrome.tsx', 'utf8');
-    expect(chrome).toContain("className={showSky ? 'relative isolate sky-header-text-shadow' : undefined}");
+    expect(chrome).toContain("className={showSky ? 'relative z-[60] isolate sky-header-text-shadow' : undefined}");
+    expect(chrome).not.toContain("'relative isolate sky-header-text-shadow'");
     expect(chrome).not.toContain("'relative isolate overflow-hidden sky-header-text-shadow'");
     const sky = readFileSync('src/features/wonju/components/SkyBackdrop.tsx', 'utf8');
     expect(sky).toContain('absolute inset-0 -z-10 overflow-hidden bg-canvas');

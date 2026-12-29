@@ -17,6 +17,9 @@ import {
   OFFICER_APPLY_QUERY_VALUE,
   OFFICER_APPLY_SUBMIT_LABEL,
   OFFICER_APPLY_TITLE,
+  OFFICER_AUTO_REFRESH_COOLDOWN_MS,
+  OFFICER_DELETE_ERROR_MESSAGE,
+  OFFICER_DELETE_SUCCESS_MESSAGE,
   OFFICER_DUPLICATE_MESSAGE,
   OFFICER_HOME_QUIET_LINK,
   OFFICER_INVALID_INPUT_MESSAGE,
@@ -47,6 +50,7 @@ import {
   clearKakaoSession,
   consumeKakaoCallback,
   decideApplicationAdmin,
+  deleteOfficerApplication,
   ensureFreshKakaoSession,
   fetchAllApplicationsAdmin,
   fetchKakaoUser,
@@ -1670,5 +1674,168 @@ describe('신청자 푸시 구독 저장 — 소스 가드', () => {
     expect(src).toContain('export async function ensurePushSubscription(');
     expect(src).toContain('const ensured = await ensurePushSubscription(vapidPublicKey);');
     expect(src).toContain('const saved = await saveSubscription(ensured.subscription, teamIds);');
+  });
+});
+
+// ── 14) 반려·해제 카드 `× 삭제` + 앱 복귀 자동 새로고침 ──────────────────────
+
+describe('deleteOfficerApplication — 반려·해제 카드 `× 삭제` (DELETE id=eq.{id} · RLS officer_apps_self_delete_closed)', () => {
+  const opts = (fetchImpl: typeof fetch) => ({
+    baseUrl: 'https://abc.supabase.co',
+    anonKey: 'anon-key',
+    fetchImpl
+  });
+
+  it('성공 — DELETE /rest/v1/officer_applications?id=eq.{id} · Bearer · apikey · Prefer return=minimal · 204 → ok true', async () => {
+    const calls: Array<{ url: string; init: RequestInit }> = [];
+    const fetchImpl = vi.fn(async (url: string, init: RequestInit) => {
+      calls.push({ url: String(url), init });
+      return jsonResponse(null, 204);
+    });
+    const res = await deleteOfficerApplication(
+      makeSession(),
+      'r1000000-0000-4000-8000-000000000001',
+      opts(fetchImpl as unknown as typeof fetch)
+    );
+    expect(res).toEqual({ ok: true, status: 204, message: OFFICER_DELETE_SUCCESS_MESSAGE });
+    expect(OFFICER_DELETE_SUCCESS_MESSAGE).toBe('신청을 삭제했어요.');
+    expect(calls).toHaveLength(1);
+    expect(calls[0].url).toBe(
+      'https://abc.supabase.co/rest/v1/officer_applications?id=eq.r1000000-0000-4000-8000-000000000001'
+    );
+    expect(calls[0].init.method).toBe('DELETE');
+    const headers = calls[0].init.headers as Record<string, string>;
+    expect(headers.Authorization).toBe('Bearer kakao-access-token');
+    expect(headers.apikey).toBe('anon-key');
+    expect(headers.Prefer).toBe('return=minimal');
+  });
+
+  it('권한 오류(403) — ok false · status 403 · `삭제하지 못했어요…` (재시도 0)', async () => {
+    const fetchImpl = vi.fn(async () => jsonResponse({ message: 'denied' }, 403));
+    const res = await deleteOfficerApplication(
+      makeSession(),
+      'row-1',
+      opts(fetchImpl as unknown as typeof fetch)
+    );
+    expect(res.ok).toBe(false);
+    expect(res.status).toBe(403);
+    expect(res.message).toBe(OFFICER_DELETE_ERROR_MESSAGE);
+    expect(res.message).toBe('삭제하지 못했어요. 잠시 후 다시 시도해 주세요.');
+    expect(res.message).not.toMatch(/[A-Za-z]/);
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
+  });
+
+  it('401 → 로그인 만료 · 네트워크 예외 → 연결 안내 · 세션 없음/빈 id → 요청 0', async () => {
+    const fetch401 = vi.fn(async () => jsonResponse({ message: 'jwt expired' }, 401));
+    const r401 = await deleteOfficerApplication(
+      makeSession(),
+      'row-1',
+      opts(fetch401 as unknown as typeof fetch)
+    );
+    expect(r401).toEqual({ ok: false, status: 401, message: OFFICER_LOGIN_EXPIRED_MESSAGE });
+
+    const fetchThrow = vi.fn(async () => {
+      throw new Error('offline');
+    });
+    const rNet = await deleteOfficerApplication(
+      makeSession(),
+      'row-1',
+      opts(fetchThrow as unknown as typeof fetch)
+    );
+    expect(rNet).toEqual({ ok: false, status: 0, message: OFFICER_NETWORK_MESSAGE });
+
+    const fetchNone = vi.fn(async () => jsonResponse(null, 204));
+    expect(
+      await deleteOfficerApplication(null, 'row-1', opts(fetchNone as unknown as typeof fetch))
+    ).toEqual({ ok: false, status: 401, message: OFFICER_LOGIN_REQUIRED_MESSAGE });
+    expect(
+      await deleteOfficerApplication(
+        makeSession(),
+        '   ',
+        opts(fetchNone as unknown as typeof fetch)
+      )
+    ).toEqual({ ok: false, status: 0, message: OFFICER_DELETE_ERROR_MESSAGE });
+    expect(fetchNone).not.toHaveBeenCalled();
+  });
+
+  it('공용 헬퍼 공유 — 409 재신청 재시도와 같은 DELETE 헬퍼(deleteOfficerApplicationRow)를 쓴다', () => {
+    const src = readFileSync('src/features/wonju/officerAuth.ts', 'utf8');
+    expect(src).toContain('async function deleteOfficerApplicationRow(');
+    expect(src).toContain('export async function deleteOfficerApplication(');
+    expect(src.match(/await deleteOfficerApplicationRow\(/g)?.length).toBe(2);
+    expect(src).not.toContain('deleteClosedApplicationRow');
+  });
+
+  it('UI 문구 — 삭제 안내는 쉬운 우리말만(영문·개발 용어 0)', () => {
+    for (const text of [OFFICER_DELETE_SUCCESS_MESSAGE, OFFICER_DELETE_ERROR_MESSAGE]) {
+      expect(text).not.toMatch(/[A-Za-z]/);
+      expect(text).not.toMatch(/error|fetch|delete|api/i);
+    }
+  });
+});
+
+describe('OfficerApplyModal — 앱 복귀 자동 새로고침·`↻ 새로고침`·`× 삭제` 소스 가드', () => {
+  const comp = readFileSync('src/features/wonju/components/OfficerApplyModal.tsx', 'utf8');
+
+  it('자동 새로고침 — visibilitychange(visible) + window focus 에서 내 신청·푸시 구독 재확인 · 1.5초 쿨다운', () => {
+    expect(OFFICER_AUTO_REFRESH_COOLDOWN_MS).toBe(1500);
+    expect(comp).toContain("document.addEventListener('visibilitychange', onVisibilityChange)");
+    expect(comp).toContain("window.addEventListener('focus', onFocus)");
+    expect(comp).toContain("if (document.visibilityState === 'visible') refreshMyApplications(false);");
+    expect(comp).toContain('if (!open || !session) return;');
+    expect(comp).toContain('now - lastRefreshAtRef.current < OFFICER_AUTO_REFRESH_COOLDOWN_MS');
+    // 자동 새로고침 함수는 내 신청 목록 + 푸시 구독 상태를 함께 다시 읽는다
+    const fnStart = comp.indexOf('const refreshMyApplications = useCallback(');
+    const fnEnd = comp.indexOf('[session, loadMyApplications]', fnStart);
+    expect(fnStart).toBeGreaterThan(-1);
+    const body = comp.slice(fnStart, fnEnd);
+    expect(body).toContain('void loadMyApplications(stored);');
+    expect(body).toContain('void readCurrentPushSubscription().then((sub) => setPushSub(sub));');
+  });
+
+  it('수동 `↻ 새로고침` 버튼 — 내 신청 섹션 상단 · 클릭 즉시(force) 갱신 · 로딩 중 회전/비활성', () => {
+    expect(comp).toContain('data-testid="officer-my-apps-title"');
+    expect(comp).toContain('내 신청');
+    expect(comp).toContain('data-testid="officer-my-apps-refresh"');
+    expect(comp).toContain('aria-label="내 신청 새로고침"');
+    expect(comp).toContain('onClick={() => refreshMyApplications(true)}');
+    expect(comp).toContain('disabled={appsLoading}');
+    expect(comp).toContain('RefreshCw');
+    expect(comp).toContain("appsLoading ? 'animate-spin' : ''");
+    expect(comp).toContain('새로고침');
+    // 버튼은 내 신청 섹션 안, 상태 목록·로딩 안내보다 위
+    expect(comp.indexOf('officer-my-apps-refresh')).toBeGreaterThan(
+      comp.indexOf('officer-my-apps-section')
+    );
+    expect(comp.indexOf('officer-my-apps-refresh')).toBeLessThan(
+      comp.indexOf('officer-my-apps-loading')
+    );
+  });
+
+  it('`× 삭제` 버튼 — rejected/revoked 카드 오른쪽 상단 · deleteOfficerApplication · 성공 즉시 목록 제거 · 실패 안내 1줄', () => {
+    expect(comp).toContain('data-testid={`officer-my-app-delete-${app.id}`}');
+    expect(comp).toContain('void handleDeleteApplication(app);');
+    expect(comp).toContain('deleteOfficerApplication(active, app.id)');
+    expect(comp).toContain('setApps((prev) => prev.filter((a) => a.id !== app.id));');
+    expect(comp).toContain('data-testid="officer-my-app-delete-error"');
+    expect(comp).toContain('setDeleteError(res.message);');
+    expect(comp).toContain('disabled={Boolean(deletingId)}');
+    // 삭제 버튼은 반려·해제 카드에만 · 상태 줄과 같은 행의 오른쪽
+    const delIdx = comp.indexOf('officer-my-app-delete-${app.id}');
+    const condIdx = comp.lastIndexOf(
+      "(app.status === 'rejected' || app.status === 'revoked') && (",
+      delIdx
+    );
+    expect(condIdx).toBeGreaterThan(-1);
+    expect(comp.indexOf('<div className="flex items-start justify-between gap-2">')).toBeLessThan(
+      delIdx
+    );
+    expect(delIdx).toBeLessThan(
+      comp.indexOf('{app.teamName} · {OFFICER_ROLE_LABELS[app.role]} · {app.applicantName}')
+    );
+    // 기존 재신청 보조 안내·팀 시트·푸시 연동 유지
+    expect(comp).toContain('officer-my-app-reapply-${app.id}');
+    expect(comp).toContain('createPortal(teamSheet, document.body)');
+    expect(comp).toContain('data-testid="officer-push-ready"');
   });
 });

@@ -82,6 +82,8 @@ export const OFFICER_ADMIN_REVOKE_LABEL = '권한 해제';
 export const OFFICER_ADMIN_REFRESH_LABEL = '새로고침';
 
 export const OFFICER_NO_TEAMS_MESSAGE = '팀 목록을 불러오지 못했어요. 잠시 후 다시 열어 주세요.';
+/** 앱·탭 복귀 시 내 신청 자동 새로고침 최소 간격(visibilitychange + focus 중복 호출 방지) */
+export const OFFICER_AUTO_REFRESH_COOLDOWN_MS = 1500;
 
 // ── 안내 메시지 ─────────────────────────────────────────────────────────────
 
@@ -99,6 +101,9 @@ export const OFFICER_LIST_ERROR_MESSAGE =
   '권한 신청 목록을 불러오지 못했어요. 잠시 후 다시 시도해 주세요.';
 export const OFFICER_DECIDE_ERROR_MESSAGE = '변경하지 못했어요. 잠시 후 다시 시도해 주세요.';
 export const OFFICER_ADMIN_FORBIDDEN_MESSAGE = '관리자 권한이 없어요.';
+/** 반려·해제 카드 `× 삭제` 결과 안내 */
+export const OFFICER_DELETE_SUCCESS_MESSAGE = '신청을 삭제했어요.';
+export const OFFICER_DELETE_ERROR_MESSAGE = '삭제하지 못했어요. 잠시 후 다시 시도해 주세요.';
 
 // ── 타입 ────────────────────────────────────────────────────────────────────
 
@@ -176,6 +181,12 @@ export type OfficerDecisionResult = {
   status: number;
   message: string;
   application: OfficerApplication | null;
+};
+
+export type OfficerDeleteResult = {
+  ok: boolean;
+  status: number;
+  message: string;
 };
 
 export type OfficerApiOptions = {
@@ -748,18 +759,20 @@ async function fetchExistingApplicationRow(
   return { ok: true, row: null };
 }
 
+type DeleteApplicationRowResult = { ok: boolean; status: number; network?: boolean };
+
 /**
- * 반려됨·권한 해제됨 본인 행 삭제 —
- * `DELETE /rest/v1/officer_applications?id=eq.{id}` (RLS: officer_apps_self_delete_closed).
- * 삭제되면 새 POST 가 unique 를 통과해 pending 행이 생기고 텔레그램 알림도 다시 발송된다.
+ * 본인 행 삭제 공용 헬퍼 — `DELETE /rest/v1/officer_applications?id=eq.{id}`
+ * (RLS: officer_apps_self_delete_closed — 본인 + rejected/revoked 만 허용).
+ * · submitOfficerApplication 의 409 재신청 재시도와 `deleteOfficerApplication` 이 함께 쓴다.
  */
-async function deleteClosedApplicationRow(
+async function deleteOfficerApplicationRow(
   base: string,
   anon: string,
   accessToken: string,
   fetchImpl: typeof fetch,
   id: string
-): Promise<boolean> {
+): Promise<DeleteApplicationRowResult> {
   try {
     const res = await fetchImpl(
       `${base}/rest/v1/${OFFICER_APPLICATIONS_TABLE}?id=eq.${encodeURIComponent(id)}`,
@@ -773,11 +786,55 @@ async function deleteClosedApplicationRow(
         }
       }
     );
-    if (!res.ok) return false;
-    return true;
+    if (!res.ok) return { ok: false, status: res.status };
+    return { ok: true, status: res.status };
   } catch {
-    return false;
+    return { ok: false, status: 0, network: true };
   }
+}
+
+/**
+ * 반려됨·권한 해제됨 본인 신청 카드 `× 삭제` —
+ * 공용 DELETE 헬퍼(officer_apps_self_delete_closed RLS)로 행을 지운다.
+ *   · 성공 → `{ ok: true, status: 204, message: '신청을 삭제했어요.' }`
+ *   · 401 → 로그인 만료 · 403 등 권한 오류 → `삭제하지 못했어요…` · 네트워크 오류 → 연결 안내
+ */
+export async function deleteOfficerApplication(
+  session: KakaoSession | null,
+  id: string,
+  options: OfficerApiOptions = {}
+): Promise<OfficerDeleteResult> {
+  if (
+    !session ||
+    !String(session.accessToken ?? '').trim() ||
+    !String(session.userId ?? '').trim()
+  ) {
+    return { ok: false, status: 401, message: OFFICER_LOGIN_REQUIRED_MESSAGE };
+  }
+  const targetId = String(id ?? '').trim();
+  if (!targetId) {
+    return { ok: false, status: 0, message: OFFICER_DELETE_ERROR_MESSAGE };
+  }
+  const base = resolveBaseUrl(options.baseUrl);
+  const anon = resolveAnonKey(options.anonKey);
+  const fetchImpl = resolveFetch(options.fetchImpl);
+  const res = await deleteOfficerApplicationRow(
+    base,
+    anon,
+    session.accessToken,
+    fetchImpl,
+    targetId
+  );
+  if (res.ok) {
+    return { ok: true, status: res.status, message: OFFICER_DELETE_SUCCESS_MESSAGE };
+  }
+  if (res.network) {
+    return { ok: false, status: 0, message: OFFICER_NETWORK_MESSAGE };
+  }
+  if (res.status === 401) {
+    return { ok: false, status: 401, message: OFFICER_LOGIN_EXPIRED_MESSAGE };
+  }
+  return { ok: false, status: res.status, message: OFFICER_DELETE_ERROR_MESSAGE };
 }
 
 /**
@@ -887,14 +944,14 @@ export async function submitOfficerApplication(
     }
     const row = existing.row;
     if (row && (row.status === 'rejected' || row.status === 'revoked')) {
-      const removed = await deleteClosedApplicationRow(
+      const removed = await deleteOfficerApplicationRow(
         base,
         anon,
         session.accessToken,
         fetchImpl,
         row.id
       );
-      if (removed) {
+      if (removed.ok) {
         const retry = await postApplication();
         if (!retry) {
           return { ok: false, code: 'network', status: 0, message: OFFICER_NETWORK_MESSAGE };

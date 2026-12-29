@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { Check, LogOut, ShieldCheck, X } from 'lucide-react';
+import { Check, LogOut, RefreshCw, ShieldCheck, X } from 'lucide-react';
 import { TeamEmblem } from './ScheduleGameCard';
 import {
   OFFICER_APPLY_FORM_TITLE,
@@ -9,6 +9,7 @@ import {
   OFFICER_APPLY_SUBMIT_LABEL,
   OFFICER_APPLY_SUBMITTING_LABEL,
   OFFICER_APPLY_TITLE,
+  OFFICER_AUTO_REFRESH_COOLDOWN_MS,
   OFFICER_INVALID_INPUT_MESSAGE,
   OFFICER_KAKAO_LOGIN_LABEL,
   OFFICER_LIST_ERROR_MESSAGE,
@@ -29,6 +30,7 @@ import {
   OFFICER_SESSION_EVENT,
   buildKakaoLoginUrl,
   clearKakaoSession,
+  deleteOfficerApplication,
   dispatchOfficerChanged,
   ensureFreshKakaoSession,
   fetchMyApplications,
@@ -96,6 +98,11 @@ export default function OfficerApplyModal({ open, teams, onClose }: OfficerApply
   const [apps, setApps] = useState<OfficerApplication[]>([]);
   const [appsLoading, setAppsLoading] = useState(false);
   const [appsError, setAppsError] = useState<string | null>(null);
+  // 반려·해제 카드 `× 삭제` — 진행 중 id · 실패 안내 1줄
+  const [deletingId, setDeletingId] = useState<string | null>(null);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
+  // 자동 새로고침(visibilitychange · focus) 1.5초 쿨다운 타임스탬프
+  const lastRefreshAtRef = useRef(0);
 
   const [teamName, setTeamName] = useState('');
   const [pickerOpen, setPickerOpen] = useState(false);
@@ -182,6 +189,8 @@ export default function OfficerApplyModal({ open, teams, onClose }: OfficerApply
     setSubmitMessage(null);
     setLineupNote(false);
     setAppsError(null);
+    setDeleteError(null);
+    setDeletingId(null);
     setPushSub(null);
     setPushMessage(null);
     setPushEnabling(false);
@@ -247,6 +256,67 @@ export default function OfficerApplyModal({ open, teams, onClose }: OfficerApply
     document.addEventListener('keydown', onKeyDown, true);
     return () => document.removeEventListener('keydown', onKeyDown, true);
   }, [pickerOpen, closePicker]);
+
+  // 해제·반려 카드 `× 삭제` — 공용 헬퍼(RLS officer_apps_self_delete_closed)로 DELETE →
+  // 성공하면 목록에서 즉시 제거, 실패하면 짧은 안내 1줄.
+  const handleDeleteApplication = useCallback(
+    async (app: OfficerApplication) => {
+      if (!session || deletingId) return;
+      setDeletingId(app.id);
+      setDeleteError(null);
+      try {
+        const fresh = await ensureFreshKakaoSession(session);
+        const active = fresh ?? session;
+        const res = await deleteOfficerApplication(active, app.id);
+        if (res.ok) {
+          setApps((prev) => prev.filter((a) => a.id !== app.id));
+        } else {
+          if (res.status === 401) {
+            clearKakaoSession();
+            setSession(null);
+          }
+          setDeleteError(res.message);
+        }
+      } finally {
+        setDeletingId(null);
+      }
+    },
+    [session, deletingId]
+  );
+
+  // 앱·탭 복귀(visibilitychange visible · window focus) 자동 새로고침 + 수동 `↻ 새로고침` 버튼 공용.
+  // 자동 호출은 1.5초 쿨다운 — 텔레그램에서 돌아올 때 두 이벤트가 함께 와도 요청은 1번만 나간다.
+  const refreshMyApplications = useCallback(
+    (force: boolean) => {
+      if (!session) return;
+      const now = Date.now();
+      if (!force && now - lastRefreshAtRef.current < OFFICER_AUTO_REFRESH_COOLDOWN_MS) return;
+      lastRefreshAtRef.current = now;
+      setDeleteError(null);
+      const stored = loadKakaoSession() ?? session;
+      void loadMyApplications(stored);
+      // 푸시 구독 상태도 함께 다시 읽는다.
+      void readCurrentPushSubscription().then((sub) => setPushSub(sub));
+    },
+    [session, loadMyApplications]
+  );
+
+  // 모달이 열려 있고 로그인된 동안 — 앱에서 돌아오면 내 신청 상태를 자동으로 다시 읽는다.
+  useEffect(() => {
+    if (!open || !session) return;
+    const onVisibilityChange = () => {
+      if (document.visibilityState === 'visible') refreshMyApplications(false);
+    };
+    const onFocus = () => {
+      refreshMyApplications(false);
+    };
+    document.addEventListener('visibilitychange', onVisibilityChange);
+    window.addEventListener('focus', onFocus);
+    return () => {
+      document.removeEventListener('visibilitychange', onVisibilityChange);
+      window.removeEventListener('focus', onFocus);
+    };
+  }, [open, session, refreshMyApplications]);
 
   // 열려 있는 동안 세션을 동기화하고, 내 신청 목록을 불러온다(세션이 있을 때만 요청).
   useEffect(() => {
@@ -654,61 +724,111 @@ export default function OfficerApplyModal({ open, teams, onClose }: OfficerApply
                 </button>
               </div>
 
-              {/* 내 신청 상태 목록 */}
-              {appsLoading && apps.length === 0 && (
-                <p
-                  data-testid="officer-my-apps-loading"
-                  role="status"
-                  className="rounded-xl border border-line bg-card-2 px-3 py-3 text-center text-[13px] font-bold text-ink-2"
-                >
-                  내 신청 상태를 불러오는 중...
-                </p>
-              )}
-              {appsError && (
-                <p
-                  data-testid="officer-my-apps-error"
-                  role="alert"
-                  className="rounded-xl border border-amber-400/35 bg-amber-400/10 px-3 py-2.5 text-[13px] leading-relaxed font-bold text-amber-100"
-                >
-                  {appsError}
-                </p>
-              )}
-              {apps.length > 0 && (
-                <ul data-testid="officer-my-apps" className="space-y-2">
-                  {apps.map((app) => (
-                    <li
-                      key={app.id}
-                      data-testid={`officer-my-app-${app.id}`}
-                      data-status={app.status}
-                      className={`rounded-xl border px-3 py-2.5 ${
-                        app.status === 'approved'
-                          ? 'border-emerald-400/45 bg-emerald-400/10'
-                          : app.status === 'pending'
-                            ? 'border-amber-400/40 bg-amber-400/10'
-                            : 'border-line bg-card-2'
-                      }`}
-                    >
-                      <p
-                        data-testid={`officer-my-app-status-${app.id}`}
-                        className="text-[15px] leading-snug font-black text-white"
+              {/* 내 신청 상태 목록 — 상단 라벨 + 작은 `↻ 새로고침` 버튼 */}
+              <div data-testid="officer-my-apps-section" className="space-y-2">
+                <div className="flex items-center justify-between gap-2">
+                  <h3
+                    data-testid="officer-my-apps-title"
+                    className="min-w-0 text-[15px] leading-tight font-black text-slate-100"
+                  >
+                    내 신청
+                  </h3>
+                  <button
+                    type="button"
+                    data-testid="officer-my-apps-refresh"
+                    aria-label="내 신청 새로고침"
+                    disabled={appsLoading}
+                    onClick={() => refreshMyApplications(true)}
+                    className="inline-flex h-9 shrink-0 items-center gap-1 rounded-lg border border-line bg-card-2 px-2.5 text-[12.5px] font-bold text-ink-2 transition-colors hover:border-gold/40 hover:text-white disabled:opacity-50 active:scale-[0.97] motion-reduce:active:scale-100"
+                  >
+                    <RefreshCw
+                      className={`h-3.5 w-3.5 ${appsLoading ? 'animate-spin' : ''}`}
+                      aria-hidden="true"
+                    />
+                    새로고침
+                  </button>
+                </div>
+                {appsLoading && apps.length === 0 && (
+                  <p
+                    data-testid="officer-my-apps-loading"
+                    role="status"
+                    className="rounded-xl border border-line bg-card-2 px-3 py-3 text-center text-[13px] font-bold text-ink-2"
+                  >
+                    내 신청 상태를 불러오는 중...
+                  </p>
+                )}
+                {appsError && (
+                  <p
+                    data-testid="officer-my-apps-error"
+                    role="alert"
+                    className="rounded-xl border border-amber-400/35 bg-amber-400/10 px-3 py-2.5 text-[13px] leading-relaxed font-bold text-amber-100"
+                  >
+                    {appsError}
+                  </p>
+                )}
+                {deleteError && (
+                  <p
+                    data-testid="officer-my-app-delete-error"
+                    role="alert"
+                    className="rounded-xl border border-rose-400/40 bg-rose-500/10 px-3 py-2.5 text-[13px] leading-relaxed font-bold text-rose-200"
+                  >
+                    {deleteError}
+                  </p>
+                )}
+                {apps.length > 0 && (
+                  <ul data-testid="officer-my-apps" className="space-y-2">
+                    {apps.map((app) => (
+                      <li
+                        key={app.id}
+                        data-testid={`officer-my-app-${app.id}`}
+                        data-status={app.status}
+                        className={`rounded-xl border px-3 py-2.5 ${
+                          app.status === 'approved'
+                            ? 'border-emerald-400/45 bg-emerald-400/10'
+                            : app.status === 'pending'
+                              ? 'border-amber-400/40 bg-amber-400/10'
+                              : 'border-line bg-card-2'
+                        }`}
                       >
-                        {officerStatusText(app)}
-                      </p>
-                      <p className="mt-0.5 text-[12.5px] leading-snug font-bold text-ink-2">
-                        {app.teamName} · {OFFICER_ROLE_LABELS[app.role]} · {app.applicantName}
-                      </p>
-                      {(app.status === 'rejected' || app.status === 'revoked') && (
-                        <p
-                          data-testid={`officer-my-app-reapply-${app.id}`}
-                          className="mt-1 text-[12px] leading-snug font-bold text-gold-soft"
-                        >
-                          {OFFICER_REAPPLY_GUIDE_MESSAGE}
+                        <div className="flex items-start justify-between gap-2">
+                          <p
+                            data-testid={`officer-my-app-status-${app.id}`}
+                            className="min-w-0 flex-1 text-[15px] leading-snug font-black text-white"
+                          >
+                            {officerStatusText(app)}
+                          </p>
+                          {(app.status === 'rejected' || app.status === 'revoked') && (
+                            <button
+                              type="button"
+                              data-testid={`officer-my-app-delete-${app.id}`}
+                              aria-label={`${app.teamName} ${OFFICER_ROLE_LABELS[app.role]} 신청 삭제`}
+                              disabled={Boolean(deletingId)}
+                              onClick={() => {
+                                void handleDeleteApplication(app);
+                              }}
+                              className="inline-flex h-8 shrink-0 items-center gap-0.5 rounded-lg border border-line bg-card px-2 text-[12px] leading-none font-bold text-ink-2 transition-colors hover:border-rose-400/50 hover:text-rose-200 disabled:opacity-40 active:scale-[0.96] motion-reduce:active:scale-100"
+                            >
+                              <X className="h-3.5 w-3.5" aria-hidden="true" />
+                              삭제
+                            </button>
+                          )}
+                        </div>
+                        <p className="mt-0.5 text-[12.5px] leading-snug font-bold text-ink-2">
+                          {app.teamName} · {OFFICER_ROLE_LABELS[app.role]} · {app.applicantName}
                         </p>
-                      )}
-                    </li>
-                  ))}
-                </ul>
-              )}
+                        {(app.status === 'rejected' || app.status === 'revoked') && (
+                          <p
+                            data-testid={`officer-my-app-reapply-${app.id}`}
+                            className="mt-1 text-[12px] leading-snug font-bold text-gold-soft"
+                          >
+                            {OFFICER_REAPPLY_GUIDE_MESSAGE}
+                          </p>
+                        )}
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </div>
 
               {/* 승인된 임원 — 오더지 작성 열기 안내 버튼 */}
               {approved && (

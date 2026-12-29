@@ -9,6 +9,7 @@ import {
   OFFICER_ADMIN_DECISIONS,
   OFFICER_ADMIN_EMPTY,
   OFFICER_ADMIN_SECTION_TITLE,
+  OFFICER_ALREADY_APPROVED_MESSAGE,
   OFFICER_APPLICATIONS_TABLE,
   OFFICER_APPLY_GUIDE,
   OFFICER_APPLY_LOGIN_NOTE,
@@ -32,6 +33,7 @@ import {
   OFFICER_PUSH_ENABLING_LABEL,
   OFFICER_PUSH_HINT_MESSAGE,
   OFFICER_PUSH_READY_MESSAGE,
+  OFFICER_REAPPLY_GUIDE_MESSAGE,
   OFFICER_REDIRECT_PATH,
   OFFICER_ROLES,
   OFFICER_ROLE_LABELS,
@@ -595,6 +597,255 @@ describe('submitOfficerApplication — POST /rest/v1/officer_applications', () =
   });
 });
 
+// ── 6-1) 반려·해제 상태 재신청 — 409 뒤 기존 행 확인 → DELETE → POST 재시도 ──
+
+describe('submitOfficerApplication — 반려·해제 상태 재신청 (409 → DELETE → POST 재시도)', () => {
+  const input = {
+    teamId: '3085',
+    teamName: 'WOLVES',
+    role: 'manager' as const,
+    applicantName: '원영식'
+  };
+  const opts = (fetchImpl: typeof fetch) => ({
+    baseUrl: 'https://abc.supabase.co',
+    anonKey: 'anon-key',
+    fetchImpl
+  });
+
+  /** 가짜 officer_applications DB — unique(user_id,team_id,role) 409 · 본인 행 GET · id=eq DELETE */
+  function makeOfficerDb(initialRows: Array<Record<string, unknown>>, over: { deleteStatus?: number } = {}) {
+    const rows = initialRows.map((r) => ({ ...r }));
+    const calls: Array<{ method: string; url: string; init: RequestInit }> = [];
+    let posts = 0;
+    const fetchImpl = vi.fn(async (url: string, init: RequestInit = {}) => {
+      const u = String(url);
+      const method = String(init?.method ?? 'GET').toUpperCase();
+      calls.push({ method, url: u, init });
+      const parsed = new URL(u);
+      if (method === 'GET') {
+        let out = [...rows];
+        for (const key of ['id', 'user_id', 'team_id', 'role']) {
+          const filter = parsed.searchParams.get(key);
+          if (filter && filter.startsWith('eq.')) {
+            out = out.filter((r) => String(r[key]) === filter.slice(3));
+          }
+        }
+        return jsonResponse(out, 200);
+      }
+      if (method === 'POST') {
+        const body = JSON.parse(String(init.body));
+        const dup = rows.find(
+          (r) => r.user_id === body.user_id && r.team_id === body.team_id && r.role === body.role
+        );
+        if (dup) {
+          return jsonResponse({ code: '23505', message: 'duplicate key value violates unique constraint' }, 409);
+        }
+        posts += 1;
+        const created = {
+          id: `new-pending-000${posts}`,
+          ...body,
+          created_at: '2026-12-29T10:00:00.000Z',
+          decided_at: null
+        };
+        rows.push(created);
+        return jsonResponse([created], 201);
+      }
+      if (method === 'DELETE') {
+        if (over.deleteStatus && over.deleteStatus >= 400) {
+          return jsonResponse({ message: 'denied' }, over.deleteStatus);
+        }
+        const filter = parsed.searchParams.get('id');
+        if (filter && filter.startsWith('eq.')) {
+          const idx = rows.findIndex((r) => String(r.id) === filter.slice(3));
+          if (idx >= 0) rows.splice(idx, 1);
+        }
+        return jsonResponse(null, 204);
+      }
+      return jsonResponse({}, 500);
+    });
+    return { rows, calls, fetchImpl: fetchImpl as unknown as typeof fetch };
+  }
+
+  it('409 + 기존 rejected → GET 기존 행 확인 → DELETE id=eq.{id} → POST 재시도 성공(새 pending · push_subscription 유지)', async () => {
+    const session = makeSession();
+    const push = { endpoint: 'https://fcm.googleapis.com/fcm/send/reapply-1', keys: { p256dh: 'p', auth: 'a' } };
+    const db = makeOfficerDb([rowFrom({ id: 'old-rejected-0001', status: 'rejected' })]);
+    const res = await submitOfficerApplication(session, { ...input, pushSubscription: push }, opts(db.fetchImpl));
+    expect(res.ok).toBe(true);
+    if (res.ok) {
+      expect(res.application?.id).toBe('new-pending-0001');
+      expect(res.application?.status).toBe('pending');
+      expect(res.application?.teamId).toBe('3085');
+      expect(res.application?.role).toBe('manager');
+    }
+    expect(db.calls.map((c) => c.method)).toEqual(['POST', 'GET', 'DELETE', 'POST']);
+    // 1) 첫 POST → 409 unique
+    expect(db.calls[0].url).toBe(`https://abc.supabase.co/rest/v1/${OFFICER_APPLICATIONS_TABLE}`);
+    // 2) 기존 행 확인 GET — select=id,status · user_id · team_id · role 필터
+    const getUrl = db.calls[1].url;
+    expect(getUrl).toContain('/rest/v1/officer_applications?select=id,status');
+    expect(getUrl).toContain(`user_id=eq.${session.userId}`);
+    expect(getUrl).toContain('team_id=eq.3085');
+    expect(getUrl).toContain('role=eq.manager');
+    const getHeaders = db.calls[1].init.headers as Record<string, string>;
+    expect(getHeaders.Authorization).toBe('Bearer kakao-access-token');
+    expect(getHeaders.apikey).toBe('anon-key');
+    // 3) DELETE id=eq.{existing.id}
+    expect(db.calls[2].url).toBe(
+      'https://abc.supabase.co/rest/v1/officer_applications?id=eq.old-rejected-0001'
+    );
+    const delHeaders = db.calls[2].init.headers as Record<string, string>;
+    expect(delHeaders.Authorization).toBe('Bearer kakao-access-token');
+    expect(delHeaders.apikey).toBe('anon-key');
+    // 4) POST 재시도 — 본문 동일(status pending · push_subscription 유지)
+    const retryBody = JSON.parse(String(db.calls[3].init.body));
+    expect(retryBody).toMatchObject({
+      user_id: session.userId,
+      team_id: '3085',
+      team_name: 'WOLVES',
+      role: 'manager',
+      applicant_name: '원영식',
+      status: 'pending',
+      push_subscription: push
+    });
+    // DB 에는 새 pending 행 1건만 남는다
+    expect(db.rows).toHaveLength(1);
+    expect(db.rows[0].id).toBe('new-pending-0001');
+    expect(db.rows[0].status).toBe('pending');
+  });
+
+  it('409 + 기존 revoked → DELETE 후 POST 재시도 성공 (새 pending)', async () => {
+    const db = makeOfficerDb([rowFrom({ id: 'old-revoked-0002', status: 'revoked' })]);
+    const res = await submitOfficerApplication(makeSession(), input, opts(db.fetchImpl));
+    expect(res.ok).toBe(true);
+    if (res.ok) expect(res.application?.status).toBe('pending');
+    expect(db.calls.map((c) => c.method)).toEqual(['POST', 'GET', 'DELETE', 'POST']);
+    expect(db.calls[2].url).toContain('id=eq.old-revoked-0002');
+    expect(db.rows).toHaveLength(1);
+    expect(db.rows[0].status).toBe('pending');
+  });
+
+  it('409 + 기존 pending → DELETE 없이 `이미 같은 팀·직책으로 신청했어요` 안내(승인 대기)', async () => {
+    const db = makeOfficerDb([rowFrom({ id: 'old-pending-0003', status: 'pending' })]);
+    const res = await submitOfficerApplication(makeSession(), input, opts(db.fetchImpl));
+    expect(res.ok).toBe(false);
+    if (!res.ok) {
+      expect(res.code).toBe('duplicate');
+      expect(res.status).toBe(409);
+      expect(res.message).toBe(OFFICER_DUPLICATE_MESSAGE);
+      expect(res.message).toContain('관리자 승인을 기다려 주세요');
+    }
+    expect(db.calls.map((c) => c.method)).toEqual(['POST', 'GET']);
+    expect(db.rows).toHaveLength(1);
+    expect(db.rows[0].id).toBe('old-pending-0003');
+  });
+
+  it('409 + 기존 approved → `이미 승인된 팀·직책이에요.` 안내 (DELETE 0회)', async () => {
+    expect(OFFICER_ALREADY_APPROVED_MESSAGE).toBe('이미 승인된 팀·직책이에요.');
+    const db = makeOfficerDb([rowFrom({ id: 'old-approved-0004', status: 'approved' })]);
+    const res = await submitOfficerApplication(makeSession(), input, opts(db.fetchImpl));
+    expect(res.ok).toBe(false);
+    if (!res.ok) {
+      expect(res.code).toBe('duplicate');
+      expect(res.status).toBe(409);
+      expect(res.message).toBe(OFFICER_ALREADY_APPROVED_MESSAGE);
+    }
+    expect(db.calls.map((c) => c.method)).toEqual(['POST', 'GET']);
+    expect(db.rows).toHaveLength(1);
+    expect(db.rows[0].status).toBe('approved');
+  });
+
+  it('기존 행 확인 GET 실패(500 · 배열 아님) → 기존 중복 안내 폴백 · GET 401 → 로그인 만료', async () => {
+    const post409 = () =>
+      jsonResponse({ code: '23505', message: 'duplicate key value violates unique constraint' }, 409);
+    for (const getResp of [jsonResponse({ message: 'boom' }, 500), jsonResponse({ not: 'array' }, 200)]) {
+      const calls: string[] = [];
+      const fetchImpl = vi.fn(async (url: string, init: RequestInit = {}) => {
+        const method = String(init?.method ?? 'GET').toUpperCase();
+        calls.push(`${method} ${String(url)}`);
+        return method === 'POST' ? post409() : getResp;
+      });
+      const res = await submitOfficerApplication(makeSession(), input, opts(fetchImpl as unknown as typeof fetch));
+      expect(res.ok).toBe(false);
+      if (!res.ok) {
+        expect(res.code).toBe('duplicate');
+        expect(res.message).toBe(OFFICER_DUPLICATE_MESSAGE);
+      }
+      expect(calls.every((c) => !c.startsWith('DELETE'))).toBe(true);
+    }
+    const fetch401 = vi.fn(async (_url: string, init: RequestInit = {}) => {
+      const method = String(init?.method ?? 'GET').toUpperCase();
+      return method === 'POST' ? post409() : jsonResponse({ message: 'jwt expired' }, 401);
+    });
+    const res401 = await submitOfficerApplication(
+      makeSession(),
+      input,
+      opts(fetch401 as unknown as typeof fetch)
+    );
+    expect(res401.ok).toBe(false);
+    if (!res401.ok) {
+      expect(res401.code).toBe('unauthorized');
+      expect(res401.status).toBe(401);
+      expect(res401.message).toBe(OFFICER_LOGIN_EXPIRED_MESSAGE);
+    }
+  });
+
+  it('DELETE 실패(403) → 재시도 POST 없이 기존 중복 안내 · 재시도 POST 도 409 → 중복 안내(무한 재시도 없음)', async () => {
+    const dbDenied = makeOfficerDb([rowFrom({ id: 'old-rejected-0005', status: 'rejected' })], {
+      deleteStatus: 403
+    });
+    const denied = await submitOfficerApplication(makeSession(), input, opts(dbDenied.fetchImpl));
+    expect(denied.ok).toBe(false);
+    if (!denied.ok) {
+      expect(denied.code).toBe('duplicate');
+      expect(denied.message).toBe(OFFICER_DUPLICATE_MESSAGE);
+    }
+    expect(dbDenied.calls.map((c) => c.method)).toEqual(['POST', 'GET', 'DELETE']);
+    expect(dbDenied.rows).toHaveLength(1);
+
+    let posts = 0;
+    const calls: string[] = [];
+    const fetchImpl = vi.fn(async (url: string, init: RequestInit = {}) => {
+      const method = String(init?.method ?? 'GET').toUpperCase();
+      calls.push(method);
+      if (method === 'POST') {
+        posts += 1;
+        return jsonResponse({ code: '23505', message: 'duplicate key value violates unique constraint' }, 409);
+      }
+      if (method === 'GET') return jsonResponse([{ id: 'old-rejected-0006', status: 'rejected' }], 200);
+      if (method === 'DELETE') return jsonResponse(null, 204);
+      return jsonResponse({}, 500);
+    });
+    const retry409 = await submitOfficerApplication(
+      makeSession(),
+      input,
+      opts(fetchImpl as unknown as typeof fetch)
+    );
+    expect(retry409.ok).toBe(false);
+    if (!retry409.ok) {
+      expect(retry409.code).toBe('duplicate');
+      expect(retry409.message).toBe(OFFICER_DUPLICATE_MESSAGE);
+    }
+    expect(calls).toEqual(['POST', 'GET', 'DELETE', 'POST']);
+    expect(posts).toBe(2);
+  });
+
+  it('원본 409 중복 테스트(고정 409 mock)는 GET 도 실패해 기존 중복 안내 그대로 — 회귀 0', async () => {
+    // 기존 테스트와 같은 고정 mock: GET 응답도 409(code 23505) → 배열 아님 → duplicate 폴백
+    const fetchImpl = vi.fn(async () =>
+      jsonResponse({ code: '23505', message: 'duplicate key value violates unique constraint' }, 409)
+    );
+    const res = await submitOfficerApplication(makeSession(), input, opts(fetchImpl as unknown as typeof fetch));
+    expect(res.ok).toBe(false);
+    if (!res.ok) {
+      expect(res.code).toBe('duplicate');
+      expect(res.status).toBe(409);
+      expect(res.message).toBe(OFFICER_DUPLICATE_MESSAGE);
+    }
+    expect(fetchImpl).toHaveBeenCalledTimes(2);
+  });
+});
+
 // ── 7) 내 신청 목록(GET) ─────────────────────────────────────────────────────
 
 describe('fetchMyApplications — 본인 신청 목록 GET', () => {
@@ -1068,6 +1319,28 @@ describe('OfficerApplyModal — 감독·단장·총무 권한 신청 모달', ()
     expect(comp).toContain('teamName,');
     expect(comp).toContain('role,');
     expect(comp).toContain('applicantName');
+  });
+
+  it('반려·해제 상태 카드 보조 안내 1줄 — `같은 팀·직책으로 다시 신청할 수 있어요.` (기존 2탭 로고 시트·push_subscription 무손상)', () => {
+    expect(OFFICER_REAPPLY_GUIDE_MESSAGE).toBe('같은 팀·직책으로 다시 신청할 수 있어요.');
+    for (const text of [OFFICER_ALREADY_APPROVED_MESSAGE, OFFICER_REAPPLY_GUIDE_MESSAGE]) {
+      expect(text).not.toMatch(/[A-Za-z]/);
+    }
+    const comp = readFileSync('src/features/wonju/components/OfficerApplyModal.tsx', 'utf8');
+    expect(comp).toContain('OFFICER_REAPPLY_GUIDE_MESSAGE');
+    expect(comp).toContain("(app.status === 'rejected' || app.status === 'revoked')");
+    expect(comp).toContain('data-testid={`officer-my-app-reapply-${app.id}`}');
+    // 보조 안내는 팀·직책·이름 줄 아래, 상태 카드 안
+    expect(comp.indexOf('officer-my-app-reapply-')).toBeGreaterThan(
+      comp.indexOf('{app.teamName} · {OFFICER_ROLE_LABELS[app.role]} · {app.applicantName}')
+    );
+    expect(comp.indexOf('officer-my-app-reapply-')).toBeLessThan(comp.indexOf('</li>'));
+    // 기존 북원 | 영서 2탭 커스텀 로고 시트·push_subscription 연동 유지
+    expect(comp).toContain('officer-team-sheet');
+    expect(comp).toContain('createPortal(teamSheet, document.body)');
+    expect(comp).toContain('data-testid="officer-push-ready"');
+    expect(comp).toContain('await readCurrentPushSubscription()');
+    expect(comp).toContain('pushSubscription\n      });');
   });
 
   it('진입점 소스 가드 — 홈 ★ 내 팀 하단 1줄 링크 · 골드 배지 · 내 팀 모달 하단 링크 · App 연결', () => {

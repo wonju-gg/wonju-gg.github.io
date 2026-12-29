@@ -23,6 +23,7 @@ import {
   OFFICER_PUSH_ENABLING_LABEL,
   OFFICER_PUSH_HINT_MESSAGE,
   OFFICER_PUSH_READY_MESSAGE,
+  OFFICER_REAPPLY_GUIDE_MESSAGE,
   OFFICER_ROLES,
   OFFICER_ROLE_LABELS,
   OFFICER_SESSION_EVENT,
@@ -696,6 +697,14 @@ export default function OfficerApplyModal({ open, teams, onClose }: OfficerApply
                       <p className="mt-0.5 text-[12.5px] leading-snug font-bold text-ink-2">
                         {app.teamName} · {OFFICER_ROLE_LABELS[app.role]} · {app.applicantName}
                       </p>
+                      {(app.status === 'rejected' || app.status === 'revoked') && (
+                        <p
+                          data-testid={`officer-my-app-reapply-${app.id}`}
+                          className="mt-1 text-[12px] leading-snug font-bold text-gold-soft"
+                        >
+                          {OFFICER_REAPPLY_GUIDE_MESSAGE}
+                        </p>
+                      )}
                     </li>
                   ))}
                 </ul>

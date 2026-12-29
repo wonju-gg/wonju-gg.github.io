@@ -87,6 +87,9 @@ export const OFFICER_NO_TEAMS_MESSAGE = '팀 목록을 불러오지 못했어요
 
 export const OFFICER_DUPLICATE_MESSAGE =
   '이미 같은 팀·직책으로 신청했어요. 관리자 승인을 기다려 주세요.';
+export const OFFICER_ALREADY_APPROVED_MESSAGE = '이미 승인된 팀·직책이에요.';
+/** 반려됨·권한 해제됨 상태 카드 아래 보조 안내 1줄 — 같은 팀·직책으로 다시 신청할 수 있다 */
+export const OFFICER_REAPPLY_GUIDE_MESSAGE = '같은 팀·직책으로 다시 신청할 수 있어요.';
 export const OFFICER_LOGIN_REQUIRED_MESSAGE = '카카오 로그인을 먼저 해 주세요.';
 export const OFFICER_LOGIN_EXPIRED_MESSAGE = '카카오 로그인이 만료됐어요. 다시 로그인해 주세요.';
 export const OFFICER_INVALID_INPUT_MESSAGE = '팀과 직책, 내 이름을 모두 골라 주세요.';
@@ -689,9 +692,99 @@ function parseApplicationList(data: unknown): OfficerApplication[] | null {
   return out;
 }
 
+type OfficerExistingApplicationRow = {
+  id: string;
+  status: OfficerApplicationStatus;
+};
+
+/**
+ * 409(unique 위반) 뒤 본인 신청 행 확인 —
+ * `GET /rest/v1/officer_applications?select=id,status&user_id=eq.{uid}&team_id=eq.{teamId}&role=eq.{role}`.
+ * 같은 (user_id, team_id, role) 행은 unique 제약으로 최대 1건. 없으면 row: null.
+ */
+async function fetchExistingApplicationRow(
+  base: string,
+  anon: string,
+  accessToken: string,
+  fetchImpl: typeof fetch,
+  userId: string,
+  teamId: string,
+  role: OfficerRole
+): Promise<{ ok: true; row: OfficerExistingApplicationRow | null } | { ok: false; status: number }> {
+  const path = `/rest/v1/${OFFICER_APPLICATIONS_TABLE}?select=id,status&user_id=eq.${encodeURIComponent(
+    userId
+  )}&team_id=eq.${encodeURIComponent(teamId)}&role=eq.${encodeURIComponent(role)}`;
+  let res: Response;
+  try {
+    res = await fetchImpl(`${base}${path}`, {
+      method: 'GET',
+      headers: {
+        apikey: anon,
+        Authorization: `Bearer ${accessToken}`,
+        Accept: 'application/json'
+      }
+    });
+  } catch {
+    return { ok: false, status: 0 };
+  }
+  if (!res.ok) return { ok: false, status: res.status };
+  const data = await res.json().catch(() => null);
+  if (!Array.isArray(data)) return { ok: false, status: res.status };
+  const rows: OfficerExistingApplicationRow[] = [];
+  for (const item of data) {
+    if (!item || typeof item !== 'object' || Array.isArray(item)) continue;
+    const r = item as Record<string, unknown>;
+    const id = String(r.id ?? '').trim();
+    if (!id || !isOfficerApplicationStatus(r.status)) continue;
+    rows.push({ id, status: r.status });
+  }
+  if (rows.length === 0) return { ok: true, row: null };
+  // 대기 → 승인 → 반려/해제 순으로 우선 확인(unique 제약상 보통 1건)
+  const order: OfficerApplicationStatus[] = ['pending', 'approved', 'rejected', 'revoked'];
+  for (const status of order) {
+    const hit = rows.find((r) => r.status === status);
+    if (hit) return { ok: true, row: hit };
+  }
+  return { ok: true, row: null };
+}
+
+/**
+ * 반려됨·권한 해제됨 본인 행 삭제 —
+ * `DELETE /rest/v1/officer_applications?id=eq.{id}` (RLS: officer_apps_self_delete_closed).
+ * 삭제되면 새 POST 가 unique 를 통과해 pending 행이 생기고 텔레그램 알림도 다시 발송된다.
+ */
+async function deleteClosedApplicationRow(
+  base: string,
+  anon: string,
+  accessToken: string,
+  fetchImpl: typeof fetch,
+  id: string
+): Promise<boolean> {
+  try {
+    const res = await fetchImpl(
+      `${base}/rest/v1/${OFFICER_APPLICATIONS_TABLE}?id=eq.${encodeURIComponent(id)}`,
+      {
+        method: 'DELETE',
+        headers: {
+          apikey: anon,
+          Authorization: `Bearer ${accessToken}`,
+          Accept: 'application/json',
+          Prefer: 'return=minimal'
+        }
+      }
+    );
+    if (!res.ok) return false;
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 /**
  * 권한 신청하기 — POST /rest/v1/officer_applications (status: 'pending').
- * 같은 (user_id, team_id, role) 중복이면(409 · 23505) duplicate 안내를 돌려준다.
+ * 같은 (user_id, team_id, role) 중복이면(409 · 23505) 기존 행을 먼저 확인한다.
+ *   · rejected / revoked → 본인 행 DELETE 후 POST 1회 재시도(새 pending 행 · 텔레그램 알림 재발송)
+ *   · pending → 잠시 뒤 다시 시도 안내 · approved → 이미 승인됨 안내
  */
 export async function submitOfficerApplication(
   session: KakaoSession | null,
@@ -747,20 +840,26 @@ export async function submitOfficerApplication(
   // 현재 기기 푸시 구독이 있으면 함께 저장(컬럼 미생성 환경에서도 안전하도록 없으면 키 자체를 생략)
   const pushSubscription = normalizePushSubscription(input?.pushSubscription);
   if (pushSubscription) body.push_subscription = pushSubscription;
-  let res: Response;
-  try {
-    res = await fetchImpl(`${base}/rest/v1/${OFFICER_APPLICATIONS_TABLE}`, {
-      method: 'POST',
-      headers: {
-        apikey: anon,
-        Authorization: `Bearer ${session.accessToken}`,
-        'Content-Type': 'application/json',
-        Accept: 'application/json',
-        Prefer: 'return=representation'
-      },
-      body: JSON.stringify(body)
-    });
-  } catch {
+  const postApplication = async (): Promise<Response | null> => {
+    try {
+      return await fetchImpl(`${base}/rest/v1/${OFFICER_APPLICATIONS_TABLE}`, {
+        method: 'POST',
+        headers: {
+          apikey: anon,
+          Authorization: `Bearer ${session.accessToken}`,
+          'Content-Type': 'application/json',
+          Accept: 'application/json',
+          Prefer: 'return=representation'
+        },
+        body: JSON.stringify(body)
+      });
+    } catch {
+      return null;
+    }
+  };
+
+  const res = await postApplication();
+  if (!res) {
     return { ok: false, code: 'network', status: 0, message: OFFICER_NETWORK_MESSAGE };
   }
 
@@ -771,6 +870,64 @@ export async function submitOfficerApplication(
   }
   const errCode = data && typeof data === 'object' ? String((data as Record<string, unknown>).code ?? '') : '';
   if (res.status === 409 || errCode === '23505') {
+    const existing = await fetchExistingApplicationRow(
+      base,
+      anon,
+      session.accessToken,
+      fetchImpl,
+      session.userId,
+      teamId,
+      role
+    );
+    if (!existing.ok) {
+      if (existing.status === 401) {
+        return { ok: false, code: 'unauthorized', status: 401, message: OFFICER_LOGIN_EXPIRED_MESSAGE };
+      }
+      return { ok: false, code: 'duplicate', status: 409, message: OFFICER_DUPLICATE_MESSAGE };
+    }
+    const row = existing.row;
+    if (row && (row.status === 'rejected' || row.status === 'revoked')) {
+      const removed = await deleteClosedApplicationRow(
+        base,
+        anon,
+        session.accessToken,
+        fetchImpl,
+        row.id
+      );
+      if (removed) {
+        const retry = await postApplication();
+        if (!retry) {
+          return { ok: false, code: 'network', status: 0, message: OFFICER_NETWORK_MESSAGE };
+        }
+        const retryData = await retry.json().catch(() => null);
+        if (retry.ok) {
+          const createdRow = Array.isArray(retryData) ? retryData[0] : retryData;
+          return { ok: true, application: normalizeOfficerApplication(createdRow) };
+        }
+        if (retry.status === 401) {
+          return { ok: false, code: 'unauthorized', status: 401, message: OFFICER_LOGIN_EXPIRED_MESSAGE };
+        }
+        if (retry.status === 403) {
+          return { ok: false, code: 'forbidden', status: 403, message: OFFICER_SUBMIT_ERROR_MESSAGE };
+        }
+        const retryCode =
+          retryData && typeof retryData === 'object'
+            ? String((retryData as Record<string, unknown>).code ?? '')
+            : '';
+        if (retry.status === 409 || retryCode === '23505') {
+          return { ok: false, code: 'duplicate', status: 409, message: OFFICER_DUPLICATE_MESSAGE };
+        }
+        return {
+          ok: false,
+          code: 'error',
+          status: retry.status,
+          message: OFFICER_SUBMIT_ERROR_MESSAGE
+        };
+      }
+    }
+    if (row && row.status === 'approved') {
+      return { ok: false, code: 'duplicate', status: 409, message: OFFICER_ALREADY_APPROVED_MESSAGE };
+    }
     return { ok: false, code: 'duplicate', status: 409, message: OFFICER_DUPLICATE_MESSAGE };
   }
   if (res.status === 401) {

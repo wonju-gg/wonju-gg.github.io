@@ -1713,9 +1713,11 @@ def main() -> int:
             touch_club(away_cid, away_name, yr_key, away_hdr["emblem_url"], latest_key)
             touch_club(home_cid, home_name, yr_key, home_hdr["emblem_url"], latest_key)
 
-            # 공개 집계 버킷의 누수 차단 기준: 2010 아님 · 몰수 아님 · 스테이지 경기 아님
+            # 공개 집계 버킷의 누수 차단 기준: 2010 아님 · 몰수 아님 · 스테이지/컵대회 아님
             # (원본 games_*.json 레코드는 그대로 보존한다)
-            is_official_regular = (yr_key != "2010") and (not is_forfeit_cand) and (stage is None)
+            lg_blob = f"{lg_norm or ''} {linescore.get('league_label') or ''}"
+            is_cup_game = any(kw in lg_blob for kw in ("시장기", "협회장기", "연합회장기"))
+            is_official_regular = (yr_key != "2010") and (not is_forfeit_cand) and (stage is None) and (not is_cup_game)
 
             if mvp_pid:
                 mvp_pid = aliases.get(mvp_pid, mvp_pid)
@@ -1968,21 +1970,35 @@ def main() -> int:
 
             # 투수 기록 저장 + 1인 완투 상대 피타구 집계
             # 실제 팀 수비 이어닝(outs) — 초공/말공 라인스코어의 non-None 이어닝 수로 계산
+            home_inn_cnt = sum(1 for x in home_inn if x is not None)
             away_bat_outs = sum(1 for x in away_inn if x is not None) * 3
-            home_bat_outs = sum(1 for x in home_inn if x is not None) * 3
+            home_bat_outs = home_inn_cnt * 3
             if away_bat_outs == 0 and inn_played > 0:
                 away_bat_outs = inn_played * 3
             if home_bat_outs == 0 and inn_played > 0:
-                home_bat_outs = max(0, inn_played - 1) * 3 if linescore["home_bottom_skipped"] else inn_played * 3
+                home_inn_cnt = max(0, inn_played - 1) if linescore["home_bottom_skipped"] else inn_played
+                home_bat_outs = home_inn_cnt * 3
+            is_home_walkoff = (
+                home_r is not None
+                and away_r is not None
+                and home_r > away_r
+                and not linescore["home_bottom_skipped"]
+                and home_inn_cnt >= 5
+            )
             for side, cid, rows, opp_bat, opp_team_e in (
                 ("away", away_cid, pit_away, bat_home, away_heb_eff[1]),
                 ("home", home_cid, pit_home, bat_away, home_heb_eff[1]),
             ):
-                # 원정 투수는 말공(홈 타격 이어닝), 홈 투수는 초공(원정 타격 이어닝)을 책임진다.
-                expected_outs = home_bat_outs if side == "away" else away_bat_outs
+                # 원정 투수는 말공(홈 타격 이닝), 홈 투수는 초공(원정 타격 이닝)을 책임진다.
+                # 말공 끝내기 패배 시 마지막 회는 0~2아웃만 기록되므로 (말공이닝-1)*3 이상이면 완투 인정.
+                expected_outs = (
+                    (home_inn_cnt - 1) * 3
+                    if (side == "away" and is_home_walkoff)
+                    else (home_bat_outs if side == "away" else away_bat_outs)
+                )
                 is_solo_cg_team = (
                     len(rows) == 1
-                    and expected_outs >= 12  # 최소 4이닝(12아웃) — 콜드/서리 방어
+                    and expected_outs >= 12  # 최소 4이닝(12아웃) — 콜드/서스펜디드 방어
                     and (rows[0]["outs"] or 0) >= expected_outs
                 )
                 cg_official = is_solo_cg_team and is_official_regular

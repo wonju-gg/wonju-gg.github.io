@@ -360,6 +360,13 @@ def crawl_discovery(session: requests.Session, t0: float, max_seconds: float, re
                 f"{url} -> 발견 페이지에서 select#group_code 마커를 찾지 못했습니다 (구조 변경/에러 페이지 — 캐시 저장 안 함)",
             )
         if not parse_groups(decode_html(raw)):
+            if season >= datetime.now(KST).year:
+                print(
+                    f"[discover] season={season} 아직 미개설(그룹 옵션 0건) — 캐시 저장 없이 건너뜀",
+                    flush=True,
+                )
+                polite_sleep()
+                continue
             raise _StopCrawl(
                 "marker_missing",
                 f"{url} -> select#group_code 옵션이 비어 있습니다 (페이지 구조 변경 의심 — 캐시 저장 안 함)",
@@ -540,13 +547,13 @@ def parse_innings_with_outs(text: str) -> tuple[Any, str | None, int | None]:
         val = round(whole + FRACTION_CHARS[frac_ch], 3)
         outs = whole * 3 + FRACTION_OUTS[frac_ch] if frac_ch in FRACTION_OUTS else None
         return val, t, outs
-    m = re.fullmatch(r"(\d+)\s+(\d+)\s*/\s*(3)", t)
+    m = re.fullmatch(r"(\d+)\s+(\d+)\s*/\s*(\d+)", t)
     if m:
-        num = int(m.group(2))
-        if num <= 2:
-            return round(int(m.group(1)) + num / 3, 3), t, int(m.group(1)) * 3 + num
-        return round(int(m.group(1)) + num / 3, 3), t, None
-    m = re.fullmatch(r"([01])\s*/\s*(3)", t)
+        whole, num, denom = int(m.group(1)), int(m.group(2)), int(m.group(3))
+        if denom > 0:
+            outs = whole * 3 + num if denom == 3 and num <= 2 else None
+            return round(whole + num / denom, 3), t, outs
+    m = re.fullmatch(r"([012])\s*/\s*(3)", t)
     if m:
         return round(int(m.group(1)) / 3, 3), t, int(m.group(1))
     return parse_number(text), t or None, None

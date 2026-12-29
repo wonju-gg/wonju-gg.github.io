@@ -45,12 +45,21 @@ from __future__ import annotations
 import argparse
 import json
 import math
+import os
 import re
+import sys
+import tempfile
 from collections import Counter, defaultdict
 from datetime import date
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
+SCRIPTS = ROOT / "scripts"
+if str(SCRIPTS) not in sys.path:
+    sys.path.insert(0, str(SCRIPTS))
+
+from core.loader import is_excluded_season, load_games  # noqa: E402
+
 OUT_GAMES = ROOT / "data" / "out" / "games"
 PUB_GAMES = ROOT / "public" / "data" / "games"
 WEB_DIR = ROOT / "public" / "data" / "web"
@@ -94,12 +103,32 @@ EXPERIENCE_CAP = 8.0  # 경험 항 포화 선발 경기 수
 PRIMARY_BONUS = 0.02  # 주 포지션 미세 보너스 (실점 단위)
 
 
+def _atomic_write_text(path: Path, text: str) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    fd, tmp_name = tempfile.mkstemp(prefix=f".{path.name}.", suffix=".tmp", dir=str(path.parent))
+    tmp_path = Path(tmp_name)
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as fh:
+            fh.write(text)
+            fh.flush()
+            os.fsync(fh.fileno())
+        os.replace(tmp_path, path)
+    except Exception:
+        try:
+            tmp_path.unlink(missing_ok=True)
+        except OSError:
+            pass
+        raise
+
+
 def available_seasons() -> list[int]:
     years: list[int] = []
     for fp in OUT_GAMES.glob("game_bat_*.json"):
         m = re.match(r"game_bat_(\d{4})\.json$", fp.name)
         if m:
-            years.append(int(m.group(1)))
+            yr = int(m.group(1))
+            if not is_excluded_season(yr):
+                years.append(yr)
     return sorted(years)
 
 
@@ -159,21 +188,33 @@ def choose_starter_for_position(rows: list[dict]) -> dict[str, dict]:
 
 
 def is_error_event(pa) -> bool:
+    """build_gold_glove.is_error_event 와 동일 기준 — 도루실패/도실 오탐 차단 및 ^E[1-9] 코드 반영."""
     if not pa or len(pa) < 4:
         return False
-    outcome = pa[1]
-    raw = pa[8] if len(pa) > 8 else ""
-    if outcome == "ROE":
+    if pa[1] == "ROE":
         return True
-    return isinstance(raw, str) and "실" in raw
+    code = pa[5] if len(pa) > 5 else None
+    if code and re.match(r"^E[1-9]", str(code).strip()):
+        return True
+    raw = pa[8] if len(pa) > 8 else ""
+    if not isinstance(raw, str):
+        return False
+    head = raw.split(",", 1)[0]
+    if "도루" in head or "도실" in head:
+        return False
+    return "실" in head
 
 
 def build_season(year: int):
     fp = OUT_GAMES / f"game_bat_{year}.json"
     rows = json.loads(fp.read_text(encoding="utf-8"))
+    valid_games = load_games(year, include_forfeits=False, regular_only=True)
+    valid_gids = {g["game_idx"] for g in valid_games} if valid_games else None
     game_dates = load_game_dates(year)
     games: dict[int, list[dict]] = defaultdict(list)
     for r in rows:
+        if valid_gids is not None and r["game_idx"] not in valid_gids:
+            continue
         games[r["game_idx"]].append(r)
 
     starts_count: Counter[tuple[str, str, str]] = Counter()  # (club, pid, pos) -> starter games
@@ -727,9 +768,12 @@ def main() -> None:
         "clubs": clubs_out,
     }
 
-    PUB_GAMES.mkdir(parents=True, exist_ok=True)
-    text = json.dumps(out, ensure_ascii=False, separators=(",", ":"))
-    OUT_PATH.write_text(text, encoding="utf-8")
+    if not clubs_out:
+        print("❌ lineup_defense 결과 구단 0건 — 기존 파일을 덮어쓰지 않습니다.", file=sys.stderr)
+        raise SystemExit(1)
+
+    text = json.dumps(out, ensure_ascii=False, separators=(",", ":"), allow_nan=False)
+    _atomic_write_text(OUT_PATH, text)
     size = OUT_PATH.stat().st_size
     print(f"wrote {OUT_PATH.relative_to(ROOT)} ({size/1024:.1f} KB, seasons={season_strs})")
     print("lgPos:")

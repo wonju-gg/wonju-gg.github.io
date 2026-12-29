@@ -234,7 +234,7 @@ def main(argv: list[str] | None = None) -> int:
             is_no_game = "노게임" in status_txt
             s1, s2 = t1["score"], t2["score"]
             winner: str | None = None
-            if s1 is not None and s2 is not None:
+            if not is_cancelled and not is_no_game and s1 is not None and s2 is not None:
                 if s1 > s2:
                     winner = "team1"
                 elif s2 > s1:
@@ -352,15 +352,15 @@ def main(argv: list[str] | None = None) -> int:
 
     _atomic_write_text(
         OUT_GAMES_DIR / "schedule_games.json",
-        json.dumps(games, ensure_ascii=False, separators=(",", ":")),
+        json.dumps(games, ensure_ascii=False, separators=(",", ":"), allow_nan=False),
     )
     _atomic_write_text(
         OUT_GAMES_DIR / "schedule_summary.json",
-        json.dumps(summary_payload, ensure_ascii=False, indent=2) + "\n",
+        json.dumps(summary_payload, ensure_ascii=False, indent=2, allow_nan=False) + "\n",
     )
     _atomic_write_text(
         PUB_GAMES_DIR / "schedule_summary.json",
-        json.dumps(summary_payload, ensure_ascii=False, separators=(",", ":")),
+        json.dumps(summary_payload, ensure_ascii=False, separators=(",", ":"), allow_nan=False),
     )
     print(
         f"Parsed {len(games)} unique schedule games across {len(by_season)} seasons (errors={parse_errors})."

@@ -128,9 +128,13 @@ GG_POS_LABEL = {
 }
 
 
+def _reject_non_finite(value: str) -> Any:
+    raise ValueError(f"비유한 JSON 리터럴({value})은 허용되지 않습니다")
+
+
 def _read_json(path: Path) -> Any:
     with path.open(encoding="utf-8") as fp:
-        return json.load(fp)
+        return json.load(fp, parse_constant=_reject_non_finite)
 
 
 def _fam(label: Any) -> str:
@@ -413,9 +417,16 @@ class Builder:
     # ── 3) 수상 (골든글러브 · 타이틀) ─────────────────────────────────────────
     def build_gold_glove_wins(self) -> dict[str, list[str]]:
         wins: dict[str, list[str]] = defaultdict(list)
+        allowed = set(self.seasons)
         for lid, league in (self.gold_glove.get("leagues") or {}).items():
             fam = "북원" if lid == "bukwon" else ("영서" if lid == "yeongseo" else lid)
             for yr, season in sorted((league.get("seasons") or {}).items()):
+                try:
+                    yr_int = int(yr)
+                except (TypeError, ValueError):
+                    continue
+                if yr_int not in allowed or is_excluded_season(yr_int):
+                    continue
                 for pos, cands in (season.get("pos") or {}).items():
                     if not cands:
                         continue
@@ -576,13 +587,19 @@ class Builder:
                     "name": r.get("name") or "", "pa": pa, "league": r.get("league_name") or "",
                 }
 
-        # 포스트시즌 타격 (몰수/기권 경기 제외 · side 기반 club_id 폴백)
+        # 포스트시즌 타격 (몰수/기권 · 미종료 시즌 제외 · side 기반 club_id 폴백)
+        allowed = set(self.seasons)
         for r in self.playoff.get("batting") or []:
             pid = self.rid(r.get("player_id"))
             g = self.po_games.get(r.get("game_idx"))
             if not pid or not g:
                 continue
-            if is_excluded_season(g.get("season")) or is_forfeit_game(g):
+            g_season = g.get("season")
+            try:
+                g_yr = int(g_season)
+            except (TypeError, ValueError):
+                continue
+            if g_yr not in allowed or is_excluded_season(g_yr) or is_forfeit_game(g):
                 continue
             a = ensure(pid)
             p = a["po"]
@@ -654,11 +671,18 @@ class Builder:
                     "name": r.get("name") or "", "outs": outs, "league": r.get("league_name") or "",
                 }
 
-        # 포스트시즌 투구 (몰수/기권 경기 제외 · side 기반 club_id 폴백)
+        # 포스트시즌 투구 (몰수/기권 · 미종료 시즌 제외 · side 기반 club_id 폴백)
+        allowed = set(self.seasons)
         for r in self.playoff.get("pitching") or []:
             pid = self.rid(r.get("player_id"))
             g = self.po_games.get(r.get("game_idx"))
-            if not pid or not g or is_excluded_season(g.get("season")) or is_forfeit_game(g):
+            if not pid or not g:
+                continue
+            try:
+                g_yr = int(g.get("season"))
+            except (TypeError, ValueError):
+                continue
+            if g_yr not in allowed or is_excluded_season(g_yr) or is_forfeit_game(g):
                 continue
             a = ensure(pid)
             p = a["po"]
@@ -1225,8 +1249,8 @@ def main() -> int:
     if not out_path.is_absolute():
         out_path = ROOT / out_path
 
-    builder = Builder(quiet=args.quiet)
     try:
+        builder = Builder(quiet=args.quiet)
         payload = builder.build()
     except Exception as exc:  # noqa: BLE001 - Fail-Closed
         print(f"❌ hall_of_fame 빌드 중단: {exc}", file=sys.stderr)

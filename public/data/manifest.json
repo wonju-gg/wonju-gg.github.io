@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "generated_at": "2026-12-29T11:49:58+09:00",
+  "generated_at": "2026-12-29T12:51:58+09:00",
   "generated_by": "scripts/pipeline.py --manifest",
   "excluded_seasons": [
     2010
@@ -13,7 +13,7 @@
       "size_bytes": 192899,
       "sha256": "fdf1bab3f4f90df953e0d912a4e306e1cb58cd1819ab16e62661373965f90770",
       "schema_version": 2,
-      "verified_at": "2026-12-29T11:49:58+09:00",
+      "verified_at": "2026-12-29T12:51:58+09:00",
       "excluded_seasons": [
         2010
       ],
@@ -26,10 +26,10 @@
     "games/player_badges.json": {
       "contract": "player_badges",
       "path": "public/data/games/player_badges.json",
-      "size_bytes": 175465,
-      "sha256": "36b10fee5d5cf26549f73a575d20ef8edba71ecacc8539a90931354856f3f525",
+      "size_bytes": 175432,
+      "sha256": "92e1a4853f21a9bc3238d71bf258c653dc80cac95833c0dd334ea753fd87929f",
       "schema_version": 1,
-      "verified_at": "2026-12-29T11:49:58+09:00",
+      "verified_at": "2026-12-29T12:51:58+09:00",
       "excluded_seasons": [
         2010
       ],
@@ -45,7 +45,7 @@
       "size_bytes": 2296974,
       "sha256": "b142c6decb97f91742c89ab5c7c776b5ea7fbbf818dd811cae5094f64bd07a18",
       "schema_version": 1,
-      "verified_at": "2026-12-29T11:49:58+09:00",
+      "verified_at": "2026-12-29T12:51:58+09:00",
       "excluded_seasons": [
         2010
       ],
@@ -57,10 +57,10 @@
     "games/lineup_defense.json": {
       "contract": "lineup_defense",
       "path": "public/data/games/lineup_defense.json",
-      "size_bytes": 157702,
-      "sha256": "cc03fdf93bb2fe33e24c5bec9be9f30c7a9aceb8ada2c6518566db1708a7814b",
+      "size_bytes": 157038,
+      "sha256": "d5ddc93702e44d2c5ea0b2ec68287428b515514cd92f029226de3a41b8dd2ff1",
       "schema_version": 2,
-      "verified_at": "2026-12-29T11:49:58+09:00",
+      "verified_at": "2026-12-29T12:51:58+09:00",
       "excluded_seasons": [
         2010
       ],
@@ -75,7 +75,7 @@
       "size_bytes": 176300,
       "sha256": "34c078fd5e0ea9951e0b51a071cbde56dcbeb5706840587489bf06bf7771b8dd",
       "schema_version": 1,
-      "verified_at": "2026-12-29T11:49:58+09:00",
+      "verified_at": "2026-12-29T12:51:58+09:00",
       "excluded_seasons": [
         2010
       ],
@@ -91,7 +91,7 @@
       "size_bytes": 18544,
       "sha256": "6d20187b05c07116d38d8d7420ab3392e19980419943563100b1c44888f8a275",
       "schema_version": 1,
-      "verified_at": "2026-12-29T11:49:58+09:00",
+      "verified_at": "2026-12-29T12:51:58+09:00",
       "excluded_seasons": [
         2010
       ],
@@ -106,7 +106,7 @@
       "size_bytes": 305129,
       "sha256": "e378a0f38c0467ab21442a61d7438711d7b226b8797b3f2cbddee63b965f95e7",
       "schema_version": 1,
-      "verified_at": "2026-12-29T11:49:58+09:00",
+      "verified_at": "2026-12-29T12:51:58+09:00",
       "excluded_seasons": [],
       "exclusion_rule": "선수 정적 속성 맵(시즌 집계 아님) — 2010 제외 규칙 해당 없음",
       "counts": {
@@ -119,7 +119,7 @@
       "size_bytes": 50540,
       "sha256": "5bb71a973c313556c3e3d20f0fc31fb8e776adefad856a22e0a9b187f4dc3d1c",
       "schema_version": 1,
-      "verified_at": "2026-12-29T11:49:58+09:00",
+      "verified_at": "2026-12-29T12:51:58+09:00",
       "excluded_seasons": [
         2010
       ],
@@ -134,7 +134,7 @@
       "size_bytes": 733006,
       "sha256": "ee1112d28b75b365f1ab4aba0b92fb62fd83e55ff6b692883e565c25f426cf03",
       "schema_version": 1,
-      "verified_at": "2026-12-29T11:49:58+09:00",
+      "verified_at": "2026-12-29T12:51:58+09:00",
       "excluded_seasons": [],
       "exclusion_rule": "협회 공식 팀 순위 원문 — 2010 공식 집계가 존재해 보존(제외 예외)",
       "counts": {
@@ -148,7 +148,7 @@
       "size_bytes": 3271626,
       "sha256": "f5267481b794867e1fd07726e4952c50a5b95a60bc595266ee40160587cc9287",
       "schema_version": 1,
-      "verified_at": "2026-12-29T11:49:58+09:00",
+      "verified_at": "2026-12-29T12:51:58+09:00",
       "excluded_seasons": [
         2010
       ],
@@ -166,7 +166,7 @@
       "size_bytes": 46511,
       "sha256": "f5ebf7f1eab2f7236f8345ed8520e58ad196eee9b7030b0044a3ad689d26a8f8",
       "schema_version": 1,
-      "verified_at": "2026-12-29T11:49:58+09:00",
+      "verified_at": "2026-12-29T12:51:58+09:00",
       "excluded_seasons": [
         2010
       ],
@@ -183,7 +183,7 @@
       "size_bytes": 19053,
       "sha256": "dd81861e4761926295e59662b4ce1244e6ddf5f4cce3106365e1ed8ef5b87565",
       "schema_version": 1,
-      "verified_at": "2026-12-29T11:49:58+09:00",
+      "verified_at": "2026-12-29T12:51:58+09:00",
       "excluded_seasons": [
         2010
       ],
@@ -198,7 +198,7 @@
       "size_bytes": 1709,
       "sha256": "67219628807db8732e2fee3d4f7eebe3c073c38df45b36265f901d9746974afe",
       "schema_version": 1,
-      "verified_at": "2026-12-29T11:49:58+09:00",
+      "verified_at": "2026-12-29T12:51:58+09:00",
       "excluded_seasons": [
         2010
       ],
@@ -208,7 +208,7 @@
   },
   "summary": {
     "file_count": 13,
-    "total_bytes": 7445458,
+    "total_bytes": 7444761,
     "counts": {
       "gold_glove.leagues": 2,
       "gold_glove.meta.seasons": 18,

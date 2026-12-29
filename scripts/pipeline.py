@@ -57,9 +57,12 @@ MANIFEST_PATH = DATA / "manifest.json"
 KST = timezone(timedelta(hours=9))
 SCRIPT_TIMEOUT_SEC = 300
 
-#: `--all` 의존성 순서 — lineup_defense(수비) → gold_glove → badges(def 배지가 lineup_defense 를 읽음)
+#: `--all` 의존성 순서 — web_bundles(시즌·선수 샤드) · extras(계보·PO요약·traits) → game_ml
+#: → lineup_defense(수비) → gold_glove → badges(def 배지가 lineup_defense 를 읽음)
 #: → gym_leaders(시즌 타이틀) → monthly_mvp → player_splits → recent_form → hall_of_fame
 BUILD_ORDER: tuple[str, ...] = (
+    "build_web_bundles.py",
+    "build_extras.py",
     "build_game_ml.py",
     "build_lineup_defense.py",
     "build_gold_glove.py",
@@ -71,10 +74,27 @@ BUILD_ORDER: tuple[str, ...] = (
     "build_hall_of_fame.py",
 )
 
+#: 수학 엔진 (numpy/scipy/scikit-learn 필요) — `--include-math` 옵트인으로 build_game_ml 직전 실행
+MATH_SCRIPT = "build_math_lab.py"
+
 #: 2026 시즌 고정 자산 — 옵트인 또는 2026 원천이 더 최신일 때만 실행
 WRAPPED_SCRIPT = "build_wrapped_2026.py"
 WRAPPED_SOURCE = ROOT / "data" / "out" / "games" / "games_2026.json"
+WRAPPED_SOURCES: tuple[Path, ...] = (
+    WRAPPED_SOURCE,
+    DATA / "games" / "lineup_defense.json",
+    DATA / "batter_seasons.json",
+    DATA / "pitcher_seasons.json",
+)
 WRAPPED_TARGET = DATA / "games" / "wrapped_2026.json"
+
+
+def _reject_non_finite(value: str) -> Any:
+    raise ValueError(f"비유한 JSON 리터럴({value})은 허용되지 않습니다")
+
+
+def _loads_strict(text: str) -> Any:
+    return json.loads(text, parse_constant=_reject_non_finite)
 
 
 def _sha256(path: Path) -> str:
@@ -106,7 +126,7 @@ def _manifest_files(now: str) -> tuple[dict[str, Any] | None, list[str], int]:
         if not path.exists():
             missing.append(contract.path)
             continue
-        data = json.loads(path.read_text(encoding="utf-8"))
+        data = _loads_strict(path.read_text(encoding="utf-8"))
         size = path.stat().st_size
         sha = _sha256(path)
         total_bytes += size
@@ -168,7 +188,7 @@ def build_manifest() -> int:
     existing: Any = None
     if MANIFEST_PATH.exists():
         try:
-            existing = json.loads(MANIFEST_PATH.read_text(encoding="utf-8"))
+            existing = _loads_strict(MANIFEST_PATH.read_text(encoding="utf-8"))
         except Exception:  # noqa: BLE001 - 깨진 manifest 는 noop 비교 불가 → 재생성
             existing = None
 
@@ -199,7 +219,7 @@ def build_manifest() -> int:
     }
     _atomic_write_text(
         MANIFEST_PATH,
-        json.dumps(manifest, ensure_ascii=False, indent=2) + "\n",
+        json.dumps(manifest, ensure_ascii=False, indent=2, allow_nan=False) + "\n",
     )
     print(
         f"✅ manifest 갱신: public/data/manifest.json "
@@ -234,7 +254,7 @@ def _check_manifest() -> list[str]:
     if not MANIFEST_PATH.exists():
         return ["[manifest] public/data/manifest.json 이 없습니다 — `python3 scripts/pipeline.py --manifest` 필요"]
     try:
-        manifest = json.loads(MANIFEST_PATH.read_text(encoding="utf-8"))
+        manifest = _loads_strict(MANIFEST_PATH.read_text(encoding="utf-8"))
     except Exception as exc:  # noqa: BLE001
         return [f"[manifest] JSON 파싱 실패: {exc}"]
 
@@ -369,17 +389,22 @@ def _run_script(script_name: str) -> bool:
 
 
 def _wrapped_needed() -> bool:
-    """2026 Wrapped 재빌드 필요 여부 — 원천(games_2026.json)이 대상보다 최신이거나 대상이 없을 때."""
+    """2026 Wrapped 재빌드 필요 여부 — 대상이 없거나 2026 관련 원천 중 하나라도 더 최신일 때."""
     if not WRAPPED_TARGET.exists():
         return True
-    if not WRAPPED_SOURCE.exists():
-        return False
-    return WRAPPED_SOURCE.stat().st_mtime > WRAPPED_TARGET.stat().st_mtime
+    target_mtime = WRAPPED_TARGET.stat().st_mtime
+    return any(src.exists() and src.stat().st_mtime > target_mtime for src in WRAPPED_SOURCES)
 
 
-def run_all(include_wrapped: bool = False) -> int:
+def run_all(include_wrapped: bool = False, include_math: bool = False) -> int:
     """BUILD_ORDER 실행 → 무결성+계약 선통과 → manifest → manifest 해시 대조."""
+    scripts_to_run: list[str] = []
     for script_name in BUILD_ORDER:
+        if include_math and script_name == "build_game_ml.py":
+            scripts_to_run.append(MATH_SCRIPT)
+        scripts_to_run.append(script_name)
+
+    for script_name in scripts_to_run:
         if not _run_script(script_name):
             return 1
 
@@ -429,6 +454,11 @@ def main(argv: list[str] | None = None) -> int:
         action="store_true",
         help="--all 과 함께: build_wrapped_2026.py 도 항상 실행 (기본은 2026 원천이 더 최신일 때만)",
     )
+    parser.add_argument(
+        "--include-math",
+        action="store_true",
+        help="--all 과 함께: build_math_lab.py 도 build_game_ml 직전 실행 (numpy/scipy/sklearn 필요)",
+    )
     args = parser.parse_args(argv)
 
     if args.check:
@@ -436,7 +466,7 @@ def main(argv: list[str] | None = None) -> int:
     if args.manifest:
         return build_manifest()
     if args.all:
-        return run_all(include_wrapped=args.include_wrapped)
+        return run_all(include_wrapped=args.include_wrapped, include_math=args.include_math)
     parser.print_help()
     return 2
 

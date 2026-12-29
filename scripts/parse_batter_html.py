@@ -6,11 +6,12 @@ from __future__ import annotations
 import argparse
 import html
 import json
+import math
 import re
 import shutil
 import sys
 from collections import defaultdict
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from html.parser import HTMLParser
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
@@ -194,6 +195,8 @@ def parse_number(value: str) -> int | float | None:
         number = float(cleaned)
     except ValueError:
         return None
+    if not math.isfinite(number):
+        return None
     return int(number) if number.is_integer() else number
 
 
@@ -208,7 +211,9 @@ def season_from_file(path: Path, configured_seasons: set[int]) -> int | None:
 
 
 def league_context(document: str, path: Path, config: dict) -> tuple[str, str]:
-    match = re.search(r"^batter_20\d{2}_(.+)$", path.stem)
+    # 페이지네이션 접미사(_p2 등) 제거 후 그룹코드 추출 (예: batter_2026_37_p2 → 37, batter_2026_p2 → None)
+    stem_clean = re.sub(r"_p\d+$", "", path.stem)
+    match = re.search(r"^batter_20\d{2}_(.+)$", stem_clean)
     file_group_code = match.group(1) if match else None
     group_parser = GroupSelectParser()
     group_parser.feed(document)
@@ -234,8 +239,10 @@ def extract_rows(path: Path, config: dict) -> list[dict]:
     parser = TableParser()
     parser.feed(document)
     league_group_code, league_name = league_context(document, path, config)
+    kst_year = datetime.now(timezone(timedelta(hours=9))).year
+    end_year = max(int(config["seasonRange"]["end"]), kst_year)
     configured_seasons = {
-        s for s in range(config["seasonRange"]["start"], config["seasonRange"]["end"] + 1) if s != 2010
+        s for s in range(config["seasonRange"]["start"], end_year + 1) if s != 2010
     }
     file_season = season_from_file(path, configured_seasons)
     parsed: list[dict] = []
@@ -356,7 +363,11 @@ def extract_rows(path: Path, config: dict) -> list[dict]:
                 "basis": "team_games",
                 "multiplier": config["gameRules"]["qualifiedMultiplier"],
                 "required_pa": required_pa,
-                "qualified": record["pa"] >= required_pa if required_pa is not None else None,
+                "qualified": (
+                    bool(team_games > 0 and record["pa"] >= required_pa)
+                    if (team_games is not None and required_pa is not None)
+                    else None
+                ),
             }
             record["source_files"] = [path.name]
             parsed.append(record)

@@ -57,8 +57,9 @@ LIST_URL = (
     + "&season={season}&page={page}"
 )
 BOX_URL = BASE + "/league/schedule/content/boxscore?lig_idx=146&game_idx={game_idx}&group_code=0&outside="
-SEASONS = list(range(2008, 2027))
 KST = timezone(timedelta(hours=9))
+DEFAULT_END_SEASON = max(2027, datetime.now(KST).year)
+SEASONS = list(range(2008, DEFAULT_END_SEASON + 1))
 USER_AGENT = (
     "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
     "(KHTML, like Gecko) Chrome/124.0 Safari/537.36"
@@ -114,6 +115,27 @@ def now_kst() -> str:
     return datetime.now(KST).isoformat(timespec="seconds")
 
 
+def _atomic_write_text(path: Path, text: str) -> None:
+    import os
+    import tempfile
+
+    path.parent.mkdir(parents=True, exist_ok=True)
+    fd, tmp_name = tempfile.mkstemp(prefix=f".{path.name}.", suffix=".tmp", dir=str(path.parent))
+    tmp_path = Path(tmp_name)
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as fh:
+            fh.write(text)
+            fh.flush()
+            os.fsync(fh.fileno())
+        os.replace(tmp_path, path)
+    except Exception:
+        try:
+            tmp_path.unlink(missing_ok=True)
+        except OSError:
+            pass
+        raise
+
+
 def write_state(**kw: Any) -> None:
     CACHE_DIR.mkdir(parents=True, exist_ok=True)
     state = {}
@@ -124,7 +146,7 @@ def write_state(**kw: Any) -> None:
             state = {}
     state.update(kw)
     state["updated_at"] = now_kst()
-    STATE_PATH.write_text(json.dumps(state, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    _atomic_write_text(STATE_PATH, json.dumps(state, ensure_ascii=False, indent=2, allow_nan=False) + "\n")
 
 
 def fetch(session: requests.Session, url: str) -> bytes:
@@ -352,8 +374,7 @@ def parse_all_listings() -> list[dict[str, Any]]:
         by_gid.values(),
         key=lambda g: (g["season"], g["game_date"], g["time"] or "", g["game_order"] or 0, g["game_idx"]),
     )
-    CACHE_DIR.mkdir(parents=True, exist_ok=True)
-    LIST_INDEX_PATH.write_text(json.dumps(games, ensure_ascii=False, indent=1), encoding="utf-8")
+    _atomic_write_text(LIST_INDEX_PATH, json.dumps(games, ensure_ascii=False, indent=1, allow_nan=False))
     return games
 
 
@@ -584,11 +605,10 @@ def build_outputs() -> int:
         "seasons": seasons,
         "games": all_games,
     }
-    OUT_DIR.mkdir(parents=True, exist_ok=True)
-    CHAMPIONS_OUT.write_text(json.dumps(payload, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
+    _atomic_write_text(CHAMPIONS_OUT, json.dumps(payload, ensure_ascii=False, indent=1, allow_nan=False) + "\n")
 
     box_payload = build_boxscore_payload(games, seasons)
-    BOXSCORES_OUT.write_text(json.dumps(box_payload, ensure_ascii=False, separators=(",", ":")) + "\n", encoding="utf-8")
+    _atomic_write_text(BOXSCORES_OUT, json.dumps(box_payload, ensure_ascii=False, separators=(",", ":"), allow_nan=False) + "\n")
     print(f"[build] champions={CHAMPIONS_OUT} ({CHAMPIONS_OUT.stat().st_size} bytes)")
     print(f"[build] boxscores={BOXSCORES_OUT} ({BOXSCORES_OUT.stat().st_size} bytes)")
     return 0

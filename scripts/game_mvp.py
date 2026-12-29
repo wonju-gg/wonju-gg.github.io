@@ -88,9 +88,11 @@ def batter_line(row: dict[str, Any]) -> dict[str, Any]:
             hr_otf = max(0, hr_total - hr_ground)
     elif pas:
         hr_otf, hr_ground = count_home_runs(pas)
+        if hr_total <= 0:
+            hr_total = hr_otf + hr_ground
         # PA 파싱이 일부만 잡힌 경우 총 홈런과 어긋나면: 그라운드 홈런은 그대로 보존하고
         # 장외 홈런만 총계 − 그라운드 로 줄인다 (그라운드가 장외로 역전 클램핑되지 않도록).
-        if hr_otf + hr_ground > hr_total:
+        elif hr_otf + hr_ground > hr_total:
             hr_ground = max(0, min(hr_ground, hr_total))
             hr_otf = max(0, hr_total - hr_ground)
     else:

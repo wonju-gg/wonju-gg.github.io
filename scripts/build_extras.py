@@ -13,20 +13,45 @@ Outputs:
 from __future__ import annotations
 
 import json
+import os
+import sys
+import tempfile
 from collections import defaultdict
 from pathlib import Path
 from typing import Any
 
 ROOT = Path(__file__).resolve().parents[1]
+SCRIPTS = ROOT / "scripts"
+if str(SCRIPTS) not in sys.path:
+    sys.path.insert(0, str(SCRIPTS))
+
+from core.loader import is_excluded_season, is_forfeit_game  # noqa: E402
+
 PUB = ROOT / "public" / "data"
 GAMES = PUB / "games"
 
 
 def dump(path: Path, payload: Any, compact: bool = True) -> None:
-    if compact:
-        path.write_text(json.dumps(payload, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
-    else:
-        path.write_text(json.dumps(payload, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    text = (
+        json.dumps(payload, ensure_ascii=False, separators=(",", ":"), allow_nan=False)
+        if compact
+        else json.dumps(payload, ensure_ascii=False, indent=2, allow_nan=False) + "\n"
+    )
+    path.parent.mkdir(parents=True, exist_ok=True)
+    fd, tmp_name = tempfile.mkstemp(prefix=f".{path.name}.", suffix=".tmp", dir=str(path.parent))
+    tmp_path = Path(tmp_name)
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as fh:
+            fh.write(text)
+            fh.flush()
+            os.fsync(fh.fileno())
+        os.replace(tmp_path, path)
+    except Exception:
+        try:
+            tmp_path.unlink(missing_ok=True)
+        except OSError:
+            pass
+        raise
 
 
 # ---------------------------------------------------------------------------
@@ -268,10 +293,12 @@ def _playoff_tops(b_rows: list[dict[str, Any]], p_rows: list[dict[str, Any]]) ->
 def build_playoff_summary() -> None:
     champs = json.loads((PUB / "playoff_champions.json").read_text(encoding="utf-8"))
     box = json.loads((PUB / "playoff_boxscores.json").read_text(encoding="utf-8"))
-    summary = champs.get("summary") or []
-    games = box.get("games") or []
-    bat = box.get("batting") or []
-    pit = box.get("pitching") or []
+    summary = [s for s in (champs.get("summary") or []) if not is_excluded_season(s.get("season"))]
+    raw_games = box.get("games") or []
+    games = [g for g in raw_games if not is_excluded_season(g.get("season")) and not is_forfeit_game(g)]
+    valid_gids = {g.get("game_idx") for g in games}
+    bat = [r for r in (box.get("batting") or []) if r.get("game_idx") in valid_gids]
+    pit = [r for r in (box.get("pitching") or []) if r.get("game_idx") in valid_gids]
 
     fam_by_game: dict[Any, str] = {g.get("game_idx"): _playoff_league_family(g) for g in games}
     league_games: dict[str, int] = defaultdict(int)
@@ -302,9 +329,11 @@ def build_playoff_summary() -> None:
             **_playoff_tops(lb, lp),
         }
 
+    po_years = sorted({int(g["season"]) for g in games if g.get("season") is not None})
+    span_str = f"{po_years[0]}~{po_years[-1]}" if po_years else "2011~"
     payload = {
         "meta": {
-            "description": "포스트시즌(가을야구) 통산 요약 — 정규리그 공식 기록과 분리. 2011~2026 192경기(2011 토요리그 포함).",
+            "description": f"포스트시즌(가을야구) 통산 요약 — 정규리그 공식 기록과 분리. {span_str} {len(games)}경기(2011 토요리그 포함).",
             "games": len(games),
             "champSeasons": len(summary),
             "leagueGames": {k: league_games.get(k, 0) for k in (*PLAYOFF_LEAGUE_ORDER, "기타") if league_games.get(k) or k != "기타"},

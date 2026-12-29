@@ -228,6 +228,9 @@ def main() -> int:
 
     # 연도별 시즌 번들 · 선수 디렉터리 · 타구 샤드도 함께 갱신 — 실패 시 Fail-Closed(return 1)
     try:
+        scripts_dir = str(Path(__file__).resolve().parent)
+        if scripts_dir not in sys.path:
+            sys.path.insert(0, scripts_dir)
         import build_sharded_data  # same scripts/ directory
 
         rc = build_sharded_data.main()

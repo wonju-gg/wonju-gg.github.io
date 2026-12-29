@@ -13,6 +13,7 @@
 from __future__ import annotations
 
 import json
+import re
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -249,6 +250,22 @@ def _check_2010_rule(contract: CoreContract, data: Any) -> list[str]:
     elif key == "player_badges":
         if 2010 not in _ints(meta.get("excludedSeasons")):
             errs.append(f"{label} meta.excludedSeasons 에 2010 이 없습니다")
+        players_map = data.get("players")
+        if isinstance(players_map, dict):
+            pat_2010 = re.compile(r"(?<![0-9])2010(?![0-9])")
+            bad_2010: list[str] = []
+            for pid, badges in players_map.items():
+                if not isinstance(badges, list):
+                    continue
+                for b in badges:
+                    if isinstance(b, dict) and _is_2010(b.get("season")):
+                        bad_2010.append(str(pid))
+                        break
+                    if isinstance(b, (list, tuple)) and len(b) >= 2 and pat_2010.search(str(b[1])):
+                        bad_2010.append(str(pid))
+                        break
+            if bad_2010:
+                errs.append(f"{label} players 배지에 제외 시즌 2010 이 있습니다: {bad_2010[:3]}")
     elif key == "player_splits":
         if 2010 not in _ints(meta.get("excludedSeasons")):
             errs.append(f"{label} meta.excludedSeasons 에 2010 이 없습니다")
@@ -364,8 +381,9 @@ SPLITS_PREFIX_LEN = 2
 
 
 def _split_prefix(player_id: str) -> str:
-    """build_player_splits.py 와 동일: player_id 앞 2자 소문자(부족하면 '_' 패딩)."""
-    prefix = str(player_id)[:SPLITS_PREFIX_LEN].lower()
+    """build_player_splits._safe_prefix 와 동일: 소문자 a-z0-9_ 만 허용하고 2자로 '_' 패딩."""
+    raw = str(player_id)[:SPLITS_PREFIX_LEN].lower()
+    prefix = re.sub(r"[^a-z0-9_]", "_", raw)
     return prefix.ljust(SPLITS_PREFIX_LEN, "_") if len(prefix) < SPLITS_PREFIX_LEN else prefix
 
 

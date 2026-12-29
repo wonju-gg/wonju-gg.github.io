@@ -2482,14 +2482,23 @@ def build_error_analytics(games_lookup: dict[int, dict[str, Any]]) -> dict[str, 
 
 
 # ----------------------------------------------------------------------------
-# 9. 2026 Team Core Reliance (Positive Tactical VORP) & Auxiliary Ridge RAPM oppAdj
+# 9. Latest-Season Team Core Reliance (Positive Tactical VORP) & Auxiliary Ridge RAPM oppAdj
 # ----------------------------------------------------------------------------
 def build_team_reliance_and_opp_adj(games_lookup: dict[int, dict[str, Any]]) -> dict[str, Any]:
-    # --- A. 2026 Team Core Reliance (attendance-weighted VORP & lineup Shannon entropy)
+    # --- A. Latest-Season Team Core Reliance (attendance-weighted VORP & lineup Shannon entropy)
+    valid_seasons = [
+        int(g.get("season") or 0)
+        for g in games_lookup.values()
+        if int(g.get("season") or 0) not in (0, 2010)
+    ]
+    latest_season = max(valid_seasons) if valid_seasons else 2026
     g26_map: dict[int, dict[str, Any]] = {
         gid: g
         for gid, g in games_lookup.items()
-        if int(g.get("season") or 0) == 2026 and not g.get("is_forfeit_candidate")
+        if int(g.get("season") or 0) == latest_season
+        and not g.get("is_forfeit_candidate")
+        and not g.get("is_forfeit")
+        and str(g.get("status") or "").strip().lower() != "forfeit"
     }
     team_games26: dict[str, set[int]] = defaultdict(set)
     for gid, g in g26_map.items():
@@ -2500,7 +2509,7 @@ def build_team_reliance_and_opp_adj(games_lookup: dict[int, dict[str, Any]]) -> 
 
     p_stats: dict[tuple[str, str], dict[str, float]] = defaultdict(lambda: defaultdict(float))
     p_names: dict[tuple[str, str], str] = {}
-    b26_path = OUT_GAMES / "game_bat_2026.json"
+    b26_path = OUT_GAMES / f"game_bat_{latest_season}.json"
     if b26_path.exists():
         for r in json.loads(b26_path.read_text(encoding="utf-8")):
             gid = int(r["game_idx"])
@@ -2746,14 +2755,31 @@ def main() -> int:
     }
     verify_payload_sanity(payload)
 
-    OUT_MATH.mkdir(parents=True, exist_ok=True)
-    PUB_MATH.mkdir(parents=True, exist_ok=True)
-    (OUT_MATH / "game_ml_insights.json").write_text(
-        json.dumps(payload, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
-    )
-    compact = json.dumps(payload, ensure_ascii=False, separators=(",", ":"))
+    import os
+    import tempfile
+
+    def _atomic_write(path: Path, text: str) -> None:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        fd, tmp_name = tempfile.mkstemp(prefix=f".{path.name}.", suffix=".tmp", dir=str(path.parent))
+        tmp_path = Path(tmp_name)
+        try:
+            with os.fdopen(fd, "w", encoding="utf-8") as fh:
+                fh.write(text)
+                fh.flush()
+                os.fsync(fh.fileno())
+            os.replace(tmp_path, path)
+        except Exception:
+            try:
+                tmp_path.unlink(missing_ok=True)
+            except OSError:
+                pass
+            raise
+
+    pretty = json.dumps(payload, ensure_ascii=False, indent=2, allow_nan=False) + "\n"
+    compact = json.dumps(payload, ensure_ascii=False, separators=(",", ":"), allow_nan=False)
+    _atomic_write(OUT_MATH / "game_ml_insights.json", pretty)
     pub_fp = PUB_MATH / "game_ml_insights.json"
-    pub_fp.write_text(compact, encoding="utf-8")
+    _atomic_write(pub_fp, compact)
 
     gz_size = len(gzip.compress(compact.encode("utf-8")))
     print(f"Elo Validation: {payload['eloValidation']}")

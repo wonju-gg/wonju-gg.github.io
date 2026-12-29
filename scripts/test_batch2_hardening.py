@@ -568,5 +568,89 @@ class HallOfFameBadgesCrawlTest(unittest.TestCase):
         self.assertEqual(cm2.exception.code, "unexpected_redirect")
 
 
+class Batch2AuditRegressionTest(unittest.TestCase):
+    def test_crawl_team_rankings_two_thirds_fraction(self):
+        import crawl_team_rankings as c
+
+        self.assertEqual(c.parse_innings_with_outs("2/3"), (0.667, "2/3", 2))
+        self.assertEqual(c.parse_innings_with_outs("1/3"), (0.333, "1/3", 1))
+        self.assertEqual(c.parse_innings_with_outs("5 2/3"), (5.667, "5 2/3", 17))
+
+    def test_batter_and_pitcher_pagination_league_context_and_nan(self):
+        import parse_batter_html as pb
+        import parse_pitcher_html as pp
+
+        cfg = {"leagues": {"37": {"name": "북원리그"}, "38": {"name": "영서리그"}}}
+        doc = '<select id="group_code"><option value="37" selected>북원리그</option></select>'
+        self.assertEqual(pb.league_context(doc, Path("batter_2026_37_p2.html"), cfg), ("37", "북원리그"))
+        self.assertEqual(pb.league_context(doc, Path("batter_2026_p2.html"), cfg), ("37", "북원리그"))
+        self.assertEqual(pp.league_context(doc, Path("pitcher_2026_38_p2.html"), cfg), ("38", "영서리그"))
+        self.assertEqual(pp.league_context(doc, Path("pitcher_2026_p2.html"), cfg), ("37", "북원리그"))
+
+        for bad in ("NaN", "nan", "inf", "-Infinity"):
+            self.assertIsNone(pb.parse_number(bad))
+            self.assertIsNone(pp.parse_number(bad))
+
+    def test_game_mvp_batter_line_preserves_pas_hr_when_hr_omitted(self):
+        import game_mvp as gm
+
+        line = gm.batter_line({"name": "홍길동", "ab": 3, "pas_full": [{"outcome": "HR", "flags": []}]})
+        self.assertEqual(line["hr_otf"], 1)
+        self.assertEqual(line["hr_total"], 1)
+
+    def test_hall_of_fame_filters_gg_by_allowed_seasons(self):
+        import build_hall_of_fame as hof
+
+        b = hof.Builder.__new__(hof.Builder)
+        b.aliases = {}
+        b.seasons = [2025, 2026]
+        b.gold_glove = {
+            "leagues": {
+                "bukwon": {
+                    "seasons": {
+                        "2026": {"pos": {"SS": [{"id": "P1"}]}},
+                        "2027": {"pos": {"SS": [{"id": "P1"}]}},
+                        "2010": {"pos": {"SS": [{"id": "P1"}]}},
+                    }
+                }
+            }
+        }
+        wins = b.build_gold_glove_wins()
+        self.assertEqual(wins.get("P1"), ["2026 북원 유격수"])
+
+    def test_splits_prefix_matches_contracts_for_special_chars(self):
+        import build_player_splits as bps
+        from core import contracts as c
+
+        for pid in ("A1", "-A", "!?99", "x", "00"):
+            self.assertEqual(bps._safe_prefix(pid), c._split_prefix(pid))
+
+    def test_lineup_defense_error_parser_matches_gold_glove(self):
+        import build_gold_glove as gg
+        import build_lineup_defense as ld
+
+        cases = [
+            [1, "ROE", None, "SS", None, "E6-3", None, None, "유실"],
+            [1, "OUT", None, "SS", None, "W", None, None, "삼진"],
+            [1, "OUT", None, "C", None, None, None, None, "땅볼,도루실패"],
+            [1, "OUT", None, "2B", None, None, None, None, "도실"],
+            [1, "SINGLE", None, "LF", None, "E7", None, None, "좌안"],
+        ]
+        for pa in cases:
+            self.assertEqual(ld.is_error_event(pa), gg.is_error_event(pa), f"mismatch on {pa}")
+        self.assertFalse(ld.is_error_event([1, "OUT", None, "2B", None, None, None, None, "도루실패"]))
+        self.assertTrue(ld.is_error_event([1, "SINGLE", None, "LF", None, "E7", None, None, "좌안"]))
+
+    def test_pipeline_upstream_order_and_playoffs_2027(self):
+        import crawl_playoffs as cp
+        import pipeline
+
+        order = list(pipeline.BUILD_ORDER)
+        self.assertLess(order.index("build_web_bundles.py"), order.index("build_lineup_defense.py"))
+        self.assertLess(order.index("build_web_bundles.py"), order.index("build_recent_form.py"))
+        self.assertLess(order.index("build_extras.py"), order.index("build_hall_of_fame.py"))
+        self.assertGreaterEqual(cp.DEFAULT_END_SEASON, 2027)
+
+
 if __name__ == "__main__":
     unittest.main()

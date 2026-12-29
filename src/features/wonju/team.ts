@@ -201,6 +201,21 @@ export type TeamLeaderboardRow = {
   teamEra: number | null;
   teamWhip: number | null;
   highTierCount: number;
+  // 현역 전력분석(2026-12-29) — 같은 리그 평균 대비 강점·약점 비교용 추가 지표
+  teamObp: number;
+  teamSlg: number;
+  teamIso: number | null;
+  teamBbRate: number | null;
+  teamKRate: number | null;
+  teamFip: number | null;
+  teamKbb: number | null;
+  teamK7: number | null;
+  teamBb7: number | null;
+  teamR: number;
+  teamRa: number;
+  teamGames: number | null;
+  teamRpg: number | null;
+  teamRapg: number | null;
 };
 
 export function buildTeamLeaderboard(params: {
@@ -288,6 +303,11 @@ export function buildTeamLeaderboard(params: {
   return [...byTeam.entries()].map(([team, info]) => {
     const bStats = computeBatterStats(info.bRecs, batterBaselines);
     const pStats = computePitcherStats(info.pRecs, eraBasis, pitcherBaselines);
+    // 팀 경기 수(몰수 제외) — 시즌 단일 조회 때만 의미가 있어 통산(ALL)은 null
+    const gamesRec = !isCareer
+      ? info.bRecs.find((r) => r.teamGames != null) || info.pRecs.find((r) => r.teamGames != null)
+      : null;
+    const teamGames = gamesRec && Number(gamesRec.teamGames) > 0 ? Number(gamesRec.teamGames) : null;
     return {
       team,
       league: info.league,
@@ -299,7 +319,21 @@ export function buildTeamLeaderboard(params: {
       wrcPlus: bStats.wrcPlus,
       teamEra: pStats.eraSafe,
       teamWhip: pStats.whipSafe,
-      highTierCount: info.highTierIds.size
+      highTierCount: info.highTierIds.size,
+      teamObp: bStats.obp,
+      teamSlg: bStats.slg,
+      teamIso: bStats.isop,
+      teamBbRate: bStats.pa > 0 ? bStats.bb / bStats.pa : null,
+      teamKRate: bStats.pa > 0 ? bStats.so / bStats.pa : null,
+      teamFip: pStats.fip,
+      teamKbb: pStats.kbbSafe,
+      teamK7: pStats.k7,
+      teamBb7: pStats.outs > 0 ? (pStats.bb * 21) / pStats.outs : null,
+      teamR: bStats.r,
+      teamRa: pStats.r,
+      teamGames,
+      teamRpg: teamGames ? bStats.r / teamGames : null,
+      teamRapg: teamGames ? pStats.r / teamGames : null
     };
   });
 }

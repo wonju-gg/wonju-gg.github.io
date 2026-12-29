@@ -56,7 +56,7 @@ const VIEWS = [
   {
     id: 'team',
     path: '/?view=team',
-    ready: () => document.body.innerText.includes('내 팀 전력 진단') && !document.body.innerText.includes('팀 전력 데이터를 불러오는 중')
+    ready: () => document.body.innerText.includes('팀 진단 리포트') && !document.body.innerText.includes('팀 전력 데이터를 불러오는 중')
   },
   {
     id: 'compare',

@@ -1,0 +1,514 @@
+import { readFileSync } from 'node:fs';
+import { describe, expect, it } from 'vitest';
+import {
+  buildDefenseLeak,
+  buildEloRanking,
+  buildLeagueMetricStats,
+  buildMountUsage,
+  buildPositionErrorChips,
+  buildRegulationNearMap,
+  buildRunsPerGame,
+  buildTeamEdgeReport,
+  buildTeamMetricsFromRow,
+  buildTeamMetricsFromSummary,
+  buildTeamRecord,
+  buildTeamSeasonStrip,
+  buildTop3Dependency,
+  formatKbb,
+  formatRegulationBatterChip,
+  formatRegulationPitcherChip,
+  formatTeamRecord,
+  formatWinPct,
+  isQualifiedPitcher,
+  sortBatterRoster,
+  sortPitcherRoster
+} from '../teamAnalysis';
+
+const TEAM_VIEW = readFileSync('src/features/wonju/components/TeamView.tsx', 'utf8');
+
+describe('teamAnalysis — 시즌 성적(승-패-무·승률)', () => {
+  it('공식 수비 행이 있으면 승·패·승률을 쓰고 무승부 = 팀 경기 수 − 승 − 패', () => {
+    const rec = buildTeamRecord({
+      officialDefense: { stats: { w: 11, l: 4, win_pct: 0.733 } },
+      teamGames: 16,
+      fallbackPower: { w: 12, l: 4, t: 0 }
+    });
+    expect(rec).toEqual({ w: 11, l: 4, t: 1, winPct: 0.733, games: 16 });
+  });
+
+  it('무승부가 음수로 계산되면 0으로 보정한다', () => {
+    const rec = buildTeamRecord({
+      officialDefense: { stats: { w: 12, l: 4, win_pct: 0.75 } },
+      teamGames: 14
+    });
+    expect(rec?.t).toBe(0);
+  });
+
+  it('공식 행이 없으면 teamPower(w·l·t)로 폴백하고 승률을 계산한다', () => {
+    const rec = buildTeamRecord({ fallbackPower: { w: 12, l: 2, t: 0 } });
+    expect(rec).toEqual({ w: 12, l: 2, t: 0, winPct: 12 / 14, games: 14 });
+  });
+
+  it('자료가 없으면 null — 표시는 —', () => {
+    expect(buildTeamRecord({})).toBeNull();
+    expect(buildTeamRecord({ officialDefense: { stats: {} }, fallbackPower: {} })).toBeNull();
+    expect(formatTeamRecord(null)).toBe('—');
+    expect(formatWinPct(null)).toBe('—');
+  });
+
+  it('문구 포맷', () => {
+    expect(formatTeamRecord({ w: 12, l: 2, t: 0, winPct: 0.857, games: 14 })).toBe('12승 2패 0무');
+    expect(formatWinPct(0.857)).toBe('.857');
+    expect(formatWinPct(1)).toBe('1.000');
+  });
+});
+
+describe('teamAnalysis — 리그 내 Elo 순위', () => {
+  const peers = [
+    { team: '명성 야구단', elo: 1839.7 },
+    { team: 'WOLVES', elo: 1809.8 },
+    { team: '노블레스', elo: 1706.8 },
+    { team: 'elo 없음', elo: null }
+  ];
+
+  it('같은 리그 팀들 중 자기보다 높은 elo 개수 + 1', () => {
+    expect(buildEloRanking({ team: 'WOLVES', peers })).toEqual({ rank: 2, total: 3, elo: 1809.8 });
+    expect(buildEloRanking({ team: '노블레스', peers })?.rank).toBe(3);
+  });
+
+  it('elo 가 null 인 팀은 순위 모수에서 제외 · 자기 elo 가 없으면 null', () => {
+    expect(buildEloRanking({ team: 'elo 없음', peers })).toBeNull();
+    expect(buildEloRanking({ team: '없는 팀', peers })).toBeNull();
+  });
+
+  it('동률 elo 는 같은 순위(경쟁 순위)', () => {
+    const r = buildEloRanking({
+      team: 'B',
+      peers: [
+        { team: 'A', elo: 1700 },
+        { team: 'B', elo: 1700 },
+        { team: 'C', elo: 1600 }
+      ]
+    });
+    expect(r?.rank).toBe(1);
+  });
+});
+
+describe('teamAnalysis — 경기당 득점/실점 · 요약 스트립', () => {
+  it('득점·실점을 경기 수로 나눈다', () => {
+    const r = buildRunsPerGame({ runsFor: 160, runsAgainst: 75, games: 14 });
+    expect(r?.rsPerG).toBeCloseTo(11.4286, 3);
+    expect(r?.raPerG).toBeCloseTo(5.3571, 3);
+    expect(r?.games).toBe(14);
+    expect(buildRunsPerGame({ runsFor: 10, runsAgainst: 10, games: 0 })).toBeNull();
+  });
+
+  it('단일 시즌 스트립 — 4칸 모두 채운다', () => {
+    const summary = {
+      teamGames: 14,
+      teamBatting: { r: 160, h: 170, rbi: 134 },
+      teamPitching: { r: 75 },
+      batterRoster: [],
+      pitcherRoster: []
+    };
+    const strip = buildTeamSeasonStrip({
+      year: '2026',
+      team: 'WOLVES',
+      summary,
+      officialDefense: { stats: { w: 12, l: 2, win_pct: 0.857 }, games_total: 16, games_forfeit: 2 },
+      divisionPeers: [
+        { team: '명성 야구단', elo: 1839.7 },
+        { team: 'WOLVES', elo: 1809.8 }
+      ],
+      form5: 'WWWLW'
+    });
+    expect(strip.record).toMatchObject({ w: 12, l: 2, t: 0 });
+    expect(strip.elo).toEqual({ rank: 2, total: 2, elo: 1809.8 });
+    expect(strip.form5).toBe('WWWLW');
+    expect(strip.runs?.games).toBe(14);
+    expect(strip.runs?.rsPerG).toBeCloseTo(11.4286, 3);
+  });
+
+  it('통산(ALL)은 스트립 값을 비운다(— 표시)', () => {
+    const strip = buildTeamSeasonStrip({
+      year: 'ALL',
+      team: 'WOLVES',
+      summary: { teamGames: 14, teamBatting: { r: 160 }, teamPitching: { r: 75 } },
+      officialDefense: { stats: { w: 12, l: 2 } },
+      divisionPeers: [{ team: 'WOLVES', elo: 1809.8 }],
+      form5: 'WWWWW'
+    });
+    expect(strip).toEqual({ record: null, elo: null, form5: '', runs: null });
+  });
+
+  it('공식 행·팀 경기 수가 없어도 fallbackPower 와 공식 경기 수로 계산한다', () => {
+    const strip = buildTeamSeasonStrip({
+      year: '2026',
+      team: 'WOLVES',
+      summary: { teamGames: null, teamBatting: { r: 160 }, teamPitching: { r: 75 } },
+      officialDefense: { stats: { w: 12, l: 2 }, games_total: 16, games_forfeit: 2 },
+      fallbackPower: { w: 12, l: 2, t: 0 },
+      divisionPeers: []
+    });
+    expect(strip.record).toMatchObject({ w: 12, l: 2 });
+    expect(strip.runs?.games).toBe(14);
+    expect(strip.elo).toBeNull();
+  });
+});
+
+describe('teamAnalysis — 리그 평균 대비 강점·약점(z-score)', () => {
+  const rows = [
+    // 같은 리그 4팀: ERA 평균 8.00 · sd ≈ 1.0 이 되도록 구성
+    { team: 'A', teamOps: 0.95, teamObp: 0.4, teamSlg: 0.55, teamIso: 0.15, teamBbRate: 0.12, teamKRate: 0.1, teamRpg: 10, teamEra: 7.0, teamWhip: 1.8, teamFip: 7.0, teamKbb: 1.4, teamK7: 5.0, teamBb7: 3.5, teamRapg: 7.0, teamGames: 14 },
+    { team: 'B', teamOps: 0.95, teamObp: 0.4, teamSlg: 0.55, teamIso: 0.15, teamBbRate: 0.12, teamKRate: 0.1, teamRpg: 10, teamEra: 7.0, teamWhip: 1.8, teamFip: 7.0, teamKbb: 1.4, teamK7: 5.0, teamBb7: 3.5, teamRapg: 7.0, teamGames: 14 },
+    { team: 'C', teamOps: 0.95, teamObp: 0.4, teamSlg: 0.55, teamIso: 0.15, teamBbRate: 0.12, teamKRate: 0.1, teamRpg: 10, teamEra: 10.0, teamWhip: 1.8, teamFip: 7.0, teamKbb: 1.4, teamK7: 5.0, teamBb7: 3.5, teamRapg: 7.0, teamGames: 14 }
+  ];
+
+  it('행에서 지표를 뽑고 평균·표준편차를 구한다', () => {
+    expect(buildTeamMetricsFromRow(rows[0]).era).toBe(7);
+    const stats = buildLeagueMetricStats(rows);
+    expect(stats.era?.mean).toBeCloseTo(8, 6);
+    expect(stats.era?.sd).toBeCloseTo(Math.sqrt(2), 6);
+    // 표준편차가 0(부동소수 오차 수준)인 지표는 표준화에서 건너뛴다
+    expect(stats.ops?.sd ?? 0).toBeLessThan(1e-9);
+  });
+
+  it('낮을수록 좋은 ERA 는 낮은 값이 강점, 높은 OPS·삼진율은 약점으로 고른다', () => {
+    const stats = {
+      era: { mean: 8.1, sd: 1.0 },
+      ops: { mean: 0.9, sd: 0.05 },
+      kRate: { mean: 0.124, sd: 0.02 }
+    };
+    const report = buildTeamEdgeReport({ era: 5.87, ops: 0.824, kRate: 0.162 }, stats);
+    expect(report.weapon?.key).toBe('era');
+    expect(report.weapon?.title).toBe('마운드 ERA 우위');
+    expect(report.weapon?.valueText).toBe('5.87');
+    expect(report.weapon?.avgText).toBe('8.10');
+    expect(report.weapon?.gapText).toBe('−2.23');
+    expect(report.weapon?.detail).toBe('팀 ERA 5.87 · 리그 평균 8.10 대비 −2.23');
+    expect(report.strengths.map((e) => e.key)).toEqual(['era']);
+    expect(report.weaknesses.map((e) => e.key).sort()).toEqual(['kRate', 'ops']);
+    const opsEdge = report.all.find((e) => e.key === 'ops');
+    expect(opsEdge?.valueText).toBe('.824');
+    expect(opsEdge?.gapText).toBe('−0.076');
+    const kEdge = report.all.find((e) => e.key === 'kRate');
+    expect(kEdge?.title).toBe('삼진 과다');
+    expect(kEdge?.valueText).toBe('16.2%');
+    expect(kEdge?.gapText).toBe('+3.8%p');
+    expect(report.weakness?.detail).toBe('팀 삼진율 16.2% · 리그 평균 12.4% 대비 +3.8%p');
+  });
+
+  it('강점·약점 임계(0.35σ)를 안 넘는 지표는 목록에서 빠지고 weapon/weakness 로만 폴백한다', () => {
+    const stats = {
+      era: { mean: 8.0, sd: 10.0 },
+      ops: { mean: 0.9, sd: 10.0 }
+    };
+    const report = buildTeamEdgeReport({ era: 8.5, ops: 0.85 }, stats);
+    expect(report.strengths).toEqual([]);
+    expect(report.weaknesses).toEqual([]);
+    expect(report.weapon?.key).toBe('ops');
+    expect(report.weakness?.key).toBe('era');
+  });
+
+  it('비교할 지표가 없으면 모두 null/빈 배열', () => {
+    const report = buildTeamEdgeReport({}, {});
+    expect(report.weapon).toBeNull();
+    expect(report.weakness).toBeNull();
+    expect(report.strengths).toEqual([]);
+    expect(report.weaknesses).toEqual([]);
+  });
+
+  it('summary 에서 지표를 뽑는다 — 경기당 득점·실점 · K/BB · 7이닝당 볼넷 포함', () => {
+    const m = buildTeamMetricsFromSummary({
+      teamGames: 14,
+      teamBatting: { ops: 1.0, obp: 0.45, slg: 0.55, isop: 0.1, pa: 400, bb: 50, so: 60, r: 140 },
+      teamPitching: { eraSafe: 6.0, whipSafe: 1.6, fip: 6.2, kbbSafe: 1.5, k7: 5.0, outs: 210, bb: 40, r: 80 }
+    });
+    expect(m.rpg).toBe(10);
+    expect(m.rapg).toBeCloseTo(80 / 14, 6);
+    expect(m.bb7).toBe(4);
+    expect(m.kbb).toBe(1.5);
+    expect(m.bbRate).toBe(50 / 400);
+  });
+});
+
+describe('teamAnalysis — 타선 상위 3인 의존도', () => {
+  const player = (id: string, h: number, rbi: number, pa: number) => ({
+    player: { id, name: `선수${id}` },
+    stats: { h, rbi, pa }
+  });
+
+  it('안타 상위 3명의 안타·타점 점유율을 계산한다', () => {
+    const dep = buildTop3Dependency({
+      teamBatting: { h: 100, rbi: 80 },
+      batterRoster: [player('1', 20, 18, 50), player('2', 15, 12, 40), player('3', 10, 10, 35), player('4', 5, 5, 20)]
+    });
+    expect(dep?.top.map((p) => p.id)).toEqual(['1', '2', '3']);
+    expect(dep?.hitsShare).toBeCloseTo(45 / 100, 6);
+    expect(dep?.rbiShare).toBeCloseTo(40 / 80, 6);
+    expect(dep?.tag).toBe('상위 3인 의존형');
+  });
+
+  it('점유율 구간별 태그 — 33% 이하 분산형 / 중간 보통', () => {
+    const low = buildTop3Dependency({
+      teamBatting: { h: 100, rbi: 80 },
+      batterRoster: [player('1', 14, 10, 50), player('2', 10, 10, 40), player('3', 9, 8, 35), player('4', 2, 2, 20)]
+    });
+    expect(low?.tag).toBe('분산형');
+    const mid = buildTop3Dependency({
+      teamBatting: { h: 100, rbi: 80 },
+      batterRoster: [player('1', 15, 10, 50), player('2', 11, 10, 40), player('3', 10, 8, 35), player('4', 2, 2, 20)]
+    });
+    expect(mid?.tag).toBe('보통');
+  });
+
+  it('로스터가 비면 null · 안타 0 이면 점유율 null', () => {
+    expect(buildTop3Dependency({ batterRoster: [] })).toBeNull();
+    const z = buildTop3Dependency({
+      teamBatting: { h: 0, rbi: 0 },
+      batterRoster: [player('1', 0, 0, 5)]
+    });
+    expect(z?.hitsShare).toBeNull();
+    expect(z?.rbiShare).toBeNull();
+  });
+});
+
+describe('teamAnalysis — 수비 누수(RA − ERA)', () => {
+  it('7이닝 환산 RA − ERA = 비자책 실점의 7이닝 환산', () => {
+    const leak = buildDefenseLeak({ teamPitching: { outs: 236, r: 75, er: 66 } });
+    expect(leak?.ra7).toBeCloseTo((75 * 21) / 236, 6);
+    expect(leak?.era).toBeCloseTo((66 * 21) / 236, 6);
+    expect(leak?.leak).toBeCloseTo(9 * 21 / 236, 6);
+    expect(leak?.unearned).toBe(9);
+    expect(leak?.level).toBe('mid');
+  });
+
+  it('1.0 이상 high · 0.35 이하 low · 자료 없으면 null', () => {
+    expect(buildDefenseLeak({ teamPitching: { outs: 210, r: 100, er: 70 } })?.level).toBe('high');
+    expect(buildDefenseLeak({ teamPitching: { outs: 210, r: 70, er: 70 } })?.level).toBe('low');
+    expect(buildDefenseLeak({ teamPitching: { outs: 0, r: 10, er: 5 } })).toBeNull();
+    expect(buildDefenseLeak({ teamPitching: { outs: 21, r: 5, er: 10 } })).toBeNull();
+  });
+});
+
+describe('teamAnalysis — 마운드 상위 3인 이닝 점유율 · 팀 K/BB', () => {
+  it('outs 정수 합산 기준 상위 3명 점유율', () => {
+    const usage = buildMountUsage({
+      teamPitching: { outs: 70, so: 78, bb: 51 },
+      pitcherRoster: [
+        { stats: { outs: 30 } },
+        { stats: { outs: 20 } },
+        { stats: { outs: 10 } },
+        { stats: { outs: 10 } }
+      ]
+    });
+    expect(usage.top3Outs).toBe(60);
+    expect(usage.top3Share).toBeCloseTo(60 / 70, 6);
+    expect(usage.kbbText).toBe('1.53');
+  });
+
+  it('볼넷 0 이면 ∞, 둘 다 0 이면 —', () => {
+    expect(formatKbb(10, 0)).toBe('∞');
+    expect(formatKbb(0, 0)).toBe('—');
+    expect(formatKbb(10, 4)).toBe('2.50');
+    expect(buildMountUsage({ teamPitching: { outs: 0, so: 0, bb: 0 }, pitcherRoster: [] }).top3Share).toBeNull();
+    expect(buildMountUsage({ teamPitching: { outs: 15, so: 0, bb: 0 }, pitcherRoster: [] }).kbbText).toBe('—');
+  });
+});
+
+describe('teamAnalysis — 로스터 정렬', () => {
+  const b = (id: string, tier: string, score: number, pa: number, ops: number) => ({
+    player: { id },
+    tier,
+    tierScore: score,
+    stats: { pa, ops, h: 0 }
+  });
+  const p = (id: string, tier: string, score: number, outs: number, era: number | null, qualified: boolean | null) => ({
+    player: { id },
+    tier,
+    tierScore: score,
+    stats: { outs, eraSafe: era, officialQualified: qualified }
+  });
+
+  it('타자 — 티어순 / 타석순 / OPS순, 원본은 유지', () => {
+    const roster = [b('low', 'UNRANKED', 10, 30, 0.5), b('s', 'S', 88, 20, 1.2), b('a', 'A+', 75, 45, 0.9)];
+    const before = roster.map((r) => r.player.id);
+    expect(sortBatterRoster(roster, 'tier').map((r) => r.player.id)).toEqual(['s', 'a', 'low']);
+    expect(sortBatterRoster(roster, 'pa').map((r) => r.player.id)).toEqual(['a', 'low', 's']);
+    expect(sortBatterRoster(roster, 'ops').map((r) => r.player.id)).toEqual(['s', 'a', 'low']);
+    expect(roster.map((r) => r.player.id)).toEqual(before);
+  });
+
+  it('투수 ERA순 — 3.0이닝 초과 표본을 ERA 순으로, 소표본 1~3이닝(3.0이닝 포함) ERA 0.00 은 맨 뒤로', () => {
+    const roster = [
+      p('small', 'UNRANKED', 20, 3, 0, false),
+      p('ace', 'S', 80, 76, 2.5, true),
+      p('second', 'A', 70, 80, 3.0, true),
+      p('relief', 'UNRANKED', 30, 40, 1.5, false)
+    ];
+    expect(sortPitcherRoster(roster, 'era').map((r) => r.player.id)).toEqual(['relief', 'ace', 'second', 'small']);
+    expect(sortPitcherRoster(roster, 'ip').map((r) => r.player.id)).toEqual(['second', 'ace', 'relief', 'small']);
+    expect(sortPitcherRoster(roster, 'tier').map((r) => r.player.id)).toEqual(['ace', 'second', 'relief', 'small']);
+  });
+
+  it('ERA순 — 규정 투수가 한 명도 없는 팀(전원 미달)에서도 소표본 0.00 이 1위로 뜨지 않는다', () => {
+    const roster = [
+      p('threeOuts', 'UNRANKED', 10, 3, 0, false),
+      p('threeInnings', 'UNRANKED', 10, 9, 0, false),
+      p('sevenIp', 'UNRANKED', 30, 63, 7.18, false),
+      p('fiveIp', 'UNRANKED', 30, 60, 3.89, false),
+      p('sixIp', 'UNRANKED', 30, 60, 3.5, false)
+    ];
+    const order = sortPitcherRoster(roster, 'era').map((r) => r.player.id);
+    expect(order[0]).toBe('sixIp');
+    // 3.0이닝(9 outs) 포함 소표본은 뒤로 — 3.0이닝 0.00 ERA 가 1위로 뜨지 않는다
+    expect(order.slice(0, 3)).toEqual(['sixIp', 'fiveIp', 'sevenIp']);
+    expect(order.slice(3).sort()).toEqual(['threeInnings', 'threeOuts']);
+    expect(order[order.length - 1]).toBe('threeOuts');
+  });
+
+  it('투수 동률 ERA 는 outs 내림차순을 2차 기준으로 쓴다', () => {
+    const roster = [p('short', 'A', 70, 60, 2.0, true), p('long', 'A', 70, 80, 2.0, true)];
+    expect(sortPitcherRoster(roster, 'era').map((r) => r.player.id)).toEqual(['long', 'short']);
+  });
+
+  it('동등급·미달(티어 정렬)에서는 outs 내림차순을 2차 기준으로 써 소표본 ERA 0.00 이 위로 뜨지 않는다', () => {
+    const roster = [p('smallZero', 'UNRANKED', 25, 3, 0, false), p('longer', 'UNRANKED', 25, 60, 4.0, false)];
+    expect(sortPitcherRoster(roster, 'tier').map((r) => r.player.id)).toEqual(['longer', 'smallZero']);
+  });
+
+  it('isQualifiedPitcher — 공식 플래그 우선, 없으면 requiredOuts(또는 팀 경기 × 6아웃)', () => {
+    expect(isQualifiedPitcher({ stats: { officialQualified: true, outs: 1 } })).toBe(true);
+    expect(isQualifiedPitcher({ stats: { officialQualified: false, outs: 999 } })).toBe(false);
+    expect(isQualifiedPitcher({ stats: { officialQualified: null, outs: 84, requiredOuts: 84 } })).toBe(true);
+    expect(isQualifiedPitcher({ stats: { officialQualified: null, outs: 83, requiredOuts: 84 } })).toBe(false);
+    expect(isQualifiedPitcher({ stats: { officialQualified: null, outs: 84 } }, 14)).toBe(true);
+  });
+});
+
+describe('teamAnalysis — 규정 임박 미니 배지', () => {
+  const summary = (teamGames: number | null) => ({
+    teamGames,
+    batterRoster: [
+      { player: { id: 'b1' }, stats: { pa: 25, requiredPa: 28, officialQualified: false } },
+      { player: { id: 'b2' }, stats: { pa: 22, requiredPa: 28, officialQualified: false } },
+      { player: { id: 'b3' }, stats: { pa: 28, requiredPa: 28, officialQualified: true } },
+      { player: { id: 'b4' }, stats: { pa: 26 } }
+    ],
+    pitcherRoster: [
+      { player: { id: 'p1' }, stats: { outs: 76, requiredOuts: 84, officialQualified: false } },
+      { player: { id: 'p2' }, stats: { outs: 75, requiredOuts: 84, officialQualified: false } },
+      { player: { id: 'p3' }, stats: { outs: 74, requiredOuts: 84, officialQualified: false } },
+      { player: { id: 'p4' }, stats: { outs: 84, requiredOuts: 84, officialQualified: true } },
+      { player: { id: 'p5' }, stats: { outs: 78 } }
+    ]
+  });
+
+  it('타자 3타석 이내 · 투수 3.0이닝(9 outs) 이내만 잡는다', () => {
+    const near = buildRegulationNearMap(summary(14), '2026');
+    // b4: requiredPa 없음 → teamGames × 2 = 28, 26 → 2타석 남음
+    expect(near.batter).toEqual({ b1: 3, b4: 2 });
+    // p2: 9 outs 남음 = 정확히 3.0이닝 경계 → 포함 · p3: 10 outs → 제외
+    // p5: requiredOuts 없음 → teamGames × 6 = 84, 78 → 6 outs 남음
+    expect(near.pitcher).toEqual({ p1: 8, p2: 9, p5: 6 });
+    expect(near.pitcher.p3).toBeUndefined();
+  });
+
+  it('통산(ALL)·teamGames 없음·규정 충족 선수는 배지를 달지 않는다', () => {
+    expect(buildRegulationNearMap(summary(14), 'ALL')).toEqual({ batter: {}, pitcher: {} });
+    expect(buildRegulationNearMap(summary(null), '2026')).toEqual({ batter: {}, pitcher: {} });
+  });
+
+  it('칩 문구', () => {
+    expect(formatRegulationBatterChip(3)).toBe('규정 -3타석');
+    expect(formatRegulationPitcherChip(8)).toBe('규정 -2.2이닝');
+    expect(formatRegulationPitcherChip(9)).toBe('규정 -3.0이닝');
+  });
+});
+
+describe('teamAnalysis — 포지션별 실책 9개 칩 강약', () => {
+  it('0 은 zero(약하게) · 팀 내 최다(동률 포함)는 max(강조)', () => {
+    const chips = buildPositionErrorChips({ 투실: 1, 포실: 0, '2실': 4, '3실': 4, 유실: 2 });
+    expect(chips.find((c) => c.pos === '포실')?.state).toBe('zero');
+    expect(chips.find((c) => c.pos === '2실')?.state).toBe('max');
+    expect(chips.find((c) => c.pos === '3실')?.state).toBe('max');
+    expect(chips.find((c) => c.pos === '유실')?.state).toBe('normal');
+    expect(chips.find((c) => c.pos === '투실')?.state).toBe('normal');
+    expect(buildPositionErrorChips(undefined)).toEqual([]);
+  });
+});
+
+describe('teamAnalysis — TeamView 소스 가드', () => {
+  it('흐름 — 비교표(상단) → 시즌 요약 스트립 → 팀 타이틀 → 스카우팅 → 3단 요약 → 진단 → 로스터', () => {
+    const table = TEAM_VIEW.indexOf('{/* 북원 · 영서 팀 순위 비교표 */}');
+    const strip = TEAM_VIEW.indexOf('data-testid="team-season-strip"');
+    const titles = TEAM_VIEW.indexOf('data-testid="team-title-strip"');
+    const scouting = TEAM_VIEW.indexOf('data-testid="team-scouting-card"');
+    const cards = TEAM_VIEW.indexOf('{/* 팀 헤더 & 3단 요약 */}');
+    const diagnosis = TEAM_VIEW.indexOf('data-testid="team-diagnosis-section"');
+    const roster = TEAM_VIEW.indexOf('{/* 타자 / 투수 로스터 */}');
+    const filterBar = TEAM_VIEW.indexOf('<TeamFilterBar');
+    expect(filterBar).toBeGreaterThan(0);
+    expect(table).toBeGreaterThan(filterBar);
+    expect(strip).toBeGreaterThan(table);
+    expect(titles).toBeGreaterThan(strip);
+    expect(scouting).toBeGreaterThan(titles);
+    expect(cards).toBeGreaterThan(scouting);
+    expect(diagnosis).toBeGreaterThan(cards);
+    expect(roster).toBeGreaterThan(diagnosis);
+    expect(TEAM_VIEW).toContain('팀을 누르면 상세 전력이 열려요.');
+    expect(TEAM_VIEW).not.toContain('위 전력');
+    expect(TEAM_VIEW).toContain('detailRef.current?.scrollIntoView');
+  });
+
+  it('360px(S24) 비교표 S+·S 잘림 교정 — 모바일 헤더 ? 3개 숨김 + 제목 옆 ? 1개 통합', () => {
+    const hiddenTips = TEAM_VIEW.match(/<span className="hidden sm:inline-flex">\s*<HelpTip/g)?.length || 0;
+    expect(hiddenTips).toBeGreaterThanOrEqual(3);
+    expect(TEAM_VIEW).toContain('label="팀 전력 비교표 지표 설명"');
+  });
+
+  it('현역 전력분석 요소가 모두 렌더된다', () => {
+    for (const id of [
+      'data-testid="team-top3-dependency"',
+      'data-testid="team-defense-leak"',
+      'data-testid="team-mound-usage"',
+      'data-testid="team-diagnosis-report"',
+      'data-testid="team-position-error-chips"',
+      'data-testid="regulation-near-batter"',
+      'data-testid="regulation-near-pitcher"',
+      'data-testid={`batter-sort-${key}`}',
+      'data-testid={`pitcher-sort-${key}`}',
+      'data-testid={`team-sort-${key}`}'
+    ]) {
+      expect(TEAM_VIEW).toContain(id);
+    }
+    expect(TEAM_VIEW).toContain("['pa', '타석순']");
+    expect(TEAM_VIEW).toContain("['era', 'ERA순']");
+  });
+
+  it('중복·교과서 조언·괄호 부연 설명이 제거됐다', () => {
+    expect(TEAM_VIEW).not.toContain('초구 스트라이크');
+    expect(TEAM_VIEW).not.toContain('9개 포지션');
+    expect(TEAM_VIEW).not.toContain('간판 타자');
+    expect(TEAM_VIEW).not.toContain('팀 에이스');
+    expect(TEAM_VIEW).not.toContain('data-team-award-titles');
+    expect(TEAM_VIEW).not.toContain('team-strengths-accordion');
+    expect(TEAM_VIEW).not.toContain('team-remedies-accordion');
+    expect(TEAM_VIEW).not.toContain('북원(2부)과 영서(3부)를 구분해');
+  });
+
+  it('모바일 디테일 교정 — nowrap 단위 · 2단 티어 헤더 · 비교표 2×2 · 페이드 힌트 유지', () => {
+    expect(TEAM_VIEW).toContain('data-testid="team-attack-baseline"');
+    expect(TEAM_VIEW).toContain('data-testid="team-tier-meta"');
+    expect(TEAM_VIEW).toContain('grid-cols-2 sm:flex sm:flex-wrap');
+    expect(TEAM_VIEW).toContain('data-testid="team-table-scroll-hint"');
+    // pb-32 가드(홈)와 무관하게 TeamView 변경 아님을 확인하는 대신, 기존 고정 힌트 클래스 유지
+    expect(TEAM_VIEW).toContain('pointer-events-none absolute inset-y-0 right-0 w-5 bg-gradient-to-l from-card');
+  });
+
+  it('풀 리포트 — 진단 섹션 제목이 팀 진단 리포트다', () => {
+    expect(TEAM_VIEW).toContain('<h3 className="text-sm font-extrabold text-white">팀 진단 리포트</h3>');
+    const check = readFileSync('scripts/quick_ui_check.mjs', 'utf8');
+    expect(check).toContain("document.body.innerText.includes('팀 진단 리포트')");
+  });
+});

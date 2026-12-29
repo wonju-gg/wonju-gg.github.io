@@ -9,8 +9,10 @@ import {
   isMyTeam,
   isMyTeamGame,
   normalizeMyTeams,
+  pickMyTeamInList,
   pickTeamSeasonStats,
   pickNextGameForTeam,
+  removeMyTeamFromList,
   sameTeam,
   setMyTeams,
   toggleMyTeam,
@@ -151,6 +153,24 @@ describe('★ 내 팀 — 리그당 1팀(북원 1 + 영서 1 = 최대 2팀)', ()
     toggleMyTeam(WOLVES, store);
     toggleMyTeam({ ...WOLVES, clubId: '', name: ' wolves ' }, store); // 이름만 같아도 같은 팀
     expect(getMyTeams(store)).toEqual([]);
+  });
+
+  it('pickMyTeamInList — 이미 선택된 팀을 다시 눌러도 유지(실수 해제 방지) · 같은 리그는 교체 · 다른 리그는 유지', () => {
+    expect(pickMyTeamInList([WOLVES, DODGERS], WOLVES).map((t) => t.name)).toEqual(['WOLVES', '원주다저스']);
+    // 이름만 같아도 같은 팀으로 보고 유지
+    expect(pickMyTeamInList([WOLVES], { ...WOLVES, clubId: '', name: ' wolves ' }).map((t) => t.name)).toEqual(['WOLVES']);
+    // 같은 리그(북원) 다른 팀 → 기존 자리에서 교체(순서 유지), 영서 팀은 그대로
+    expect(pickMyTeamInList([WOLVES, DODGERS], NOBLESSE).map((t) => t.name)).toEqual(['노블레스', '원주다저스']);
+    // 다른 리그 팀 추가 → 둘 다 유지
+    expect(pickMyTeamInList([WOLVES], DODGERS).map((t) => t.name)).toEqual(['WOLVES', '원주다저스']);
+  });
+
+  it('removeMyTeamFromList — 지정한 팀만 제거하고 다른 리그 팀은 유지한다', () => {
+    expect(removeMyTeamFromList([WOLVES, DODGERS], WOLVES).map((t) => t.name)).toEqual(['원주다저스']);
+    expect(removeMyTeamFromList([WOLVES, DODGERS], DODGERS).map((t) => t.name)).toEqual(['WOLVES']);
+    expect(removeMyTeamFromList([WOLVES], WOLVES)).toEqual([]);
+    expect(removeMyTeamFromList([WOLVES, DODGERS], NOBLESSE).map((t) => t.name)).toEqual(['WOLVES', '원주다저스']);
+    expect(removeMyTeamFromList([], WOLVES)).toEqual([]);
   });
 
   it('북원 1팀 + 영서 1팀(이중자)은 함께 유지되고, 한쪽 교체·해제가 다른 쪽에 영향을 주지 않는다', () => {

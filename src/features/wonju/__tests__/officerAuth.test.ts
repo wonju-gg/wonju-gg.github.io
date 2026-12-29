@@ -137,18 +137,23 @@ function appFrom(over: Partial<OfficerApplication> = {}): OfficerApplication {
 // ── 1) 카카오 로그인 URL ──────────────────────────────────────────────────────
 
 describe('buildKakaoLoginUrl — 카카오 OAuth 로그인 URL', () => {
-  it('Supabase authorize · provider=kakao · redirect_to=origin + /?apply=officer (URL 인코딩)', () => {
+  it('Supabase authorize · provider=kakao · redirect_to=origin + /?apply=officer (URL 인코딩) · scopes=profile_nickname,profile_image', () => {
     const url = buildKakaoLoginUrl({
       origin: 'https://wonju-gg.github.io',
       supabaseUrl: 'https://abc.supabase.co/'
     });
     expect(url).toBe(
       'https://abc.supabase.co/auth/v1/authorize?provider=kakao&redirect_to=' +
-        encodeURIComponent('https://wonju-gg.github.io/?apply=officer')
+        encodeURIComponent('https://wonju-gg.github.io/?apply=officer') +
+        '&scopes=profile_nickname,profile_image'
     );
     expect(url).toContain('provider=kakao');
     expect(url).toContain('redirect_to=https%3A%2F%2Fwonju-gg.github.io%2F%3Fapply%3Dofficer');
-    expect(url.endsWith(encodeURIComponent('https://wonju-gg.github.io/?apply=officer'))).toBe(true);
+    expect(url).toContain('&scopes=profile_nickname,profile_image');
+    expect(url).toContain(encodeURIComponent('https://wonju-gg.github.io/?apply=officer') + '&scopes=profile_nickname,profile_image');
+    expect(url.endsWith('&scopes=profile_nickname,profile_image')).toBe(true);
+    // 카카오 개인 개발자 앱에서 account_email 이 권한 없음 → 이메일 scope 를 요청하지 않는다 (KOE205 방지)
+    expect(url).not.toContain('account_email');
   });
 
   it('origin 끝 슬래시 · supabaseUrl 끝 슬래시를 정리한다', () => {
@@ -160,6 +165,7 @@ describe('buildKakaoLoginUrl — 카카오 OAuth 로그인 URL', () => {
       true
     );
     expect(url).toContain(encodeURIComponent('https://wonju-gg.github.io/?apply=officer'));
+    expect(url).toContain('&scopes=profile_nickname,profile_image');
     expect(url).not.toContain('//auth');
   });
 
@@ -171,8 +177,10 @@ describe('buildKakaoLoginUrl — 카카오 OAuth 로그인 URL', () => {
       redirectTo: 'https://example.com/?apply=officer&x=1'
     });
     expect(custom).toContain(encodeURIComponent('https://example.com/?apply=officer&x=1'));
-    // 옵션 없이도 예외 없이 provider=kakao 가 포함된다
+    expect(custom).toContain('&scopes=profile_nickname,profile_image');
+    // 옵션 없이도 예외 없이 provider=kakao · scopes 가 포함된다
     expect(buildKakaoLoginUrl()).toContain('provider=kakao');
+    expect(buildKakaoLoginUrl()).toContain('scopes=profile_nickname,profile_image');
   });
 });
 
@@ -955,6 +963,7 @@ describe('OfficerApplyModal — 감독·단장·총무 권한 신청 모달', ()
     expect(html).toContain('data-testid="officer-kakao-login"');
     expect(html).toContain('카카오로 시작하기');
     expect(html).toContain('provider=kakao');
+    expect(html).toContain('scopes=profile_nickname,profile_image');
     expect(html).toContain('apply%3Dofficer');
     expect(html).toContain('bg-[#FEE500]');
     expect(html).toContain('text-[#191919]');

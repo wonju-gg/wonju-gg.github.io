@@ -4,10 +4,11 @@ import {
   buildTeamChoices,
   countMyTeamsByLeague,
   getMyTeams,
+  pickMyTeamInList,
+  removeMyTeamFromList,
   sameTeam,
   setMyTeams,
   toMyTeam,
-  toggleMyTeamInList,
   type MyTeam,
   type TeamChoice
 } from '../myTeams';
@@ -42,6 +43,7 @@ import { OFFICER_MODAL_LINK } from '../officerAuth';
 // ★ 내 팀 선택 모달 — 북원 | 영서 로고 그리드에서 복수 선택(이중 등록 지원)
 //   · 실제 게임원 공식 로고(public/emblems/*.webp) 96×96 WebP 재활용(TeamEmblem)
 //   · 선택한 팀은 localStorage(wgg_my_teams_v1)에 저장 · 로그인 없음 · 개인정보 0
+//   · 선택된 카드를 다시 눌러도 해제하지 않는다 — 해제는 하단 각 팀 행의 '× 삭제' 버튼으로만(저장 시 반영)
 //   · 팀별 독립 알림 ON/OFF — 선택한 각 팀 행의 🔔 알림 ON/OFF 토글(wgg_my_teams_notify_v1)
 //     · 알림 ON 팀 ID 만 push_subscriptions.team_ids 로 전달(둘 다 ON = 1건 묶어 발송 · 모두 OFF = 구독 해제)
 //     · Web Push 미설정·미지원·iOS 미설치·카톡 인앱 안내 폴백 유지
@@ -157,15 +159,23 @@ export default function MyTeamsModal({
 
   const isSelected = (choice: TeamChoice) => selected.some((t) => sameTeam(t, choice));
 
-  const toggleChoice = (choice: TeamChoice) => {
+  const selectChoice = (choice: TeamChoice) => {
     setNoticeOverride(null);
+    // 이미 선택된 팀을 다시 눌러도 해제하지 않는다(실수 해제 방지 — 해제는 하단 '삭제' 버튼으로만)
+    if (isSelected(choice)) return;
     // 리그당 1팀 — 같은 리그의 다른 팀을 누르면 기존 팀이 새 팀으로 교체된다
-    const next = toggleMyTeamInList(selected, toMyTeam(choice));
+    const next = pickMyTeamInList(selected, toMyTeam(choice));
     setSelected(next);
     // 새로 추가된 팀은 저장값 → 없으면 전체 푸시가 켜져 있을 때만 ON, 아니면 OFF
     setNotifyDraft((prev) =>
       buildEffectiveNotifyMap(next, { ...getStoredNotifyMap(), ...prev }, getPushSetupState().enabled)
     );
+  };
+
+  // 드래프트에서만 제외 — 하단 '저장' 을 눌러야 최종 반영되고, 닫으면 저장된 상태 그대로 유지된다
+  const removeChoice = (team: MyTeam) => {
+    setNoticeOverride(null);
+    setSelected((prev) => removeMyTeamFromList(prev, team));
   };
 
   // 팀별 🔔 알림 ON/OFF — 켜려는데 켤 수 없는 환경이면 안내만 띄우고 OFF 유지
@@ -368,9 +378,9 @@ export default function MyTeamsModal({
                     type="button"
                     role="checkbox"
                     aria-checked={active}
-                    aria-label={`${choice.name} ${active ? '선택 해제' : '선택'}`}
+                    aria-label={`${choice.name} ${active ? '선택됨' : '선택'}`}
                     data-testid={`my-team-choice-${choice.clubId || choice.name}`}
-                    onClick={() => toggleChoice(choice)}
+                    onClick={() => selectChoice(choice)}
                     className={`relative flex flex-col items-center gap-1.5 rounded-xl border px-1.5 py-2.5 min-h-[96px] transition-colors active:scale-[0.98] motion-reduce:active:scale-100 ${
                       active
                         ? 'border-[#FACC15] bg-[#FACC15]/10 ring-1 ring-[#FACC15]/45'
@@ -411,8 +421,8 @@ export default function MyTeamsModal({
             <div
               data-testid="my-team-alert-list"
               role="group"
-              aria-label="팀별 알림 ON/OFF"
-              className="rounded-xl bg-card-2/80 border border-line/70 p-2 space-y-1.5"
+              aria-label="선택한 팀 · 팀별 알림 ON/OFF · 삭제"
+              className="rounded-xl bg-card-2/80 border border-line/70 p-1.5 space-y-1"
             >
               {selected.map((team) => {
                 const key = teamNotifyKey(team);
@@ -423,23 +433,20 @@ export default function MyTeamsModal({
                     key={tid}
                     data-testid={`my-team-alert-row-${tid}`}
                     data-notify-on={on ? 'true' : 'false'}
-                    className="flex items-center gap-2 min-h-[40px] rounded-lg bg-white/[0.03] border border-line/60 pl-2 pr-1.5 py-1"
+                    className="flex items-center gap-1.5 min-h-[42px] rounded-lg bg-white/[0.03] border border-line/60 pl-2 pr-1.5 py-0.5"
                   >
                     <TeamEmblem name={team.name} clubId={team.clubId} manifest={manifest} size={26} />
-                    <span className="min-w-0 flex-1 truncate text-[13px] font-extrabold text-white">
-                      {team.name}
+                    <span className="min-w-0 flex-1 truncate text-[12px] font-extrabold leading-tight">
+                      {team.league && (
+                        <span
+                          data-testid={`my-team-alert-league-${tid}`}
+                          className={team.league === '북원' ? 'text-[#FACC15]' : 'text-sky-300'}
+                        >
+                          {team.league}:{' '}
+                        </span>
+                      )}
+                      <span className="text-white">{team.name}</span>
                     </span>
-                    {team.league && (
-                      <span
-                        className={`shrink-0 text-[10px] font-extrabold px-1.5 py-0.5 rounded border ${
-                          team.league === '북원'
-                            ? 'text-[#FACC15] bg-[#FACC15]/10 border-[#FACC15]/30'
-                            : 'text-sky-300 bg-sky-400/10 border-sky-400/30'
-                        }`}
-                      >
-                        {team.league}
-                      </span>
-                    )}
                     <button
                       type="button"
                       role="switch"
@@ -447,7 +454,7 @@ export default function MyTeamsModal({
                       aria-label={`${team.name} 알림 ${on ? '끄기' : '켜기'}`}
                       data-testid={`my-team-alert-toggle-${tid}`}
                       onClick={() => toggleTeamNotify(team)}
-                      className={`shrink-0 inline-flex items-center gap-1 h-9 px-2.5 rounded-lg border text-[11px] font-extrabold whitespace-nowrap touch-manipulation transition-colors active:scale-[0.98] motion-reduce:active:scale-100 ${
+                      className={`shrink-0 inline-flex items-center gap-1 h-9 min-h-[36px] px-2 rounded-lg border text-[11px] font-extrabold whitespace-nowrap touch-manipulation transition-colors active:scale-[0.98] motion-reduce:active:scale-100 ${
                         on
                           ? 'border-[#FACC15]/55 bg-[#FACC15]/15 text-[#FACC15]'
                           : 'border-line/80 bg-white/[0.04] text-slate-300 hover:border-[#FACC15]/45 hover:text-white'
@@ -459,6 +466,16 @@ export default function MyTeamsModal({
                         <BellOff className="w-3.5 h-3.5" aria-hidden="true" />
                       )}
                       {on ? '알림 ON' : '알림 OFF'}
+                    </button>
+                    <button
+                      type="button"
+                      aria-label={`${team.league ? `${team.league} ` : ''}${team.name} 삭제`}
+                      data-testid={`my-team-remove-${tid}`}
+                      onClick={() => removeChoice(team)}
+                      className="shrink-0 inline-flex items-center justify-center gap-0.5 h-9 min-h-[36px] px-2 rounded-lg border border-rose-400/45 bg-rose-500/10 text-[11px] font-extrabold text-rose-200 whitespace-nowrap touch-manipulation transition-colors hover:bg-rose-500/20 hover:text-white active:scale-[0.98] motion-reduce:active:scale-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-300/60"
+                    >
+                      <X className="w-3.5 h-3.5" aria-hidden="true" strokeWidth={2.6} />
+                      삭제
                     </button>
                   </div>
                 );

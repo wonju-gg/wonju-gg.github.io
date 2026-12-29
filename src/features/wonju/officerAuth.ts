@@ -364,7 +364,8 @@ export function normalizeOfficerApplication(raw: unknown): OfficerApplication | 
 
 /**
  * 카카오 로그인 URL —
- * `${supabaseUrl}/auth/v1/authorize?provider=kakao&redirect_to=${encodeURIComponent(origin + '/?apply=officer')}`
+ * `${supabaseUrl}/auth/v1/authorize?provider=kakao&redirect_to=${encodeURIComponent(origin + '/?apply=officer')}&scopes=profile_nickname,profile_image`
+ * · scopes 는 카카오 개인 개발자 앱에서 활성화된 동의 항목만(닉네임·프로필 사진) — account_email 미요청(KOE205 방지)
  */
 export function buildKakaoLoginUrl(options: KakaoLoginUrlOptions = {}): string {
   const base = resolveBaseUrl(options.supabaseUrl);
@@ -376,7 +377,7 @@ export function buildKakaoLoginUrl(options: KakaoLoginUrlOptions = {}): string {
         : ''
   ).replace(/\/+$/, '');
   const redirectTo = options.redirectTo ?? `${origin}${OFFICER_REDIRECT_PATH}`;
-  return `${base}/auth/v1/authorize?provider=kakao&redirect_to=${encodeURIComponent(redirectTo)}`;
+  return `${base}/auth/v1/authorize?provider=kakao&redirect_to=${encodeURIComponent(redirectTo)}&scopes=profile_nickname,profile_image`;
 }
 
 /** `#access_token=...&refresh_token=...&expires_in=...` 해시 파싱 — 없거나 깨졌으면 null */

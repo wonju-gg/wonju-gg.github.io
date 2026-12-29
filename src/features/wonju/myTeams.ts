@@ -119,6 +119,36 @@ export function normalizeMyTeams(raw: unknown): MyTeam[] {
 }
 
 /**
+ * 선택 목록에 팀 하나를 '선택'한 결과(순수 함수 · 리그당 1팀 규칙).
+ * · 이미 선택된 팀을 다시 눌러도 그대로 유지한다(실수로 해제되지 않게 — 해제는 명시적 삭제 버튼으로만).
+ * · 같은 리그의 다른 팀을 누르면 그 리그의 기존 팀을 새 팀으로 교체.
+ * · 다른 리그 팀은 그대로 유지(북원 1 + 영서 1 = 2팀 동시 가능).
+ */
+export function pickMyTeamInList(current: MyTeam[], team: MyTeam): MyTeam[] {
+  const next = normalizeMyTeam(team);
+  if (!next) return normalizeMyTeams(current);
+  const cur = normalizeMyTeams(current);
+  if (isMyTeam(cur, next)) return cur;
+  if (next.league) {
+    // 같은 리그 기존 팀과 같은 자리에서 교체(표시 순서 유지) · 리그를 알 수 없는 옛 항목도 새 선택으로 정리
+    const idx = cur.findIndex((t) => t.league === next.league || !t.league);
+    if (idx >= 0) {
+      const replaced = cur.slice();
+      replaced.splice(idx, 1, next);
+      return normalizeMyTeams(replaced);
+    }
+  }
+  return normalizeMyTeams([...cur, next]);
+}
+
+/** 선택 목록에서 팀 하나를 제거한 결과(순수 함수) — 모달 하단 '삭제' 버튼 전용. */
+export function removeMyTeamFromList(current: MyTeam[], team: MyTeam): MyTeam[] {
+  const target = normalizeMyTeam(team);
+  if (!target) return normalizeMyTeams(current);
+  return normalizeMyTeams(current.filter((t) => !sameTeam(t, target)));
+}
+
+/**
  * 선택 목록에 팀 하나를 토글한 결과(순수 함수 · 리그당 1팀 규칙).
  * · 이미 선택된 팀을 다시 누르면 해제.
  * · 같은 리그의 다른 팀을 누르면 그 리그의 기존 팀을 새 팀으로 교체.
@@ -130,15 +160,7 @@ export function toggleMyTeamInList(current: MyTeam[], team: MyTeam): MyTeam[] {
   if (isMyTeam(current, next)) {
     return current.filter((t) => !sameTeam(t, next));
   }
-  const filtered = current.filter((t) => {
-    if (next.league) {
-      // 같은 리그 기존 팀 교체 · 리그를 알 수 없는 옛 항목은 새 선택으로 정리
-      if (t.league === next.league) return false;
-      if (!t.league) return false;
-    }
-    return true;
-  });
-  return normalizeMyTeams([...filtered, next]);
+  return pickMyTeamInList(current, next);
 }
 
 /** 선택 목록의 리그별 인원 수 (화면의 `선택됨 N팀 (북원 1 · 영서 1)` 표시용) */

@@ -315,6 +315,24 @@ describe('★ 내 팀 팀별 알림 — 소스 가드(모달 · 홈 카드 연�
     expect(src).not.toContain('my-teams-push-toggle');
   });
 
+  it('MyTeamsModal — 선택된 카드 재탭은 유지 · 하단 × 삭제 버튼은 드래프트(저장 시 반영) 소스 가드', async () => {
+    const { readFileSync } = await import('node:fs');
+    const src = readFileSync('src/features/wonju/components/MyTeamsModal.tsx', 'utf8');
+    // 그리드 카드는 더 이상 토글이 아니다 — 선택된 카드를 다시 눌러도 해제하지 않음
+    expect(src).not.toContain('toggleMyTeamInList');
+    expect(src).toContain('pickMyTeamInList');
+    expect(src).toContain('if (isSelected(choice)) return;');
+    expect(src).toContain("'선택됨' : '선택'");
+    // 하단 선택 행마다 명확한 × 삭제 버튼 (36px 이상 · 리그: 팀명 · 우리말)
+    expect(src).toContain('my-team-remove-');
+    expect(src).toContain('removeMyTeamFromList');
+    expect(src).toContain('min-h-[36px]');
+    expect(src).toContain('{team.league}:{\' \'}');
+    expect(src).toContain('삭제');
+    // 삭제는 드래프트 상태만 바꾸고 localStorage 저장(setMyTeams)은 저장 버튼에서만
+    expect(src.indexOf('removeMyTeamFromList')).toBeLessThan(src.indexOf('setMyTeams('));
+  });
+
   it('MyTeamsHomeSection — 카드별 알림 상태가 팀별 notify 와 연동된다', async () => {
     const { readFileSync } = await import('node:fs');
     const src = readFileSync('src/features/wonju/components/MyTeamsHomeSection.tsx', 'utf8');

@@ -8,6 +8,7 @@ import {
   ChevronUp,
   Copy,
   RefreshCw,
+  RotateCcw,
   Save,
   Search,
   Send,
@@ -156,6 +157,8 @@ export default function OfficerLineupModal({
   const [saving, setSaving] = useState(false);
   const [sending, setSending] = useState(false);
   const [confirmSend, setConfirmSend] = useState(false);
+  const [confirmReset, setConfirmReset] = useState(false);
+  const [resetDone, setResetDone] = useState(false);
   const [statusMsg, setStatusMsg] = useState<{ kind: 'ok' | 'error'; text: string } | null>(null);
   const [lastOutcome, setLastOutcome] = useState<LineupSendOutcome | null>(null);
   const [copiedFlag, setCopiedFlag] = useState<'lineup' | 'invite' | null>(null);
@@ -195,6 +198,8 @@ export default function OfficerLineupModal({
     setMemberQuery('');
     setShowAllMembers(false);
     setConfirmSend(false);
+    setConfirmReset(false);
+    setResetDone(false);
     setConfirmRotate(false);
     setConfirmRemoveId(null);
     setConfirmResign(false);
@@ -299,6 +304,7 @@ export default function OfficerLineupModal({
   }, []);
 
   const handlePickSlotPlayer = useCallback((index: number, p: RosterPlayer) => {
+    setResetDone(false);
     setSlots((prev) =>
       prev.map((s, i) =>
         i === index
@@ -320,9 +326,21 @@ export default function OfficerLineupModal({
     );
   }, []);
 
+  // 2단계 확인형 오더 초기화 — 로컬 화면의 선발 투수·타순만 비운다(경기 정보 유지 · DB 저장/발송 자동 호출 0)
+  const handleResetLineup = useCallback(() => {
+    setPitcherId(null);
+    setPitcherName('');
+    setSlots(createEmptyTeamLineupSlots());
+    setConfirmReset(false);
+    setResetDone(true);
+    setPicker(null);
+    setLastOutcome(null);
+  }, []);
+
   const handleSave = useCallback(async (): Promise<string | null> => {
     if (!officer || saving) return null;
     setSaving(true);
+    setResetDone(false);
     setStatusMsg(null);
     try {
       const fresh = await ensureFreshKakaoSession(loadKakaoSession());
@@ -375,6 +393,7 @@ export default function OfficerLineupModal({
     if (!officer || sending) return;
     setSending(true);
     setConfirmSend(false);
+    setResetDone(false);
     setStatusMsg(null);
     setLastOutcome(null);
     try {
@@ -553,6 +572,7 @@ export default function OfficerLineupModal({
 
   const roleLabel = OFFICER_ROLE_LABELS[officer.role];
   const activeSlot = picker?.kind === 'slot' ? slots[picker.index] : null;
+  const lineupEmpty = filledCount === 0 && !pitcherName.trim();
 
   const content = (
     <div
@@ -841,6 +861,67 @@ export default function OfficerLineupModal({
               ) : (
                 /* ── 직접 배치 1~9번 타순 ── */
                 <section className="space-y-1.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="min-w-0 truncate text-[13px] font-black text-gold-soft">1~9번 타순</span>
+                    {!confirmReset && (
+                      <button
+                        type="button"
+                        data-testid="officer-lineup-reset-btn"
+                        disabled={lineupEmpty}
+                        onClick={() => setConfirmReset(true)}
+                        className="inline-flex min-h-[36px] shrink-0 items-center gap-1 rounded-lg border border-rose-400/50 bg-rose-500/10 px-2.5 text-[12.5px] font-black whitespace-nowrap text-rose-200 transition-colors hover:bg-rose-500/20 disabled:opacity-40"
+                      >
+                        <RotateCcw className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                        초기화
+                      </button>
+                    )}
+                  </div>
+
+                  {confirmReset && (
+                    <div
+                      data-testid="officer-lineup-reset-panel"
+                      className="space-y-2 rounded-2xl border-2 border-rose-400/60 bg-rose-950/30 p-3"
+                    >
+                      <p className="text-[14px] leading-snug font-black text-rose-100">
+                        타순·선발 투수만 비울까요?
+                      </p>
+                      <p className="text-[12px] leading-snug font-bold text-rose-200/80">
+                        경기 날짜·구장·상대팀은 그대로 남고, 저장된 오더지는 덮어쓰기 전까지 안전해요.
+                      </p>
+                      <div className="grid grid-cols-2 gap-2">
+                        <button
+                          type="button"
+                          data-testid="officer-lineup-reset-cancel"
+                          onClick={() => setConfirmReset(false)}
+                          className="min-h-[44px] rounded-xl border border-line bg-card text-[14px] font-bold text-ink-2"
+                        >
+                          취소
+                        </button>
+                        <button
+                          type="button"
+                          data-testid="officer-lineup-reset-confirm"
+                          onClick={handleResetLineup}
+                          className="min-h-[44px] rounded-xl bg-rose-500 text-[14px] font-black text-white"
+                        >
+                          비우기
+                        </button>
+                      </div>
+                    </div>
+                  )}
+
+                  {resetDone && (
+                    <p
+                      role="status"
+                      data-testid="officer-lineup-reset-done"
+                      className="rounded-xl border border-emerald-400/40 bg-emerald-950/30 px-3 py-2 text-[13px] leading-snug font-bold text-emerald-200"
+                    >
+                      선발 투수·타순을 비웠어요. 새로 작성 후 저장 또는 발송해 주세요.
+                      <span className="mt-0.5 block text-[11.5px] font-bold text-emerald-200/75">
+                        저장·발송된 기존 오더지는 덮어쓰기 전까지 그대로 남아 있어요.
+                      </span>
+                    </p>
+                  )}
+
                   {slots.map((slot, i) => (
                     <div
                       key={i}

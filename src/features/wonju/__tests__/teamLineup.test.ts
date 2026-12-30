@@ -406,3 +406,62 @@ describe('1차 MVP UI 진입점 & 어르신 조작·보안 소스 가드', () =>
     expect(edgeFn).toContain('COOLDOWN_MS');
   });
 });
+
+describe('운영진 오더지 2단계 확인 초기화 버튼', () => {
+  const lineupModal = () =>
+    readFileSync('src/features/wonju/components/OfficerLineupModal.tsx', 'utf8');
+
+  it('createEmptyTeamLineupSlots — 9칸 모두 빈 타순 · 호출할 때마다 새 배열', () => {
+    const a = createEmptyTeamLineupSlots();
+    const b = createEmptyTeamLineupSlots();
+    expect(a).toHaveLength(9);
+    expect(a).not.toBe(b);
+    for (const s of a) {
+      expect(s).toEqual({ playerId: null, name: '', backNumber: null, position: '' });
+    }
+  });
+
+  it('data-testid 3종 · 문구 · 빈 상태 비활성 조건 · 초기화 버튼 스타일(min-h 36px · whitespace-nowrap)', () => {
+    const src = lineupModal();
+    expect(src).toContain('data-testid="officer-lineup-reset-btn"');
+    expect(src).toContain('data-testid="officer-lineup-reset-confirm"');
+    expect(src).toContain('data-testid="officer-lineup-reset-cancel"');
+    expect(src).toContain('타순·선발 투수만 비울까요?');
+    expect(src).toContain('선발 투수·타순을 비웠어요. 새로 작성 후 저장 또는 발송해 주세요.');
+    expect(src).toContain('const lineupEmpty = filledCount === 0 && !pitcherName.trim();');
+    expect(src).toContain('disabled={lineupEmpty}');
+    // 초기화 버튼은 1~9번 타순 리스트 헤더 우측 · 어르신용 최소 높이 · 줄바꿈 금지
+    const btnStart = src.indexOf('data-testid="officer-lineup-reset-btn"');
+    const btnBlock = src.slice(btnStart, btnStart + 700);
+    expect(btnBlock).toContain('min-h-[36px]');
+    expect(btnBlock).toContain('whitespace-nowrap');
+    expect(src.indexOf('1~9번 타순</span>')).toBeGreaterThan(-1);
+    // 초기화 탭 → 2단계 확인(취소 / 비우기) → 비우기 탭에서만 초기화
+    expect(src).toContain('onClick={() => setConfirmReset(true)}');
+    expect(src).toContain('onClick={() => setConfirmReset(false)}');
+    expect(src).toContain('onClick={handleResetLineup}');
+    expect(src).toContain('비우기');
+    expect(src).toContain('취소');
+  });
+
+  it('handleResetLineup — 선발 투수·타순만 로컬 초기화 · 경기 정보 유지 · DB 저장/발송 호출 0', () => {
+    const src = lineupModal();
+    const start = src.indexOf('const handleResetLineup = useCallback(() => {');
+    expect(start).toBeGreaterThan(-1);
+    const end = src.indexOf('}, []);', start);
+    expect(end).toBeGreaterThan(start);
+    const body = src.slice(start, end);
+    expect(body).toContain('setPitcherId(null)');
+    expect(body).toContain("setPitcherName('')");
+    expect(body).toContain('setSlots(createEmptyTeamLineupSlots())');
+    expect(body).toContain('setConfirmReset(false)');
+    // 경기 날짜·시간·구장·1루/3루·상대팀은 유지
+    for (const keep of ['setGameDate', 'setGameTime', 'setField', 'setSide', 'setOpponent', 'setGameId', 'setLineupId']) {
+      expect(body).not.toContain(keep);
+    }
+    // 자동 저장·발송·네트워크 호출 금지
+    for (const call of ['saveTeamLineupDraft', 'sendTeamLineupPush', 'fetch(', 'ensureFreshKakaoSession']) {
+      expect(body).not.toContain(call);
+    }
+  });
+});

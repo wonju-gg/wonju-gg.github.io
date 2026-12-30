@@ -21,7 +21,7 @@ import { FALLBACK_LATEST_SEASON } from '../season';
 import { ProfileToolbar } from './profile/ProfileToolbar';
 import { ProfileTabBar } from './profile/ProfileTabBar';
 import { ProfileHeroCard } from './profile/ProfileHeroCard';
-import { ProfileCareerTrend } from './profile/ProfileCareerTrend';
+import { ProfileCareerSummary, ProfileCareerTrend } from './profile/ProfileCareerTrend';
 import { ProfileSplitsBlock } from './profile/ProfileSplitsBlock';
 import { ProfileStatBars } from './profile/ProfileStatBars';
 import { ProfileMlInsightsSection } from './profile/ProfileMlInsightsSection';
@@ -616,7 +616,31 @@ export default function ProfileView({
 
             {profileTab === 'summary' && (
               <>
-                {/* 최근 5경기 폼 — 최신 시즌 정규리그 최근 최대 5경기 흐름 (기준일 표기는 카드 하단) */}
+                {/* ① 백분위 — 공식 지표·능력치 종합은 카드 안 펼침으로 흡수 (재배치 2차).
+                    조회 기간이 wrapped 데이터의 실제 시즌과 일치할 때만 표시하고,
+                    일치하지 않으면 능력치 종합 카드가 폴백으로 같은 자리에 선다. */}
+                {wrappedEntry && shouldShowSavantCard(profilePeriod, wrappedEntry.season) && (
+                  <SavantPercentileCard
+                    entry={wrappedEntry}
+                    statBars={{
+                      bars: profileData.statBars,
+                      totalPower: profileData.totalPower,
+                      basisLabel: profileBasisLabel
+                    }}
+                  />
+                )}
+                {!(wrappedEntry && shouldShowSavantCard(profilePeriod, wrappedEntry.season)) && (
+                  <ProfileStatBars
+                    profileData={profileData}
+                    profileBasisLabel={profileBasisLabel}
+                    type={selectedPlayer.type === 'PITCHER' ? 'PITCHER' : 'BATTER'}
+                  />
+                )}
+
+                {/* ② 시즌별 OPS/평균자책 추이 — 0 기준 축 · 미출전 구간 · 리그 평균 점선 */}
+                <ProfileCareerTrend selectedPlayer={selectedPlayer} profileData={profileData} eraBasis={eraBasis} basisDate={basisDate} />
+
+                {/* ③ 최근 5경기 폼 — 경기별 막대 + 목록 */}
                 <ProfileRecentFormCard
                   playerId={selectedPlayer.id}
                   role={selectedPlayer.type === 'PITCHER' ? 'p' : 'b'}
@@ -625,29 +649,20 @@ export default function ProfileView({
                   basisDate={basisDate}
                 />
 
-                {/* 칭호·업적 배지 바 (요약 탭 상단, lazy 로드 · 대표 칩 한 줄 + 전체 모달) */}
-                <PlayerBadgesBar playerId={selectedPlayer.id} playerName={selectedPlayer.name} />
-
-                {/* Savant 백분위 + 공식 시즌 검증 지표 (요약 탭) — 조회 기간이 wrapped 데이터의 실제 시즌과 일치할 때만 표시
-                    (2027 시즌 데이터가 들어와 최신 시즌이 2027이 되어도 2026 Savant 카드가 2027 화면에 뜨지 않는다) */}
-                {wrappedEntry && shouldShowSavantCard(profilePeriod, wrappedEntry.season) && (
-                  <SavantPercentileCard entry={wrappedEntry} />
-                )}
-
-                <ProfileCareerTrend selectedPlayer={selectedPlayer} profileData={profileData} eraBasis={eraBasis} basisDate={basisDate} />
-
+                {/* ④ 스플릿 — 전체 기록 기준선 발산형 막대 */}
                 <ProfileSplitsBlock
                   selectedPlayer={selectedPlayer}
                   playerSplit={playerSplit}
                   profilePeriod={profilePeriod}
                   openPlayerProfile={openPlayerProfile}
+                  careerOps={selectedPlayer.type === 'BATTER' ? profileData.careerStats.ops : null}
+                  careerEra={selectedPlayer.type === 'PITCHER' ? profileData.careerStats.eraSafe : null}
+                  eraBasis={eraBasis}
                 />
 
-                <ProfileStatBars
-                  profileData={profileData}
-                  profileBasisLabel={profileBasisLabel}
-                  type={selectedPlayer.type === 'PITCHER' ? 'PITCHER' : 'BATTER'}
-                />
+                {/* ⑤ 칭호·통산 — 접힌 한 줄 */}
+                <PlayerBadgesBar playerId={selectedPlayer.id} playerName={selectedPlayer.name} />
+                <ProfileCareerSummary selectedPlayer={selectedPlayer} profileData={profileData} eraBasis={eraBasis} basisDate={basisDate} />
               </>
             )}
 

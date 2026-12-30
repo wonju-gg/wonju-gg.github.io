@@ -523,18 +523,23 @@ tr.rank-one-row:hover > td.sticky-col {
 }
 
 /* ==========================================================================
-   ⚾ 직구 야구공 로딩 스피너 (2026-12-28) — 0KB 순수 SVG + CSS (패키지 0)
-   · 포심 직구 백스핀: 0.32s 선형 무한 회전 (reverse)
-   · 스피드 잔상 2줄(showTrails)은 공 뒤에서 좌우로 살짝 흔들림
-   · prefers-reduced-motion: reduce → 회전·잔상 애니메이션 정지 (접근성)
+   치악산 W 마크 로딩 스피너 (2026-12-30 · 야구공 → W 마크 교체) — 0KB 순수 SVG + CSS (패키지 0)
+   · 은은한 호흡: scale 0.94↔1.04 · opacity 0.86↔1 (1.3s ease-in-out 무한)
+   · 골드 포인트 점은 살짝 반짝임(트윙클) 1.3s
+   · 헤일로 링 1겹(showTrails · 스켈레톤 배지)은 1.6s ease-out 으로 바깥으로 퍼지며 사라짐
+   · prefers-reduced-motion: reduce → 호흡·트윙클·헤일로 애니메이션 정지 (접근성)
    ========================================================================== */
-@keyframes wgg-fastball-spin {
-  from { transform: rotate(0deg); }
-  to { transform: rotate(360deg); }
+@keyframes wgg-wmark-pulse {
+  0%, 100% { transform: scale(0.94); opacity: 0.86; }
+  50% { transform: scale(1.04); opacity: 1; }
 }
-@keyframes wgg-fastball-trail {
-  0%, 100% { opacity: 0.45; transform: translateX(1px); }
-  50% { opacity: 1; transform: translateX(-1px); }
+@keyframes wgg-wmark-twinkle {
+  0%, 100% { opacity: 0.45; }
+  50% { opacity: 1; }
+}
+@keyframes wgg-wmark-halo {
+  0% { transform: scale(0.96); opacity: 0.55; }
+  100% { transform: scale(1.26); opacity: 0; }
 }
 .baseball-spinner {
   position: relative;
@@ -545,31 +550,36 @@ tr.rank-one-row:hover > td.sticky-col {
   vertical-align: middle;
   line-height: 0;
 }
-.baseball-spinner__ball {
+.baseball-spinner__mark {
   display: block;
   width: 100%;
   height: 100%;
   transform-origin: 50% 50%;
-  animation: wgg-fastball-spin 0.32s linear infinite reverse;
-  will-change: transform;
+  animation: wgg-wmark-pulse 1.3s ease-in-out infinite;
+  will-change: transform, opacity;
 }
-.baseball-spinner__trails {
+.baseball-spinner__dot {
+  animation: wgg-wmark-twinkle 1.3s ease-in-out infinite;
+}
+.baseball-spinner__halo {
   position: absolute;
-  top: 12%;
-  right: 86%;
-  height: 76%;
-  width: auto;
+  inset: 0;
+  width: 100%;
+  height: 100%;
   overflow: visible;
   pointer-events: none;
-  animation: wgg-fastball-trail 0.32s linear infinite;
+  transform-origin: 50% 50%;
+  animation: wgg-wmark-halo 1.6s ease-out infinite;
 }
 @media (prefers-reduced-motion: reduce) {
-  .baseball-spinner__ball,
-  .baseball-spinner__trails {
+  .baseball-spinner__mark,
+  .baseball-spinner__dot,
+  .baseball-spinner__halo {
     animation: none;
   }
-  .baseball-spinner__trails {
-    opacity: 0.6;
+  .baseball-spinner__halo {
+    opacity: 0.4;
+    transform: scale(1.08);
   }
 }
 

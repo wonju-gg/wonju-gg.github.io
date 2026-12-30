@@ -47,7 +47,6 @@ import {
   DivisionChip,
   EraAwardBadge,
   HelpTip,
-  OfficialBasisNote,
   StatTh,
   TeamBadge,
   TierBadge,
@@ -1254,21 +1253,6 @@ function LeaderboardView({
                   </button>
                 </div>
               </div>
-
-              {/* 원주 리그 통산 집계 범위·기준일 각주 — 통산(ALL)을 볼 때만 "원주 리그 통산" 배너를 보여 주고,
-                  특정 시즌 화면에서는 시즌 기준(예: 2026 시즌 = 정규리그 2026 …)으로 바꿔 보여 준다 */}
-              {period === 'ALL' ? (
-                <OfficialBasisNote
-                  scope={`정규리그 ${seasonSpanLabel || '2008~2026'} · 몰수 제외 · 포스트시즌 별도`}
-                  basisDate={basisDate}
-                />
-              ) : (
-                <OfficialBasisNote
-                  label={`${period} 시즌`}
-                  scope={`정규리그 ${period} · 몰수 제외 · 포스트시즌 별도`}
-                  basisDate={basisDate}
-                />
-              )}
             </section>
 
             {/* 표 보기 vs 카드 도감 */}

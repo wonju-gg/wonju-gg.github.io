@@ -19,7 +19,6 @@ import {
   type RecordFamily
 } from '../records';
 import { PageHero, Pill } from './Chrome';
-import { OfficialBasisNote } from './Shared';
 import { FAMILY_META, type Mode } from './records/recordsMeta';
 import { buildEnvTimeline } from './records/envTimeline';
 import { RecordsEnvTimeline } from './records/RecordsEnvTimeline';
@@ -328,16 +327,6 @@ export default function RecordsView({
           <HallOfFamePanel onOpenPlayer={onOpenPlayer} basisDate={basisDate} />
         ) : (
           <>
-        {/* 집계 범위·기준일 1줄 각주 — 시즌 화면은 '2026 시즌', 역대 1위는 '역대 1위', 통산 순위일 때만 '원주 리그 통산' 배너 */}
-        <OfficialBasisNote
-          label={mode === 'year' && year ? `${year} 시즌` : mode === 'leaders' ? '역대 1위' : '원주 리그 통산'}
-          scope={
-            mode === 'year' && year
-              ? `정규리그 ${year} · 몰수 제외 · 포스트시즌은 가을야구 섹션 별도`
-              : '정규리그 2008~2026 · 몰수 제외 · 포스트시즌은 가을야구 섹션 별도'
-          }
-          basisDate={basisDate}
-        />
         {/* 컨트롤 · 순위 보드 (첫 화면에 바로 노출) */}
         <RecordsControls
           hasPitchers={pitchers.length > 0}

@@ -26,6 +26,7 @@ import {
   type KakaoSession
 } from './officerAuth';
 import { PUSH_EVENT } from './webPush';
+import { reportClientIssue } from './analytics';
 
 export type MemberPushSubscription = Record<string, unknown>;
 
@@ -945,6 +946,16 @@ export async function sendTeamLineupPush(
       const failed = Number(data.failed ?? 0);
       const cleaned = Number(data.cleaned ?? 0);
       dispatchTeamMemberChanged();
+      // HTTP 200 이어도 failed > 0 이면 푸시 발송 실패 — 텔레그램 감시(client_error)로 건수·사유 코드만 보고
+      if (failed > 0) {
+        const rawCodes = Array.isArray(data.failed_codes) ? data.failed_codes : [];
+        const codes = rawCodes
+          .map((c) => Number(c))
+          .filter((c) => Number.isFinite(c))
+          .slice(0, 10);
+        const codesText = codes.length > 0 ? codes.join(',') : 'none';
+        reportClientIssue('push', `[PUSH_FAIL] ${failed}/${pushReady} codes=${codesText}`);
+      }
       const message =
         totalMembers === 0
           ? '오더지가 저장·게시되었어요. (등록 팀원이 아직 없으니 카톡으로 공유해 주세요)'

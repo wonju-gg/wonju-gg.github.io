@@ -4,12 +4,15 @@
 //   · 개인정보(IP · 쿠키 · 이메일 · 전화번호 · 기기 식별자 · fingerprint)는
 //     아무것도 저장하지 않는다. 이벤트 종류·대상 키·표시 이름·리그·검색 결과 유무만 남긴다.
 //   · event_type 5종: 'tab' | 'player' | 'team' | 'search' | 'client_error'
-//   · client_error(최소 수집): window error · unhandledrejection → 현재 화면(view)과 짧은 에러 메시지
-//     (160자 컷 · URL/이메일/전화번호/긴 ID 마스킹)만 남긴다. 세션당 최대 3건. 개인정보 0건.
+//   · client_error(최소 수집 · 세션당 최대 8건 · 같은 오류는 1회): window error · unhandledrejection ·
+//     자산(SCRIPT/LINK) same-origin 로드 실패 · 감시 대상 API 실패(fetch) · 오더지 푸시 발송 실패(failed>0)를
+//     현재 화면(view)과 짧은 메시지(160자 컷 · URL/쿼리스트링/토큰/이메일/전화번호/긴 ID 마스킹)로 남긴다.
+//     개인정보 0건 — Authorization · apikey · 요청 본문 · 이름 · 구독주소는 절대 싣지 않는다.
+//     analytics_events 자체 요청 실패는 절대 다시 보고하지 않는다(무한 루프 원천 차단).
 //   · 전송은 익명 anon 키로 INSERT(POST /rest/v1/analytics_events)만 호출하고,
 //     404(테이블 미생성) · 42501(권한 없음) · 네트워크 실패는 모두 조용히 무시한다.
 //     (콘솔 출력 0 · UI 블로킹 0ms)
-//   · 로컬 개발(import.meta.env.DEV) 또는 Supabase 미설정 시에는 전송하지 않는다.
+//   · 로컬 개발(import.meta.env.DEV · localhost · 127.0.0.1) 또는 Supabase 미설정 시에는 전송하지 않는다.
 //   · 관리자 조회(SELECT)·정리(DELETE)는 Supabase Auth 액세스 토큰 + RLS 로만 허용된다
 //     (docs/feedback-supabase-setup.md 의 「선택: 관리자 전용 조용한 방문 통계」 SQL 참고).
 //   · 비밀번호 · service_role 키 · 관리자 이메일 · 토큰은 코드에 하드코딩하지 않는다.
@@ -68,8 +71,20 @@ const SUPABASE_ANON_KEY = (import.meta.env.VITE_SUPABASE_ANON_KEY ?? "").trim();
 
 const TABLE = "analytics_events";
 const CONFIGURED = Boolean(SUPABASE_URL && SUPABASE_ANON_KEY);
-// 로컬 개발 서버(vite dev)에서는 전송하지 않는다 — 실서비스 빌드에서만 켠다.
-const TRACKING_ENABLED = CONFIGURED && !import.meta.env.DEV;
+// 로컬 개발·로컬 호스트(localhost · 127.0.0.1 · ::1)에서는 전송하지 않는다 — 실서비스 빌드에서만 켠다.
+// (기존 isLocalDev 규칙: import.meta.env.DEV || hostname 이 localhost/127.0.0.1)
+export function isLocalDev(): boolean {
+  try {
+    if (import.meta.env.DEV) return true;
+  } catch {
+    // import.meta.env 접근 불가 환경
+  }
+  if (typeof window === "undefined") return false;
+  const host = String(window.location?.hostname ?? "").toLowerCase();
+  return host === "localhost" || host === "127.0.0.1" || host === "::1" || host === "[::1]";
+}
+
+const TRACKING_ENABLED = CONFIGURED && !isLocalDev();
 
 const MAX_KEY_LEN = 120;
 const MAX_LABEL_LEN = 120;
@@ -146,15 +161,22 @@ const lastKeyByType: Partial<
 const sentSearches = new Set<string>();
 let searchTimer: ReturnType<typeof setTimeout> | null = null;
 
-// ── 클라이언트 에러 수집 (최소 수집 · 세션당 최대 3건) ──────────────────────
+// ── 클라이언트 에러 수집 (최소 수집 · 세션당 최대 8건 · 같은 오류 1회) ──────
 //   · 현재 보고 있는 화면 id 를 기억한다(useWonjuPage 가 탭/뷰 전환마다 호출).
-//   · window error / unhandledrejection 을 잡아 event_type 'client_error' 로 보낸다.
-//   · 메시지는 160자로 자르고 URL·이메일·전화번호·긴 ID 를 마스킹한다(개인정보 0건).
-//   · Supabase 미연결/로컬 개발에서는 TRACKING_ENABLED=false 라 완전히 무시된다.
-const MAX_CLIENT_ERRORS_PER_SESSION = 3;
+//   · window error / unhandledrejection · 자산(SCRIPT/LINK) 404/LOAD 실패 ·
+//     감시 대상 API 실패(fetch) · 오더지 푸시 발송 실패(failed > 0)를
+//     event_type 'client_error' 하나로 모아 보낸다(기존 텔레그램 파이프라인 재사용).
+//   · 메시지는 160자로 자르고 URL·쿼리스트링·토큰·이메일·전화번호·긴 ID 를 마스킹한다(개인정보 0건).
+//   · 같은 오류 키(category + 정제된 메시지)는 세션당 1회 · 총 전송은 세션당 8건 상한.
+//   · analytics_events 자체 요청 실패는 절대 다시 보고하지 않는다(무한 루프 원천 차단).
+//   · Supabase 미연결/로컬 개발(localhost·127.0.0.1·DEV)에서는 TRACKING_ENABLED=false 로 완전히 무시된다.
+const MAX_CLIENT_ERRORS_PER_SESSION = 8;
 const MAX_ERROR_MESSAGE_LEN = 160;
+const MAX_API_PATH_LEN = 100;
 let currentView = "leaderboard";
 let clientErrorCount = 0;
+// 같은 세션에서 이미 보낸 오류 키(category|정제 메시지) — 중복 알림 폭탄 방지
+const sentClientIssueKeys = new Set<string>();
 
 /** 드로잉되는 화면 id(leaderboard·records·goldglove·team·compare·profile·schedule)를 기억 */
 export function setAnalyticsView(view: string): void {
@@ -162,24 +184,73 @@ export function setAnalyticsView(view: string): void {
   if (next) currentView = next;
 }
 
-function sanitizeErrorMessage(raw: unknown): string {
+const UUID_PATTERN = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/gi;
+const LONG_HEX_PATTERN = /\b[A-Fa-f0-9]{16,}\b/g;
+// DB 발급 팀 초대토큰(대문자 영숫자 10~24자 — 기본 12자) · 레거시 WLV-4821
+const INVITE_TOKEN_SEGMENT = /^(?=[A-Z0-9]*\d)[A-Z0-9]{10,24}$/;
+const INVITE_TOKEN_INLINE = /\b(?=[A-Z0-9]*\d)(?=[A-Z0-9]*[A-Z])[A-Z0-9]{12}\b/g;
+const LEGACY_INVITE_SEGMENT = /^[A-Z]{3}-\d{4}$/;
+const SENSITIVE_KEY_PATTERN =
+  /\b(authorization|apikey|api_key|access_token|refresh_token|token|secret|password|join|invite|signature|sig)\b\s*[:=]\s*(?:bearer\s+)?[^\s&]+/gi;
+
+/**
+ * URL pathname 전용 마스킹 — 쿼리스트링·해시는 받지 않는다.
+ *  · UUID·긴 hex ID → :id
+ *  · 12자리 초대토큰류(대문자+숫자)·WLV-4821 → :token
+ */
+export function maskPathname(pathname: string): string {
+  const cleaned = String(pathname ?? "")
+    .replace(UUID_PATTERN, ":id")
+    .split("/")
+    .map((seg) => {
+      if (!seg) return seg;
+      if (INVITE_TOKEN_SEGMENT.test(seg) || LEGACY_INVITE_SEGMENT.test(seg)) {
+        return ":token";
+      }
+      return seg.replace(LONG_HEX_PATTERN, ":id");
+    })
+    .join("/");
+  return cleaned.slice(0, MAX_API_PATH_LEN);
+}
+
+/** 클라이언트 오류 메시지에서 개인정보·토큰·쿼리스트링을 지운다(160자 컷). */
+export function sanitizeErrorMessage(raw: unknown): string {
   return String(raw ?? "")
     .split(/\r?\n/)[0]
     .replace(/https?:\/\/\S+/gi, "[url]")
+    .replace(/\?[^\s"'<>]*/g, "")
+    .replace(/#[^\s"'<>]*/g, "")
+    .replace(SENSITIVE_KEY_PATTERN, "$1=[redacted]")
+    .replace(/\bBearer\s+\S+/gi, "Bearer [redacted]")
+    .replace(/\beyJ[A-Za-z0-9_-]{8,}(?:\.[A-Za-z0-9_-]+){0,2}\b/g, "[jwt]")
     .replace(/[\w.+-]+@[\w-]+\.[\w.-]+/g, "[email]")
-    .replace(/\b\d{2,4}[-\s]?\d{3,4}[-\s]?\d{4}\b/g, "[num]")
-    .replace(/\b[A-Fa-f0-9]{16,}\b/g, "[id]")
+    .replace(/\b\d{2,4}[- ]\d{3,4}[- ]\d{4}\b/g, "[num]")
+    .replace(UUID_PATTERN, ":id")
+    .replace(LONG_HEX_PATTERN, "[id]")
+    .replace(INVITE_TOKEN_INLINE, ":token")
     .replace(/\s+/g, " ")
     .trim()
     .slice(0, MAX_ERROR_MESSAGE_LEN);
 }
 
-/** 짧은 클라이언트 에러 1건 전송(세션 3건 제한 · 실패해도 조용히 무시) */
-export function trackClientError(message: unknown): void {
-  if (!TRACKING_ENABLED) return;
-  if (clientErrorCount >= MAX_CLIENT_ERRORS_PER_SESSION) return;
+export type ClientIssueCategory = "api" | "resource" | "push" | "error" | (string & {});
+
+/**
+ * 클라이언트·운영 오류 1건을 기존 client_error 파이프라인(→ 텔레그램)으로 보고한다.
+ *  · category: 'api' | 'resource' | 'push' | 'error' 등 짧은 분류(중복 판정 키에 사용)
+ *  · message: 이미 마스킹된 짧은 문구 — 요청 본문·이름·구독주소·토큰은 절대 넘기지 않는다.
+ *  · 같은 키(category + 정제 메시지)는 세션당 1회 · 세션 총 8건 상한.
+ *  · 반환값: 실제로 전송 대기열에 올라갔으면 true(테스트·진단용).
+ */
+export function reportClientIssue(category: ClientIssueCategory, message: unknown): boolean {
+  if (!TRACKING_ENABLED) return false;
+  const cat = clampText(category, 24).toLowerCase() || "issue";
   const text = sanitizeErrorMessage(message);
-  if (!text) return;
+  if (!text) return false;
+  const key = `${cat}|${text}`;
+  if (sentClientIssueKeys.has(key)) return false;
+  if (clientErrorCount >= MAX_CLIENT_ERRORS_PER_SESSION) return false;
+  sentClientIssueKeys.add(key);
   clientErrorCount += 1;
   sendEvent({
     event_type: "client_error",
@@ -188,11 +259,78 @@ export function trackClientError(message: unknown): void {
     league: null,
     has_results: null,
   });
+  return true;
 }
 
-/** 앱 시작 시 1회 호출 — window error / unhandledrejection 수집기 설치 (해제 함수 반환) */
+/** 짧은 클라이언트 에러 1건 전송(세션 8건 제한 · 중복 1회 · 실패해도 조용히 무시) */
+export function trackClientError(message: unknown): void {
+  reportClientIssue("error", message);
+}
+
+// ── API · 자산 실패 감시 (thin fetch monitor + capture error) ───────────────
+
+type FetchTarget = { url: URL; method: string; maskedPath: string };
+
+function resolveFetchTarget(
+  input: RequestInfo | URL,
+  init: RequestInit | undefined,
+  baseHref: string
+): FetchTarget | null {
+  try {
+    let rawUrl = "";
+    let method = "";
+    if (typeof input === "string") rawUrl = input;
+    else if (typeof URL !== "undefined" && input instanceof URL) rawUrl = input.href;
+    else if (input && typeof input === "object" && "url" in input) {
+      rawUrl = String((input as Request).url ?? "");
+      method = String((input as Request).method ?? "");
+    }
+    if (!rawUrl) return null;
+    const url = new URL(rawUrl, baseHref);
+    const m = String(init?.method || method || "GET").toUpperCase();
+    return { url, method: m, maskedPath: maskPathname(url.pathname) };
+  } catch {
+    return null;
+  }
+}
+
+function isSupabaseHost(url: URL): boolean {
+  if (/\.supabase\.co$/i.test(url.hostname)) return true;
+  try {
+    return Boolean(SUPABASE_URL) && url.origin === new URL(SUPABASE_URL).origin;
+  } catch {
+    return false;
+  }
+}
+
+/** 감시 대상만 통과: same-origin /data/* · supabase /rest/v1/* · /functions/v1/* (노이즈 제외) */
+function isMonitoredUrl(url: URL, pageOrigin: string): boolean {
+  const path = url.pathname;
+  if (!path) return false;
+  // 무한 루프 원천 차단 — analytics_events 자체 요청 실패는 절대 다시 보고하지 않는다.
+  if (path.includes(TABLE)) return false;
+  // 인증 API(/auth/v1/*)는 정상 비로그인 401 이 흔해 노이즈 — 감시 제외
+  if (path.startsWith("/auth/v1")) return false;
+  if (pageOrigin && url.origin === pageOrigin) {
+    return path.startsWith("/data/");
+  }
+  if (isSupabaseHost(url)) {
+    return path.startsWith("/rest/v1/") || path.startsWith("/functions/v1/");
+  }
+  return false;
+}
+
+function reportApiFailure(status: number, target: FetchTarget): void {
+  reportClientIssue("api", `[API ${status}] ${target.method} ${target.maskedPath}`);
+}
+
+/** 앱 시작 시 1회 호출 — window error / unhandledrejection / 자산 404 / API 실패 수집기 설치 (해제 함수 반환) */
 export function installClientErrorTracking(): () => void {
   if (!TRACKING_ENABLED || typeof window === "undefined") return () => undefined;
+  const win = window;
+  const pageOrigin = String(win.location?.origin ?? "");
+  const baseHref = String(win.location?.href ?? pageOrigin ?? "https://wonju-gg.github.io/");
+
   const onError = (event: ErrorEvent) => {
     const err = event?.error as { message?: unknown } | undefined;
     trackClientError(event?.message || err?.message || "script error");
@@ -202,11 +340,83 @@ export function installClientErrorTracking(): () => void {
     const msg = typeof reason === "string" ? reason : reason?.message || "unhandled rejection";
     trackClientError(msg);
   };
-  window.addEventListener("error", onError);
-  window.addEventListener("unhandledrejection", onRejection);
+  // ① 자산 404/로드 실패 — same-origin SCRIPT · LINK 만 보고 (이미지·외부 도메인·광고차단기 노이즈 제외)
+  const onResourceError = (event: Event) => {
+    try {
+      const target = event?.target as
+        | (EventTarget & { tagName?: unknown; src?: unknown; href?: unknown })
+        | null;
+      if (!target || target === (win as unknown)) return;
+      const tag = String(target.tagName ?? "").toUpperCase();
+      if (tag !== "SCRIPT" && tag !== "LINK") return;
+      const raw = tag === "SCRIPT" ? target.src : target.href;
+      if (!raw) return;
+      const url = new URL(String(raw), baseHref);
+      if (!pageOrigin || url.origin !== pageOrigin) return;
+      reportClientIssue("resource", `[404/LOAD] ${tag} ${maskPathname(url.pathname)}`);
+    } catch {
+      // 감시 실패가 화면을 막지 않는다
+    }
+  };
+
+  win.addEventListener("error", onError);
+  win.addEventListener("error", onResourceError, true);
+  win.addEventListener("unhandledrejection", onRejection);
+
+  // ② API 실패 — window.fetch 를 얇게 감싸기만 하고 원본 Response·에러·리턴값은 손대지 않는다.
+  const originalFetch = win.fetch;
+  let monitoredFetch: typeof win.fetch | null = null;
+  if (typeof originalFetch === "function") {
+    monitoredFetch = function (this: unknown, ...args: Parameters<typeof fetch>) {
+      const result = originalFetch.apply(this, args);
+      try {
+        const target = resolveFetchTarget(
+          args[0] as RequestInfo | URL,
+          args[1] as RequestInit | undefined,
+          baseHref
+        );
+        if (target && isMonitoredUrl(target.url, pageOrigin)) {
+          const promise = result as Promise<Response> | undefined;
+          if (promise && typeof promise.then === "function") {
+            // 파생 체인에서만 관찰 — 반환은 원본 promise 그대로(본문 미소비 · 1바이트 변경 0)
+            promise.then(
+              (res) => {
+                try {
+                  const status = Number(res?.status ?? 0);
+                  if (!Number.isFinite(status) || status < 400) return;
+                  if (status === 401 || status === 429) return; // 정상 비로그인 확인 · COOLDOWN 60초 차단
+                  reportApiFailure(status, target);
+                } catch {
+                  // ignore
+                }
+              },
+              (err) => {
+                try {
+                  const name = String((err as { name?: unknown } | null)?.name ?? "");
+                  if (name === "AbortError") return; // 화면 전환·타임아웃 취소
+                  reportApiFailure(0, target);
+                } catch {
+                  // ignore
+                }
+              }
+            );
+          }
+        }
+      } catch {
+        // 감시 실패가 fetch 자체를 바꾸지 않는다
+      }
+      return result;
+    } as typeof win.fetch;
+    win.fetch = monitoredFetch;
+  }
+
   return () => {
-    window.removeEventListener("error", onError);
-    window.removeEventListener("unhandledrejection", onRejection);
+    win.removeEventListener("error", onError);
+    win.removeEventListener("error", onResourceError, true);
+    win.removeEventListener("unhandledrejection", onRejection);
+    if (monitoredFetch && win.fetch === monitoredFetch) {
+      win.fetch = originalFetch;
+    }
   };
 }
 

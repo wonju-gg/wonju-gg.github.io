@@ -322,7 +322,7 @@ select
 - **개인정보 0건**: IP · 쿠키 · 이메일 · 전화번호 · 기기 식별자 · fingerprint 를 저장하는 컬럼이 없습니다.
   남기는 값은 `event_type`(tab/player/team/search/**client_error**) · `target_key`(탭 id·선수 id·팀 이름·소문자 검색어·오류가 난 화면 id) ·
   `label`(표시용 이름 / client_error 는 160자로 자른 짧은 오류 메시지 — URL·이메일·전화번호·긴 ID 마스킹) · `league`(리그, 선택) · `has_results`(검색 결과 유무, 선택) 뿐입니다.
-- **client_error(2026-12-26)**: `window` error · `unhandledrejection` 을 잡아 `event_type = 'client_error'` 로 보냅니다. **세션당 최대 3건** · Supabase 미연결/로컬 DEV 는 무시 · 메시지는 160자 컷. 방문 통계 집계에는 넣지 않고 로그만 남깁니다.
+- **client_error(2026-12-26 · 2026-12-30 확장)**: `window` error · `unhandledrejection` 에 더해 ① 같은 출처 `SCRIPT`·`LINK` 로드 실패(`[404/LOAD] 태그 경로`) ② 감시 API 실패(`[API 상태] 메서드 경로` — 같은 출처 `/data/*`, supabase `/rest/v1/*` · `/functions/v1/*`, 401/429/AbortError/`analytics_events`/`/auth/v1/*` 제외, 네트워크 오류는 `[API 0]`) ③ 오더지 푸시 발송 실패(`[PUSH_FAIL] 실패/대상 codes=사유코드`, HTTP 200이어도 `failed > 0`) 를 `event_type = 'client_error'` 로 보냅니다. **세션당 최대 8건 · 같은 오류(분류+메시지)는 1회만** · Supabase 미연결/로컬 DEV·localhost 는 무시 · 메시지는 160자 컷이며 URL·쿼리스트링·토큰·UUID(`:id`)·12자리 초대토큰(`:token`)·이메일·전화번호 마스킹(Authorization·apikey·요청 본문·이름·구독주소는 절대 싣지 않음). 방문 통계 집계에는 넣지 않고 로그(→ 텔레그램)만 남깁니다.
 - 프론트엔드(`src/features/wonju/analytics.ts`)는 Supabase 가 설정된 실서비스 빌드에서만,
   **익명 `anon` 키로 `POST /rest/v1/analytics_events` (`Prefer: return=minimal`) INSERT 만** 호출합니다.
   실패(테이블 미생성 404 · 권한 42501 · 네트워크)는 **콘솔 출력 없이 조용히 무시**하며 UI 를 막지 않습니다.
@@ -361,7 +361,7 @@ create table if not exists public.analytics_events (
 comment on table public.analytics_events is
   'WONJU.GG 관리자 전용 조용한 방문 통계. 개인정보 컬럼 없음. anon은 INSERT만, 운영자만 SELECT/DELETE.';
 comment on column public.analytics_events.event_type is
-  'tab=탭 조회, player=선수 프로필 조회, team=팀 전력 조회, search=검색, client_error=클라이언트 오류(세션 3건·160자 컷)';
+  'tab=탭 조회, player=선수 프로필 조회, team=팀 전력 조회, search=검색, client_error=클라이언트·운영 오류(API·자산 404·푸시 실패 포함, 세션 8건·중복 1회·160자 컷)';
 comment on column public.analytics_events.target_key is
   '집계 키: 탭 id / 선수 id / 팀 이름 / 소문자 검색어';
 comment on column public.analytics_events.label is

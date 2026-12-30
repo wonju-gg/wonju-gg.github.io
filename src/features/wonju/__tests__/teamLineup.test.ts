@@ -20,6 +20,12 @@ import {
   sendTeamLineupPush
 } from '../teamLineup';
 import type { KakaoSession } from '../officerAuth';
+import {
+  MEMBER_JOIN_MANUAL_ROSTER_NOTE,
+  MEMBER_JOIN_MANUAL_TAKEN_NOTE,
+  findManualNameConflict,
+  normalizeMemberNameKey
+} from '../components/MemberJoinModal';
 
 const MOCK_SESSION: KakaoSession = {
   accessToken: 'tok-test-123',
@@ -230,6 +236,72 @@ describe('Supabase 팀원 가입 & 즉시발송 API 클라이언트', () => {
     expect(coolRes.ok).toBe(false);
     expect(coolRes.status).toBe(429);
     expect(coolRes.message).toContain('42초');
+  });
+});
+
+describe('MemberJoinModal 직접 입력 이름 중복 차단 — 공식 로스터 · 이미 등록된 선수', () => {
+  const ROSTER = [
+    { name: '원영식', playerId: 'p-won', backNumber: '17', pitcher: false },
+    { name: '이상헌', playerId: 'p-lee-26', backNumber: '26', pitcher: true },
+    { name: '이상헌', playerId: 'p-lee-99', backNumber: '99', pitcher: false },
+    { name: 'Kim Min', playerId: 'p-kim', backNumber: '3', pitcher: false }
+  ];
+  const TAKEN = new Set(['p-won']);
+
+  it('정규화 — 앞뒤·내부 공백 제거 + 대소문자 무시', () => {
+    expect(normalizeMemberNameKey('  원 영 식  ')).toBe('원영식');
+    expect(normalizeMemberNameKey('Kim  Min')).toBe('kimmin');
+    expect(normalizeMemberNameKey('')).toBe('');
+  });
+
+  it('이미 등록(선접)된 공식 선수 이름 — 원영식 / 공백 포함 — taken 차단', () => {
+    expect(findManualNameConflict('원영식', ROSTER, TAKEN)).toBe('taken');
+    expect(findManualNameConflict('  원영식 ', ROSTER, TAKEN)).toBe('taken');
+    expect(findManualNameConflict('원 영 식', ROSTER, TAKEN)).toBe('taken');
+    expect(findManualNameConflict(' 원  영  식 ', ROSTER, TAKEN)).toBe('taken');
+  });
+
+  it('미선접 공식 로스터 이름 — 김철수·동명이인·대소문자 포함 — roster 차단', () => {
+    expect(findManualNameConflict('이상헌', ROSTER, TAKEN)).toBe('roster');
+    expect(findManualNameConflict(' 이상 헌 ', ROSTER, TAKEN)).toBe('roster');
+    expect(findManualNameConflict('  김 민 ', ROSTER, TAKEN)).toBeNull();
+    expect(findManualNameConflict('kim min', ROSTER, TAKEN)).toBe('roster');
+    expect(findManualNameConflict('KIM  MIN', ROSTER, TAKEN)).toBe('roster');
+  });
+
+  it('동명이인 중 한 명이라도 선접됐으면 taken · 로스터에 없는 신입 이름만 null 허용', () => {
+    expect(findManualNameConflict('이상헌', ROSTER, new Set(['p-lee-99']))).toBe('taken');
+    expect(findManualNameConflict('홍길동', ROSTER, TAKEN)).toBeNull();
+    expect(findManualNameConflict('원영식2', ROSTER, TAKEN)).toBeNull();
+    expect(findManualNameConflict('   ', ROSTER, TAKEN)).toBeNull();
+    expect(findManualNameConflict('원영식', [], TAKEN)).toBeNull();
+  });
+
+  it('이미 등록된 팀원 이름과 같으면 taken 차단(로스터 밖 수동 등록 이름 포함)', () => {
+    expect(findManualNameConflict('홍길동', ROSTER, TAKEN, ['홍길동'])).toBe('taken');
+    expect(findManualNameConflict(' 홍 길 동 ', ROSTER, TAKEN, ['홍길동'])).toBe('taken');
+    expect(findManualNameConflict('신입생', ROSTER, TAKEN, ['홍길동'])).toBeNull();
+  });
+
+  it('안내 문구 · 컴포넌트 소스 가드 — 입력칸 아래 차단 안내 + handleSubmit 차단', () => {
+    expect(MEMBER_JOIN_MANUAL_TAKEN_NOTE).toBe(
+      '이미 등록된 선수 이름이에요. 본인이라면 기존 계정으로 로그인하거나 팀 운영진에게 문의해 주세요.'
+    );
+    expect(MEMBER_JOIN_MANUAL_ROSTER_NOTE).toBe(
+      '공식 로스터에 있는 이름이에요. 위 명단에서 직접 선택해 주세요.'
+    );
+    const comp = readFileSync('src/features/wonju/components/MemberJoinModal.tsx', 'utf8');
+    expect(comp).toContain('data-testid="member-join-manual-conflict"');
+    expect(comp).toContain('role="alert"');
+    expect(comp).toContain('findManualNameConflict(manualName, players, blockedPlayerIds, existingMemberNames)');
+    expect(comp).toContain('Boolean(manualConflict)');
+    // handleSubmit 안에서 직접 입력 가드가 네트워크 호출(joinTeamByInvite)보다 먼저다
+    const submitAt = comp.indexOf('const handleSubmit = useCallback(async () => {');
+    expect(submitAt).toBeGreaterThan(-1);
+    const guardAt = comp.indexOf('findManualNameConflict(', submitAt);
+    const rpcAt = comp.indexOf('joinTeamByInvite(', submitAt);
+    expect(guardAt).toBeGreaterThan(submitAt);
+    expect(guardAt).toBeLessThan(rpcAt);
   });
 });
 

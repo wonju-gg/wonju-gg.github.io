@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { Check, LogOut, RefreshCw, ShieldCheck, X } from 'lucide-react';
+import { Check, ExternalLink, LogOut, RefreshCw, ShieldCheck, X } from 'lucide-react';
 import { TeamEmblem } from './ScheduleGameCard';
 import {
   OFFICER_APPLY_FORM_TITLE,
@@ -19,11 +19,20 @@ import {
   OFFICER_NO_TEAMS_MESSAGE,
   OFFICER_OPEN_LINEUP_LABEL,
   OFFICER_OPEN_LINEUP_NOTE,
+  OFFICER_PUSH_CHROME_LABEL,
+  OFFICER_PUSH_DENIED_MESSAGE,
   OFFICER_PUSH_ENABLE_FAILED_MESSAGE,
   OFFICER_PUSH_ENABLE_LABEL,
   OFFICER_PUSH_ENABLING_LABEL,
+  OFFICER_PUSH_FALLBACK_NOTE,
+  OFFICER_PUSH_GRANTED_LABEL,
   OFFICER_PUSH_HINT_MESSAGE,
+  OFFICER_PUSH_IOS_INSTALL_MESSAGE,
+  OFFICER_PUSH_KAKAO_MESSAGE,
+  OFFICER_PUSH_NOT_CONFIGURED_MESSAGE,
+  OFFICER_PUSH_READY_LABEL,
   OFFICER_PUSH_READY_MESSAGE,
+  OFFICER_PUSH_UNSUPPORTED_MESSAGE,
   OFFICER_REAPPLY_GUIDE_MESSAGE,
   OFFICER_ROLES,
   OFFICER_ROLE_LABELS,
@@ -38,6 +47,8 @@ import {
   findApprovedOfficer,
   loadKakaoSession,
   canOfferOfficerPush,
+  getOfficerPushState,
+  normalizePushSubscription,
   officerBadgeText,
   officerMyTeamAutoAddedNote,
   officerStatusText,
@@ -47,8 +58,10 @@ import {
   submitOfficerApplication,
   type KakaoSession,
   type OfficerApplication,
+  type OfficerPushState,
   type OfficerRole
 } from '../officerAuth';
+import { buildKakaoExternalUrl } from '../kakaoInApp';
 import { getMyTeams, setMyTeams, type MyTeam } from '../myTeams';
 import { ensurePushSubscription } from '../webPush';
 import { getEmblemManifest } from '../dataClient';
@@ -140,7 +153,7 @@ export default function OfficerApplyModal({
   const [manifest, setManifest] = useState<EmblemManifest | null>(null);
   // 신청자 기기 Web Push 구독 — 있으면 신청 본문 push_subscription 에 함께 저장된다.
   const [pushSub, setPushSub] = useState<Record<string, unknown> | null>(null);
-  const [pushOffering, setPushOffering] = useState(false);
+  const [pushState, setPushState] = useState<OfficerPushState>(() => getOfficerPushState());
   const [pushEnabling, setPushEnabling] = useState(false);
   const [pushMessage, setPushMessage] = useState<string | null>(null);
 
@@ -220,6 +233,7 @@ export default function OfficerApplyModal({
     setDeletingId(null);
     setPushSub(null);
     setPushMessage(null);
+    setPushState(getOfficerPushState());
     setPushEnabling(false);
   }, [open]);
 
@@ -350,8 +364,9 @@ export default function OfficerApplyModal({
       setDeleteError(null);
       const stored = loadKakaoSession() ?? session;
       void loadMyApplications(stored);
-      // 푸시 구독 상태도 함께 다시 읽는다.
+      // 푸시 구독 상태·권한 상태도 함께 다시 읽는다.
       void readCurrentPushSubscription().then((sub) => setPushSub(sub));
+      setPushState(getOfficerPushState());
     },
     [session, loadMyApplications]
   );
@@ -419,7 +434,7 @@ export default function OfficerApplyModal({
     }
     let alive = true;
     setPushMessage(null);
-    setPushOffering(canOfferOfficerPush());
+    setPushState(getOfficerPushState());
     readCurrentPushSubscription().then((sub) => {
       if (alive) setPushSub(sub);
     });
@@ -445,6 +460,7 @@ export default function OfficerApplyModal({
     } catch {
       setPushMessage(OFFICER_PUSH_ENABLE_FAILED_MESSAGE);
     } finally {
+      setPushState(getOfficerPushState());
       setPushEnabling(false);
     }
   }, [pushEnabling]);
@@ -479,11 +495,29 @@ export default function OfficerApplyModal({
     }
     setSubmitting(true);
     setSubmitMessage(null);
+    // 사용자 제스처(신청하기 클릭) 안에서 OS 알림 허용 팝업을 즉시 요청한다 → 허용되면 구독을 신청에 함께 저장.
+    // · ready(default) 상태에서만 · 거절/닫아도 신청 자체는 막지 않고 그대로 진행한다.
+    const gesturePush =
+      getOfficerPushState().kind === 'ready' ? ensurePushSubscription().catch(() => null) : null;
     try {
       const fresh = await ensureFreshKakaoSession(session);
       const active = fresh ?? session;
+      let pushSubscription: Record<string, unknown> | null = null;
+      if (gesturePush) {
+        const pushRes = await gesturePush;
+        if (pushRes?.ok && pushRes.subscription) {
+          try {
+            pushSubscription =
+              typeof pushRes.subscription.toJSON === 'function'
+                ? normalizePushSubscription(pushRes.subscription.toJSON())
+                : null;
+          } catch {
+            pushSubscription = null;
+          }
+        }
+      }
       // 신청 직전 이 기기의 구독 객체를 다시 읽어 함께 전송한다(없으면 생략).
-      const pushSubscription = await readCurrentPushSubscription();
+      if (!pushSubscription) pushSubscription = await readCurrentPushSubscription();
       const res = await submitOfficerApplication(active, {
         teamId,
         teamName,
@@ -492,6 +526,8 @@ export default function OfficerApplyModal({
         pushSubscription
       });
       if (res.ok) {
+        if (pushSubscription) setPushSub(pushSubscription);
+        setPushState(getOfficerPushState());
         const created = res.application;
         if (created) {
           setApps((prev) => [created, ...prev.filter((a) => a.id !== created.id)]);
@@ -545,6 +581,10 @@ export default function OfficerApplyModal({
 
   const nickname = session?.nickname || session?.email || '카카오';
   const canSubmit = Boolean(teamName && role && applicantName.trim()) && !submitting;
+  const chromeHref =
+    pushState.kind === 'kakao_inapp' && typeof window !== 'undefined'
+      ? buildKakaoExternalUrl(window.location.href)
+      : null;
 
   // ── 럭셔리 다크 바텀시트: `북원 | 영서` 2탭 + 2열 팀 로고 카드 그리드 (z-[140] · document.body 포털) ──
   const teamSheet = pickerOpen ? (
@@ -1117,7 +1157,7 @@ export default function OfficerApplyModal({
                   </p>
                 )}
 
-                {/* 신청 결과 알림 상태 1줄 — 이미 구독됨 / 미구독(알림 켜기) / 미지원은 조용히 숨김 */}
+                {/* 신청 결과 알림 상태 1줄 — 이미 구독됨 / 상태별 정확 안내(허용·연결·카톡·차단·iOS·미지원) */}
                 {pushSub ? (
                   <p
                     data-testid="officer-push-ready"
@@ -1125,9 +1165,10 @@ export default function OfficerApplyModal({
                   >
                     {OFFICER_PUSH_READY_MESSAGE}
                   </p>
-                ) : pushOffering ? (
+                ) : pushState.kind === 'ready' || pushState.kind === 'granted' ? (
                   <div
                     data-testid="officer-push-hint"
+                    data-push-kind={pushState.kind}
                     className="flex items-center gap-2 rounded-xl border border-line/80 bg-card-2/70 px-3 py-2"
                   >
                     <p className="min-w-0 flex-1 text-[12.5px] leading-snug font-bold text-ink-2">
@@ -1142,10 +1183,58 @@ export default function OfficerApplyModal({
                       }}
                       className="inline-flex min-h-[40px] shrink-0 items-center justify-center rounded-lg border border-gold/45 bg-gold/10 px-3 text-[13px] font-black whitespace-nowrap text-gold transition-colors hover:bg-gold/20 disabled:opacity-50 active:scale-[0.98] motion-reduce:active:scale-100"
                     >
-                      {pushEnabling ? OFFICER_PUSH_ENABLING_LABEL : OFFICER_PUSH_ENABLE_LABEL}
+                      {pushEnabling
+                        ? OFFICER_PUSH_ENABLING_LABEL
+                        : pushState.kind === 'granted'
+                          ? OFFICER_PUSH_GRANTED_LABEL
+                          : OFFICER_PUSH_READY_LABEL}
                     </button>
                   </div>
-                ) : null}
+                ) : pushState.kind === 'kakao_inapp' ? (
+                  <div
+                    data-testid="officer-push-kakao"
+                    className="flex items-center gap-2 rounded-xl border border-amber-400/35 bg-amber-400/10 px-3 py-2"
+                  >
+                    <p className="min-w-0 flex-1 text-[12.5px] leading-snug font-bold text-amber-100">
+                      {OFFICER_PUSH_KAKAO_MESSAGE}
+                    </p>
+                    {chromeHref && (
+                      <a
+                        data-testid="officer-push-chrome"
+                        href={chromeHref}
+                        className="inline-flex min-h-[40px] shrink-0 items-center justify-center gap-1 rounded-lg bg-gold px-3 text-[13px] font-black whitespace-nowrap text-[#17120a] transition-[filter] hover:brightness-110"
+                      >
+                        <ExternalLink className="h-4 w-4 shrink-0" aria-hidden="true" />
+                        {OFFICER_PUSH_CHROME_LABEL}
+                      </a>
+                    )}
+                  </div>
+                ) : pushState.kind === 'denied' ? (
+                  <p
+                    data-testid="officer-push-denied"
+                    className="rounded-xl border border-rose-400/40 bg-rose-500/10 px-3 py-2 text-[12.5px] leading-relaxed font-bold text-rose-200"
+                  >
+                    {OFFICER_PUSH_DENIED_MESSAGE}
+                  </p>
+                ) : pushState.kind === 'ios_install' ? (
+                  <p
+                    data-testid="officer-push-ios"
+                    className="rounded-xl border border-line/80 bg-card-2/70 px-3 py-2 text-[12.5px] leading-relaxed font-bold text-ink-2"
+                  >
+                    {OFFICER_PUSH_IOS_INSTALL_MESSAGE}
+                  </p>
+                ) : (
+                  <p
+                    data-testid="officer-push-notice"
+                    className="rounded-xl border border-line/80 bg-card-2/70 px-3 py-2 text-[12.5px] leading-relaxed font-bold text-ink-2"
+                  >
+                    {pushState.kind === 'not_configured'
+                      ? OFFICER_PUSH_NOT_CONFIGURED_MESSAGE
+                      : OFFICER_PUSH_UNSUPPORTED_MESSAGE}
+                    <br />
+                    {OFFICER_PUSH_FALLBACK_NOTE}
+                  </p>
+                )}
                 {pushMessage && (
                   <p
                     data-testid="officer-push-message"

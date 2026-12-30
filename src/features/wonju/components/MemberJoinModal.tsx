@@ -13,10 +13,20 @@ import {
 import { buildKakaoExternalUrl, isKakaoTalkInApp } from '../kakaoInApp';
 import { getMyTeams, sameTeam, setMyTeams } from '../myTeams';
 import {
+  OFFICER_PUSH_CHROME_LABEL,
+  OFFICER_PUSH_DENIED_MESSAGE,
+  OFFICER_PUSH_FALLBACK_NOTE,
+  OFFICER_PUSH_GRANTED_LABEL,
+  OFFICER_PUSH_IOS_INSTALL_MESSAGE,
+  OFFICER_PUSH_KAKAO_MESSAGE,
+  OFFICER_PUSH_NOT_CONFIGURED_MESSAGE,
+  OFFICER_PUSH_READY_LABEL,
+  OFFICER_PUSH_UNSUPPORTED_MESSAGE,
   addOfficerTeamToMyTeams,
-  canOfferOfficerPush,
   ensureFreshKakaoSession,
+  getOfficerPushState,
   loadKakaoSession,
+  normalizePushSubscription,
   readCurrentPushSubscription,
   type KakaoSession
 } from '../officerAuth';
@@ -56,6 +66,48 @@ export const MEMBER_JOIN_GUIDE = '아래에서 내 이름을 눌러 주세요';
 
 /** 내 이름이 로스터에 없을 때 폴백 버튼 */
 export const MEMBER_JOIN_MANUAL_LABEL = '내 이름이 없어요 (직접 쓰기)';
+
+/** 직접 입력 이름이 이미 등록(선접)된 공식 선수와 같을 때 — 제출 차단 안내 */
+export const MEMBER_JOIN_MANUAL_TAKEN_NOTE =
+  '이미 등록된 선수 이름이에요. 본인이라면 기존 계정으로 로그인하거나 팀 운영진에게 문의해 주세요.';
+/** 직접 입력 이름이 아직 등록 전인 공식 로스터 선수와 같을 때 — 제출 차단 안내 */
+export const MEMBER_JOIN_MANUAL_ROSTER_NOTE =
+  '공식 로스터에 있는 이름이에요. 위 명단에서 직접 선택해 주세요.';
+
+export type MemberManualNameConflict = 'taken' | 'roster' | null;
+
+/** 직접 입력 이름 정규화 — 앞뒤·내부 공백 제거 + 대소문자 무시 */
+export function normalizeMemberNameKey(value: string): string {
+  return String(value ?? '')
+    .replace(/\s+/g, '')
+    .toLowerCase();
+}
+
+/**
+ * 직접 입력한 이름이 공식 로스터 선수 이름과 같은지 (=제출 차단 대상) 판정.
+ * · 선접된(takenPlayerIds) 공식 선수와 같으면 'taken'
+ * · 아직 선접 전인 공식 로스터 선수와 같으면 'roster'
+ * · 로스터에 없는 이름(신입)은 null → 직접 입력 허용
+ */
+export function findManualNameConflict(
+  rawName: string,
+  rosterPlayers: Array<Pick<RosterPlayer, 'name' | 'playerId'>>,
+  takenPlayerIds: Set<string>,
+  existingMemberNames: string[] = []
+): MemberManualNameConflict {
+  const key = normalizeMemberNameKey(rawName);
+  if (!key) return null;
+  // 이미 등록된 팀원 이름(있다면) — 제출 차단
+  if (existingMemberNames.some((n) => normalizeMemberNameKey(n) === key)) return 'taken';
+  const players = Array.isArray(rosterPlayers) ? rosterPlayers : [];
+  let rosterHit = false;
+  for (const player of players) {
+    if (normalizeMemberNameKey(player.name) !== key) continue;
+    rosterHit = true;
+    if (player.playerId && takenPlayerIds.has(player.playerId)) return 'taken';
+  }
+  return rosterHit ? 'roster' : null;
+}
 
 export type MemberJoinModalProps = {
   /** 열림 여부 */
@@ -112,6 +164,7 @@ export default function MemberJoinModal({
   const [inviteTeamName, setInviteTeamName] = useState('');
   const [takenPlayerIds, setTakenPlayerIds] = useState<Set<string>>(() => new Set());
   const [myExistingPlayerId, setMyExistingPlayerId] = useState<string | null>(null);
+  const [myExistingName, setMyExistingName] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
   const [selectedTeamName, setSelectedTeamName] = useState(initialTeamName);
@@ -151,6 +204,7 @@ export default function MemberJoinModal({
       setInviteTeamName('');
       setTakenPlayerIds(new Set());
       setMyExistingPlayerId(null);
+      setMyExistingName(null);
       return;
     }
 
@@ -188,6 +242,7 @@ export default function MemberJoinModal({
       setTakenPlayerIds(new Set(res.details.takenPlayerIds));
       if (res.details.myMembership) {
         setMyExistingPlayerId(res.details.myMembership.playerId);
+        setMyExistingName(res.details.myMembership.playerName);
         setSelectedChoice({
           playerId: res.details.myMembership.playerId,
           name: res.details.myMembership.playerName,
@@ -195,6 +250,7 @@ export default function MemberJoinModal({
         });
       } else {
         setMyExistingPlayerId(null);
+        setMyExistingName(null);
       }
       setInviteLoading(false);
     };
@@ -227,6 +283,33 @@ export default function MemberJoinModal({
   }, [teams, effectiveTeamName]);
 
   const players = team?.players ?? [];
+
+  // 직접 입력 중복 차단용 — 남이 선접한 선수 + 내 기존 등록
+  const blockedPlayerIds = useMemo(() => {
+    const set = new Set<string>(takenPlayerIds);
+    if (myExistingPlayerId) set.add(myExistingPlayerId);
+    return set;
+  }, [takenPlayerIds, myExistingPlayerId]);
+
+  // 이미 등록된 팀원 이름(현재 확인 가능한 내 기존 등록 이름)
+  const existingMemberNames = useMemo(
+    () => (myExistingName ? [myExistingName] : []),
+    [myExistingName]
+  );
+
+  // 직접 입력 중복 차단 안내(입력칸 아래 1줄) — 결과가 생기면 그 줄이 바로 보이도록 스크롤
+  const manualConflict = manualOpen
+    ? findManualNameConflict(manualName, players, blockedPlayerIds, existingMemberNames)
+    : null;
+  const conflictRef = useRef<HTMLParagraphElement | null>(null);
+  useEffect(() => {
+    if (!manualConflict) return;
+    try {
+      conflictRef.current?.scrollIntoView({ block: 'nearest' });
+    } catch {
+      // 스크롤 불가 환경은 무시
+    }
+  }, [manualConflict]);
 
   // 같은 팀 동명이인 여부 맵 — 동명이인이면 보조 표기(#등번호 · 투수/타자) 강조
   const duplicateNames = useMemo(() => {
@@ -306,6 +389,17 @@ export default function MemberJoinModal({
   const handleSubmit = useCallback(async () => {
     if (!validCode || !activeName) return;
 
+    // 직접 입력 이름 가드 — 공식 로스터에 있는 이름(동명이인 포함) · 이미 등록된 선수 이름은 제출 차단
+    if (manualOpen) {
+      const conflict = findManualNameConflict(
+        manualName,
+        players,
+        blockedPlayerIds,
+        existingMemberNames
+      );
+      if (conflict) return;
+    }
+
     if (!liveMode) {
       if (!team) return;
       saveMemberJoin({
@@ -327,6 +421,10 @@ export default function MemberJoinModal({
     if (submitting) return;
     setSubmitting(true);
     setErrorMsg(null);
+    // 사용자 제스처(등록 버튼 클릭) 안에서 OS 알림 허용 팝업을 즉시 요청한다 → 허용되면 그 구독을 등록에 함께 저장.
+    // · ready(default) 상태에서만 · 거절/닫아도 등록 자체는 막지 않고 그대로 진행한다.
+    const gesturePush =
+      getOfficerPushState().kind === 'ready' ? ensurePushSubscription().catch(() => null) : null;
     try {
       const fresh = await ensureFreshKakaoSession(loadKakaoSession());
       if (!fresh) {
@@ -334,13 +432,29 @@ export default function MemberJoinModal({
         setErrorMsg(TEAM_LINEUP_MESSAGES.loginExpired);
         return;
       }
-      const existingSub = await readCurrentPushSubscription().catch(() => null);
+      let pushSubscription: Record<string, unknown> | null = null;
+      if (gesturePush) {
+        const pushRes = await gesturePush;
+        if (pushRes?.ok && pushRes.subscription) {
+          try {
+            pushSubscription =
+              typeof pushRes.subscription.toJSON === 'function'
+                ? normalizePushSubscription(pushRes.subscription.toJSON())
+                : null;
+          } catch {
+            pushSubscription = null;
+          }
+        }
+      }
+      if (!pushSubscription) {
+        pushSubscription = await readCurrentPushSubscription().catch(() => null);
+      }
       const res = await joinTeamByInvite(fresh, {
         token: validCode,
         playerId: activePlayerId,
         playerName: activeName,
         backNumber: activeBackNumber,
-        pushSubscription: existingSub
+        pushSubscription
       });
       if (!res.ok) {
         setErrorMsg(res.message);
@@ -369,7 +483,21 @@ export default function MemberJoinModal({
     } finally {
       setSubmitting(false);
     }
-  }, [validCode, activeName, activePlayerId, activeBackNumber, liveMode, team, submitting, teams]);
+  }, [
+    validCode,
+    activeName,
+    activePlayerId,
+    activeBackNumber,
+    liveMode,
+    team,
+    submitting,
+    teams,
+    manualOpen,
+    manualName,
+    players,
+    blockedPlayerIds,
+    existingMemberNames
+  ]);
 
   if (!visible || !validCode) return null;
 
@@ -377,7 +505,7 @@ export default function MemberJoinModal({
   const title = titleTeam ? `⚾ ${titleTeam} 팀원 등록` : '⚾ 팀원 등록';
   const kakaoLoginHref =
     typeof window !== 'undefined' ? buildJoinKakaoLoginUrl(window.location.origin, validCode) : '#';
-  const pushOfferable = liveMode && canOfferOfficerPush();
+  const pushState = liveMode ? getOfficerPushState() : null;
 
   const content = (
     <div
@@ -447,7 +575,7 @@ export default function MemberJoinModal({
                     <p className="text-[14px] font-black text-emerald-300">
                       🔔 이 기기 알림 연결 완료 — 오더지 발송 시 내 타순을 바로 알려 드려요
                     </p>
-                  ) : pushOfferable ? (
+                  ) : pushState?.kind === 'granted' || pushState?.kind === 'ready' ? (
                     <>
                       <p className="text-[13px] font-bold text-slate-200">
                         알림을 켜 두면 감독님이 오더지를 보낼 때 내 타순이 바로 떠요
@@ -455,19 +583,59 @@ export default function MemberJoinModal({
                       <button
                         type="button"
                         data-testid="member-join-enable-push"
+                        data-push-kind={pushState.kind}
                         disabled={pushEnabling}
                         onClick={() => void handleEnablePush()}
                         className="inline-flex min-h-[48px] w-full items-center justify-center gap-1.5 rounded-xl bg-brand px-3 text-[15px] font-black text-white transition-[filter] hover:brightness-110 disabled:opacity-50"
                       >
                         <Bell className="h-4 w-4 shrink-0" aria-hidden="true" />
-                        {pushEnabling ? '알림 켜는 중...' : '🔔 내 타순 알림 켜기'}
+                        {pushEnabling
+                          ? '알림 켜는 중...'
+                          : pushState.kind === 'granted'
+                            ? OFFICER_PUSH_GRANTED_LABEL
+                            : OFFICER_PUSH_READY_LABEL}
                       </button>
                     </>
+                  ) : pushState?.kind === 'kakao_inapp' ? (
+                    <div data-testid="member-join-push-kakao" className="space-y-2">
+                      <p className="text-[13px] leading-relaxed font-bold text-amber-100">
+                        {OFFICER_PUSH_KAKAO_MESSAGE}
+                      </p>
+                      {kakaoHref && (
+                        <a
+                          data-testid="member-join-push-chrome"
+                          href={kakaoHref}
+                          className="inline-flex min-h-[44px] w-full items-center justify-center gap-1.5 rounded-xl bg-gold px-3 text-[14px] font-black text-[#17120a] transition-[filter] hover:brightness-110"
+                        >
+                          <ExternalLink className="h-4 w-4 shrink-0" aria-hidden="true" />
+                          {OFFICER_PUSH_CHROME_LABEL}
+                        </a>
+                      )}
+                    </div>
+                  ) : pushState?.kind === 'denied' ? (
+                    <p
+                      data-testid="member-join-push-denied"
+                      className="text-[12.5px] leading-relaxed font-bold text-rose-200"
+                    >
+                      {OFFICER_PUSH_DENIED_MESSAGE}
+                    </p>
+                  ) : pushState?.kind === 'ios_install' ? (
+                    <p
+                      data-testid="member-join-push-ios"
+                      className="text-[12.5px] leading-relaxed font-bold text-ink-2"
+                    >
+                      {OFFICER_PUSH_IOS_INSTALL_MESSAGE}
+                    </p>
                   ) : (
-                    <p className="text-[12.5px] leading-relaxed font-bold text-ink-2">
-                      홈 화면에 앱을 추가하면 푸시 알림을 받을 수 있어요.
+                    <p
+                      data-testid="member-join-push-notice"
+                      className="text-[12.5px] leading-relaxed font-bold text-ink-2"
+                    >
+                      {pushState?.kind === 'not_configured'
+                        ? OFFICER_PUSH_NOT_CONFIGURED_MESSAGE
+                        : OFFICER_PUSH_UNSUPPORTED_MESSAGE}
                       <br />
-                      알림을 켜지 않아도 홈의 ★ 내 팀에서 오더지를 언제든 확인할 수 있어요.
+                      {OFFICER_PUSH_FALLBACK_NOTE}
                     </p>
                   )}
                   {pushStatus && (
@@ -723,6 +891,18 @@ export default function MemberJoinModal({
                             />
                           </label>
                         </div>
+                        {manualConflict && (
+                          <p
+                            ref={conflictRef}
+                            data-testid="member-join-manual-conflict"
+                            role="alert"
+                            className="rounded-xl border border-rose-400/45 bg-rose-950/35 px-2.5 py-2 text-[12.5px] leading-snug font-bold text-rose-200"
+                          >
+                            {manualConflict === 'taken'
+                              ? MEMBER_JOIN_MANUAL_TAKEN_NOTE
+                              : MEMBER_JOIN_MANUAL_ROSTER_NOTE}
+                          </p>
+                        )}
                         <button
                           type="button"
                           data-testid="member-join-manual-cancel"
@@ -765,7 +945,7 @@ export default function MemberJoinModal({
               type="button"
               data-testid="member-join-submit"
               onClick={() => void handleSubmit()}
-              disabled={submitting || (!liveMode && !team) || !activeName}
+              disabled={submitting || (!liveMode && !team) || !activeName || Boolean(manualConflict)}
               className="min-h-[58px] w-full rounded-2xl bg-gold text-[19px] font-black text-[#17120a] transition-[filter] hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-35 active:scale-[0.99] motion-reduce:active:scale-100"
             >
               {submitting ? '등록 중...' : '등록 완료'}

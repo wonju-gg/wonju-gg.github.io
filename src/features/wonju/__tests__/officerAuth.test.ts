@@ -31,11 +31,21 @@ import {
   OFFICER_NETWORK_MESSAGE,
   OFFICER_OPEN_LINEUP_LABEL,
   OFFICER_OPEN_LINEUP_NOTE,
+  OFFICER_PUSH_CHROME_LABEL,
+  OFFICER_PUSH_DENIED_MESSAGE,
   OFFICER_PUSH_ENABLE_FAILED_MESSAGE,
   OFFICER_PUSH_ENABLE_LABEL,
   OFFICER_PUSH_ENABLING_LABEL,
+  OFFICER_PUSH_FALLBACK_NOTE,
+  OFFICER_PUSH_GRANTED_LABEL,
   OFFICER_PUSH_HINT_MESSAGE,
+  OFFICER_PUSH_IOS_INSTALL_MESSAGE,
+  OFFICER_PUSH_KAKAO_MESSAGE,
+  OFFICER_PUSH_NOT_CONFIGURED_MESSAGE,
+  OFFICER_PUSH_READY_LABEL,
   OFFICER_PUSH_READY_MESSAGE,
+  OFFICER_PUSH_STATE_TEXT,
+  OFFICER_PUSH_UNSUPPORTED_MESSAGE,
   OFFICER_REAPPLY_GUIDE_MESSAGE,
   OFFICER_REDIRECT_PATH,
   OFFICER_ROLES,
@@ -58,6 +68,7 @@ import {
   fetchMyApplications,
   findApprovedOfficer,
   formatAdminApplicationLine,
+  getOfficerPushState,
   isAuthCallbackHash,
   isOfficerAdminDecision,
   isOfficerApplicationStatus,
@@ -1644,6 +1655,172 @@ describe('canOfferOfficerPush — 알림 켜기 안내 가능 여부', () => {
   });
 });
 
+describe('getOfficerPushState — 푸시 상태 7분기 진단', () => {
+  const stubPushEnv = () => {
+    vi.stubEnv('VITE_VAPID_PUBLIC_KEY', 'BTestVapidPublicKey');
+    vi.stubEnv('VITE_SUPABASE_URL', 'https://abc.supabase.co');
+    vi.stubEnv('VITE_SUPABASE_ANON_KEY', 'anon-key');
+    vi.stubGlobal('window', { PushManager: function PushManager() {} });
+    vi.stubGlobal('navigator', {
+      userAgent: 'Mozilla/5.0 Chrome/120',
+      serviceWorker: {}
+    });
+  };
+
+  it('SSR/Node → unsupported(canPrompt false)', () => {
+    expect(getOfficerPushState()).toEqual({ kind: 'unsupported', canPrompt: false });
+  });
+
+  it('카카오톡 인앱 브라우저 → kakao_inapp (다른 상태보다 우선)', () => {
+    stubPushEnv();
+    vi.stubGlobal('navigator', {
+      userAgent: 'Mozilla/5.0 KAKAOTALK 11.0',
+      serviceWorker: {}
+    });
+    vi.stubGlobal('Notification', { permission: 'default' });
+    try {
+      expect(getOfficerPushState()).toEqual({ kind: 'kakao_inapp', canPrompt: false });
+    } finally {
+      vi.unstubAllGlobals();
+      vi.unstubAllEnvs();
+    }
+  });
+
+  it('아이폰 비-PWA(홈 화면 미추가) → ios_install', () => {
+    stubPushEnv();
+    vi.stubGlobal('navigator', {
+      userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) Mobile/15E148 Safari/604.1',
+      platform: 'iPhone',
+      maxTouchPoints: 5,
+      serviceWorker: {}
+    });
+    vi.stubGlobal('Notification', { permission: 'default' });
+    try {
+      expect(getOfficerPushState()).toEqual({ kind: 'ios_install', canPrompt: false });
+    } finally {
+      vi.unstubAllGlobals();
+      vi.unstubAllEnvs();
+    }
+  });
+
+  it('푸시 미지원(브라우저 PushManager 없음) → unsupported', () => {
+    stubPushEnv();
+    vi.stubGlobal('window', {});
+    vi.stubGlobal('Notification', { permission: 'default' });
+    try {
+      expect(getOfficerPushState()).toEqual({ kind: 'unsupported', canPrompt: false });
+    } finally {
+      vi.unstubAllGlobals();
+      vi.unstubAllEnvs();
+    }
+  });
+
+  it('VAPID/Supabase 미설정 → not_configured', () => {
+    stubPushEnv();
+    vi.stubEnv('VITE_VAPID_PUBLIC_KEY', '');
+    vi.stubGlobal('Notification', { permission: 'default' });
+    try {
+      expect(getOfficerPushState()).toEqual({ kind: 'not_configured', canPrompt: false });
+    } finally {
+      vi.unstubAllGlobals();
+      vi.unstubAllEnvs();
+    }
+  });
+
+  it('권한 denied → denied · granted → granted(canPrompt false) · default → ready(canPrompt true)', () => {
+    stubPushEnv();
+    try {
+      vi.stubGlobal('Notification', { permission: 'denied' });
+      expect(getOfficerPushState()).toEqual({ kind: 'denied', canPrompt: false });
+      vi.stubGlobal('Notification', { permission: 'granted' });
+      expect(getOfficerPushState()).toEqual({ kind: 'granted', canPrompt: false });
+      vi.stubGlobal('Notification', { permission: 'default' });
+      expect(getOfficerPushState()).toEqual({ kind: 'ready', canPrompt: true });
+    } finally {
+      vi.unstubAllGlobals();
+      vi.unstubAllEnvs();
+    }
+  });
+});
+
+describe('운영진 푸시 상태별 안내 문구 · 두 모달 소스 가드', () => {
+  it('상태별 문구가 요구 문구와 정확히 같다', () => {
+    expect(OFFICER_PUSH_GRANTED_LABEL).toBe('🔔 이 기기 알림 바로 연결');
+    expect(OFFICER_PUSH_READY_LABEL).toBe('🔔 알림 허용하기');
+    expect(OFFICER_PUSH_KAKAO_MESSAGE).toBe('카톡 안에서는 알림이 막혀 있어요');
+    expect(OFFICER_PUSH_CHROME_LABEL).toBe('크롬으로 열기');
+    expect(OFFICER_PUSH_DENIED_MESSAGE).toBe(
+      '알림이 차단돼 있어요 · 주소창 옆 설정 → 알림 허용 후 새로고침'
+    );
+    expect(OFFICER_PUSH_IOS_INSTALL_MESSAGE).toBe(
+      '아이폰은 홈 화면에 추가하면 알림을 받을 수 있어요'
+    );
+    expect(OFFICER_PUSH_FALLBACK_NOTE).toBe('홈의 ★ 내 팀에서 언제든 오더지를 확인할 수 있어요.');
+    expect(OFFICER_PUSH_STATE_TEXT).toEqual({
+      granted: OFFICER_PUSH_GRANTED_LABEL,
+      ready: OFFICER_PUSH_READY_LABEL,
+      kakao_inapp: OFFICER_PUSH_KAKAO_MESSAGE,
+      denied: OFFICER_PUSH_DENIED_MESSAGE,
+      ios_install: OFFICER_PUSH_IOS_INSTALL_MESSAGE,
+      unsupported: OFFICER_PUSH_UNSUPPORTED_MESSAGE,
+      not_configured: OFFICER_PUSH_NOT_CONFIGURED_MESSAGE
+    });
+    // 7종 상태 키가 모두 존재
+    expect(Object.keys(OFFICER_PUSH_STATE_TEXT).sort()).toEqual(
+      ['denied', 'granted', 'ios_install', 'kakao_inapp', 'not_configured', 'ready', 'unsupported'].sort()
+    );
+  });
+
+  it('MemberJoinModal — 상태별 정확 분기 · 제스처 직행 ensurePushSubscription · 엉뚱한 안내 제거', () => {
+    const comp = readFileSync('src/features/wonju/components/MemberJoinModal.tsx', 'utf8');
+    expect(comp).toContain('const pushState = liveMode ? getOfficerPushState() : null;');
+    expect(comp).toContain('data-testid="member-join-enable-push"');
+    expect(comp).toContain('data-push-kind={pushState.kind}');
+    expect(comp).toContain('OFFICER_PUSH_GRANTED_LABEL');
+    expect(comp).toContain('OFFICER_PUSH_READY_LABEL');
+    expect(comp).toContain('OFFICER_PUSH_KAKAO_MESSAGE');
+    expect(comp).toContain('OFFICER_PUSH_CHROME_LABEL');
+    expect(comp).toContain('OFFICER_PUSH_DENIED_MESSAGE');
+    expect(comp).toContain('OFFICER_PUSH_IOS_INSTALL_MESSAGE');
+    expect(comp).toContain('OFFICER_PUSH_FALLBACK_NOTE');
+    expect(comp).toContain('data-testid="member-join-push-kakao"');
+    expect(comp).toContain('data-testid="member-join-push-chrome"');
+    expect(comp).toContain('data-testid="member-join-push-denied"');
+    expect(comp).toContain('data-testid="member-join-push-ios"');
+    expect(comp).toContain('data-testid="member-join-push-notice"');
+    expect(comp).not.toContain('홈 화면에 앱을 추가하면 푸시 알림을 받을 수 있어요');
+    // 등록 제출 버튼 클릭(사용자 제스처) 안에서 OS 허용 팝업 요청을 await 전에 바로 시작
+    const joinGesture =
+      "getOfficerPushState().kind === 'ready' ? ensurePushSubscription().catch(() => null) : null;";
+    expect(comp).toContain(joinGesture);
+    const joinSubmitAt = comp.indexOf('const handleSubmit = useCallback(async () => {');
+    expect(joinSubmitAt).toBeGreaterThan(-1);
+    expect(comp.indexOf(joinGesture, joinSubmitAt)).toBeGreaterThan(joinSubmitAt);
+    expect(comp.indexOf(joinGesture, joinSubmitAt)).toBeLessThan(
+      comp.indexOf('await ensureFreshKakaoSession(loadKakaoSession())', joinSubmitAt)
+    );
+    // 허용되면 그 구독을 join_team_by_invite 에 바로 함께 저장
+    expect(comp).toContain('normalizePushSubscription(pushRes.subscription.toJSON())');
+    expect(comp).toContain('pushSubscription\n      });');
+  });
+
+  it('OfficerApplyModal — 상태별 정확 분기 · 카톡 크롬 열기 · 제스처 직행', () => {
+    const comp = readFileSync('src/features/wonju/components/OfficerApplyModal.tsx', 'utf8');
+    expect(comp).toContain('getOfficerPushState');
+    expect(comp).toContain('data-push-kind={pushState.kind}');
+    expect(comp).toContain('data-testid="officer-push-kakao"');
+    expect(comp).toContain('data-testid="officer-push-chrome"');
+    expect(comp).toContain('data-testid="officer-push-denied"');
+    expect(comp).toContain('data-testid="officer-push-ios"');
+    expect(comp).toContain('data-testid="officer-push-notice"');
+    expect(comp).toContain('buildKakaoExternalUrl');
+    expect(comp).toContain('OFFICER_PUSH_DENIED_MESSAGE');
+    expect(comp).toContain('OFFICER_PUSH_IOS_INSTALL_MESSAGE');
+    expect(comp).toContain('OFFICER_PUSH_FALLBACK_NOTE');
+    expect(comp).not.toContain('pushOffering');
+  });
+});
+
 describe('신청자 푸시 구독 저장 — 소스 가드', () => {
   it('officerAuth.ts — push_subscription 은 구독이 있을 때만 본문에 넣는다', () => {
     const src = readFileSync('src/features/wonju/officerAuth.ts', 'utf8');
@@ -1674,7 +1851,16 @@ describe('신청자 푸시 구독 저장 — 소스 가드', () => {
     expect(comp).toContain('await ensurePushSubscription()');
     expect(comp).toContain('await readCurrentPushSubscription()');
     expect(comp).toContain('pushSubscription\n      });');
-    expect(comp).toContain('const pushSubscription = await readCurrentPushSubscription();');
+    expect(comp).toContain('if (!pushSubscription) pushSubscription = await readCurrentPushSubscription();');
+    // 사용자 제스처(신청하기 클릭) 안에서 OS 알림 허용 팝업 직행 — await 전에 호출 시작
+    const applyGesture = "getOfficerPushState().kind === 'ready' ? ensurePushSubscription().catch(() => null) : null;";
+    expect(comp).toContain(applyGesture);
+    const applySubmitAt = comp.indexOf('const handleSubmit = useCallback(async () => {');
+    expect(applySubmitAt).toBeGreaterThan(-1);
+    expect(comp.indexOf(applyGesture, applySubmitAt)).toBeGreaterThan(applySubmitAt);
+    expect(comp.indexOf(applyGesture, applySubmitAt)).toBeLessThan(
+      comp.indexOf('await ensureFreshKakaoSession(session)', applySubmitAt)
+    );
     // 상태 안내는 신청하기 버튼보다 위, 제출 버튼은 그대로(form submit)
     expect(comp.indexOf('officer-push-ready')).toBeLessThan(comp.indexOf('data-testid="officer-submit"'));
     expect(comp.indexOf('officer-push-hint')).toBeLessThan(comp.indexOf('data-testid="officer-submit"'));

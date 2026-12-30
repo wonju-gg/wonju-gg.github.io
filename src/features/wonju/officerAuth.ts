@@ -72,6 +72,17 @@ export const OFFICER_PUSH_HINT_MESSAGE = '💡 알림을 켜 두면 승인·거�
 export const OFFICER_PUSH_ENABLE_LABEL = '알림 켜기';
 export const OFFICER_PUSH_ENABLING_LABEL = '켜는 중...';
 export const OFFICER_PUSH_ENABLE_FAILED_MESSAGE = '알림을 켜지 못했어요. 잠시 후 다시 시도해 주세요';
+// 2026-12-30 알림 상태별 정확 안내(등록 완료 · 권한 신청 화면 공용)
+export const OFFICER_PUSH_GRANTED_LABEL = '🔔 이 기기 알림 바로 연결';
+export const OFFICER_PUSH_READY_LABEL = '🔔 알림 허용하기';
+export const OFFICER_PUSH_KAKAO_MESSAGE = '카톡 안에서는 알림이 막혀 있어요';
+export const OFFICER_PUSH_CHROME_LABEL = '크롬으로 열기';
+export const OFFICER_PUSH_DENIED_MESSAGE =
+  '알림이 차단돼 있어요 · 주소창 옆 설정 → 알림 허용 후 새로고침';
+export const OFFICER_PUSH_IOS_INSTALL_MESSAGE = '아이폰은 홈 화면에 추가하면 알림을 받을 수 있어요';
+export const OFFICER_PUSH_UNSUPPORTED_MESSAGE = '이 브라우저에서는 알림을 지원하지 않아요';
+export const OFFICER_PUSH_NOT_CONFIGURED_MESSAGE = '알림 서버 연결 준비 중 · 곧 오픈';
+export const OFFICER_PUSH_FALLBACK_NOTE = '홈의 ★ 내 팀에서 언제든 오더지를 확인할 수 있어요.';
 export const OFFICER_LOGOUT_LABEL = '로그아웃';
 export const OFFICER_HOME_QUIET_LINK = '혹시 감독·총무·단장님이신가요? 권한 신청 →';
 export const OFFICER_MODAL_LINK = '감독·단장·총무 권한 신청 →';
@@ -794,6 +805,59 @@ export function canOfferOfficerPush(): boolean {
     return false;
   }
 }
+
+// ── 운영진 푸시 상태 진단(7분기) ─────────────────────────────────────────────
+
+export type OfficerPushStateKind =
+  | 'ready'
+  | 'granted'
+  | 'kakao_inapp'
+  | 'denied'
+  | 'ios_install'
+  | 'unsupported'
+  | 'not_configured';
+
+export interface OfficerPushState {
+  kind: OfficerPushStateKind;
+  canPrompt: boolean;
+}
+
+/**
+ * 이 기기에서 알림 허용 요청/안내를 어떻게 처리할지 정확히 나눈다.
+ * · ready(default): 사용자 제스처 안에서 OS 허용 팝업 요청 가능(canPrompt: true)
+ * · granted: 권한은 있으나 아직 이 기기 구독(DB 연결)이 남은 상태 — 버튼으로 구독만 생성
+ * · kakao_inapp: 카톡 인앱 브라우저 → 크롬으로 열기 안내
+ * · denied: 이미 차단됨 → OS 정책상 재팝업 불가(주소창 옆 설정 안내)
+ * · ios_install: 아이폰 비-PWA → 홈 화면 추가 필요
+ * · unsupported / not_configured: 브라우저 미지원 · 서버 설정 전
+ */
+export function getOfficerPushState(): OfficerPushState {
+  if (typeof window === 'undefined' || typeof navigator === 'undefined') {
+    return { kind: 'unsupported', canPrompt: false };
+  }
+  try {
+    if (isKakaoTalkInApp(navigator.userAgent)) return { kind: 'kakao_inapp', canPrompt: false };
+    const setup = getPushSetupState();
+    if (setup.iosNeedsInstall) return { kind: 'ios_install', canPrompt: false };
+    if (!setup.supported) return { kind: 'unsupported', canPrompt: false };
+    if (!setup.configured) return { kind: 'not_configured', canPrompt: false };
+    if (setup.permission === 'denied') return { kind: 'denied', canPrompt: false };
+    if (setup.permission === 'granted') return { kind: 'granted', canPrompt: false };
+    return { kind: 'ready', canPrompt: true };
+  } catch {
+    return { kind: 'unsupported', canPrompt: false };
+  }
+}
+
+export const OFFICER_PUSH_STATE_TEXT: Record<OfficerPushStateKind, string> = {
+  granted: OFFICER_PUSH_GRANTED_LABEL,
+  ready: OFFICER_PUSH_READY_LABEL,
+  kakao_inapp: OFFICER_PUSH_KAKAO_MESSAGE,
+  denied: OFFICER_PUSH_DENIED_MESSAGE,
+  ios_install: OFFICER_PUSH_IOS_INSTALL_MESSAGE,
+  unsupported: OFFICER_PUSH_UNSUPPORTED_MESSAGE,
+  not_configured: OFFICER_PUSH_NOT_CONFIGURED_MESSAGE
+};
 
 // ── officer_applications REST ────────────────────────────────────────────────
 

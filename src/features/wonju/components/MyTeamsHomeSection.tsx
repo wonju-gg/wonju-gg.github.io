@@ -20,6 +20,7 @@ import { LeagueBadge, TeamEmblem } from './ScheduleGameCard';
 import { PUSH_SCHEDULE_LABEL, ensurePushSubscription, usePushSetupState } from '../webPush';
 import {
   OFFICER_HOME_QUIET_LINK,
+  OFFICER_ROLE_LABELS,
   ensureFreshKakaoSession,
   loadKakaoSession,
   normalizePushSubscription,
@@ -43,7 +44,44 @@ import {
 //                 + emblems/manifest.json(게임원 공식 로고) + schedule_upcoming.json(다음 경기)
 //   · 카드 클릭 → 해당 팀 팀 전력 탭 · 변경 → 내 팀 선택 모달
 //   · 카드 내 알림 버튼은 제거(2026-12-29) — 팀별 알림 ON/OFF 는 내 팀 선택 모달에서만
+//   · 카드 테두리 안 하단 팀별 운영진 영역(2026-12-30): 승인 팀 = `✅ {직책} · 권한 관리` + `[오더지 쓰기]`/`[팀원 초대]`,
+//     승인 대기 팀 = `⏳ {직책} 승인 대기` + `확인/취소`, 미신청/미승인 팀 = 조용한 `운영진 권한 신청 ›`
+//     (누르면 그 팀이 기본 선택된 상태로 권한 신청 모달이 열린다) · 카드에 이미 들어간 승인 팀은 하단 독립 박스에서 제외
 // ============================================================================
+
+export type TeamOfficerState =
+  | { kind: 'approved'; app: OfficerApplication }
+  | { kind: 'pending'; app: OfficerApplication }
+  | { kind: 'none' };
+
+/** 운영진 신청 1건이 이 팀의 것인지 — 정규화 팀명 우선, 없으면 게임원 club_id 비교 */
+function officerAppMatchesTeam(
+  app: OfficerApplication,
+  team: { clubId?: string; name?: string }
+): boolean {
+  if (sameTeam({ name: app.teamName }, { name: team.name })) return true;
+  const appClubId = String(app.teamId ?? '').trim();
+  const teamClubId = String(team.clubId ?? '').trim();
+  return Boolean(appClubId && teamClubId && appClubId === teamClubId);
+}
+
+/** 한 팀의 운영진 상태 — 승인(가장 최근) > 승인 대기(가장 최근) > 미신청/미승인(없음) */
+export function findTeamOfficerState(
+  applications: readonly OfficerApplication[] | null | undefined,
+  team: { clubId?: string; name?: string }
+): TeamOfficerState {
+  const list = Array.isArray(applications) ? applications.filter(Boolean) : [];
+  const forTeam = list.filter((app) => officerAppMatchesTeam(app, team));
+  const approved = forTeam
+    .filter((app) => app.status === 'approved')
+    .sort((a, b) => String(b.decidedAt ?? '').localeCompare(String(a.decidedAt ?? '')))[0];
+  if (approved) return { kind: 'approved', app: approved };
+  const pending = forTeam
+    .filter((app) => app.status === 'pending')
+    .sort((a, b) => String(b.createdAt ?? '').localeCompare(String(a.createdAt ?? '')))[0];
+  if (pending) return { kind: 'pending', app: pending };
+  return { kind: 'none' };
+}
 
 export default function MyTeamsHomeSection({
   onOpenTeam,
@@ -54,8 +92,8 @@ export default function MyTeamsHomeSection({
 }: {
   onOpenTeam: (team: string) => void;
   onOpenModal: () => void;
-  /** 감독·단장·총무 권한 신청 모달 열기 (하단 1줄 링크 · 승인 임원 골드 배지) */
-  onOpenOfficerApply?: () => void;
+  /** 감독·단장·총무 권한 신청 모달 열기 — 팀명을 넘기면 그 팀이 기본 선택된 상태로 열린다 */
+  onOpenOfficerApply?: (teamName?: string) => void;
   /** 승인된 운영진 오더지 관리 화면 직접 열기 (오더지 작성 | 팀원 초대) */
   onOpenOfficerLineup?: (app: OfficerApplication, initialTab?: 'lineup' | 'members') => void;
   /** 팀원이 최근 발송된 우리 팀 오더지 열기 */
@@ -173,6 +211,7 @@ export default function MyTeamsHomeSection({
           <div className={gridCls}>
         {cards.map(({ team, stat, nextGame }) => {
           const key = team.clubId || team.name;
+          const teamOfficer = findTeamOfficerState(officer.applications, team);
           const league =
             stat?.league || team.league
               ? (stat?.league || team.league) === '영서'
@@ -374,6 +413,97 @@ export default function MyTeamsHomeSection({
                     <ChevronRight className="w-3.5 h-3.5" aria-hidden="true" />
                   </span>
                 </div>
+
+                {/* 팀별 운영진 영역 (카드 테두리 안 · 2026-12-30) — 구분선 + 1줄 높이 정리 */}
+                {(onOpenOfficerApply || onOpenOfficerLineup) && (
+                  <div
+                    data-testid={`my-team-officer-area-${key}`}
+                    data-officer-state={teamOfficer.kind}
+                    className="mt-2 border-t border-line/60 pt-2"
+                  >
+                    {teamOfficer.kind === 'approved' ? (
+                      <div className="space-y-2">
+                        <div className="flex min-h-[32px] min-w-0 items-center gap-1 whitespace-nowrap">
+                          <span
+                            data-testid={`my-team-officer-badge-${key}`}
+                            className="min-w-0 truncate text-[12px] leading-tight font-black text-[#FACC15]"
+                          >
+                            ✅ {OFFICER_ROLE_LABELS[teamOfficer.app.role]}
+                          </span>
+                          {onOpenOfficerApply && (
+                            <>
+                              <span
+                                aria-hidden="true"
+                                className="text-[12px] leading-tight font-black text-ink-3"
+                              >
+                                ·
+                              </span>
+                              <button
+                                type="button"
+                                data-testid={`my-team-officer-manage-${key}`}
+                                onClick={() => onOpenOfficerApply(team.name)}
+                                className="pointer-events-auto relative z-10 inline-flex min-h-[32px] items-center rounded-md px-1 text-[11.5px] font-bold text-ink-2 transition-colors hover:bg-white/[0.06] hover:text-white"
+                              >
+                                권한 관리
+                              </button>
+                            </>
+                          )}
+                        </div>
+                        {onOpenOfficerLineup && (
+                          <div className="grid grid-cols-2 gap-2">
+                            <button
+                              type="button"
+                              data-testid={`my-team-officer-write-lineup-${key}`}
+                              onClick={() => onOpenOfficerLineup(teamOfficer.app, 'lineup')}
+                              className="pointer-events-auto relative z-10 inline-flex min-h-[44px] min-w-0 touch-manipulation items-center justify-center gap-1 rounded-xl bg-[#FACC15] px-2 text-[14px] leading-none font-black text-[#0B1120] whitespace-nowrap transition-[filter] hover:brightness-105 active:scale-[0.98] motion-reduce:active:scale-100"
+                            >
+                              ⚾ 오더지 쓰기
+                            </button>
+                            <button
+                              type="button"
+                              data-testid={`my-team-officer-invite-members-${key}`}
+                              onClick={() => onOpenOfficerLineup(teamOfficer.app, 'members')}
+                              className="pointer-events-auto relative z-10 inline-flex min-h-[44px] min-w-0 touch-manipulation items-center justify-center gap-1 rounded-xl border border-[#FACC15]/55 bg-[#0B1120]/70 px-2 text-[14px] leading-none font-black text-[#FACC15] whitespace-nowrap transition-colors hover:bg-[#FACC15]/15 active:scale-[0.98] motion-reduce:active:scale-100"
+                            >
+                              👥 팀원 초대
+                            </button>
+                          </div>
+                        )}
+                      </div>
+                    ) : teamOfficer.kind === 'pending' ? (
+                      <div className="flex min-h-[34px] items-center justify-between gap-2">
+                        <span
+                          data-testid={`my-team-officer-pending-${key}`}
+                          className="min-w-0 truncate text-[12px] leading-tight font-black text-amber-200 whitespace-nowrap"
+                        >
+                          ⏳ {OFFICER_ROLE_LABELS[teamOfficer.app.role]} 승인 대기
+                        </span>
+                        {onOpenOfficerApply && (
+                          <button
+                            type="button"
+                            data-testid={`my-team-officer-pending-link-${key}`}
+                            onClick={() => onOpenOfficerApply(team.name)}
+                            className="pointer-events-auto relative z-10 inline-flex min-h-[32px] shrink-0 items-center rounded-md pl-1.5 pr-0 text-[11.5px] font-bold text-ink-2 whitespace-nowrap transition-colors hover:bg-white/[0.06] hover:text-white"
+                          >
+                            확인/취소
+                          </button>
+                        )}
+                      </div>
+                    ) : onOpenOfficerApply ? (
+                      <div className="flex min-h-[34px] items-center justify-end">
+                        <button
+                          type="button"
+                          data-testid={`my-team-officer-apply-${key}`}
+                          onClick={() => onOpenOfficerApply(team.name)}
+                          className="pointer-events-auto relative z-10 inline-flex min-h-[34px] items-center gap-0.5 rounded-md pl-1.5 pr-0 text-[12px] font-bold text-ink-3 whitespace-nowrap transition-colors hover:text-slate-200"
+                        >
+                          운영진 권한 신청
+                          <ChevronRight className="w-3.5 h-3.5" aria-hidden="true" />
+                        </button>
+                      </div>
+                    ) : null}
+                  </div>
+                )}
               </div>
             </article>
           );
@@ -382,15 +512,20 @@ export default function MyTeamsHomeSection({
         </>
       )}
 
-      {/* 감독·단장·총무 진입점 — 미승인: 조용한 1줄 링크 · 승인 완료: 큰 2버튼 운영진 퀵바 (2팀 이중 승인 지원) */}
+      {/* 감독·단장·총무 진입점 — 2026-12-30: ★ 내 팀 카드 안에 이미 들어간 승인 팀은 하단 독립 박스에서 제외.
+          카드 밖 다른 팀의 승인 권한이거나 ★ 내 팀이 0팀일 때만 기존 폴백 박스/조용한 1줄 링크를 유지한다. */}
       {onOpenOfficerApply && (() => {
         const approvedList = officer.applications.filter((a) => a.status === 'approved');
         const effectiveApproved =
           approvedList.length > 0 ? approvedList : officer.approved ? [officer.approved] : [];
+        const fallbackApproved = effectiveApproved.filter(
+          (app) => !teams.some((team) => findTeamOfficerState([app], team).kind === 'approved')
+        );
+        if (fallbackApproved.length === 0 && teams.length > 0) return null;
         return (
           <div className="flex flex-col items-center gap-2">
-            {officer.approved && effectiveApproved.length > 0 ? (
-              effectiveApproved.map((app, idx) => (
+            {fallbackApproved.length > 0 ? (
+              fallbackApproved.map((app, idx) => (
                 <div
                   key={app.id}
                   data-testid={idx === 0 ? 'my-teams-officer-badge' : `my-teams-officer-badge-${idx}`}
@@ -410,7 +545,7 @@ export default function MyTeamsHomeSection({
                     </div>
                     <button
                       type="button"
-                      onClick={onOpenOfficerApply}
+                      onClick={() => onOpenOfficerApply()}
                       className="shrink-0 rounded-lg px-2 py-1 text-[11.5px] font-bold text-ink-3 transition-colors hover:text-slate-200"
                     >
                       권한 관리
@@ -442,7 +577,7 @@ export default function MyTeamsHomeSection({
                   ) : (
                     <button
                       type="button"
-                      onClick={onOpenOfficerApply}
+                      onClick={() => onOpenOfficerApply()}
                       className="inline-flex min-h-[44px] w-full items-center justify-center rounded-xl bg-[#FACC15] px-3 text-[14px] font-black text-[#0B1120]"
                     >
                       {officerBadgeText(app)}
@@ -453,7 +588,7 @@ export default function MyTeamsHomeSection({
             ) : (
               <button
                 type="button"
-                onClick={onOpenOfficerApply}
+                onClick={() => onOpenOfficerApply()}
                 data-testid="my-teams-officer-apply-link"
                 className="min-h-[40px] w-full max-w-[420px] px-2 text-center text-[12px] leading-snug font-bold text-ink-3 transition-colors hover:text-ink-2"
               >

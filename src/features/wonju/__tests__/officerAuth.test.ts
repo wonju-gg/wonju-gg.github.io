@@ -1386,7 +1386,7 @@ describe('OfficerApplyModal — 감독·단장·총무 권한 신청 모달', ()
     );
 
     const lb = readFileSync('src/features/wonju/components/LeaderboardView.tsx', 'utf8');
-    expect(lb).toContain('onOpenOfficerApply?: () => void;');
+    expect(lb).toContain('onOpenOfficerApply?: (teamName?: string) => void;');
     expect(lb).toContain('onOpenOfficerApply={onOpenOfficerApply}');
 
     const app = readFileSync('src/wonju.tsx', 'utf8');

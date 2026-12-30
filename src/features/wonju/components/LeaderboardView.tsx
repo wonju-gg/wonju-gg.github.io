@@ -127,8 +127,8 @@ export type LeaderboardViewProps = {
   onOpenMyTeam?: (team: string) => void;
   /** ★ 내 팀 선택 모달 열기 (홈 카드의 변경 · 알림 안내) */
   onOpenMyTeams?: () => void;
-  /** 감독·단장·총무 권한 신청 모달 열기 (★ 내 팀 카드 맨 아래 1줄 링크 · 승인 임원 골드 배지) */
-  onOpenOfficerApply?: () => void;
+  /** 감독·단장·총무 권한 신청 모달 열기 — 팀명을 넘기면 그 팀이 기본 선택된 상태로 열린다 (★ 내 팀 카드 안 팀별 운영진 영역) */
+  onOpenOfficerApply?: (teamName?: string) => void;
   /** 승인된 운영진 오더지 관리 화면 열기 */
   onOpenOfficerLineup?: (
     app: import('../officerAuth').OfficerApplication,

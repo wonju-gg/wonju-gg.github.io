@@ -482,7 +482,7 @@ export default function App() {
                 onOpenSchedule={openScheduleView}
                 onOpenMyTeam={handleOpenMyTeam}
                 onOpenMyTeams={openMyTeams}
-                onOpenOfficerApply={openOfficerApply}
+                onOpenOfficerApply={openOfficerApplyForTeam}
                 onOpenOfficerLineup={openOfficerLineup}
                 onOpenMemberLineup={openMemberLineup}
                 basisDate={lastUpdated}

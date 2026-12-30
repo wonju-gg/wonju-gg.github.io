@@ -68,7 +68,7 @@ import { getMyTeams, setMyTeams, type MyTeam } from '../myTeams';
 import { ensurePushSubscription } from '../webPush';
 import { getEmblemManifest } from '../dataClient';
 import { sortTeamsForSelect, type RosterTeam } from '../adminLineup';
-import { resolveEmblemSrc, type EmblemManifest } from '../schedule';
+import { normalizeTeamKey, resolveEmblemSrc, type EmblemManifest } from '../schedule';
 import { useDialogA11y } from './Shared';
 
 // ============================================================================
@@ -191,6 +191,17 @@ export default function OfficerApplyModal({
   const kakaoLoginUrl = useMemo(() => buildKakaoLoginUrl(), []);
 
   const approved = useMemo(() => findApprovedOfficer(apps), [apps]);
+  // 팀 지정 진입(★ 내 팀 카드 · 팀 전력) — 그 팀에 아직 승인된 권한이 없으면(미신청·승인 대기)
+  // 추가 신청 폼을 바로 펼져 지정한 팀이 기본 선택된 상태를 즉시 보여 준다.
+  // · 이미 승인된 팀 그 자체로 열었으면(예: `권한 관리`) 기존처럼 폼은 숨김 유지
+  const explicitTeamKey = normalizeTeamKey(String(initialTeamName ?? '').trim());
+  const explicitApplyForm = Boolean(
+    explicitTeamKey &&
+      approved &&
+      !apps.some(
+        (a) => a.status === 'approved' && normalizeTeamKey(a.teamName) === explicitTeamKey
+      )
+  );
 
   const loadMyApplications = useCallback(async (current: KakaoSession | null) => {
     if (!current) {
@@ -235,6 +246,7 @@ export default function OfficerApplyModal({
     setSubmitMessage(null);
     setMyTeamNote(null);
     setLineupNote(false);
+    setShowExtraForm(false);
     setAppsError(null);
     setDeleteError(null);
     setDeletingId(null);
@@ -1135,7 +1147,7 @@ export default function OfficerApplyModal({
               })()}
 
               {/* 승인 완료 후에는 중복 신청 폼을 기본 숨김(필요한 2팀 운영진만 토글로 열기) */}
-              {approved && !showExtraForm && (
+              {approved && !showExtraForm && !explicitApplyForm && (
                 <button
                   type="button"
                   data-testid="officer-show-extra-form"
@@ -1147,7 +1159,7 @@ export default function OfficerApplyModal({
               )}
 
               {/* 신규 신청 폼 */}
-              {(!approved || showExtraForm) && (
+              {(!approved || showExtraForm || explicitApplyForm) && (
               <form
                 data-testid="officer-apply-form"
                 className="space-y-3 border-t border-line pt-4"

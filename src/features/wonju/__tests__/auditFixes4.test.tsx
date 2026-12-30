@@ -62,8 +62,8 @@ function wrappedEntry(over: Partial<WrappedPlayerEntry> = {}): WrappedPlayerEntr
 describe('1) 경기일정 "2027" 리터럴 동적화', () => {
   it('SCHEDULE_SEASON 은 현재 2027 이고, 로드된 JSON season 이 우선한다', () => {
     expect(SCHEDULE_SEASON).toBe(2027);
-    expect(normalizeScheduleData({ season: 2028, games: [] }).season).toBe(2028);
-    expect(normalizeScheduleData({ games: [] }).season).toBe(SCHEDULE_SEASON);
+    expect(normalizeScheduleData({ season: 2028, games: [] })?.season).toBe(2028);
+    expect(normalizeScheduleData({ games: [] })?.season).toBe(SCHEDULE_SEASON);
   });
 
   it('홈 일정 카드 요약 — 데이터 시즌(2027·2028)을 그대로 쓰고, 데이터 없을 때만 SCHEDULE_SEASON 폴백', () => {

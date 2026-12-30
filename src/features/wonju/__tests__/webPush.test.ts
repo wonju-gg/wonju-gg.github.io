@@ -8,7 +8,9 @@ import {
   dugoutLabel,
   formatNoticeDate,
   getPushSetupState,
+  isAndroidDevice,
   resolvePushSetup,
+  sendLocalTestPushNotification,
   subscribeTeamPush,
   urlBase64ToUint8Array,
   type PushEnvSnapshot
@@ -138,4 +140,18 @@ describe('webPush — 더그아웃 기준(홈 1루 · 원정 3루) 일정 알림
     expect([...urlBase64ToUint8Array('AQID')]).toEqual([1, 2, 3]);
     expect([...urlBase64ToUint8Array('-_8')]).toEqual([251, 255]);
   });
+
+  it('isAndroidDevice — 안드로이드만 true · iOS·데스크톱·빈 문자열은 false', () => {
+    expect(isAndroidDevice('Mozilla/5.0 (Linux; Android 14; SM-S921N) AppleWebKit/537.36 Chrome/130.0')).toBe(true);
+    expect(isAndroidDevice('Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15')).toBe(false);
+    expect(isAndroidDevice('Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)')).toBe(false);
+    expect(isAndroidDevice('')).toBe(false);
+  });
+
+  it('sendLocalTestPushNotification — 브라우저 없는 환경(Node)에서도 예외 없이 안전하게 실패 안내', async () => {
+    const res = await sendLocalTestPushNotification();
+    expect(res.ok).toBe(false);
+    expect(res.message.length).toBeGreaterThan(0);
+  });
 });
+

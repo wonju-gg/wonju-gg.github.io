@@ -41,6 +41,7 @@ import {
   updateMyMemberPush
 } from '../teamLineup';
 import { ensurePushSubscription } from '../webPush';
+import AndroidPopupGuideCard from './AndroidPopupGuideCard';
 import { useDialogA11y } from './Shared';
 
 // ============================================================================
@@ -591,9 +592,12 @@ export default function MemberJoinModal({
               {liveMode && (
                 <div className="mt-2 w-full space-y-2 rounded-2xl border border-line bg-card-2 p-3.5 text-center">
                   {completed.hasPush ? (
-                    <p className="text-[14px] font-black text-emerald-300">
-                      🔔 이 기기 알림 연결 완료 — 오더지 발송 시 내 타순을 바로 알려 드려요
-                    </p>
+                    <>
+                      <p className="text-[14px] font-black text-emerald-300">
+                        🔔 이 기기 알림 연결 완료 — 오더지 발송 시 내 타순을 바로 알려 드려요
+                      </p>
+                      <AndroidPopupGuideCard />
+                    </>
                   ) : pushState?.kind === 'granted' || pushState?.kind === 'ready' ? (
                     <>
                       <p className="text-[13px] font-bold text-slate-200">

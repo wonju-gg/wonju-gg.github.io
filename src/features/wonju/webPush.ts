@@ -500,3 +500,74 @@ export function usePushSetupState(): [PushSetupState, () => void] {
   }, []);
   return [state, () => setState(getPushSetupState())];
 }
+
+/** 안드로이드(갤럭시 등) 브라우저/웹앱 여부 — iOS·데스크톱·SSR에서는 false */
+export function isAndroidDevice(userAgent?: string): boolean {
+  const ua =
+    userAgent !== undefined
+      ? String(userAgent)
+      : typeof navigator !== 'undefined'
+        ? String(navigator.userAgent ?? '')
+        : '';
+  return /android/i.test(ua);
+}
+
+/**
+ * 갤럭시·안드로이드 "팝업으로 표시" 3초 켜기 도우미 —
+ * 서버를 거치지 않고 현재 기기 Service Worker로 즉시 테스트 알림 1통을 띄운다.
+ * 사용자가 방금 뜬 알림을 1초 꾹 누르면 정확히 해당 채널의 설정 화면으로 직행할 수 있다.
+ */
+export async function sendLocalTestPushNotification(): Promise<{ ok: boolean; message: string }> {
+  if (typeof window === 'undefined' || typeof navigator === 'undefined') {
+    return { ok: false, message: '이 기기에서는 테스트 알림을 보낼 수 없어요.' };
+  }
+  if (!isPushSupported()) {
+    return { ok: false, message: PUSH_NOTICE.unsupported };
+  }
+  let permission = getPushPermission();
+  if (permission === 'denied') {
+    return { ok: false, message: PUSH_NOTICE.denied };
+  }
+  if (permission !== 'granted') {
+    try {
+      permission = await Notification.requestPermission();
+    } catch {
+      permission = 'denied';
+    }
+  }
+  if (permission !== 'granted') {
+    return { ok: false, message: PUSH_NOTICE.denied };
+  }
+  try {
+    let reg =
+      (await navigator.serviceWorker.getRegistration('/')) ??
+      (await navigator.serviceWorker.getRegistration());
+    if (!reg) {
+      reg = await navigator.serviceWorker.register(PUSH_SW_PATH, { scope: '/' });
+    }
+    const readyReg = (await navigator.serviceWorker.ready) || reg;
+    const notifOpts: NotificationOptions & {
+      renotify?: boolean;
+      vibrate?: number[];
+      timestamp?: number;
+    } = {
+      body: '이 알림을 1초 꾹 누르고 → [설정] → [팝업으로 표시]를 켜 주세요!',
+      icon: '/icons/icon-192.png',
+      badge: '/icons/badge-96.png',
+      tag: 'wgg-popup-test',
+      renotify: true,
+      silent: false,
+      vibrate: [200, 100, 200],
+      timestamp: Date.now(),
+      data: { url: '/' }
+    };
+    await readyReg.showNotification('⚾ WONJU.GG 알림 테스트', notifOpts);
+    return {
+      ok: true,
+      message: '테스트 알림을 보냈어요! 위 상단바의 알림을 1초 꾹 눌러 설정해 보세요.'
+    };
+  } catch {
+    return { ok: false, message: '테스트 알림을 띄우지 못했어요. 잠시 후 다시 시도해 주세요.' };
+  }
+}
+

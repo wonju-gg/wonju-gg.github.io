@@ -469,6 +469,17 @@ export default function MemberJoinModal({
       if (!pushSubscription) {
         pushSubscription = await readCurrentPushSubscription().catch(() => null);
       }
+      // 이미 브라우저 알림 권한이 granted인데 이 기기 SW 구독이 아직 없던 경우 자동 생성·연결
+      if (!pushSubscription && getOfficerPushState().kind === 'granted') {
+        const ensured = await ensurePushSubscription().catch(() => null);
+        if (ensured?.ok && ensured.subscription && typeof ensured.subscription.toJSON === 'function') {
+          try {
+            pushSubscription = normalizePushSubscription(ensured.subscription.toJSON());
+          } catch {
+            pushSubscription = null;
+          }
+        }
+      }
       const res = await joinTeamByInvite(fresh, {
         token: validCode,
         playerId: activePlayerId,

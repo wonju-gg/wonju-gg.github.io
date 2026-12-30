@@ -16,13 +16,16 @@ import {
   type LineupSide,
   type RosterPlayer
 } from './adminLineup';
+import { sameTeam } from './myTeams';
 import {
   OFFICER_SESSION_EVENT,
   buildKakaoLoginUrl,
   ensureFreshKakaoSession,
   loadKakaoSession,
+  readCurrentPushSubscription,
   type KakaoSession
 } from './officerAuth';
+import { PUSH_EVENT } from './webPush';
 
 export type MemberPushSubscription = Record<string, unknown>;
 
@@ -901,6 +904,18 @@ export async function sendTeamLineupPush(
       const failed = Number(data.failed ?? 0);
       const cleaned = Number(data.cleaned ?? 0);
       dispatchTeamMemberChanged();
+      const message =
+        totalMembers === 0
+          ? '오더지가 저장·게시되었어요. (등록 팀원이 아직 없으니 카톡으로 공유해 주세요)'
+          : pushReady === 0
+            ? `오더지는 저장됐어요. 등록 팀원 ${totalMembers}명 중 오더 알림이 연결된 팀원이 0명이라 푸시가 가지 않았어요.`
+            : failed > 0 && sent === 0
+              ? `오더지는 저장됐지만 푸시 발송에 실패했어요 (${failed}명 실패${
+                  cleaned > 0 ? ` · 만료 ${cleaned}명 정리됨` : ''
+                }).`
+              : failed > 0
+                ? `등록 팀원 ${totalMembers}명 중 알림 켜진 ${sent}명에게 발송 완료 (${failed}명 실패)`
+                : `등록 팀원 ${totalMembers}명 중 알림 켜진 ${sent}명에게 발송 완료!`;
       return {
         ok: true,
         status: res.status,
@@ -910,10 +925,7 @@ export async function sendTeamLineupPush(
         sent,
         failed,
         cleaned,
-        message:
-          totalMembers === 0
-            ? '오더지가 저장·게시되었어요. (등록 팀원이 아직 없으니 카톡으로 공유해 주세요)'
-            : `등록 팀원 ${totalMembers}명 중 알림 켜진 ${sent}명에게 발송 완료!`
+        message
       };
     }
     if (res.status === 401) {
@@ -937,12 +949,56 @@ export async function sendTeamLineupPush(
   }
 }
 
+/**
+ * ★ 내 팀 저장 시(로그인된 팀원) — 알림 ON된 팀의 team_members.push_subscription을
+ * 현재 기기의 Web Push 구독으로 자동 동기화한다.
+ * (★ 내 팀 알림 ON과 오더지 팀원 알림이 따로 놀아 0명 발송되는 문제를 방지)
+ */
+export async function syncMemberPushWithMyTeams(
+  teams: Array<{ clubId?: string; name: string }>,
+  isTeamNotifyOn: (team: { clubId?: string; name: string }) => boolean,
+  options: TeamLineupApiOptions & {
+    session?: KakaoSession | null;
+    readSubscription?: () => Promise<MemberPushSubscription | null>;
+  } = {}
+): Promise<number> {
+  try {
+    const fresh =
+      options.session !== undefined
+        ? options.session
+        : await ensureFreshKakaoSession(loadKakaoSession());
+    if (!fresh) return 0;
+    const memberships = await fetchMyTeamMemberships(fresh, options);
+    if (memberships.length === 0) return 0;
+    const sub = await (options.readSubscription ?? readCurrentPushSubscription)().catch(() => null);
+    let synced = 0;
+    for (const m of memberships) {
+      const matched = teams.find((t) =>
+        sameTeam({ name: m.teamName, clubId: m.teamId }, { name: t.name, clubId: t.clubId })
+      );
+      if (matched && isTeamNotifyOn(matched) && sub) {
+        const ok = await updateMyMemberPush(fresh, m.teamId, sub, options);
+        if (ok) synced += 1;
+      } else if (!sub && m.hasPush) {
+        // 브라우저 구독 자체가 해제된 상태면 서버 만료 구독도 깔끔히 비운다
+        await updateMyMemberPush(fresh, m.teamId, null, options);
+      }
+    }
+    return synced;
+  } catch {
+    return 0;
+  }
+}
+
 // ── React Hook: 로그인한 팀원의 등록 정보 + 최근 오더지 ──────────────────────
 
 export type MyTeamMemberState = {
   memberships: TeamMemberRecord[];
   latestLineups: TeamLineupRecord[];
 };
+
+// 앱 실행 중 hasPush=false인 팀원 레코드에 기존 활성 구독을 1회만 자동 연결(무한 루프 방지)
+const autoHealedMemberTeams = new Set<string>();
 
 export function useMyTeamMemberships(): MyTeamMemberState {
   const [state, setState] = useState<MyTeamMemberState>({
@@ -967,6 +1023,34 @@ export function useMyTeamMemberships(): MyTeamMemberState {
         fetchMyTeamMemberships(fresh),
         fetchMyRecentSentLineups(fresh)
       ]);
+      if (!alive) return;
+
+      // 이 기기에 이미 허용·활성화된 Web Push 구독이 있는데 team_members.push_subscription이
+      // 비어 있다면(★ 내 팀 알림만 먼저 켰거나 granted 상태로 가입한 경우) 조용히 자동 연결한다.
+      const missingPush = memberships.filter(
+        (m) => !m.hasPush && !autoHealedMemberTeams.has(`${fresh.userId}:${m.teamId}`)
+      );
+      if (missingPush.length > 0) {
+        const currentSub = await readCurrentPushSubscription().catch(() => null);
+        if (alive && currentSub) {
+          const healed = new Set<string>();
+          for (const m of missingPush) {
+            autoHealedMemberTeams.add(`${fresh.userId}:${m.teamId}`);
+            const ok = await updateMyMemberPush(fresh, m.teamId, currentSub).catch(() => false);
+            if (ok) healed.add(m.teamId);
+          }
+          if (alive && healed.size > 0) {
+            setState({
+              memberships: memberships.map((m) =>
+                healed.has(m.teamId) ? { ...m, hasPush: true } : m
+              ),
+              latestLineups
+            });
+            return;
+          }
+        }
+      }
+
       if (alive) setState({ memberships, latestLineups });
     };
 
@@ -976,10 +1060,12 @@ export function useMyTeamMemberships(): MyTeamMemberState {
     };
     window.addEventListener(TEAM_MEMBER_EVENT, onChanged);
     window.addEventListener(OFFICER_SESSION_EVENT, onChanged);
+    window.addEventListener(PUSH_EVENT, onChanged);
     return () => {
       alive = false;
       window.removeEventListener(TEAM_MEMBER_EVENT, onChanged);
       window.removeEventListener(OFFICER_SESSION_EVENT, onChanged);
+      window.removeEventListener(PUSH_EVENT, onChanged);
     };
   }, []);
 

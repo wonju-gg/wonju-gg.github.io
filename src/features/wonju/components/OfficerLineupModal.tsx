@@ -37,6 +37,8 @@ import {
   OFFICER_ROLE_LABELS,
   ensureFreshKakaoSession,
   loadKakaoSession,
+  normalizePushSubscription,
+  readCurrentPushSubscription,
   resignOfficerRole,
   type OfficerApplication
 } from '../officerAuth';
@@ -53,11 +55,13 @@ import {
   rotateTeamInvite,
   saveTeamLineupDraft,
   sendTeamLineupPush,
+  updateMyMemberPush,
   type LineupSendOutcome,
   type TeamInviteInfo,
   type TeamLineupSlot,
   type TeamMemberRecord
 } from '../teamLineup';
+import { ensurePushSubscription } from '../webPush';
 import { useDialogA11y } from './Shared';
 
 // ============================================================================
@@ -152,6 +156,8 @@ export default function OfficerLineupModal({
   const [confirmRemoveId, setConfirmRemoveId] = useState<string | null>(null);
   const [confirmResign, setConfirmResign] = useState(false);
   const [resigning, setResigning] = useState(false);
+  const [currentUserId, setCurrentUserId] = useState<string | null>(null);
+  const [enablingMyPush, setEnablingMyPush] = useState(false);
 
   // 저장·발송·복사 피드백
   const [saving, setSaving] = useState(false);
@@ -216,6 +222,7 @@ export default function OfficerLineupModal({
         }
         return;
       }
+      setCurrentUserId(fresh.userId);
       const [latest, teamMembers, inviteInfo, scheduleRes] = await Promise.all([
         fetchLatestTeamLineup(fresh, officer.teamId),
         fetchTeamMembers(fresh, officer.teamId),
@@ -224,7 +231,22 @@ export default function OfficerLineupModal({
       ]);
       if (!alive) return;
 
-      setMembers(teamMembers);
+      // 운영진 본인이 팀원으로 등록돼 있는데 오더 알림이 비어 있고, 이 기기에 이미 활성 구독이 있다면 자동 연결
+      let resolvedMembers = teamMembers;
+      const myOwnMember = teamMembers.find((m) => m.userId === fresh.userId && !m.hasPush);
+      if (myOwnMember) {
+        const currentSub = await readCurrentPushSubscription().catch(() => null);
+        if (alive && currentSub) {
+          const ok = await updateMyMemberPush(fresh, officer.teamId, currentSub).catch(() => false);
+          if (alive && ok) {
+            resolvedMembers = teamMembers.map((m) =>
+              m.id === myOwnMember.id ? { ...m, hasPush: true } : m
+            );
+          }
+        }
+      }
+
+      setMembers(resolvedMembers);
       setInvite(inviteInfo);
 
       const games: ScheduleGame[] = Array.isArray(scheduleRes?.games) ? scheduleRes.games : [];
@@ -502,6 +524,37 @@ export default function OfficerLineupModal({
     },
     [removingId]
   );
+
+  const handleEnableMyPush = useCallback(async () => {
+    if (!officer || enablingMyPush) return;
+    setEnablingMyPush(true);
+    try {
+      const ensured = await ensurePushSubscription();
+      if (!ensured.ok || !ensured.subscription || typeof ensured.subscription.toJSON !== 'function') {
+        setStatusMsg({
+          kind: 'error',
+          text: ensured.notice || '알림을 켜지 못했어요. 브라우저 알림 권한을 확인해 주세요.'
+        });
+        return;
+      }
+      const sub = normalizePushSubscription(ensured.subscription.toJSON());
+      if (!sub) return;
+      const fresh = await ensureFreshKakaoSession(loadKakaoSession());
+      if (!fresh) {
+        setStatusMsg({ kind: 'error', text: TEAM_LINEUP_MESSAGES.loginExpired });
+        return;
+      }
+      const ok = await updateMyMemberPush(fresh, officer.teamId, sub);
+      if (ok) {
+        setMembers((prev) =>
+          prev.map((m) => (m.userId === fresh.userId ? { ...m, hasPush: true } : m))
+        );
+        setStatusMsg({ kind: 'ok', text: '🔔 내 기기 오더 알림이 연결되었어요!' });
+      }
+    } finally {
+      setEnablingMyPush(false);
+    }
+  }, [officer, enablingMyPush]);
 
   const handleResignOfficer = useCallback(async () => {
     if (!officer || resigning) return;
@@ -1159,19 +1212,33 @@ export default function OfficerLineupModal({
                                 <span className="ml-1.5 text-[11px] font-bold text-sky-300">신입</span>
                               )}
                             </p>
-                            <p className="inline-flex items-center gap-1 text-[12px] font-bold text-ink-3">
-                              {m.hasPush ? (
-                                <>
-                                  <Bell className="h-3 w-3 text-emerald-400" />
-                                  <span className="text-emerald-300">알림 켜짐</span>
-                                </>
-                              ) : (
-                                <>
-                                  <BellOff className="h-3 w-3" />
-                                  <span>알림 꺼짐 (앱에서만 확인)</span>
-                                </>
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              <p className="inline-flex items-center gap-1 text-[12px] font-bold text-ink-3">
+                                {m.hasPush ? (
+                                  <>
+                                    <Bell className="h-3 w-3 text-emerald-400" />
+                                    <span className="text-emerald-300">알림 켜짐</span>
+                                  </>
+                                ) : (
+                                  <>
+                                    <BellOff className="h-3 w-3" />
+                                    <span>알림 꺼짐 (앱에서만 확인)</span>
+                                  </>
+                                )}
+                              </p>
+                              {!m.hasPush && currentUserId && m.userId === currentUserId && (
+                                <button
+                                  type="button"
+                                  data-testid="officer-member-enable-my-push"
+                                  disabled={enablingMyPush}
+                                  onClick={() => void handleEnableMyPush()}
+                                  className="inline-flex min-h-[28px] items-center gap-1 rounded-lg border border-sky-400/50 bg-sky-500/20 px-2 text-[11.5px] font-black whitespace-nowrap text-sky-200 hover:bg-sky-500/30 disabled:opacity-50"
+                                >
+                                  <Bell className="h-3 w-3 shrink-0" />
+                                  {enablingMyPush ? '연결 중...' : '내 알림 켜기'}
+                                </button>
                               )}
-                            </p>
+                            </div>
                           </div>
 
                           {confirmRemoveId === m.id ? (

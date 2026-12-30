@@ -17,9 +17,12 @@ import {
   type ScheduleGame
 } from '../schedule';
 import { LeagueBadge, TeamEmblem } from './ScheduleGameCard';
-import { PUSH_SCHEDULE_LABEL, usePushSetupState } from '../webPush';
+import { PUSH_SCHEDULE_LABEL, ensurePushSubscription, usePushSetupState } from '../webPush';
 import {
   OFFICER_HOME_QUIET_LINK,
+  ensureFreshKakaoSession,
+  loadKakaoSession,
+  normalizePushSubscription,
   officerBadgeText,
   useOfficerState,
   type OfficerApplication
@@ -27,6 +30,7 @@ import {
 import {
   describeMemberRoleLabel,
   findMemberLineupRole,
+  updateMyMemberPush,
   useMyTeamMemberships,
   type TeamLineupRecord
 } from '../teamLineup';
@@ -67,6 +71,25 @@ export default function MyTeamsHomeSection({
   const [games, setGames] = useState<ScheduleGame[]>([]);
   const [official, setOfficial] = useState<unknown>(null);
   const [pushState] = usePushSetupState();
+  const [connectingTeamId, setConnectingTeamId] = useState<string | null>(null);
+
+  const handleConnectMemberPush = async (teamId: string) => {
+    if (!teamId || connectingTeamId) return;
+    setConnectingTeamId(teamId);
+    try {
+      const ensured = await ensurePushSubscription();
+      if (!ensured.ok || !ensured.subscription || typeof ensured.subscription.toJSON !== 'function') {
+        return;
+      }
+      const sub = normalizePushSubscription(ensured.subscription.toJSON());
+      if (!sub) return;
+      const fresh = await ensureFreshKakaoSession(loadKakaoSession());
+      if (!fresh) return;
+      await updateMyMemberPush(fresh, teamId, sub);
+    } finally {
+      setConnectingTeamId(null);
+    }
+  };
 
   useEffect(() => {
     if (teams.length === 0) return;
@@ -299,13 +322,27 @@ export default function MyTeamsHomeSection({
                   return (
                     <div className="mt-2 flex flex-wrap items-center justify-between gap-1.5">
                       {member && (
-                        <span
-                          data-testid={`my-team-member-badge-${key}`}
-                          className="inline-flex items-center gap-1 rounded-lg border border-emerald-400/35 bg-emerald-500/15 px-2 py-1 text-[11px] font-bold text-emerald-200 whitespace-nowrap"
-                        >
-                          ⚾ 내 선수: {member.backNumber ? `#${member.backNumber} ` : ''}
-                          {member.playerName}
-                        </span>
+                        <div className="inline-flex flex-wrap items-center gap-1.5">
+                          <span
+                            data-testid={`my-team-member-badge-${key}`}
+                            className="inline-flex items-center gap-1 rounded-lg border border-emerald-400/35 bg-emerald-500/15 px-2 py-1 text-[11px] font-bold text-emerald-200 whitespace-nowrap"
+                          >
+                            ⚾ 내 선수: {member.backNumber ? `#${member.backNumber} ` : ''}
+                            {member.playerName}
+                            {member.hasPush ? ' · 🔔' : ''}
+                          </span>
+                          {!member.hasPush && (
+                            <button
+                              type="button"
+                              data-testid={`my-team-member-connect-push-${key}`}
+                              disabled={connectingTeamId === member.teamId}
+                              onClick={() => void handleConnectMemberPush(member.teamId)}
+                              className="pointer-events-auto relative z-10 inline-flex min-h-[30px] items-center gap-1 rounded-lg border border-sky-400/45 bg-sky-500/15 px-2 py-0.5 text-[11px] font-extrabold text-sky-200 whitespace-nowrap transition-colors hover:bg-sky-500/25 disabled:opacity-50"
+                            >
+                              {connectingTeamId === member.teamId ? '연결 중...' : '🔔 오더 알림 연결'}
+                            </button>
+                          )}
+                        </div>
                       )}
                       {sentLineup && onOpenMemberLineup && (
                         <button

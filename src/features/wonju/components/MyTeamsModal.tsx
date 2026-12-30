@@ -43,6 +43,7 @@ import {
   useOfficerState,
   type OfficerApplication
 } from '../officerAuth';
+import { syncMemberPushWithMyTeams } from '../teamLineup';
 
 // ============================================================================
 // ★ 내 팀 선택 모달 — 북원 | 영서 로고 그리드에서 복수 선택(이중 등록 지원)
@@ -226,6 +227,11 @@ export default function MyTeamsModal({
         // 저장 실패 → 화면 벨 상태를 실제 저장값으로 되돌린다
         setNotifyDraft(buildEffectiveNotifyMap(nextTeams, getStoredNotifyMap(), false));
         shouldClose = false;
+      } else {
+        // 로그인된 팀원이면 ★ 내 팀 알림 ON/OFF를 team_members.push_subscription(오더지 알림)에도 즉시 동기화
+        await syncMemberPushWithMyTeams(nextTeams, (t) =>
+          resolveTeamNotifyOn(t as MyTeam, effMap, false)
+        );
       }
     } catch {
       // 알림 처리 실패가 팀 저장을 막지 않는다

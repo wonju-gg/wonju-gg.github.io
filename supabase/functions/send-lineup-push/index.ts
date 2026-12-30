@@ -284,6 +284,7 @@ Deno.serve(async (req: Request) => {
   let sent = 0;
   let failed = 0;
   const expiredMemberIds: string[] = [];
+  const failedCodes: number[] = [];
 
   await Promise.all(
     memberList.map(async (m) => {
@@ -315,9 +316,12 @@ Deno.serve(async (req: Request) => {
           typeof err === 'object' && err !== null && 'statusCode' in err
             ? Number((err as { statusCode?: number }).statusCode)
             : 0;
+        const errMsg = err instanceof Error ? err.message : String(err ?? '');
+        console.error('[send-lineup-push] push failed', { memberId: m.id, statusCode, errMsg });
         if (statusCode === 404 || statusCode === 410) {
           expiredMemberIds.push(m.id);
         }
+        failedCodes.push(Number.isFinite(statusCode) ? statusCode : 0);
         failed += 1;
       }
     })
@@ -353,6 +357,7 @@ Deno.serve(async (req: Request) => {
       push_ready: pushReady,
       sent,
       failed,
+      failed_codes: failedCodes,
       cleaned: expiredMemberIds.length,
       sent_at: nowIso
     },

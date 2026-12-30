@@ -17,7 +17,8 @@ import {
   formatTeamLineupShareText,
   joinTeamByInvite,
   parseLineupParam,
-  sendTeamLineupPush
+  sendTeamLineupPush,
+  syncMemberPushWithMyTeams
 } from '../teamLineup';
 import {
   resignOfficerRole,
@@ -465,3 +466,96 @@ describe('운영진 오더지 2단계 확인 초기화 버튼', () => {
     }
   });
 });
+
+describe('팀원 오더 알림 동기화 · 즉시발송 1탭 · 정확한 발송 결과 안내', () => {
+  it('syncMemberPushWithMyTeams — ★ 내 팀 알림 ON된 팀의 team_members.push_subscription 자동 동기화', async () => {
+    const calls: Array<{ url: string; method: string; body: unknown }> = [];
+    const mockFetch = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      const method = init?.method ?? 'GET';
+      const body = init?.body ? JSON.parse(String(init.body)) : null;
+      calls.push({ url, method, body });
+      if (url.includes('/rest/v1/team_members')) {
+        return new Response(
+          JSON.stringify([
+            {
+              id: 'm1',
+              team_id: 'club-wolves',
+              team_name: 'WOLVES',
+              user_id: MOCK_SESSION.userId,
+              player_id: 'p1',
+              player_name: '원영식',
+              back_number: '10',
+              push_subscription: null,
+              joined_at: '2026-12-30T00:00:00Z'
+            }
+          ]),
+          { status: 200 }
+        );
+      }
+      return new Response('true', { status: 200 });
+    });
+
+    const sub = {
+      endpoint: 'https://fcm.googleapis.com/fcm/send/wolves-token-1234567890',
+      keys: { p256dh: 'p256dh-key-12345', auth: 'auth-key-12345' }
+    };
+
+    const synced = await syncMemberPushWithMyTeams(
+      [{ clubId: 'club-wolves', name: 'WOLVES' }],
+      () => true,
+      {
+        baseUrl: 'https://demo.supabase.co',
+        anonKey: 'anon-key',
+        fetchImpl: mockFetch as unknown as typeof fetch,
+        session: MOCK_SESSION,
+        readSubscription: async () => sub
+      }
+    );
+
+    expect(synced).toBe(1);
+    const rpcCall = calls.find((c) => c.url.includes('/rpc/update_my_member_push'));
+    expect(rpcCall).toBeDefined();
+    expect(rpcCall?.body).toEqual({
+      p_team_id: 'club-wolves',
+      p_push_subscription: sub
+    });
+  });
+
+  it('sendTeamLineupPush — 0명 연결 vs 발송 실패 vs 성공 메시지를 명확히 구분한다', async () => {
+    const mkFetch = (payload: Record<string, unknown>) =>
+      vi.fn(async () => new Response(JSON.stringify(payload), { status: 200 })) as unknown as typeof fetch;
+
+    const noneConnected = await sendTeamLineupPush(MOCK_SESSION, '11111111-1111-4111-8111-111111111111', false, {
+      baseUrl: 'https://demo.supabase.co',
+      anonKey: 'anon',
+      fetchImpl: mkFetch({ ok: true, total_members: 1, push_ready: 0, sent: 0, failed: 0, cleaned: 0 })
+    });
+    expect(noneConnected.ok).toBe(true);
+    expect(noneConnected.message).toContain('0명이라 푸시가 가지 않았어요');
+
+    const failedSend = await sendTeamLineupPush(MOCK_SESSION, '11111111-1111-4111-8111-111111111111', false, {
+      baseUrl: 'https://demo.supabase.co',
+      anonKey: 'anon',
+      fetchImpl: mkFetch({ ok: true, total_members: 1, push_ready: 1, sent: 0, failed: 1, cleaned: 1 })
+    });
+    expect(failedSend.ok).toBe(true);
+    expect(failedSend.message).toContain('푸시 발송에 실패했어요');
+    expect(failedSend.message).toContain('만료 1명 정리됨');
+  });
+
+  it('소스 가드 — 1탭 즉시발송(confirmSend 제거) · MyTeamsModal 동기화 · MemberJoinModal granted 폴백 · 홈/모달 1탭 연결', () => {
+    const lineupModal = readFileSync('src/features/wonju/components/OfficerLineupModal.tsx', 'utf8');
+    const myTeamsModal = readFileSync('src/features/wonju/components/MyTeamsModal.tsx', 'utf8');
+    const joinModal = readFileSync('src/features/wonju/components/MemberJoinModal.tsx', 'utf8');
+    const home = readFileSync('src/features/wonju/components/MyTeamsHomeSection.tsx', 'utf8');
+
+    expect(lineupModal).not.toContain('officer-send-confirm');
+    expect(lineupModal).not.toContain('confirmSend');
+    expect(lineupModal).toContain('officer-member-enable-my-push');
+    expect(myTeamsModal).toContain('syncMemberPushWithMyTeams');
+    expect(joinModal).toContain("getOfficerPushState().kind === 'granted'");
+    expect(home).toContain('my-team-member-connect-push-');
+  });
+});
+

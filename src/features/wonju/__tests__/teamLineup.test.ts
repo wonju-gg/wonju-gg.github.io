@@ -15,6 +15,8 @@ import {
   describeMemberRoleLabel,
   fetchInviteDetails,
   fetchInvitePreview,
+  fetchMyTeamMemberships,
+  fetchTeamMembers,
   findMemberLineupRole,
   formatTeamLineupShareText,
   joinTeamByInvite,
@@ -814,6 +816,97 @@ describe('보안 패치 · 이중 운영진 · 360px 모바일 레이아웃 회�
     expect(applyModal).toContain('flex-col gap-2 rounded-xl border border-line/80 bg-card-2/70 px-3 py-2.5 sm:flex-row sm:items-center');
     expect(joinModal).toContain('flex min-h-[54px] min-w-0 items-center');
     expect(myTeamsModal).toContain('relative flex min-w-0 flex-col items-center');
+  });
+});
+
+describe('push_subscription 원문 조회 폴백 제거 — 보안 RPC 전용 (2026-12-30)', () => {
+  const rpcMemberRow = {
+    id: 'm1',
+    team_id: 'club-wolves',
+    team_name: 'WOLVES',
+    user_id: MOCK_SESSION.userId,
+    player_id: 'p1',
+    player_name: '원영식',
+    back_number: '17',
+    has_push: true,
+    joined_at: '2026-12-30T00:00:00Z'
+  };
+
+  it('fetchMyTeamMemberships — list_my_team_memberships RPC 1회 호출 · has_push → hasPush', async () => {
+    const calls: Array<{ url: string; method: string }> = [];
+    const mockFetch = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      calls.push({ url: String(input), method: init?.method ?? 'GET' });
+      return new Response(JSON.stringify([rpcMemberRow]), { status: 200 });
+    });
+    const list = await fetchMyTeamMemberships(MOCK_SESSION, {
+      baseUrl: 'https://demo.supabase.co',
+      anonKey: 'anon-key',
+      fetchImpl: mockFetch as unknown as typeof fetch
+    });
+    expect(calls).toHaveLength(1);
+    expect(calls[0].url).toContain('/rest/v1/rpc/list_my_team_memberships');
+    expect(calls[0].method).toBe('POST');
+    expect(list).toHaveLength(1);
+    expect(list[0]).toMatchObject({ id: 'm1', teamId: 'club-wolves', playerName: '원영식', hasPush: true });
+    // has_push 가 없으면 원문 push_subscription 객체가 와도 hasPush 로 읽지 않는다
+    const rawOnly = await fetchMyTeamMemberships(MOCK_SESSION, {
+      baseUrl: 'https://demo.supabase.co',
+      anonKey: 'anon-key',
+      fetchImpl: vi.fn(async () =>
+        new Response(
+          JSON.stringify([{ ...rpcMemberRow, has_push: undefined, push_subscription: { endpoint: 'https://x' } }]),
+          { status: 200 }
+        )
+      ) as unknown as typeof fetch
+    });
+    expect(rawOnly[0].hasPush).toBe(false);
+  });
+
+  it('fetchMyTeamMemberships · fetchTeamMembers — RPC 실패(404 포함) 시 team_members 직접 조회 폴백 0 · 빈 배열', async () => {
+    for (const status of [404, 500]) {
+      const calls: string[] = [];
+      const mockFetch = vi.fn(async (input: RequestInfo | URL) => {
+        calls.push(String(input));
+        return new Response('{}', { status });
+      });
+      const opts = {
+        baseUrl: 'https://demo.supabase.co',
+        anonKey: 'anon-key',
+        fetchImpl: mockFetch as unknown as typeof fetch
+      };
+      expect(await fetchMyTeamMemberships(MOCK_SESSION, opts)).toEqual([]);
+      expect(await fetchTeamMembers(MOCK_SESSION, 'club-wolves', opts)).toEqual([]);
+      expect(calls).toHaveLength(2); // 두 함수 × RPC 1회뿐
+      expect(calls.every((u) => u.includes('/rest/v1/rpc/'))).toBe(true);
+      expect(calls.some((u) => u.includes('/rest/v1/team_members?'))).toBe(false);
+    }
+  });
+
+  it('fetchTeamMembers — list_team_members RPC 에 p_team_id 전달 · 결과 정규화', async () => {
+    const bodies: unknown[] = [];
+    const mockFetch = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      expect(String(input)).toContain('/rest/v1/rpc/list_team_members');
+      bodies.push(JSON.parse(String(init?.body ?? '{}')));
+      return new Response(JSON.stringify([rpcMemberRow]), { status: 200 });
+    });
+    const list = await fetchTeamMembers(MOCK_SESSION, 'club-wolves', {
+      baseUrl: 'https://demo.supabase.co',
+      anonKey: 'anon-key',
+      fetchImpl: mockFetch as unknown as typeof fetch
+    });
+    expect(bodies).toEqual([{ p_team_id: 'club-wolves' }]);
+    expect(list[0].hasPush).toBe(true);
+  });
+
+  it('소스 가드 — teamLineup.ts 에 team_members 직접 select(...,push_subscription) 폴백 0', () => {
+    const tl = readFileSync('src/features/wonju/teamLineup.ts', 'utf8');
+    expect(tl).not.toContain('/rest/v1/team_members?select=');
+    expect(tl).not.toContain('back_number,push_subscription');
+    expect(tl).not.toContain('r.push_subscription');
+    // 전용 RPC 와 '쓰기'(구독 저장) RPC 는 그대로 유지
+    expect(tl).toContain('/rest/v1/rpc/list_my_team_memberships');
+    expect(tl).toContain('/rest/v1/rpc/list_team_members');
+    expect(tl).toContain('p_push_subscription: pushSubscription');
   });
 });
 

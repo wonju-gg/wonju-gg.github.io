@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowLeft, UserX } from 'lucide-react';
 import type { GeneratedShareCard } from '../shareCard';
 import { type BatterBaselines, type PitcherBaselines } from '../domain';
@@ -139,6 +139,17 @@ export default function ProfileView({
   const [localProfileTab, setLocalProfileTab] = useState<'summary' | 'scout' | 'records'>('summary');
   const profileTab = profileTabProp ?? localProfileTab;
   const setProfileTab = setProfileTabProp ?? setLocalProfileTab;
+  // 프로필 탭(요약·타구/스카우팅·시즌 기록) 전환 · 타자/투수 전환 · 다른 선수 진입 시
+  // 이전 화면의 스크롤 위치가 남지 않도록 맨 위로 부드럽게 리셋한다 (첫 진입은 그대로).
+  const profileScrollKeyRef = useRef(`${selectedPlayer?.id ?? ''}:${profileType}:${profileTab}`);
+  useEffect(() => {
+    const key = `${selectedPlayer?.id ?? ''}:${profileType}:${profileTab}`;
+    if (profileScrollKeyRef.current === key) return;
+    profileScrollKeyRef.current = key;
+    if (typeof window !== 'undefined' && typeof window.scrollTo === 'function') {
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+  }, [selectedPlayer?.id, profileType, profileTab]);
   const [wrappedRaw, setWrappedRaw] = useState<Wrapped2026RawData | null>(null);
   const [wrappedOpen, setWrappedOpen] = useState(false);
   const [gameMlForPrediction, setGameMlForPrediction] = useState<GameMlInsightsData | null>(null);

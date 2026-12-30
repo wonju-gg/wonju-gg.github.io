@@ -802,6 +802,18 @@ export function PlayerSearchSelect({
     return () => document.removeEventListener('mousedown', onOutside);
   }, []);
 
+  // 후보 드롭다운이 열려 있을 때 Esc 로 즉시 닫기 (1:1 비교 선수 A/B 후보 등)
+  useEffect(() => {
+    if (!open) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return;
+      e.preventDefault();
+      setOpen(false);
+    };
+    document.addEventListener('keydown', onKeyDown);
+    return () => document.removeEventListener('keydown', onKeyDown);
+  }, [open]);
+
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
     const pool = period && period !== 'ALL' ? players.filter(hasPeriodSeason) : players;

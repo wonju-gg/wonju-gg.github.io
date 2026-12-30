@@ -34,6 +34,7 @@ import {
   loadRecentTeams,
   removeRecentSearchItem,
   savePinnedTeam,
+  searchPlayers,
   saveRecentSearch,
   saveRecentTeam,
   type SearchChipItem
@@ -1090,23 +1091,12 @@ export function useWonjuPage() {
   };
 
 
-  // 글로벌 검색 결과 (미로드 연도 선수는 디렉터리의 소속팀 히스토리까지 매칭)
-  const searchResults = useMemo(() => {
-    const q = deferredSearchQuery.trim().toLowerCase();
-    if (!q) return [];
-    return allPlayers
-      .filter((p) => {
-        const latest = p.seasons[0];
-        return (
-          p.name.toLowerCase().includes(q) ||
-          p.id.toLowerCase().includes(q) ||
-          latest?.team?.toLowerCase().includes(q) ||
-          p.seasons.some((s: any) => s.team.toLowerCase().includes(q)) ||
-          (Array.isArray(p._teams) && p._teams.some((t: string) => String(t).toLowerCase().includes(q)))
-        );
-      })
-      .slice(0, 10);
-  }, [allPlayers, deferredSearchQuery]);
+  // 글로벌 검색 결과 — 선수명·ID 는 전체 기간, 팀명은 최신 시즌 소속팀만 매칭한다.
+  // (과거 소속팀 히스토리·_teams 로 타 팀 선수가 섞이지 않게 하고, 최신 시즌 이중등록 선수는 양쪽 팀 모두 매칭)
+  const searchResults = useMemo(
+    () => searchPlayers(allPlayers, deferredSearchQuery),
+    [allPlayers, deferredSearchQuery]
+  );
 
   // 3단계: 새 시즌 개막 초반 폴백은 제거(2027 즉시 노출 정책) —
   // 새 시즌 데이터가 1경기라도 들어오면 규정 충족자가 적어도 폴백/배너 없이 해당 시즌을 그대로 보여준다.

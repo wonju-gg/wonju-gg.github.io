@@ -8,6 +8,52 @@ export interface SearchChipItem {
   tag?: string;
 }
 
+export const PLAYER_SEARCH_LIMIT = 10;
+
+/**
+ * 헤더 글로벌 선수 검색 — 선수명·ID 는 전체 기간, 팀명은 '최신 시즌' 소속팀만 매칭한다.
+ *  · 과거 소속팀 히스토리(_teams·옛 시즌 team)로 타 팀 선수가 섞이던 문제 수정
+ *    (예: WOLVES 검색 시 예전에 WOLVES 였지만 지금은 다른 팀인 선수 제외).
+ *  · 같은 최신 시즌에 두 팀(북원+영서)으로 이중 등록된 선수는 두 팀 어느 쪽으로도 검색된다.
+ *  · 정렬 우선순위: 이름 완전일치 → 이름 앞부분 → 이름 포함 → ID 포함 → 최신 소속팀 포함(원래 순서 유지).
+ */
+export function searchPlayers(allPlayers: any[], query: string, limit: number = PLAYER_SEARCH_LIMIT): any[] {
+  const q = String(query ?? '').trim().toLowerCase();
+  if (!q || !Array.isArray(allPlayers)) return [];
+  const max = Number.isFinite(limit) && limit > 0 ? Math.floor(limit) : PLAYER_SEARCH_LIMIT;
+
+  const matched: Array<{ player: any; rank: number; order: number }> = [];
+  allPlayers.forEach((p, order) => {
+    if (!p) return;
+    const name = String(p.name ?? '').toLowerCase();
+    const id = String(p.id ?? '').toLowerCase();
+    const nameHit = name.includes(q);
+    const idHit = id.includes(q);
+
+    let teamHit = false;
+    if (!nameHit && !idHit) {
+      const seasons: any[] = Array.isArray(p.seasons) ? p.seasons : [];
+      let latestYear = -Infinity;
+      for (const s of seasons) {
+        const y = Number(s?.year);
+        if (Number.isFinite(y) && y > latestYear) latestYear = y;
+      }
+      teamHit = seasons.some(
+        (s) =>
+          Number(s?.year) === latestYear &&
+          String(s?.team ?? '').toLowerCase().includes(q)
+      );
+    }
+    if (!nameHit && !idHit && !teamHit) return;
+
+    const rank = name === q ? 0 : name.startsWith(q) ? 1 : nameHit ? 2 : idHit ? 3 : 4;
+    matched.push({ player: p, rank, order });
+  });
+
+  matched.sort((a, b) => a.rank - b.rank || a.order - b.order);
+  return matched.slice(0, max).map((m) => m.player);
+}
+
 const RECENT_KEY = 'wonju_gg_recent_searches_v1';
 const MY_TEAM_KEY = 'wonju_gg_my_team_v1';
 const RECENT_TEAMS_KEY = 'wonju_gg_recent_teams_v1';

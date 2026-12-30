@@ -26,6 +26,10 @@ const NAV_TABS: { id: AppView; label: string; shortLabel: string; icon: typeof B
 const HITS_BADGE_URL =
   'https://hits.sh/wonju-gg.github.io.svg?view=today-total&style=flat&label=TODAY%2FALL&color=2E4668&labelColor=121A2B';
 const HITS_DASHBOARD_URL = 'https://hits.sh/wonju-gg.github.io/';
+// 인기 칩 스트립 오른쪽 끝 페이드 폭(px) — 끝 여백 스페이서(w-7 = 28px)와 같은 폭으로 맞춰
+// 끝까지 스크롤하면 마지막 칩이 온전히 보이게 한다.
+const FEATURED_CHIPS_EDGE_FADE_PX = 28;
+const FEATURED_CHIPS_MASK = `linear-gradient(to right, #000 0, #000 calc(100% - ${FEATURED_CHIPS_EDGE_FADE_PX}px), transparent 100%)`;
 
 export function DailyHitsBadge({ className = 'inline-flex' }: { className?: string } = {}) {
   const [hidden, setHidden] = useState(false);
@@ -592,6 +596,9 @@ export function AppHeader({
             <div
               data-testid="featured-search-chips"
               aria-label="인기 검색어"
+              // 360px 모바일에서 마지막 칩이 반쯤 잘려 보이지 않게: 오른쪽 끝 28px 페이드 + 끝 여백 스페이서.
+              // (스페이서 28px 와 페이드 28px 를 맞춰 끝까지 스크롤하면 마지막 칩은 온전히 보인다)
+              style={{ maskImage: FEATURED_CHIPS_MASK, WebkitMaskImage: FEATURED_CHIPS_MASK }}
               className="mt-1.5 sm:mt-2 pl-0 sm:pl-[56px] xl:justify-center xl:pl-0 flex items-center gap-1.5 min-h-[36px] overflow-x-auto no-scrollbar whitespace-nowrap"
             >
               <span className="inline-flex items-center gap-1 shrink-0 text-[11px] font-bold text-gold whitespace-nowrap">
@@ -609,6 +616,7 @@ export function AppHeader({
                   {item.tag && <span className="text-[10px] font-mono text-ink-3">{item.tag}</span>}
                 </button>
               ))}
+              <span aria-hidden="true" data-testid="featured-search-chips-end" className="shrink-0 w-7 h-1" />
             </div>
           )}
         </div>

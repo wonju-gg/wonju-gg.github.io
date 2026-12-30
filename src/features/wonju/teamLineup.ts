@@ -431,10 +431,9 @@ function normalizeMemberRow(raw: unknown): TeamMemberRecord | null {
   if (!id || !teamId || !playerName) return null;
   const pid = String(r.player_id ?? r.playerId ?? '').trim();
   const back = String(r.back_number ?? r.backNumber ?? '').trim();
-  const hasPush =
-    typeof r.has_push === 'boolean'
-      ? r.has_push
-      : Boolean(r.push_subscription && typeof r.push_subscription === 'object');
+  // 보안 RPC(list_my_team_memberships·list_team_members·join_team_by_invite 등)는
+  // push_subscription 원문 대신 has_push boolean 만 내려준다.
+  const hasPush = r.has_push === true;
   return {
     id,
     teamId,
@@ -649,7 +648,7 @@ export async function updateMyMemberPush(
   }
 }
 
-/** 내 등록 팀원 목록 조회 (보안 RPC 우선 — push_subscription 원문 미노출, 미배포 환경 404 폴백) */
+/** 내 등록 팀원 목록 조회 — 보안 RPC(list_my_team_memberships) 전용 · push_subscription 원문 미수신 */
 export async function fetchMyTeamMemberships(
   session: KakaoSession,
   options: TeamLineupApiOptions = {}
@@ -664,22 +663,8 @@ export async function fetchMyTeamMemberships(
       headers: authHeaders(anon, session.accessToken),
       body: '{}'
     });
-    if (rpcRes.ok) {
-      const data = await rpcRes.json().catch(() => null);
-      if (Array.isArray(data)) {
-        return data.map(normalizeMemberRow).filter((x): x is TeamMemberRecord => Boolean(x));
-      }
-    }
-    if (rpcRes.status !== 404) return [];
-    const url = `${base}/rest/v1/team_members?select=id,team_id,team_name,user_id,player_id,player_name,back_number,push_subscription,joined_at&user_id=eq.${encodeURIComponent(
-      session.userId
-    )}&order=joined_at.desc`;
-    const res = await fetchImpl(url, {
-      method: 'GET',
-      headers: authHeaders(anon, session.accessToken)
-    });
-    if (!res.ok) return [];
-    const data = await res.json().catch(() => null);
+    if (!rpcRes.ok) return [];
+    const data = await rpcRes.json().catch(() => null);
     if (!Array.isArray(data)) return [];
     return data.map(normalizeMemberRow).filter((x): x is TeamMemberRecord => Boolean(x));
   } catch {
@@ -687,7 +672,7 @@ export async function fetchMyTeamMemberships(
   }
 }
 
-/** 운영진용 — 우리 팀 등록 팀원 전체 조회 (보안 RPC 우선 — push_subscription 원문 미노출, 미배포 404 폴백) */
+/** 운영진용 — 우리 팀 등록 팀원 전체 조회 — 보안 RPC(list_team_members) 전용 · push_subscription 원문 미수신 */
 export async function fetchTeamMembers(
   session: KakaoSession,
   teamId: string,
@@ -703,22 +688,8 @@ export async function fetchTeamMembers(
       headers: authHeaders(anon, session.accessToken),
       body: JSON.stringify({ p_team_id: teamId })
     });
-    if (rpcRes.ok) {
-      const data = await rpcRes.json().catch(() => null);
-      if (Array.isArray(data)) {
-        return data.map(normalizeMemberRow).filter((x): x is TeamMemberRecord => Boolean(x));
-      }
-    }
-    if (rpcRes.status !== 404) return [];
-    const url = `${base}/rest/v1/team_members?select=id,team_id,team_name,user_id,player_id,player_name,back_number,push_subscription,joined_at&team_id=eq.${encodeURIComponent(
-      teamId
-    )}&order=joined_at.asc`;
-    const res = await fetchImpl(url, {
-      method: 'GET',
-      headers: authHeaders(anon, session.accessToken)
-    });
-    if (!res.ok) return [];
-    const data = await res.json().catch(() => null);
+    if (!rpcRes.ok) return [];
+    const data = await rpcRes.json().catch(() => null);
     if (!Array.isArray(data)) return [];
     return data.map(normalizeMemberRow).filter((x): x is TeamMemberRecord => Boolean(x));
   } catch {

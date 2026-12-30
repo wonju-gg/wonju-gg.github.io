@@ -284,7 +284,7 @@ export function CustomSelectSheet({
               role="listbox"
               aria-label={sheetHeading}
               aria-activedescendant={options.length > 0 ? optionId(activeIndex) : undefined}
-              className="overflow-y-auto overscroll-contain px-2 py-2 space-y-1"
+              className="overflow-y-auto overscroll-contain px-2 pt-2 pb-[calc(6rem+env(safe-area-inset-bottom,0px))] space-y-1"
             >
               {options.length === 0 ? (
                 <p className="px-4 py-6 text-center text-sm text-slate-400">

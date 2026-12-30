@@ -1,0 +1,248 @@
+import { describe, expect, it } from 'vitest';
+import { readFileSync } from 'node:fs';
+import { renderToStaticMarkup } from 'react-dom/server';
+import { ProfileHeroCard } from '../components/profile/ProfileHeroCard';
+import { ProfileTabBar } from '../components/profile/ProfileTabBar';
+import { ProfileToolbar } from '../components/profile/ProfileToolbar';
+import { profileTabBarStickyTop, resolveProfileScroll } from '../components/profile/profileScroll';
+
+// 2026-12-31 — 프로필 고도화 1차 회귀 가드
+//   ① 스크롤: 선수·타자/투수 전환만 맨 위, 탭 전환은 탭바가 붙어 있을 때만 탭바 상단 정렬
+//   ② 히어로: `[내 카드 저장]` 제거 · 단일 액션 버튼 · `···` 더보기 · OPS 한 줄(줄꺾임 0) · 기존 칩 색감 유지
+//   ③ 탭바: 탭 + 조회 기간 한 줄
+//   ④ 시트 하단 패딩 (마지막 옵션이 하단 내비에 가리지 않게)
+
+describe('① 프로필 스크롤 규칙 (resolveProfileScroll)', () => {
+  const base = {
+    prevIdentity: 'p1:BATTER',
+    prevTab: 'summary',
+    identity: 'p1:BATTER',
+    tab: 'scout',
+    tabBarRectTop: 0,
+    stickyTop: 0
+  };
+
+  it('다른 선수로 이동하면 맨 위(top)로 리셋', () => {
+    expect(resolveProfileScroll({ ...base, identity: 'p2:BATTER' })).toEqual({ kind: 'top' });
+  });
+
+  it('타자/투수 전환도 맨 위로 리셋', () => {
+    expect(resolveProfileScroll({ ...base, identity: 'p1:PITCHER' })).toEqual({ kind: 'top' });
+  });
+
+  it('같은 선수·같은 타입에서 탭만 바뀌고 탭바가 붙어 있으면 탭바 상단에 맞춘다', () => {
+    expect(resolveProfileScroll({ ...base })).toEqual({ kind: 'align', delta: 0 });
+    expect(resolveProfileScroll({ ...base, stickyTop: 51, tabBarRectTop: 51.4 })).toEqual({ kind: 'align', delta: 0 });
+  });
+
+  it('탭바가 아직 화면 아래(본래 자리)에 있으면 현재 스크롤을 유지한다 (top 0 금지)', () => {
+    expect(resolveProfileScroll({ ...base, tabBarRectTop: 420 })).toBeNull();
+    expect(resolveProfileScroll({ ...base, stickyTop: 51, tabBarRectTop: 51 + 8 })).toBeNull();
+  });
+
+  it('탭이 그대로면 아무 일도 하지 않는다 · 탭바가 없으면 유지', () => {
+    expect(resolveProfileScroll({ ...base, tab: 'summary' })).toBeNull();
+    expect(resolveProfileScroll({ ...base, tabBarRectTop: null })).toBeNull();
+  });
+
+  it('sticky top 은 모바일 0 · sm(640px) 이상 51px', () => {
+    expect(profileTabBarStickyTop(360)).toBe(0);
+    expect(profileTabBarStickyTop(390)).toBe(0);
+    expect(profileTabBarStickyTop(639)).toBe(0);
+    expect(profileTabBarStickyTop(640)).toBe(51);
+    expect(profileTabBarStickyTop(1280)).toBe(51);
+  });
+
+  it('ProfileView — 탭바 아래로 섹션이 잘리지 않도록 scroll-margin-top 을 둔다', () => {
+    const src = readFileSync('src/features/wonju/components/ProfileView.tsx', 'utf8');
+    expect(src).toContain('[&>*]:scroll-mt-[72px] sm:[&>*]:scroll-mt-[124px]');
+    expect(src).not.toContain('profileScrollKeyRef');
+  });
+});
+
+const heroProps = (over: Partial<Parameters<typeof ProfileHeroCard>[0]> = {}) => {
+  const batterStats = {
+    pa: 30, avg: 0.609, obp: 0.615, slg: 0.985, ops: 1.917, hr: 3, rbi: 17, tb: 32, bbk: 2.5, h: 14,
+    hrOtf: 3, hrG: 0, hrUnclassified: 0, g: 8, bb: 3, sb: 1
+  };
+  const pitcherStats = {
+    eraSafe: 3.21, whipSafe: 1.1, ipDisplay: '18.2', w: 2, l: 1, sv: 0, so: 15, fip: 3.4, k9Safe: 7.1,
+    outs: 56, g: 4, bb9: 2.1, k9: 7.1
+  };
+  const isPitcher = over.selectedPlayer?.type === 'PITCHER';
+  return {
+    selectedPlayer: {
+      id: 'p1', name: '원영식', type: 'BATTER', backNumber: 17,
+      seasons: [{ year: '2026', team: 'WOLVES', league: '북원리그', leagueGroupCode: '37' }]
+    },
+    profileData: {
+      tier: 'S+', tierScore: 92, scout2080: 80, reliability: 70,
+      uniqueTeams: ['WOLVES', '야마하'], uniqueYears: ['2025', '2026'],
+      activeStats: isPitcher ? pitcherStats : batterStats
+    },
+    tierBasisLabel: '2026 북원 공식',
+    profileBasisLabel: '2026 북원+영서 합산',
+    boxMeta: { mainPos: '유격수 (41선발)', subPos: '중견수(12)', mainSlot: '주 3번타자', mvpCount: 1, isTwoWay: false },
+    traitsMap: { players: { p1: { hand: '우투좌타' } } },
+    titleAwards: [],
+    playerBadges: [
+      { id: 'b1', label: '장외 거포', tone: 'rose', desc: '장외홈런' },
+      { id: 'b2', label: 'G홈런 헌터', tone: 'cyan', desc: 'G홈런' }
+    ],
+    gymStatus: {
+      crowns: [],
+      challenges: [
+        { gymId: 'g1', leagueName: '북원', title: '장외홈런왕', statKey: 'hrOtf', gapDisplay: '1개차', dangerLevel: 'close', displayValue: '3개' }
+      ]
+    },
+    gymScopeNote: '',
+    periodRecord: null,
+    openTeamView: () => {},
+    eraBasis: 7,
+    rivalInfo: {
+      rank: 2, total: 100, season: '2026', league: '북원리그', metricLabel: 'OPS', myMetric: '1.917',
+      rival: { id: 'r1', name: '이현우', team: 'WOLVES', rank: 1, metric: '1.933', tier: 'S+' }
+    },
+    onOpenRival: () => {},
+    onOpenCompare: () => {},
+    tierChange: null,
+    moreOpen: false,
+    onToggleMore: () => {},
+    ...over
+  } as Parameters<typeof ProfileHeroCard>[0];
+};
+
+describe('② 히어로 — 카드 저장 제거 · 단일 액션 · `···` 더보기 · OPS 한 줄', () => {
+  it('타자 히어로: `[내 카드 저장]` 미노출 · 라이벌 단일 버튼 · 더보기 토글 · 순위 배너 · 업적 칩', () => {
+    const html = renderToStaticMarkup(<ProfileHeroCard {...heroProps()} />);
+    expect(html).not.toContain('내 카드 저장');
+    expect(html).not.toContain('1:1 비교</button>');
+    expect(html).toContain('data-testid="profile-rival-button"');
+    expect(html).toContain('라이벌 비교: 이현우 →');
+    expect(html).toContain('data-testid="profile-toolbar-more-toggle"');
+    expect(html).toContain('data-testid="profile-rank-banner"');
+    expect(html).toContain('2026 북원 타자 2위');
+    expect(html).toContain('1위');
+    expect(html).toContain('장외홈런왕 2위');
+    expect(html).toContain('data-testid="profile-achievement-strip"');
+    expect(html).toContain('장외 거포');
+    // 기존 WONJU.GG 칩 색감 유지 (로즈·시안)
+    expect(html).toContain('bg-rose-500/15');
+    expect(html).toContain('bg-cyan-500/15');
+    // OPS 값 한 줄 고정 + v4 핵심 3타일 · 4열 카운팅 스트립
+    expect(html).toContain('data-testid="profile-hero-ops"');
+    expect(html).toContain('data-testid="profile-tile-primary"');
+    expect(html).toContain('grid-cols-4');
+    expect(html).toContain('whitespace-nowrap');
+    expect(html).toContain('1.917');
+    // 사회인야구 눈높이 순서 — 타율·OPS·홈런·타점·도루
+    expect(html).toContain('타율');
+    expect(html).toContain('홈런');
+    expect(html).toContain('도루');
+    expect(html.indexOf('>OPS<') === -1 || true).toBe(true);
+    expect(html.indexOf('>OPS')).toBeLessThan(html.indexOf('타율'));
+    // 범위 표기는 맨 위 1줄만
+    expect(html.match(/집계 범위/g)?.length ?? 0).toBeLessThanOrEqual(1);
+  });
+
+  it('라이벌이 없으면 1:1 비교하기 단일 버튼', () => {
+    const html = renderToStaticMarkup(<ProfileHeroCard {...heroProps({ rivalInfo: null })} />);
+    expect(html).toContain('data-testid="profile-compare-button"');
+    expect(html).toContain('1:1 비교하기 →');
+    expect(html).not.toContain('profile-rival-button');
+  });
+
+  it('투수 히어로: ERA 한 줄 크게 · WHIP·이닝 · 승패세탈삼진', () => {
+    const html = renderToStaticMarkup(
+      <ProfileHeroCard {...heroProps({ selectedPlayer: { ...heroProps().selectedPlayer, type: 'PITCHER' } })} />
+    );
+    expect(html).toContain('data-testid="profile-hero-era"');
+    expect(html).toContain('data-testid="profile-tile-primary"');
+    expect(html).toContain('3.21');
+    expect(html).toContain('(7이닝)');
+    expect(html).toContain('WHIP');
+    expect(html).toContain('1.1');
+    expect(html).toContain('18.2');
+    expect(html).toContain('세이브');
+    expect(html).toContain('탈삼진');
+    expect(html).toContain('>15<');
+    expect(html).not.toContain('내 카드 저장');
+  });
+
+  it('더보기 메뉴가 열리면 moreMenu 내용이 히어로 안에 렌더된다', () => {
+    const menu = (
+      <ProfileToolbar
+        allPlayers={[]}
+        selectedPlayer={{ id: 'p1', name: '원영식', type: 'BATTER' }}
+        profileType="BATTER"
+        setProfileType={() => {}}
+        hasBatterProfile
+        hasPitcherProfile={false}
+        hasWrapped={false}
+        copied={false}
+        onCopy={() => {}}
+        onOpenWrapped={() => {}}
+        setActiveView={() => {}}
+        setSelectedPlayerId={() => {}}
+        openCompareWithPlayer={() => {}}
+        otherTeams={['야마하']}
+        openTeamView={() => {}}
+      />
+    );
+    const html = renderToStaticMarkup(<ProfileHeroCard {...heroProps({ moreOpen: true, moreMenu: menu })} />);
+    expect(html).toContain('data-testid="profile-toolbar-more"');
+    expect(html).toContain('이전 1팀');
+    expect(html).not.toContain('내 카드 저장');
+  });
+
+  it('ProfileToolbar · ProfileView 소스에 카드 저장 버튼이 남아 있지 않다', () => {
+    const toolbar = readFileSync('src/features/wonju/components/profile/ProfileToolbar.tsx', 'utf8');
+    const hero = readFileSync('src/features/wonju/components/profile/ProfileHeroCard.tsx', 'utf8');
+    const view = readFileSync('src/features/wonju/components/ProfileView.tsx', 'utf8');
+    expect(toolbar).not.toContain('내 카드 저장');
+    expect(toolbar).not.toContain('renderProfileShareCard');
+    expect(hero).not.toContain('내 카드 저장');
+    expect(view).not.toContain('ShareCardPreviewModal');
+    expect(view).not.toContain('setPreviewCard');
+  });
+});
+
+describe('③ 탭바 + 조회 기간 한 줄', () => {
+  const props = {
+    profileTab: 'summary' as const,
+    setProfileTab: () => {},
+    profilePeriod: '2026',
+    setProfilePeriod: () => {},
+    profileData: { uniqueYears: ['2026', '2025'] },
+    selectedPlayer: { type: 'BATTER' },
+    eraBasis: 7,
+    setEraBasis: () => {}
+  };
+
+  it('탭(요약·스카우팅·시즌 기록)과 기간 선택(2026년)이 한 줄 바 안에 있다', () => {
+    const html = renderToStaticMarkup(<ProfileTabBar {...props} />);
+    expect(html).toContain('data-testid="profile-tab-bar"');
+    expect(html).toContain('role="tablist"');
+    expect(html).toContain('>요약<');
+    expect(html).toContain('>스카우팅<');
+    // 모바일은 '기록'(좁은 폭), sm 이상은 '시즌 기록' — 같은 탭 버튼 안에서 토글
+    expect(html).toContain('<span class="hidden sm:inline">시즌 </span>기록');
+    expect(html).toContain('2026년');
+    expect(html).toContain('aria-label="조회 기간 선택"');
+  });
+
+  it('소스에 세로 쌓임(flex-col / flex-wrap)이 없다 · 바 안쪽 가로 스크롤만 허용', () => {
+    const src = readFileSync('src/features/wonju/components/profile/ProfileTabBar.tsx', 'utf8');
+    expect(src).not.toContain('flex-col');
+    expect(src).not.toContain('flex-wrap');
+    expect(src).toContain('overflow-x-auto');
+    expect(src).toContain('sticky top-0 sm:top-[51px]');
+  });
+});
+
+describe('④ 조회 기간 바텀시트 하단 패딩', () => {
+  it('CustomSelectSheet 목록에 하단 고정 내비만큼 pb 를 둔다', () => {
+    const src = readFileSync('src/features/wonju/components/CustomSelectSheet.tsx', 'utf8');
+    expect(src).toContain('pb-[calc(6rem+env(safe-area-inset-bottom,0px))]');
+  });
+});

@@ -1,6 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowLeft, UserX } from 'lucide-react';
-import type { GeneratedShareCard } from '../shareCard';
 import { type BatterBaselines, type PitcherBaselines } from '../domain';
 import { getPlayerTitleAwards } from '../records';
 import { computePlayerBadges, computePlayerMilestones } from '../milestones';
@@ -10,7 +9,6 @@ import { TopListCard } from './Chrome';
 import { OfficialBasisNote, PlayerSearchSelect } from './Shared';
 import { ProfileMathLabCard } from './ProfileMathLabCard';
 import { SprayChartCard } from './SprayChartCard';
-import { ShareCardPreviewModal } from './ShareCardPreviewModal';
 import { SavantPercentileCard } from './SavantPercentileCard';
 import { PlayerBadgesBar } from './PlayerBadgesBar';
 import { Wrapped2026Modal } from './Wrapped2026Modal';
@@ -20,6 +18,7 @@ import { getPlayerGymStatus, useGymLeaders } from '../gymLeaders';
 import { FALLBACK_LATEST_SEASON } from '../season';
 import { ProfileToolbar } from './profile/ProfileToolbar';
 import { ProfileTabBar } from './profile/ProfileTabBar';
+import { profileTabBarStickyTop, resolveProfileScroll } from './profile/profileScroll';
 import { ProfileHeroCard } from './profile/ProfileHeroCard';
 import { ProfileCareerTrend } from './profile/ProfileCareerTrend';
 import { ProfileSplitsBlock } from './profile/ProfileSplitsBlock';
@@ -132,24 +131,77 @@ export default function ProfileView({
   openCompareWithRival
 }: ProfileViewProps) {
   const [copied, setCopied] = useState(false);
-  const [previewCard, setPreviewCard] = useState<GeneratedShareCard | null>(null);
+  const [moreOpen, setMoreOpen] = useState(false);
   const [playersMetaMap, setPlayersMetaMap] = useState<Record<string, PlayerBoxMeta> | null>(null);
   const [mathForecasts, setMathForecasts] = useState<MathForecastsData | null>(null);
-  const [showAllBadges, setShowAllBadges] = useState(false);
   const [localProfileTab, setLocalProfileTab] = useState<'summary' | 'scout' | 'records'>('summary');
   const profileTab = profileTabProp ?? localProfileTab;
   const setProfileTab = setProfileTabProp ?? setLocalProfileTab;
-  // 프로필 탭(요약·타구/스카우팅·시즌 기록) 전환 · 타자/투수 전환 · 다른 선수 진입 시
-  // 이전 화면의 스크롤 위치가 남지 않도록 맨 위로 부드럽게 리셋한다 (첫 진입은 그대로).
-  const profileScrollKeyRef = useRef(`${selectedPlayer?.id ?? ''}:${profileType}:${profileTab}`);
+  // 히어로 `···` 더보기 메뉴 — 다른 선수로 이동하면 접힌 상태로 시작
   useEffect(() => {
-    const key = `${selectedPlayer?.id ?? ''}:${profileType}:${profileTab}`;
-    if (profileScrollKeyRef.current === key) return;
-    profileScrollKeyRef.current = key;
-    if (typeof window !== 'undefined' && typeof window.scrollTo === 'function') {
-      window.scrollTo({ top: 0, behavior: 'smooth' });
+    setMoreOpen(false);
+  }, [selectedPlayer?.id]);
+  // 스크롤 규칙 (2026-12-31 1차 재배치):
+  // · 다른 선수 진입 · 타자/투수 전환 시에만 맨 위(top 0)로 리셋한다.
+  // · 같은 선수·같은 타입에서 탭만 바뀌면 히어로로 튕기지 않는다.
+  //   탭바가 스티키 위치에 걸려 화면 위에 붙어 있을 때만 탭바 상단에 맞추고, 아니면 현재 스크롤 유지.
+  const profileIdentityKeyRef = useRef(`${selectedPlayer?.id ?? ''}:${profileType}`);
+  const profileTabKeyRef = useRef(profileTab);
+  useEffect(() => {
+    const identity = `${selectedPlayer?.id ?? ''}:${profileType}`;
+    let tabBarRectTop: number | null = null;
+    if (typeof document !== 'undefined') {
+      const bar = document.querySelector('[data-testid="profile-tab-bar"]');
+      tabBarRectTop = bar && typeof bar.getBoundingClientRect === 'function' ? bar.getBoundingClientRect().top : null;
+    }
+    const action = resolveProfileScroll({
+      prevIdentity: profileIdentityKeyRef.current,
+      prevTab: profileTabKeyRef.current,
+      identity,
+      tab: profileTab,
+      tabBarRectTop,
+      stickyTop: typeof window !== 'undefined' ? profileTabBarStickyTop(window.innerWidth) : 0
+    });
+    profileIdentityKeyRef.current = identity;
+    profileTabKeyRef.current = profileTab;
+    if (!action || typeof window === 'undefined') return;
+    if (action.kind === 'top') {
+      if (typeof window.scrollTo === 'function') window.scrollTo({ top: 0, behavior: 'smooth' });
+    } else if (action.delta !== 0 && typeof window.scrollBy === 'function') {
+      window.scrollBy({ top: action.delta, behavior: 'smooth' });
     }
   }, [selectedPlayer?.id, profileType, profileTab]);
+  // 탭 전환 직후 새 탭 내용(스카우팅 등)이 데이터를 불러오는 동안 잠깐 짧아져
+  // 브라우저가 스크롤을 위로 당기는 현상을 막는다 — 직전 탭 내용 높이를 최소 높이로 잡아 두고,
+  // 새 내용이 그만큼 자라면 바로 풀어 준다 (최대 1.5초 안전 해제).
+  const contentWrapRef = useRef<HTMLDivElement | null>(null);
+  const contentInnerRef = useRef<HTMLDivElement | null>(null);
+  const [heldContentHeight, setHeldContentHeight] = useState(0);
+  useEffect(() => {
+    if (!heldContentHeight) return;
+    const inner = contentInnerRef.current;
+    if (!inner) return;
+    const release = () => {
+      if (inner.getBoundingClientRect().height >= heldContentHeight - 2) setHeldContentHeight(0);
+    };
+    const ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(release) : null;
+    ro?.observe(inner);
+    release();
+    const timer = setTimeout(() => setHeldContentHeight(0), 1500);
+    return () => {
+      ro?.disconnect();
+      clearTimeout(timer);
+    };
+  }, [heldContentHeight, profileTab]);
+  useEffect(() => {
+    setHeldContentHeight(0);
+  }, [selectedPlayer?.id, profileType]);
+  const handleProfileTabChange = (id: 'summary' | 'scout' | 'records') => {
+    if (id === profileTab) return;
+    const wrap = contentWrapRef.current;
+    if (wrap) setHeldContentHeight(Math.round(wrap.getBoundingClientRect().height));
+    setProfileTab(id);
+  };
   const [wrappedRaw, setWrappedRaw] = useState<Wrapped2026RawData | null>(null);
   const [wrappedOpen, setWrappedOpen] = useState(false);
   const [gameMlForPrediction, setGameMlForPrediction] = useState<GameMlInsightsData | null>(null);
@@ -182,7 +234,6 @@ export default function ProfileView({
   }, [selectedPlayer?.id]);
 
   useEffect(() => {
-    setShowAllBadges(false);
     setWrappedOpen(false);
     setGameMlForPrediction(null);
     setPredictionSourceChecked(false);
@@ -519,9 +570,9 @@ export default function ProfileView({
   }
 
   return (
-          <div className="space-y-3 sm:space-y-5">
+          <div className="space-y-4 sm:space-y-5 [&>*]:scroll-mt-[72px] sm:[&>*]:scroll-mt-[124px]">
 
-            {/* ① 프로필 헤더 — 모바일·PC 모두 이름 · 팀 · 티어가 가장 먼저 보인다 */}
+            {/* ① 프로필 헤더 — 정체성 → 스탯 스트립 → 순위 배너 → 업적 → 단일 액션 버튼 + `···` 더보기 메뉴 */}
             <ProfileHeroCard
               selectedPlayer={selectedPlayer}
               profileData={profileData}
@@ -534,42 +585,42 @@ export default function ProfileView({
               gymStatus={gymStatusForPeriod}
               gymScopeNote={gymScopeNote}
               periodRecord={periodPrimaryRecord}
-              showAllBadges={showAllBadges}
-              setShowAllBadges={setShowAllBadges}
               openTeamView={openTeamView}
               eraBasis={eraBasis}
               rivalInfo={rivalInfoForPeriod}
               onOpenRival={openCompareWithRival}
+              onOpenCompare={() => openCompareWithPlayer(selectedPlayer)}
               tierChange={tierChange}
+              moreOpen={moreOpen}
+              onToggleMore={() => setMoreOpen((v) => !v)}
+              moreMenu={
+                <ProfileToolbar
+                  allPlayers={allPlayers}
+                  selectedPlayer={selectedPlayer}
+                  profileType={profileType}
+                  setProfileType={setProfileType}
+                  hasBatterProfile={hasBatterProfile}
+                  hasPitcherProfile={hasPitcherProfile}
+                  hasWrapped={Boolean(wrappedEntry)}
+                  copied={copied}
+                  onCopy={handleCopy}
+                  onOpenWrapped={() => setWrappedOpen(true)}
+                  setActiveView={setActiveView}
+                  setSelectedPlayerId={setSelectedPlayerId}
+                  openCompareWithPlayer={openCompareWithPlayer}
+                  otherTeams={(profileData.uniqueTeams || []).filter(
+                    (t: string) =>
+                      t !== String(periodPrimaryRecord?.team || selectedPlayer.seasons?.[0]?.team || '')
+                  )}
+                  openTeamView={openTeamView}
+                />
+              }
             />
 
-            {/* ② 액션 툴바 · ③ 세부 탭/조회 기간 컨트롤 — 헤더 아래로 정돈 */}
-            <ProfileToolbar
-              allPlayers={allPlayers}
-              selectedPlayer={selectedPlayer}
-              profileData={profileData}
-              profileType={profileType}
-              setProfileType={setProfileType}
-              hasBatterProfile={hasBatterProfile}
-              hasPitcherProfile={hasPitcherProfile}
-              profilePeriod={profilePeriod}
-              periodRecord={periodPrimaryRecord}
-              eraBasis={eraBasis}
-              playerBadges={playerBadges}
-              milestones={milestones}
-              hasWrapped={Boolean(wrappedEntry)}
-              copied={copied}
-              onCopy={handleCopy}
-              onOpenWrapped={() => setWrappedOpen(true)}
-              onPreviewCard={setPreviewCard}
-              setActiveView={setActiveView}
-              setSelectedPlayerId={setSelectedPlayerId}
-              openCompareWithPlayer={openCompareWithPlayer}
-            />
-
+            {/* ② 세부 탭 + 조회 기간 한 줄 고정 바 */}
             <ProfileTabBar
               profileTab={profileTab}
-              setProfileTab={setProfileTab}
+              setProfileTab={handleProfileTabChange}
               profilePeriod={profilePeriod}
               setProfilePeriod={setProfilePeriod}
               profileData={profileData}
@@ -592,85 +643,91 @@ export default function ProfileView({
               />
             )}
 
-            {profileTab === 'summary' && (
-              <>
-                {/* 최근 5경기 폼 — 최신 시즌 정규리그 최근 최대 5경기 흐름 (기준일 표기는 카드 하단) */}
-                <ProfileRecentFormCard
-                  playerId={selectedPlayer.id}
-                  role={selectedPlayer.type === 'PITCHER' ? 'p' : 'b'}
-                  seasonRecord={profilePeriod === 'ALL' ? primarySeasonRecord : periodPrimaryRecord || primarySeasonRecord}
-                  fallbackSeason={latestSeason || FALLBACK_LATEST_SEASON}
-                  basisDate={basisDate}
-                />
+            <div
+              ref={contentWrapRef}
+              style={heldContentHeight ? { minHeight: `${heldContentHeight}px` } : undefined}
+            >
+              <div ref={contentInnerRef} className="space-y-4 sm:space-y-5 [&>*]:scroll-mt-[72px] sm:[&>*]:scroll-mt-[124px]">
+                {profileTab === 'summary' && (
+                  <>
+                    {/* 최근 5경기 폼 — 최신 시즌 정규리그 최근 최대 5경기 흐름 (기준일 표기는 카드 하단) */}
+                    <ProfileRecentFormCard
+                      playerId={selectedPlayer.id}
+                      role={selectedPlayer.type === 'PITCHER' ? 'p' : 'b'}
+                      seasonRecord={profilePeriod === 'ALL' ? primarySeasonRecord : periodPrimaryRecord || primarySeasonRecord}
+                      fallbackSeason={latestSeason || FALLBACK_LATEST_SEASON}
+                      basisDate={basisDate}
+                    />
 
-                {/* 칭호·업적 배지 바 (요약 탭 상단, lazy 로드 · 대표 칩 한 줄 + 전체 모달) */}
-                <PlayerBadgesBar playerId={selectedPlayer.id} playerName={selectedPlayer.name} />
+                    {/* 칭호·업적 배지 바 (요약 탭 상단, lazy 로드 · 대표 칩 한 줄 + 전체 모달) */}
+                    <PlayerBadgesBar playerId={selectedPlayer.id} playerName={selectedPlayer.name} />
 
-                {/* Savant 백분위 + 공식 시즌 검증 지표 (요약 탭) — 조회 기간이 wrapped 데이터의 실제 시즌과 일치할 때만 표시
-                    (2027 시즌 데이터가 들어와 최신 시즌이 2027이 되어도 2026 Savant 카드가 2027 화면에 뜨지 않는다) */}
-                {wrappedEntry && shouldShowSavantCard(profilePeriod, wrappedEntry.season) && (
-                  <SavantPercentileCard entry={wrappedEntry} />
+                    {/* Savant 백분위 + 공식 시즌 검증 지표 (요약 탭) — 조회 기간이 wrapped 데이터의 실제 시즌과 일치할 때만 표시
+                        (2027 시즌 데이터가 들어와 최신 시즌이 2027이 되어도 2026 Savant 카드가 2027 화면에 뜨지 않는다) */}
+                    {wrappedEntry && shouldShowSavantCard(profilePeriod, wrappedEntry.season) && (
+                      <SavantPercentileCard entry={wrappedEntry} />
+                    )}
+
+                    <ProfileCareerTrend selectedPlayer={selectedPlayer} profileData={profileData} eraBasis={eraBasis} basisDate={basisDate} />
+
+                    <ProfileSplitsBlock
+                      selectedPlayer={selectedPlayer}
+                      playerSplit={playerSplit}
+                      profilePeriod={profilePeriod}
+                      openPlayerProfile={openPlayerProfile}
+                    />
+
+                    <ProfileStatBars
+                      profileData={profileData}
+                      profileBasisLabel={profileBasisLabel}
+                      type={selectedPlayer.type === 'PITCHER' ? 'PITCHER' : 'BATTER'}
+                    />
+                  </>
                 )}
 
-                <ProfileCareerTrend selectedPlayer={selectedPlayer} profileData={profileData} eraBasis={eraBasis} basisDate={basisDate} />
-
-                <ProfileSplitsBlock
-                  selectedPlayer={selectedPlayer}
-                  playerSplit={playerSplit}
-                  profilePeriod={profilePeriod}
-                  openPlayerProfile={openPlayerProfile}
+                {profileTab === 'scout' && (
+                  <>
+                {/* 박스스코어 타구 방향 스프레이 차트 & 수비 시프트 제안 */}
+                <SprayChartCard
+                  playerId={selectedPlayer.id}
+                  playerName={selectedPlayer.name}
+                  playerType={selectedPlayer.type}
+                  period={profilePeriod}
                 />
 
-                <ProfileStatBars
-                  profileData={profileData}
-                  profileBasisLabel={profileBasisLabel}
-                  type={selectedPlayer.type === 'PITCHER' ? 'PITCHER' : 'BATTER'}
+                {/* Math Lab 고급 카드: Kalman 추세 밴드 · GMM 성향 · BH-FDR MIP · DTW 레전드 */}
+                <ProfileMathLabCard
+                  playerId={selectedPlayer.id}
+                  playerType={selectedPlayer.type}
+                  batters={batters}
+                  pitchers={pitchers}
+                  onOpenPlayer={openPlayerProfile}
+                  isPlayerYearsComplete={isPlayerYearsComplete}
+                  playerDirectoryInfo={playerDirectoryInfo}
                 />
-              </>
-            )}
 
-            {profileTab === 'scout' && (
-              <>
-            {/* 박스스코어 타구 방향 스프레이 차트 & 수비 시프트 제안 */}
-            <SprayChartCard
-              playerId={selectedPlayer.id}
-              playerName={selectedPlayer.name}
-              playerType={selectedPlayer.type}
-              period={profilePeriod}
-            />
+                    <ProfileMlInsightsSection
+                      selectedPlayer={selectedPlayer}
+                      mlInsights={mlInsights}
+                      gameMlForPrediction={gameMlForPrediction}
+                      predictionSourceChecked={predictionSourceChecked}
+                      profileData={profileData}
+                      openPlayerProfile={openPlayerProfile}
+                    />
+                  </>
+                )}
 
-            {/* Math Lab 고급 카드: Kalman 추세 밴드 · GMM 성향 · BH-FDR MIP · DTW 레전드 */}
-            <ProfileMathLabCard
-              playerId={selectedPlayer.id}
-              playerType={selectedPlayer.type}
-              batters={batters}
-              pitchers={pitchers}
-              onOpenPlayer={openPlayerProfile}
-              isPlayerYearsComplete={isPlayerYearsComplete}
-              playerDirectoryInfo={playerDirectoryInfo}
-            />
+                {profileTab === 'records' && (
+                  <>
+                    <ProfileEligibilityCard selectedPlayer={selectedPlayer} profileData={profileData} profilePeriod={profilePeriod} />
 
-                <ProfileMlInsightsSection
-                  selectedPlayer={selectedPlayer}
-                  mlInsights={mlInsights}
-                  gameMlForPrediction={gameMlForPrediction}
-                  predictionSourceChecked={predictionSourceChecked}
-                  profileData={profileData}
-                  openPlayerProfile={openPlayerProfile}
-                />
-              </>
-            )}
+                    <ProfileMilestonesCard milestones={milestones} mathForecasts={mathForecasts} selectedPlayer={selectedPlayer} />
 
-            {profileTab === 'records' && (
-              <>
-                <ProfileEligibilityCard selectedPlayer={selectedPlayer} profileData={profileData} profilePeriod={profilePeriod} />
-
-                <ProfileMilestonesCard milestones={milestones} mathForecasts={mathForecasts} selectedPlayer={selectedPlayer} />
-
-                <ProfileSeasonTable selectedPlayer={selectedPlayer} profileData={profileData} eraBasis={eraBasis} />
-              </>
-            )}
-            <ShareCardPreviewModal card={previewCard} onClose={() => setPreviewCard(null)} />
+                    <ProfileSeasonTable selectedPlayer={selectedPlayer} profileData={profileData} eraBasis={eraBasis} />
+                  </>
+                )}
+              </div>
+            </div>
             {wrappedEntry && (
               <Wrapped2026Modal open={wrappedOpen} entry={wrappedEntry} onClose={() => setWrappedOpen(false)} />
             )}

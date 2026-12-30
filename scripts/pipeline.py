@@ -5,6 +5,7 @@
   python3 scripts/pipeline.py --manifest  # public/data/manifest.json 생성/갱신
   python3 scripts/pipeline.py --all       # 의존성 순서대로 전체 빌드 → 검사 → manifest
   python3 scripts/pipeline.py --all --include-wrapped  # 2026 Wrapped 도 강제 재빌드
+  python3 scripts/pipeline.py --all --skip-officers    # 네트워크 없이(임원 크롤러 건너뜀)
 
 `--all` 의존성 순서
   build_game_ml.py → build_lineup_defense.py → build_gold_glove.py → build_badges.py
@@ -79,6 +80,10 @@ MATH_SCRIPT = "build_math_lab.py"
 
 #: 2026 시즌 고정 자산 — 옵트인 또는 2026 원천이 더 최신일 때만 실행
 WRAPPED_SCRIPT = "build_wrapped_2026.py"
+
+#: 게임원 락커룸 구단 임원(감독·단장) 크롤러 — 비필수(best-effort).
+#: 실패·타임아웃이어도 기존 public/data/team_officers.json 을 보존하고 배치를 절대 깨뜨리지 않는다.
+OFFICERS_SCRIPT = "crawl_team_officers.py"
 WRAPPED_SOURCE = ROOT / "data" / "out" / "games" / "games_2026.json"
 WRAPPED_SOURCES: tuple[Path, ...] = (
     WRAPPED_SOURCE,
@@ -396,8 +401,10 @@ def _wrapped_needed() -> bool:
     return any(src.exists() and src.stat().st_mtime > target_mtime for src in WRAPPED_SOURCES)
 
 
-def run_all(include_wrapped: bool = False, include_math: bool = False) -> int:
-    """BUILD_ORDER 실행 → 무결성+계약 선통과 → manifest → manifest 해시 대조."""
+def run_all(
+    include_wrapped: bool = False, include_math: bool = False, include_officers: bool = True
+) -> int:
+    """BUILD_ORDER 실행 → (best-effort) 임원 크롤러 → 무결성+계약 선통과 → manifest → manifest 해시 대조."""
     scripts_to_run: list[str] = []
     for script_name in BUILD_ORDER:
         if include_math and script_name == "build_game_ml.py":
@@ -411,6 +418,14 @@ def run_all(include_wrapped: bool = False, include_math: bool = False) -> int:
     if include_wrapped or _wrapped_needed():
         if not _run_script(WRAPPED_SCRIPT):
             return 1
+
+    # 게임원 락커룸 임원(감독·단장) 갱신 — 실패해도 배치를 깨지 않는다(기존 파일 보존 · 경고만).
+    if include_officers:
+        if not _run_script(OFFICERS_SCRIPT):
+            print(
+                f"⚠️ {OFFICERS_SCRIPT} 실패 — 기존 team_officers.json 유지, 나머지 배치는 계속 진행합니다.",
+                file=sys.stderr,
+            )
 
     # 선통과 검사: 무결성(PASS) + 계약 위반 0건 — 둘 다 통과해야 manifest 를 갱신한다.
     integrity_ok, integrity_errors, integrity_out = _run_integrity()
@@ -459,6 +474,11 @@ def main(argv: list[str] | None = None) -> int:
         action="store_true",
         help="--all 과 함께: build_math_lab.py 도 build_game_ml 직전 실행 (numpy/scipy/sklearn 필요)",
     )
+    parser.add_argument(
+        "--skip-officers",
+        action="store_true",
+        help="--all 과 함께: 게임원 락커룸 임원 크롤러(crawl_team_officers.py, 네트워크) 건너뛰기",
+    )
     args = parser.parse_args(argv)
 
     if args.check:
@@ -466,7 +486,11 @@ def main(argv: list[str] | None = None) -> int:
     if args.manifest:
         return build_manifest()
     if args.all:
-        return run_all(include_wrapped=args.include_wrapped, include_math=args.include_math)
+        return run_all(
+            include_wrapped=args.include_wrapped,
+            include_math=args.include_math,
+            include_officers=not args.skip_officers,
+        )
     parser.print_help()
     return 2
 

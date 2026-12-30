@@ -1214,10 +1214,10 @@ describe('UI 문구 가드 — 쉬운 우리말만 (외국어·개발 용어 0)'
       expect(text).not.toMatch(/[A-Za-z]/);
       expect(text).not.toMatch(/oauth|supabase|token|api|json|fetch|error|login/i);
     }
-    expect(OFFICER_APPLY_TITLE).toBe('감독·단장·총무 권한 신청');
+    expect(OFFICER_APPLY_TITLE).toBe('감독·단장 권한 신청');
     expect(OFFICER_KAKAO_LOGIN_LABEL).toBe('카카오로 시작하기');
-    expect(OFFICER_HOME_QUIET_LINK).toBe('혹시 감독·총무·단장님이신가요? 권한 신청 →');
-    expect(OFFICER_MODAL_LINK).toBe('감독·단장·총무 권한 신청 →');
+    expect(OFFICER_HOME_QUIET_LINK).toBe('혹시 감독·단장님이신가요? 권한 신청 →');
+    expect(OFFICER_MODAL_LINK).toBe('감독·단장 권한 신청 →');
     expect(OFFICER_ADMIN_SECTION_TITLE).toBe('운영진 권한 신청 관리');
     expect(OFFICER_ADMIN_EMPTY).toBe('아직 들어온 권한 신청이 없어요.');
     expect(OFFICER_OPEN_LINEUP_LABEL).toBe('오더지 작성 열기');
@@ -1245,12 +1245,12 @@ describe('OfficerApplyModal — 감독·단장·총무 권한 신청 모달', ()
     ).toBe('');
   });
 
-  it('미로그인 — 제목 `감독·단장·총무 권한 신청` · 안내 1줄 · 노란 카카오 버튼(provider=kakao · #FEE500 · #191919 · min-h-[54px])', () => {
+  it('미로그인 — 제목 `감독·단장 권한 신청` · 안내 1줄 · 노란 카카오 버튼(provider=kakao · #FEE500 · #191919 · min-h-[54px])', () => {
     const html = renderToStaticMarkup(
       createElement(OfficerApplyModal, { open: true, teams: TEAMS, onClose: () => {} })
     );
     expect(html).toContain('data-testid="officer-apply-modal"');
-    expect(html).toContain('감독·단장·총무 권한 신청');
+    expect(html).toContain('감독·단장 권한 신청');
     expect(html).toContain(OFFICER_APPLY_GUIDE);
     expect(html).toContain('data-testid="officer-kakao-login"');
     expect(html).toContain('카카오로 시작하기');
@@ -1290,7 +1290,7 @@ describe('OfficerApplyModal — 감독·단장·총무 권한 신청 모달', ()
     expect(comp).toContain('OFFICER_OPEN_LINEUP_NOTE');
     expect(comp).toContain('data-testid="officer-apply-form"');
     expect(comp).toContain('data-testid="officer-team-picker-btn"');
-    expect(comp).toContain('OFFICER_ROLES.map');
+    expect(comp).toContain('APPLYABLE_OFFICER_ROLES.map');
     expect(comp).toContain('data-testid={`officer-role-${r}`}');
     expect(comp).toContain('data-testid="officer-name-input"');
     expect(comp).toContain('data-testid="officer-submit"');

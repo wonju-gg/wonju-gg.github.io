@@ -770,7 +770,7 @@ export default function TeamView({
                     onClick={() => onOpenOfficerApply(activeTeam)}
                     className="inline-flex min-h-[38px] w-full items-center justify-center rounded-lg px-2 text-center text-[12px] leading-snug font-bold text-ink-3 transition-colors hover:text-slate-200"
                   >
-                    이 팀의 감독·총무·단장이신가요? · 오더지·알림 권한 신청 →
+                    이 팀의 감독·단장이신가요? · 오더지·알림 권한 신청 →
                   </button>
                 </div>
               )}

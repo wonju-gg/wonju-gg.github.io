@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom';
 import { Check, ExternalLink, LogOut, RefreshCw, ShieldCheck, X } from 'lucide-react';
 import { TeamEmblem } from './ScheduleGameCard';
 import {
+  APPLYABLE_OFFICER_ROLES,
   OFFICER_APPLY_FORM_TITLE,
   OFFICER_APPLY_GUIDE,
   OFFICER_APPLY_LOGIN_NOTE,
@@ -34,7 +35,6 @@ import {
   OFFICER_PUSH_READY_MESSAGE,
   OFFICER_PUSH_UNSUPPORTED_MESSAGE,
   OFFICER_REAPPLY_GUIDE_MESSAGE,
-  OFFICER_ROLES,
   OFFICER_ROLE_LABELS,
   OFFICER_SESSION_EVENT,
   addOfficerTeamToMyTeams,
@@ -66,19 +66,28 @@ import {
 import { buildKakaoExternalUrl } from '../kakaoInApp';
 import { getMyTeams, setMyTeams, type MyTeam } from '../myTeams';
 import { ensurePushSubscription } from '../webPush';
-import { getEmblemManifest } from '../dataClient';
+import { getEmblemManifest, getTeamOfficers } from '../dataClient';
+import {
+  applyRoleForOfficerLabel,
+  findTeamOfficers,
+  officerChipLabel,
+  rosterPickNote,
+  selectRosterOfficers,
+  type TeamOfficer,
+  type TeamOfficersData
+} from '../teamOfficers';
 import { sortTeamsForSelect, type RosterTeam } from '../adminLineup';
 import { normalizeTeamKey, resolveEmblemSrc, type EmblemManifest } from '../schedule';
 import { useDialogA11y } from './Shared';
 
 // ============================================================================
-// 감독·단장·총무 권한 신청 모달 — 카카오 로그인 + officer_applications 실연동
+// 감독·단장 권한 신청 모달 — 카카오 로그인 + officer_applications 실연동
 //   · 큰 글씨 모달(createPortal(document.body) · z-[130]): 50~60대 형님들 기준.
 //   · 미로그인: 제목 + 쉬운 안내 1줄 + 노란 카카오 버튼 `카카오로 시작하기`
 //     (#FEE500 · 글자 #191919 · min-h-[54px]) → Supabase 카카오 OAuth 로 이동.
 //   · 로그인 완료: 내 신청 상태 목록(⏳ 승인 대기 중 / ✅ {팀} {직책} 승인됨 /
 //     ❌ 반려됨 / 권한 해제됨) + 승인된 임원이면 `오더지 작성 열기` 안내 버튼 +
-//     신규 신청 폼(커스텀 팀 선택 · 감독/단장/총무 3버튼 · 내 이름 · `신청하기`) + `로그아웃`.
+//     신규 신청 폼(커스텀 팀 선택 · 감독/단장 2버튼 · 게임원 락커룸 임원 이름 칩 · 내 이름 · `신청하기`) + `로그아웃`.
 //   · 2026-12-29: 구식 흰색 네이티브 select 박스 제거 → 럭셔리 다크 네이비
 //     `북원 | 영서` 2탭 + 팀 로고(TeamEmblem) 커스텀 바텀시트(createPortal · z-[140]).
 //     안드로이드 기본 라디오 창 대신 다크 UI 그대로, 탭 한 번 = 선택 즉시 반영 & 시트 자동 닫힘.
@@ -163,6 +172,10 @@ export default function OfficerApplyModal({
   const [resigningId, setResigningId] = useState<string | null>(null);
   const [showExtraForm, setShowExtraForm] = useState(false);
   const [pendingPushId, setPendingPushId] = useState<string | null>(null);
+  // 게임원 락커룸 구단 임원(감독·단장) — team_officers.json lazy fetch(캐시) · 칩 선택 안내 1줄
+  const [officersData, setOfficersData] = useState<TeamOfficersData | null>(null);
+  const [officersLoaded, setOfficersLoaded] = useState(false);
+  const [rosterNote, setRosterNote] = useState<string | null>(null);
 
   const sortedTeams = useMemo(
     () => sortTeamsForSelect(Array.isArray(teams) ? teams : []),
@@ -187,6 +200,16 @@ export default function OfficerApplyModal({
     [sortedTeams, teamName]
   );
   const selectedLeague = leagueOfTeam(selectedTeam);
+  // 선택 팀의 게임원 락커룸 임원(감독·단장) — 직책을 고르면 그 직책만, 고르기 전에는 감독·단장 모두
+  const rosterTeam = useMemo(
+    () => findTeamOfficers(officersData, selectedTeam?.clubId, teamName),
+    [officersData, selectedTeam, teamName]
+  );
+  const rosterRoleLabel = role ? OFFICER_ROLE_LABELS[role] : '';
+  const rosterChips = useMemo(
+    () => selectRosterOfficers(rosterTeam, rosterRoleLabel || null),
+    [rosterTeam, rosterRoleLabel]
+  );
 
   const kakaoLoginUrl = useMemo(() => buildKakaoLoginUrl(), []);
 
@@ -254,6 +277,7 @@ export default function OfficerApplyModal({
     setPushMessage(null);
     setPushState(getOfficerPushState());
     setPushEnabling(false);
+    setRosterNote(null);
   }, [open]);
 
   // 팀 전력 등 특정 팀 컨텍스트에서 열렸으면 해당 팀을 자동 선택한다.
@@ -297,9 +321,23 @@ export default function OfficerApplyModal({
     setTeamName(team.name);
     setSubmitMessage(null);
     setMyTeamNote(null);
+    setRosterNote(null);
     setPickerOpen(false);
     pickerTriggerRef.current?.focus({ preventScroll: true });
   }, []);
+
+  // 락커룸 임원 칩 탭 — 내 이름 자동 입력 (+ 직책을 아직 안 골랐으면 그 임원 직책도 함께 선택)
+  const handlePickRosterOfficer = useCallback(
+    (officer: TeamOfficer) => {
+      setApplicantName(officer.name);
+      setSubmitMessage(null);
+      const mapped = applyRoleForOfficerLabel(officer.role);
+      const roleAutoPicked = !role && Boolean(mapped);
+      if (roleAutoPicked && mapped) setRole(mapped);
+      setRosterNote(rosterPickNote(officer, roleAutoPicked));
+    },
+    [role]
+  );
 
   // 시트가 열려 있는 동안: 패널로 포커스 · Escape 닫기 · Tab 가둠.
   // 모달(useDialogA11y)의 document 버블 리스너보다 먼저(캡처) 가로채 Escape 가 모달까지 닫히지 않게 한다.
@@ -429,6 +467,24 @@ export default function OfficerApplyModal({
       window.removeEventListener('storage', onChange);
     };
   }, [open, loadMyApplications]);
+
+  // 게임원 락커룸 임원 정보 — 모달을 열 때 lazy fetch(모듈 캐시 1회) · 실패해도 직접 입력 흐름은 그대로
+  useEffect(() => {
+    if (!open) return;
+    let alive = true;
+    getTeamOfficers()
+      .then((data) => {
+        if (!alive) return;
+        setOfficersData(data);
+        setOfficersLoaded(true);
+      })
+      .catch(() => {
+        if (alive) setOfficersLoaded(true);
+      });
+    return () => {
+      alive = false;
+    };
+  }, [open]);
 
   // 팀명 → team_id(게임원 club_id) 매핑용 — 엠블럼 매니페스트는 열릴 때 한 번만(실패해도 안전).
   useEffect(() => {
@@ -892,7 +948,7 @@ export default function OfficerApplyModal({
                 </div>
                 <div role="listitem" className="flex items-start gap-2">
                   <span aria-hidden="true" className="shrink-0">✅</span>
-                  <span>게임원 락커룸 감독·총무·단장 확인 후 무료 승인</span>
+                  <span>게임원 락커룸 감독·단장 확인 후 무료 승인</span>
                 </div>
               </div>
 
@@ -1243,11 +1299,11 @@ export default function OfficerApplyModal({
                     직책
                   </span>
                   <div
-                    className="grid grid-cols-3 gap-2"
+                    className="grid grid-cols-2 gap-2"
                     role="group"
                     aria-labelledby="officer-role-label"
                   >
-                    {OFFICER_ROLES.map((r) => {
+                    {APPLYABLE_OFFICER_ROLES.map((r) => {
                       const active = role === r;
                       return (
                         <button
@@ -1258,6 +1314,7 @@ export default function OfficerApplyModal({
                           onClick={() => {
                             setRole(r);
                             setSubmitMessage(null);
+                            setRosterNote(null);
                           }}
                           className={`flex min-h-[52px] min-w-0 items-center justify-center gap-1 rounded-xl border-2 px-1 text-[16px] font-black transition-colors active:scale-[0.98] motion-reduce:active:scale-100 ${
                             active
@@ -1272,6 +1329,73 @@ export default function OfficerApplyModal({
                     })}
                   </div>
                 </div>
+
+                {/* 게임원 락커룸 등록 임원(감독·단장) 선택 칩 — 탭하면 내 이름에 자동 입력 */}
+                {officersLoaded && (
+                  <div data-testid="officer-roster-section" className="space-y-1.5">
+                    <span className="block text-[14px] font-black text-slate-100">
+                      게임원 락커룸 {rosterRoleLabel ? `${rosterRoleLabel} 이름` : '감독·단장'}
+                    </span>
+                    {rosterChips.length > 0 ? (
+                      <>
+                        <div
+                          data-testid="officer-roster-chips"
+                          className="flex min-w-0 flex-wrap gap-2"
+                        >
+                          {rosterChips.map((officer) => {
+                            const active = applicantName.trim() === officer.name;
+                            const chipLabel = officerChipLabel(officer);
+                            return (
+                              <button
+                                key={`${officer.role}-${officer.name}-${officer.back_number ?? ''}`}
+                                type="button"
+                                data-testid={`officer-roster-chip-${officer.role}-${officer.name}`}
+                                data-role={officer.role}
+                                aria-pressed={active}
+                                onClick={() => handlePickRosterOfficer(officer)}
+                                className={`inline-flex max-w-full min-h-[42px] min-w-0 touch-manipulation items-center gap-1.5 rounded-full border-2 px-3 py-1.5 text-left text-[13.5px] leading-snug font-black break-words transition-colors active:scale-[0.98] motion-reduce:active:scale-100 ${
+                                  active
+                                    ? 'border-gold bg-gold/20 text-gold'
+                                    : 'border-line bg-card-2 text-white hover:border-gold/40'
+                                }`}
+                              >
+                                {active && (
+                                  <Check className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                                )}
+                                <span className="min-w-0 break-words">{chipLabel}</span>
+                              </button>
+                            );
+                          })}
+                        </div>
+                        <p className="text-[12px] leading-snug font-bold text-ink-3">
+                          {rosterRoleLabel
+                            ? `${rosterRoleLabel} 이름을 누르면 내 이름에 자동으로 들어가요. 로스터에 없으면 아래에 직접 입력해 주세요.`
+                            : '이름을 누르면 직책과 내 이름이 자동으로 들어가요. 로스터에 없으면 아래에 직접 입력해 주세요.'}
+                        </p>
+                      </>
+                    ) : (
+                      <p
+                        data-testid="officer-roster-empty"
+                        className="rounded-xl border border-line/80 bg-card-2/70 px-3 py-2 text-[12.5px] leading-relaxed font-bold text-ink-2"
+                      >
+                        {!officersData
+                          ? '게임원 락커룸 임원 정보를 불러오지 못했어요. 아래에 직접 입력해 주세요.'
+                          : rosterRoleLabel
+                            ? `게임원 락커룸에 등록된 ${rosterRoleLabel} 이름이 없어요. 아래에 직접 입력해 주세요.`
+                            : '게임원 락커룸에 등록된 감독·단장 이름이 없어요. 아래에 직접 입력해 주세요.'}
+                      </p>
+                    )}
+                    {rosterNote && (
+                      <p
+                        data-testid="officer-roster-note"
+                        role="status"
+                        className="rounded-xl border border-gold/30 bg-gold/[0.08] px-3 py-2 text-[12.5px] leading-relaxed font-bold text-gold-soft"
+                      >
+                        {rosterNote}
+                      </p>
+                    )}
+                  </div>
+                )}
 
                 <label htmlFor="officer-name-input" className="block space-y-1.5">
                   <span className="block text-[14px] font-black text-slate-100">내 이름</span>

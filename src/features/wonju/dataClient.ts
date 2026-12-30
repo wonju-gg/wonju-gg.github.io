@@ -26,6 +26,7 @@ import {
   type ScheduleUpcomingData
 } from './schedule';
 import { dataFileUrl } from './dataCache';
+import { normalizeTeamOfficers, type TeamOfficersData } from './teamOfficers';
 
 /** public/data/manifest.json — scripts/pipeline.py --manifest 산출 */
 export interface DataManifestFile {
@@ -178,6 +179,15 @@ export function getScheduleUpcoming(): Promise<ScheduleUpcomingData | null> {
       if (raw == null) return null;
       return normalizeScheduleData(raw);
     })
+  );
+}
+
+/** 게임원 락커룸 구단 임원(감독·단장) — team_officers.json (주간 배치 갱신 · lazy + 캐시) */
+export function getTeamOfficers(): Promise<TeamOfficersData | null> {
+  return memo('teamOfficers', () =>
+    fetchDataJson<unknown>('team_officers.json').then((raw) =>
+      raw == null ? null : normalizeTeamOfficers(raw)
+    )
   );
 }
 

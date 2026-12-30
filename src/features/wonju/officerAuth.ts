@@ -1,5 +1,5 @@
 // ============================================================================
-// 감독·단장·총무 권한 신청 — 카카오 로그인 + Supabase(officer_applications) 실연동
+// 감독·단장 권한 신청(기존 secretary 행 표시 호환) — 카카오 로그인 + Supabase(officer_applications) 실연동
 //   · 카카오 OAuth(Supabase Auth provider=kakao) 로그인 → 액세스 토큰을 받아
 //     localStorage(wgg_kakao_session_v1)에 보관한다.
 //   · 로그인한 본인은 `officer_applications` 에 권한 신청(status: 'pending')을 넣고,
@@ -40,6 +40,12 @@ export const OFFICER_ROLE_LABELS: Record<OfficerRole, string> = {
   secretary: '총무'
 };
 
+/**
+ * 신규 신청 폼에서 고를 수 있는 직책 — 감독 · 단장 2개만 (2026-12-30 사용자 지시: 총무 제거).
+ * · `OFFICER_ROLES` · `OFFICER_ROLE_LABELS.secretary` 는 DB 기존 `secretary` 행 표시 호환용으로 유지한다.
+ */
+export const APPLYABLE_OFFICER_ROLES: readonly OfficerRole[] = ['manager', 'president'];
+
 /** 신청 상태 — 대기 · 승인 · 반려 · 해제 */
 export const OFFICER_APPLICATION_STATUSES = ['pending', 'approved', 'rejected', 'revoked'] as const;
 export type OfficerApplicationStatus = (typeof OFFICER_APPLICATION_STATUSES)[number];
@@ -57,8 +63,8 @@ export const OFFICER_STATUS_LABELS: Record<OfficerApplicationStatus, string> = {
 
 // ── 화면 문구 (50~60대 형님들 기준 · 쉬운 우리말만) ─────────────────────────
 
-export const OFFICER_APPLY_TITLE = '감독·단장·총무 권한 신청';
-export const OFFICER_APPLY_GUIDE = '감독·단장·총무님이면 카카오로 간단히 권한을 신청할 수 있어요';
+export const OFFICER_APPLY_TITLE = '감독·단장 권한 신청';
+export const OFFICER_APPLY_GUIDE = '감독·단장님이면 카카오로 간단히 권한을 신청할 수 있어요';
 export const OFFICER_APPLY_LOGIN_NOTE = '카카오로 시작한 뒤 팀과 직책을 골라 신청하면 돼요';
 export const OFFICER_KAKAO_LOGIN_LABEL = '카카오로 시작하기';
 export const OFFICER_APPLY_FORM_TITLE = '권한 신청하기';
@@ -84,8 +90,8 @@ export const OFFICER_PUSH_UNSUPPORTED_MESSAGE = '이 브라우저에서는 알�
 export const OFFICER_PUSH_NOT_CONFIGURED_MESSAGE = '알림 서버 연결 준비 중 · 곧 오픈';
 export const OFFICER_PUSH_FALLBACK_NOTE = '홈의 ★ 내 팀에서 언제든 오더지를 확인할 수 있어요.';
 export const OFFICER_LOGOUT_LABEL = '로그아웃';
-export const OFFICER_HOME_QUIET_LINK = '혹시 감독·총무·단장님이신가요? 권한 신청 →';
-export const OFFICER_MODAL_LINK = '감독·단장·총무 권한 신청 →';
+export const OFFICER_HOME_QUIET_LINK = '혹시 감독·단장님이신가요? 권한 신청 →';
+export const OFFICER_MODAL_LINK = '감독·단장 권한 신청 →';
 export const OFFICER_ADMIN_SECTION_TITLE = '운영진 권한 신청 관리';
 export const OFFICER_ADMIN_EMPTY = '아직 들어온 권한 신청이 없어요.';
 export const OFFICER_ADMIN_APPROVE_LABEL = '승인';

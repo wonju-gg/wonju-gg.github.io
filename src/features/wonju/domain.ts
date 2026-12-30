@@ -256,7 +256,7 @@ export function formatRate(val: number) {
 
 const WOBA_W = SABER_RULES.wobaWeights;
 
-export type LeagueBaseline = { lgWoba: number; lgRunsPerPa: number; pa: number };
+export type LeagueBaseline = { lgWoba: number; lgRunsPerPa: number; pa: number; lgOps: number };
 export type BatterBaselines = Map<string, LeagueBaseline>;
 
 // 북원/영서(2011 북원·영서 클래식/챌린저 포함)는 같은 계열로 묶고, 그 외 리그는 자기 이름으로 분리
@@ -282,28 +282,68 @@ function wobaParts(r: any) {
   return { num, den };
 }
 
-// 연도 × 리그 계열별 리그 평균 wOBA / 타석당 득점 (wRC+ 의 기준선)
+// 연도 × 리그 계열별 리그 평균 wOBA / 타석당 득점 (wRC+ 의 기준선) + 리그 평균 OPS (추이 차트 기준선)
 export function buildBatterBaselines(batters: any[]): BatterBaselines {
-  const acc = new Map<string, { num: number; den: number; r: number; pa: number }>();
+  const acc = new Map<
+    string,
+    { num: number; den: number; r: number; pa: number; ab: number; h: number; tb: number; bb: number; hbp: number; sf: number }
+  >();
   for (const player of batters) {
     for (const rec of player.seasons) {
       const key = baselineKey(rec.year, rec.league || '');
       const { num, den } = wobaParts(rec);
-      const cur = acc.get(key) || { num: 0, den: 0, r: 0, pa: 0 };
+      const cur = acc.get(key) || { num: 0, den: 0, r: 0, pa: 0, ab: 0, h: 0, tb: 0, bb: 0, hbp: 0, sf: 0 };
       cur.num += num;
       cur.den += den;
       cur.r += rec.r || 0;
       cur.pa += rec.pa || 0;
+      cur.ab += rec.ab || 0;
+      cur.h += rec.h || 0;
+      const singles = Math.max(0, (rec.h || 0) - (rec.d2 || 0) - (rec.d3 || 0) - (rec.hr || 0));
+      cur.tb += singles + (rec.d2 || 0) * 2 + (rec.d3 || 0) * 3 + (rec.hr || 0) * 4;
+      cur.bb += rec.bb || 0;
+      cur.hbp += rec.hbp || 0;
+      cur.sf += rec.sf || 0;
       acc.set(key, cur);
     }
   }
   const out: BatterBaselines = new Map();
   for (const [key, v] of acc) {
     if (v.den > 0 && v.pa > 0) {
-      out.set(key, { lgWoba: v.num / v.den, lgRunsPerPa: v.r / v.pa, pa: v.pa });
+      const obpDen = v.ab + v.bb + v.hbp + v.sf;
+      const lgOps = (obpDen > 0 ? (v.h + v.bb + v.hbp) / obpDen : 0) + (v.ab > 0 ? v.tb / v.ab : 0);
+      out.set(key, { lgWoba: v.num / v.den, lgRunsPerPa: v.r / v.pa, pa: v.pa, lgOps });
     }
   }
   return out;
+}
+
+/** 기록 집합의 리그 평균 OPS — 연도·리그 계열 기준선을 타석 가중 평균 (추이 차트 점선용) */
+export function batterLeagueAvgOps(records: any[], baselines?: BatterBaselines): number | null {
+  if (!baselines) return null;
+  let weighted = 0;
+  let pa = 0;
+  for (const rec of records) {
+    const base = baselines.get(baselineKey(rec.year, rec.league || ''));
+    if (!base || !(rec.pa > 0)) continue;
+    weighted += base.lgOps * rec.pa;
+    pa += rec.pa;
+  }
+  return pa > 0 ? weighted / pa : null;
+}
+
+/** 기록 집합의 리그 평균 평균자책 — 연도·리그 기준선을 아웃 가중 평균, eraBasis 이닝 기준으로 환산 */
+export function pitcherLeagueAvgEra(records: any[], baselines?: PitcherBaselines, eraBasis = 7): number | null {
+  if (!baselines) return null;
+  let weighted = 0;
+  let outs = 0;
+  for (const rec of records) {
+    const base = baselines.get(pitcherBaselineKey(rec.year, rec.leagueGroupCode, rec.league || ''));
+    if (!base || !(rec.outs > 0)) continue;
+    weighted += base.avgEra7 * rec.outs;
+    outs += rec.outs;
+  }
+  return outs > 0 ? (weighted / outs) * (eraBasis / 7) : null;
 }
 
 export function computeBatterStats(records: any[], baselines?: BatterBaselines) {

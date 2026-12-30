@@ -2,8 +2,10 @@ import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } f
 import TIER_RULES from '../../../config/tier-rules.json';
 import {
   MOCK_BATTERS,
+  batterLeagueAvgOps,
   buildBatterBaselines,
   buildPitcherBaselines,
+  pitcherLeagueAvgEra,
   compareWithTieBreakers,
   computeBatterStats,
   TIER_LIST,
@@ -1565,7 +1567,12 @@ export function useWonjuPage() {
         computed:
           selectedPlayer.type === 'BATTER'
             ? computeBatterStats(records, baselines)
-            : computePitcherStats(records, eraBasis, pitcherBaselines)
+            : computePitcherStats(records, eraBasis, pitcherBaselines),
+        // 시즌별 추이 차트 리그 평균 점선 (타자 OPS / 투수 평균자책)
+        leagueAvg:
+          selectedPlayer.type === 'BATTER'
+            ? batterLeagueAvgOps(records, baselines)
+            : pitcherLeagueAvgEra(records, pitcherBaselines, eraBasis)
       };
     });
 

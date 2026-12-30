@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { ChevronRight, Medal, X } from 'lucide-react';
+import { ChevronDown, ChevronRight, Medal, X } from 'lucide-react';
 import { useDialogA11y } from './Shared';
 import {
   CATEGORY_LABEL,
@@ -122,9 +122,12 @@ function BadgeCard({ badge, totalPlayers }: { badge: PlayerBadge; totalPlayers: 
 export function PlayerBadgesBar({
   playerId,
   playerName,
+  collapsible = false,
 }: {
   playerId: string;
   playerName?: string;
+  /** 요약 탭 맨 아래 '접힌 한 줄' 변형 — 탭하면 배지 칩이 펼쳐진다 (정보 삭제 없음) */
+  collapsible?: boolean;
 }) {
   const [raw, setRaw] = useState<PlayerBadgesRawData | null>(null);
   const [ggData, setGgData] = useState<GoldGloveData | null>(null);
@@ -200,14 +203,8 @@ export function PlayerBadgesBar({
     ...TIER_FILTERS.map((t) => ({ key: t as TierFilter, label: TIER_LABEL[t], count: tierCounts[t] })),
   ];
 
-  return (
-    <>
-      {/* 요약 탭 상단 — 대표 배지 최대 2개(모바일)/3개(sm)/4개(lg) + +N, 항상 한 줄 */}
-      <section
-        aria-label="칭호·업적 배지"
-        className="bg-card rounded-xl border border-line/80 px-3 sm:px-5 py-2.5 sm:py-3"
-      >
-        <div className="flex flex-nowrap items-center gap-1.5 sm:gap-2 overflow-hidden">
+  const chipRow = (
+    <div className="flex flex-nowrap items-center gap-1.5 sm:gap-2 overflow-hidden">
           <span className="inline-flex items-center gap-1 text-[11px] font-black text-amber-200 shrink-0 whitespace-nowrap">
             <Medal className="w-3.5 h-3.5 text-amber-300 shrink-0" />
             <span className="sm:hidden">칭호</span>
@@ -266,8 +263,10 @@ export function PlayerBadgesBar({
             <ChevronRight className="w-3.5 h-3.5" />
           </button>
         </div>
-      </section>
+  );
 
+  const badgeModal = (
+    <>
       {open && (
         <div
           role="presentation"
@@ -364,6 +363,52 @@ export function PlayerBadgesBar({
           </div>
         </div>
       )}
+    </>
+  );
+
+  if (collapsible) {
+    const preview = badges
+      .slice(0, 3)
+      .map((b) => `${b.emoji} ${b.label}`)
+      .join(' · ');
+    return (
+      <>
+        <details
+          className="group bg-card rounded-xl border border-line/80"
+          data-testid="profile-badges-details"
+          aria-label="칭호·업적 배지"
+        >
+          <summary className="flex items-center gap-1.5 sm:gap-2 px-3 sm:px-5 py-2.5 sm:py-3 cursor-pointer list-none [&::-webkit-details-marker]:hidden">
+            <span className="inline-flex items-center gap-1 text-[11px] font-black text-amber-200 shrink-0 whitespace-nowrap">
+              <Medal className="w-3.5 h-3.5 text-amber-300 shrink-0" />
+              칭호·업적
+            </span>
+            <span className="text-[11px] font-mono font-bold px-1.5 py-0.5 rounded-md bg-canvas border border-line text-ink-2 shrink-0 tabular-nums whitespace-nowrap">
+              {badges.length}개
+            </span>
+            <span className="min-w-0 flex-1 truncate text-[11px] font-semibold text-ink-2">{preview}</span>
+            <span className="inline-flex items-center gap-0.5 text-[11px] font-bold text-ink-2 whitespace-nowrap shrink-0">
+              <span className="hidden sm:inline">펼쳐 보기</span>
+              <ChevronDown className="w-3.5 h-3.5 transition-transform group-open:rotate-180" aria-hidden="true" />
+            </span>
+          </summary>
+          <div className="px-3 sm:px-5 pb-2.5 sm:pb-3">{chipRow}</div>
+        </details>
+        {badgeModal}
+      </>
+    );
+  }
+
+  return (
+    <>
+      {/* 요약 탭 — 대표 배지 최대 2개(모바일)/3개(sm)/4개(lg) + +N, 항상 한 줄 */}
+      <section
+        aria-label="칭호·업적 배지"
+        className="bg-card rounded-xl border border-line/80 px-3 sm:px-5 py-2.5 sm:py-3"
+      >
+        {chipRow}
+      </section>
+      {badgeModal}
     </>
   );
 }

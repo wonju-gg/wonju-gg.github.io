@@ -14,13 +14,13 @@ import { PlayerBadgesBar } from './PlayerBadgesBar';
 import { Wrapped2026Modal } from './Wrapped2026Modal';
 import type { PlayerSplits } from '../playerSplits';
 import { getPlayerSplit, getPlayerTraitsMap, getWrapped2026 } from '../dataClient';
-import { getPlayerGymStatus, useGymLeaders } from '../gymLeaders';
+import { getPlayerGymStatus, filterGymStatusByRole, useGymLeaders } from '../gymLeaders';
 import { FALLBACK_LATEST_SEASON } from '../season';
 import { ProfileToolbar } from './profile/ProfileToolbar';
 import { ProfileTabBar } from './profile/ProfileTabBar';
 import { profileTabBarStickyTop, resolveProfileScroll } from './profile/profileScroll';
 import { ProfileHeroCard } from './profile/ProfileHeroCard';
-import { ProfileCareerTrend } from './profile/ProfileCareerTrend';
+import { ProfileCareerSummary, ProfileCareerTrend } from './profile/ProfileCareerTrend';
 import { ProfileSplitsBlock } from './profile/ProfileSplitsBlock';
 import { ProfileStatBars } from './profile/ProfileStatBars';
 import { ProfileMlInsightsSection } from './profile/ProfileMlInsightsSection';
@@ -336,9 +336,14 @@ export default function ProfileView({
   const gymSeason = String((gymLeadersData?.meta as any)?.season || latestSeason || '');
   const gymStatusForPeriod = useMemo(() => {
     if (!gymStatus) return null;
-    if (profilePeriod === 'ALL') return gymStatus;
-    return String(profilePeriod) === gymSeason ? gymStatus : null;
-  }, [gymStatus, profilePeriod, gymSeason]);
+    // 시즌 타이틀 16종에는 타격·투수 부문이 섞여 있다 — 현재 포지션 부문만 남긴다
+    // (투수 프로필 배너에 '영서 도루왕' 같은 타격 타이틀이 뜨지 않게).
+    const role = selectedPlayer?.type === 'PITCHER' ? 'PITCHER' : 'BATTER';
+    const filtered = filterGymStatusByRole(gymStatus, role);
+    if (filtered.crowns.length === 0 && filtered.challenges.length === 0) return null;
+    if (profilePeriod === 'ALL') return filtered;
+    return String(profilePeriod) === gymSeason ? filtered : null;
+  }, [gymStatus, profilePeriod, gymSeason, selectedPlayer?.type]);
   const gymScopeNote = profilePeriod === 'ALL' && gymSeason ? `${gymSeason} 시즌 기준` : '';
   // 라이벌 자동 추천은 선수의 최신 시즌(seasons[0]) 기준 순위다 — 그 시즌을 볼 때만 노출한다.
   const rivalInfoForPeriod = useMemo(() => {
@@ -650,38 +655,64 @@ export default function ProfileView({
               <div ref={contentInnerRef} className="space-y-4 sm:space-y-5 [&>*]:scroll-mt-[72px] sm:[&>*]:scroll-mt-[124px]">
                 {profileTab === 'summary' && (
                   <>
-                    {/* 최근 5경기 폼 — 최신 시즌 정규리그 최근 최대 5경기 흐름 (기준일 표기는 카드 하단) */}
+                    {/* ① 백분위 — 5툴 백분위가 본문, 공식 지표 백분위·능력치 종합은 카드 안 펼침으로 흡수.
+                        조회 기간이 wrapped 데이터의 실제 시즌과 일치할 때만 표시하고,
+                        일치하지 않으면 능력치 종합 카드가 폴백으로 같은 자리에 선다. */}
+                    {wrappedEntry && shouldShowSavantCard(profilePeriod, wrappedEntry.season) && (
+                      <SavantPercentileCard
+                        entry={wrappedEntry}
+                        statBars={{
+                          bars: profileData.statBars,
+                          totalPower: profileData.totalPower,
+                          basisLabel: profileBasisLabel
+                        }}
+                      />
+                    )}
+                    {!(wrappedEntry && shouldShowSavantCard(profilePeriod, wrappedEntry.season)) && (
+                      <ProfileStatBars
+                        profileData={profileData}
+                        profileBasisLabel={profileBasisLabel}
+                        type={selectedPlayer.type === 'PITCHER' ? 'PITCHER' : 'BATTER'}
+                      />
+                    )}
+
+                    {/* ② 시즌별 OPS(투수는 평균자책·이닝) 추이 — 0부터 시작하는 막대 · 달력 연도 연속 축 · 미출전 구간 · 리그 평균 점선 */}
+                    <ProfileCareerTrend selectedPlayer={selectedPlayer} profileData={profileData} eraBasis={eraBasis} basisDate={basisDate} />
+
+                    {/* ③ 최근 5경기 폼 — 경기별 막대 + 목록 (범위 줄에 리그 명시) */}
                     <ProfileRecentFormCard
                       playerId={selectedPlayer.id}
                       role={selectedPlayer.type === 'PITCHER' ? 'p' : 'b'}
                       seasonRecord={profilePeriod === 'ALL' ? primarySeasonRecord : periodPrimaryRecord || primarySeasonRecord}
                       fallbackSeason={latestSeason || FALLBACK_LATEST_SEASON}
                       basisDate={basisDate}
+                      seasonLeagues={Array.from(
+                        new Set(
+                          (selectedPlayer.seasons || [])
+                            .filter(
+                              (s: any) =>
+                                String(s.year) === String((profilePeriod === 'ALL' ? primarySeasonRecord : periodPrimaryRecord || primarySeasonRecord)?.year || '')
+                            )
+                            .map((s: any) => String(s.league || ''))
+                            .filter(Boolean)
+                        )
+                      ) as string[]}
                     />
 
-                    {/* 칭호·업적 배지 바 (요약 탭 상단, lazy 로드 · 대표 칩 한 줄 + 전체 모달) */}
-                    <PlayerBadgesBar playerId={selectedPlayer.id} playerName={selectedPlayer.name} />
-
-                    {/* Savant 백분위 + 공식 시즌 검증 지표 (요약 탭) — 조회 기간이 wrapped 데이터의 실제 시즌과 일치할 때만 표시
-                        (2027 시즌 데이터가 들어와 최신 시즌이 2027이 되어도 2026 Savant 카드가 2027 화면에 뜨지 않는다) */}
-                    {wrappedEntry && shouldShowSavantCard(profilePeriod, wrappedEntry.season) && (
-                      <SavantPercentileCard entry={wrappedEntry} />
-                    )}
-
-                    <ProfileCareerTrend selectedPlayer={selectedPlayer} profileData={profileData} eraBasis={eraBasis} basisDate={basisDate} />
-
+                    {/* ④ 스플릿 — 전체 기록(OPS·ERA)을 0 기준선으로 둔 발산형 막대 */}
                     <ProfileSplitsBlock
                       selectedPlayer={selectedPlayer}
                       playerSplit={playerSplit}
                       profilePeriod={profilePeriod}
                       openPlayerProfile={openPlayerProfile}
+                      careerOps={selectedPlayer.type === 'BATTER' ? profileData.careerStats.ops : null}
+                      careerEra={selectedPlayer.type === 'PITCHER' ? profileData.careerStats.eraSafe : null}
+                      eraBasis={eraBasis}
                     />
 
-                    <ProfileStatBars
-                      profileData={profileData}
-                      profileBasisLabel={profileBasisLabel}
-                      type={selectedPlayer.type === 'PITCHER' ? 'PITCHER' : 'BATTER'}
-                    />
+                    {/* ⑤ 칭호 배지 바 · 통산 요약 — 요약 탭 맨 아래 접힌 한 줄 (탭하면 전체 펼침, 정보 삭제 없음) */}
+                    <PlayerBadgesBar playerId={selectedPlayer.id} playerName={selectedPlayer.name} collapsible />
+                    <ProfileCareerSummary selectedPlayer={selectedPlayer} profileData={profileData} eraBasis={eraBasis} basisDate={basisDate} />
                   </>
                 )}
 

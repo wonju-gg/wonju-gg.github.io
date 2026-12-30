@@ -297,3 +297,28 @@ export function crownBadgeText(badge: GymCrownBadge): string {
   const tie = badge.isTie ? ' (공동 1위)' : '';
   return `${badge.leagueName} ${badge.title}${tie}`;
 }
+
+// 시즌 타이틀 16종의 부문 구분 — 타격 타이틀이 투수 프로필 배너에 뜨지 않도록 포지션별로 거른다.
+// (statKey 는 데이터에 따라 `hr_otf`/`hrOtf` 표기가 섞일 수 있어 구분자를 지우고 소문자로 맞춘다)
+const BATTER_GYM_STATKEYS = new Set(['avg', 'hrotf', 'hrg', 'ops', 'sb']);
+const PITCHER_GYM_STATKEYS = new Set(['era7', 'so', 'w']);
+
+function normalizeGymStatKey(statKey: string | undefined): string {
+  return String(statKey || '')
+    .replace(/[_\s-]/g, '')
+    .toLowerCase();
+}
+
+/** 선수의 시즌 타이틀(1위·2위)을 현재 포지션(타자/투수) 부문만 남긴다.
+ *  투수 프로필에서는 투수 부문(방어율·탈삼진·다승), 타자 프로필에서는 타격 부문만 표시한다. */
+export function filterGymStatusByRole(
+  status: { crowns: GymCrownBadge[]; challenges: GymChallengeBadge[] } | null | undefined,
+  role: 'BATTER' | 'PITCHER'
+): { crowns: GymCrownBadge[]; challenges: GymChallengeBadge[] } {
+  if (!status) return { crowns: [], challenges: [] };
+  const allowed = role === 'PITCHER' ? PITCHER_GYM_STATKEYS : BATTER_GYM_STATKEYS;
+  return {
+    crowns: status.crowns.filter((c) => allowed.has(normalizeGymStatKey(c.statKey))),
+    challenges: status.challenges.filter((c) => allowed.has(normalizeGymStatKey(c.statKey)))
+  };
+}

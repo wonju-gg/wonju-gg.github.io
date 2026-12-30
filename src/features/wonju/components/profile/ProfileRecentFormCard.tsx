@@ -8,6 +8,7 @@ import {
   pitcherGameChip,
   recentFormDetailText,
   recentFormSummaryText,
+  summarizeBatterGames,
   type RecentFormBatterRow,
   type RecentFormPitcherRow,
   type RecentFormRole,
@@ -22,7 +23,13 @@ export type ProfileRecentFormCardProps = {
   fallbackSeason?: string;
   /** 데이터 기준일 (meta.json lastUpdated) — 카드 하단 `정규리그 기준 · 기준일 YYYY. MM. DD.` */
   basisDate?: string | null;
+  /** 그 시즌 선수가 기록을 가진 리그 목록 — 범위 줄에 다른 리그(영서 등) 포함 여부를 적는다 */
+  seasonLeagues?: string[];
 };
+
+function fmtIp(outs: number): string {
+  return `${Math.floor(outs / 3)}.${outs % 3}`;
+}
 
 function resultTone(res: string): string {
   if (res === '승') return 'border-emerald-400/40 bg-emerald-500/15 text-emerald-300';
@@ -44,7 +51,8 @@ export function ProfileRecentFormCard({
   role,
   seasonRecord,
   fallbackSeason = '2026',
-  basisDate
+  basisDate,
+  seasonLeagues
 }: ProfileRecentFormCardProps) {
   const season = String(seasonRecord?.year || fallbackSeason || '');
   const [file, setFile] = useState<RecentFormSeasonFile | null>(null);
@@ -82,6 +90,19 @@ export function ProfileRecentFormCard({
   const basisText = formatBasisDate(basisDate);
   const league = group.lg || seasonRecord?.league || '';
   const team = group.team || seasonRecord?.team || '';
+  const otherLeagues = (seasonLeagues || []).filter((l) => l && l !== league);
+  const leagueScopeNote = otherLeagues.length > 0 ? `${otherLeagues.join('·')} 기록은 미포함` : '단일 리그 기준';
+  // 경기별 막대 — 타자는 경기별 OPS, 투수는 소화 이닝(자책 병기). 오래된 경기부터 왼쪽 → 최근 경기 오른쪽.
+  const barRows = [...games].reverse().map((row) => {
+    if (role === 'b') {
+      const s = summarizeBatterGames([row as RecentFormBatterRow]);
+      return { value: s.ops, label: s.ops == null ? '—' : s.ops.toFixed(3), sub: '', sortVal: s.ops ?? 0, date: String(row[0] || '') };
+    }
+    const r = row as RecentFormPitcherRow;
+    const outs = r[5];
+    return { value: outs > 0 ? outs / 3 : null, label: outs > 0 ? `${fmtIp(outs)}이닝` : '—', sub: `자책 ${r[8]}`, sortVal: outs > 0 ? outs / 3 : 0, date: String(row[0] || '') };
+  });
+  const barMax = role === 'b' ? Math.max(1.5, ...barRows.map((b) => b.sortVal)) : Math.max(7, ...barRows.map((b) => b.sortVal));
 
   return (
     <section
@@ -98,6 +119,11 @@ export function ProfileRecentFormCard({
               {season} {league} · {team}
             </span>
           </h2>
+          {/* 범위 한 줄 — 기간 · 리그(다른 리그 포함 여부) · 표본 */}
+          <p className="mt-1 text-[11px] text-ink-3 leading-relaxed break-keep">
+            {season} 정규리그 · {league} {team} 주 소속 최근 {games.length}경기 · {leagueScopeNote} · 막대 = 경기별{' '}
+            {role === 'b' ? 'OPS' : '이닝'}
+          </p>
           <p className="mt-1 text-xs sm:text-[13px] font-semibold text-slate-200 tabular-nums">
             {summaryText}
             {/* 모바일(<sm): `·` 없이 다음 줄로 내려 별도 표시 — 줄 앞에 `·` 가 매달리지 않는다 */}
@@ -107,6 +133,34 @@ export function ProfileRecentFormCard({
             </span>
           </p>
         </div>
+      </div>
+
+      {/* 경기별 막대 — 값 라벨 병기, 최근 경기 강조 */}
+      <div className="flex items-end gap-1.5 sm:gap-2.5 px-0.5" data-testid="recent-form-bars" aria-hidden="true">
+        {barRows.map((b, idx) => {
+          const isLatest = idx === barRows.length - 1;
+          const pct = b.value == null ? 0 : Math.min(100, (b.sortVal / barMax) * 100);
+          return (
+            <div key={`bar-${idx}`} className="flex flex-1 flex-col items-center justify-end gap-0.5 min-w-0">
+              <span className={`text-[10px] sm:text-[11px] font-mono font-bold tabular-nums whitespace-nowrap leading-none ${isLatest ? 'text-brand-soft' : 'text-ink-2'}`}>
+                {b.label}
+              </span>
+              {b.sub && (
+                <span className="text-[9px] font-mono text-ink-3 tabular-nums whitespace-nowrap leading-none">{b.sub}</span>
+              )}
+              <div className="mt-0.5 flex h-14 w-full max-w-[44px] items-end rounded-t-md bg-canvas/70 border border-line/50 overflow-hidden">
+                <div
+                  data-testid="recent-form-bar"
+                  className={`w-full rounded-t-md transition-all duration-500 ${
+                    isLatest ? 'bg-gradient-to-t from-brand to-cyan-400' : 'bg-gradient-to-t from-slate-600 to-slate-500'
+                  }`}
+                  style={{ height: `${Math.max(3, pct)}%` }}
+                />
+              </div>
+              <span className="text-[10px] font-mono text-ink-3 tabular-nums whitespace-nowrap leading-none">{b.date}</span>
+            </div>
+          );
+        })}
       </div>
 
       <ul className="divide-y divide-line/50">

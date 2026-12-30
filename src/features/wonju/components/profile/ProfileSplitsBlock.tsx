@@ -6,10 +6,22 @@ export type ProfileSplitsBlockProps = {
   playerSplit: PlayerSplits | null;
   profilePeriod: string;
   openPlayerProfile: (id: string, type?: 'BATTER' | 'PITCHER') => void;
+  /** 발산형 막대 기준선 — 타자 전체 OPS / 투수 전체 평균자책(eraBasis 기준) */
+  careerOps?: number | null;
+  careerEra?: number | null;
+  eraBasis?: number;
 };
 
 /** 구장·시간대·이닝·투타 상성 스플릿 + 투수 인생 등판·스타일 칩 (해당 선수 샤드 1개 로드) */
-export function ProfileSplitsBlock({ selectedPlayer, playerSplit, profilePeriod, openPlayerProfile }: ProfileSplitsBlockProps) {
+export function ProfileSplitsBlock({
+  selectedPlayer,
+  playerSplit,
+  profilePeriod,
+  openPlayerProfile,
+  careerOps,
+  careerEra,
+  eraBasis = 7
+}: ProfileSplitsBlockProps) {
   const entry = selectedPlayer ? playerSplit : null;
   const hasBatterSplits = Boolean(
     selectedPlayer?.type === 'BATTER' &&
@@ -24,6 +36,13 @@ export function ProfileSplitsBlock({ selectedPlayer, playerSplit, profilePeriod,
   if (!hasBatterSplits && !hasPitcherSplits) return null;
 
   const periodNote = profilePeriod === 'ALL' ? '2011~2026 원주 리그 통산(정규리그) 기준' : `${profilePeriod} 조회 중 · 스플릿은 2011~2026 원주 리그 통산(정규리그) 기준`;
+
+  // 투수 타자 상성 기준선 = 상대 타자 전체 OPS (vs 우타/좌타 타석 가중 평균)
+  const vsBats = entry?.p?.vsBats;
+  const vsRows = [vsBats?.R, vsBats?.L].filter((r) => r && r.PA > 0);
+  const vsPa = vsRows.reduce((acc, r) => acc + (r!.PA || 0), 0);
+  const opponentOpsBaseline =
+    vsRows.length > 0 && vsPa > 0 ? vsRows.reduce((acc, r) => acc + (r!.OPS || 0) * (r!.PA || 0), 0) / vsPa : null;
 
   return (
     <>
@@ -42,9 +61,20 @@ export function ProfileSplitsBlock({ selectedPlayer, playerSplit, profilePeriod,
         </span>
       </div>
       {hasBatterSplits ? (
-        <BatterSplitsSection splits={entry!.b!} periodNote={periodNote} onOpenPlayer={openPlayerProfile} />
+        <BatterSplitsSection
+          splits={entry!.b!}
+          periodNote={periodNote}
+          onOpenPlayer={openPlayerProfile}
+          baselineOps={careerOps ?? null}
+        />
       ) : (
-        <PitcherSplitsSection splits={entry!.p!} periodNote={periodNote} onOpenPlayer={openPlayerProfile} />
+        <PitcherSplitsSection
+          splits={entry!.p!}
+          periodNote={periodNote}
+          onOpenPlayer={openPlayerProfile}
+          baselineEra={careerEra != null ? careerEra * (7 / eraBasis) : null}
+          baselineOps={opponentOpsBaseline}
+        />
       )}
     </>
   );

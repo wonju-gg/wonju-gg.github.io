@@ -146,7 +146,7 @@ describe('신청 직책 — 감독·단장 2개만 (총무 제거 · 기존 secr
     }
   });
 
-  it('OfficerApplyModal 소스 가드 — 감독·단장 2버튼 · 조용한 이름 선택(이름만+직접 입력) · 배너 제거 · 텔레그램 안내 · 비로그인 0건 · 총무 제거', () => {
+  it('OfficerApplyModal 소스 가드 — 감독·단장 2버튼 · 조용한 이름 선택(락커룸 이름만 · 직접 입력 버튼 0건) · 배너 제거 · 텔레그램 안내 · 비로그인 0건 · 총무 제거', () => {
     const comp = readFileSync('src/features/wonju/components/OfficerApplyModal.tsx', 'utf8');
     expect(comp).toContain('APPLYABLE_OFFICER_ROLES.map');
     expect(comp).toContain('grid grid-cols-2 gap-2');
@@ -158,10 +158,15 @@ describe('신청 직책 — 감독·단장 2개만 (총무 제거 · 기존 secr
     expect(comp).toContain('selectRosterOfficers(rosterTeam, rosterRoleLabel || null)');
     expect(comp).toContain('data-testid="officer-name-quick-pick"');
     expect(comp).toContain('data-testid={`officer-name-choice-${officer.name}`}');
-    expect(comp).toContain('data-testid="officer-name-choice-manual"');
-    expect(comp).toContain('직접 입력');
+    expect(comp).not.toContain('officer-name-choice-manual');
+    expect(comp).not.toContain('직접 입력');
+    expect(comp).not.toContain('handleManualName');
+    expect(comp).not.toContain('manualNameActive');
     expect(comp).toContain('setApplicantName(officer.name)');
     expect(comp).toContain('officer-name-input');
+    // 등록 임원이 없는 팀도 `내 이름` 입력칸에 직접 적어 신청 가능
+    expect(comp).toContain('value={applicantName}');
+    expect(comp).toContain('setApplicantName(e.target.value)');
     expect(comp).toMatch(/>\s*\{officer\.name\}\s*</);
     // 하단 텔레그램 승인 안내
     expect(comp).toContain('신청하면 관리자가 텔레그램으로 본인 확인 후 승인해요');

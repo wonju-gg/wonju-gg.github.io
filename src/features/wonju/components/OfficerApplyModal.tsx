@@ -85,9 +85,10 @@ import { useDialogA11y } from './Shared';
 //     (#FEE500 · 글자 #191919 · min-h-[54px]) → Supabase 카카오 OAuth 로 이동.
 //   · 로그인 완료: 내 신청 상태 목록(⏳ 승인 대기 중 / ✅ {팀} {직책} 승인됨 /
 //     ❌ 반려됨 / 권한 해제됨) + 승인된 임원이면 `오더지 작성 열기` 안내 버튼 +
-//     신규 신청 폼(커스텀 팀 선택 · 감독/단장 2버튼 · 내 이름 + 조용한 이름 선택(이름만·직접 입력) · `신청하기`) + `로그아웃`.
+//     신규 신청 폼(커스텀 팀 선택 · 감독/단장 2버튼 · 내 이름 + 조용한 이름 선택(락커룸 등록 이름만) · `신청하기`) + `로그아웃`.
 //   · 2026-12-30: 큰 금색 락커룸 등록 배너·자동 입력 확인 박스 제거 → `내 이름` 입력칸 아래
-//     차분한 다크 선택지(이름만 · `직접 입력`). 비로그인 상태에선 임원 이름을 불러오지도, 보여 주지도 않는다.
+//     차분한 다크 선택지(락커룸 등록 이름 칩만 · 별도 입력 버튼 없음). 비로그인 상태에선 임원 이름을 불러오지도, 보여 주지도 않는다.
+//     `내 이름` 입력칸은 그대로 입력 가능 — 등록 임원이 없는 팀도 이름을 직접 적어 신청할 수 있다.
 //   · 2026-12-29: 구식 흰색 네이티브 select 박스 제거 → 럭셔리 다크 네이비
 //     `북원 | 영서` 2탭 + 팀 로고(TeamEmblem) 커스텀 바텀시트(createPortal · z-[140]).
 //     안드로이드 기본 라디오 창 대신 다크 UI 그대로, 탭 한 번 = 선택 즉시 반영 & 시트 자동 닫힘.
@@ -174,7 +175,6 @@ export default function OfficerApplyModal({
   const [pendingPushId, setPendingPushId] = useState<string | null>(null);
   // 게임원 락커룸 구단 임원(감독·단장) — 로그인 후에만 lazy fetch(캐시) · 조용한 이름 선택지
   const [officersData, setOfficersData] = useState<TeamOfficersData | null>(null);
-  const nameInputRef = useRef<HTMLInputElement | null>(null);
 
   const sortedTeams = useMemo(
     () => sortTeamsForSelect(Array.isArray(teams) ? teams : []),
@@ -345,13 +345,6 @@ export default function OfficerApplyModal({
     [role]
   );
 
-  // `직접 입력` — 목록 이름이 채워져 있으면 비우고 입력칸으로 포커스(직접 친 이름은 그대로 유지)
-  const handleManualName = useCallback(() => {
-    setApplicantName((prev) => (rosterChips.some((o) => o.name === prev.trim()) ? '' : prev));
-    setSubmitMessage(null);
-    nameInputRef.current?.focus();
-  }, [rosterChips]);
-
   // 시트가 열려 있는 동안: 패널로 포커스 · Escape 닫기 · Tab 가둠.
   // 모달(useDialogA11y)의 document 버블 리스너보다 먼저(캡처) 가로채 Escape 가 모달까지 닫히지 않게 한다.
   useEffect(() => {
@@ -481,7 +474,7 @@ export default function OfficerApplyModal({
     };
   }, [open, loadMyApplications]);
 
-  // 게임원 락커룸 임원 정보 — 로그인한 뒤에만 lazy fetch(모듈 캐시 1회) · 실패해도 직접 입력 흐름은 그대로
+  // 게임원 락커룸 임원 정보 — 로그인한 뒤에만 lazy fetch(모듈 캐시 1회) · 실패해도 내 이름 입력 흐름은 그대로
   // · 비로그인 상태에서는 임원 데이터를 요청하지도, DOM 에 이름을 그리지도 않는다.
   useEffect(() => {
     if (!open || !session) return;
@@ -722,9 +715,6 @@ export default function OfficerApplyModal({
 
   const nickname = session?.nickname || session?.email || '카카오';
   const canSubmit = Boolean(teamName && role && applicantName.trim()) && !submitting;
-  // 조용한 이름 선택 — 목록 이름을 골랐는지 / 직접 친 이름인지(빈 값은 어느 쪽도 강조하지 않는다)
-  const rosterPicked = rosterNames.some((o) => o.name === applicantName.trim());
-  const manualNameActive = applicantName.trim().length > 0 && !rosterPicked;
   const chromeHref =
     pushState.kind === 'kakao_inapp' && typeof window !== 'undefined'
       ? buildKakaoExternalUrl(window.location.href)
@@ -1346,7 +1336,6 @@ export default function OfficerApplyModal({
                   <label htmlFor="officer-name-input" className="block space-y-1.5">
                     <span className="block text-[14px] font-black text-slate-100">내 이름</span>
                     <input
-                      ref={nameInputRef}
                       id="officer-name-input"
                       data-testid="officer-name-input"
                       type="text"
@@ -1361,7 +1350,7 @@ export default function OfficerApplyModal({
                       className="min-h-[54px] w-full min-w-0 rounded-xl border-2 border-line bg-canvas/60 px-3 text-[17px] font-bold text-white outline-none placeholder:text-ink-3 focus:border-gold/60"
                     />
                   </label>
-                  {/* 조용한 이름 선택 — 해당 팀·직책 등록 이름(이름만 · 등번호·강조 없음) + 직접 입력 */}
+                  {/* 조용한 이름 선택 — 해당 팀·직책 등록 이름만(등번호·강조 없음) */}
                   {rosterNames.length > 0 && (
                     <div
                       data-testid="officer-name-quick-pick"
@@ -1389,19 +1378,6 @@ export default function OfficerApplyModal({
                           </button>
                         );
                       })}
-                      <button
-                        type="button"
-                        data-testid="officer-name-choice-manual"
-                        aria-pressed={manualNameActive}
-                        onClick={handleManualName}
-                        className={`inline-flex min-h-[40px] min-w-0 touch-manipulation items-center rounded-lg border px-3 text-[14px] font-bold transition-colors active:scale-[0.98] motion-reduce:active:scale-100 ${
-                          manualNameActive
-                            ? 'border-white/25 bg-white/[0.08] text-white'
-                            : 'border-line/70 bg-card-2 text-ink-2 hover:border-white/20 hover:text-white'
-                        }`}
-                      >
-                        직접 입력
-                      </button>
                     </div>
                   )}
                 </div>

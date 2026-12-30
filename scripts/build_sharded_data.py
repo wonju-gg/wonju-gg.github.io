@@ -21,7 +21,7 @@ The website fetches only the shard(s) / year file(s) it actually needs, so openi
 profile no longer downloads the whole 8.5MB spray summary or the 9.4MB archive bundle.
 
 Failure policy (Fail-Closed)
-- 2010(제외 시즌) 혼입 / recent·archive 연도 겹침 / spray_summary 누락(기존 샤드 존재 시) /
+- 제외 시즌(EXCLUDED_SEASONS, 현재 없음) 혼입 / recent·archive 연도 겹침 / spray_summary 누락(기존 샤드 존재 시) /
   빈 spray_summary → 예외로 중단하고 기존 산출물을 깨지 않는다.
 - 쓰기는 `write_if_changed_atomic()` — 내용이 같으면 건드리지 않고, 다르면 `.tmp → os.replace()`.
 - 구형 파일 삭제는 새 파일 쓰기가 모두 끝난 뒤에만 수행한다.
@@ -50,7 +50,8 @@ SPRAY_DIR = GAMES_DIR / "spray"
 ALIAS_PATH = ROOT / "config" / "player-aliases.json"
 DEFAULT_CUTOFF_YEAR = 2025
 SPRAY_PREFIX_LEN = 2
-EXCLUDED_YEARS = frozenset({2010})
+#: 제외 시즌 — 2008~2026 19개 시즌 연속 공식 기록이 있어 현재 제외 시즌이 없다.
+EXCLUDED_YEARS: frozenset[int] = frozenset()
 
 
 def load_json(path: Path) -> Any:
@@ -143,7 +144,7 @@ def build_seasons() -> tuple[dict[str, Any], dict[int, dict[str, list[Any]]]]:
         )
     excluded_hit = sorted((recent_years | archive_years) & EXCLUDED_YEARS)
     if excluded_hit:
-        raise RuntimeError(f"제외 시즌 {excluded_hit} 이(가) 시즌 번들에 섞여 있습니다 — 2010 은 절대 포함하면 안 됩니다.")
+        raise RuntimeError(f"제외 시즌 {excluded_hit} 이(가) 시즌 번들에 섞여 있습니다.")
 
     buckets: dict[int, dict[str, list[Any]]] = {}
 

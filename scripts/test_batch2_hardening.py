@@ -106,12 +106,15 @@ class ContractsLoaderTest(unittest.TestCase):
         cc = c.CONTRACT_BY_KEY["schedule_upcoming"]
         self.assertFalse(cc.in_manifest)
         hof = c.CONTRACT_BY_KEY["hall_of_fame"]
+        # 2010 시즌이 포함된 19시즌(2010 골든글러브·타이틀 포함)은 정상, 2010 이 빠지면 계약 위반
         data = {
-            "meta": {"seasons": ["2026"], "excludedSeasons": [2010]},
+            "meta": {"seasons": ["2026", "2010"], "excludedSeasons": []},
             "legends": {"batters": [{"name": "x", "gg": ["2010 북원"], "titles": []}], "pitchers": []},
         }
-        errs = c._check_2010_rule(hof, data)
-        self.assertTrue(any("x:2010 북원" in e for e in errs), errs)
+        self.assertEqual(c._check_2010_rule(hof, data), [])
+        missing = {"meta": {"seasons": ["2026"], "excludedSeasons": []}, "legends": {"batters": [], "pitchers": []}}
+        errs = c._check_2010_rule(hof, missing)
+        self.assertTrue(any("2010" in e for e in errs), errs)
 
     def test_loader_regular_and_forfeit_status(self):
         from core import loader
@@ -132,7 +135,7 @@ class ShardedAndBundlesTest(unittest.TestCase):
         import build_web_bundles as b
 
         full = b.resolve_full_hr_seasons(Path("/nonexistent"), Path("/nonexistent"))
-        self.assertNotIn("2010", full)
+        self.assertIn("2010", full)
         self.assertIn("2026", full)
 
         # hr null → 0 치환 차단 (분리 키 미기록)
@@ -171,9 +174,15 @@ class ShardedAndBundlesTest(unittest.TestCase):
         with mock.patch.object(s, "WEB_DIR", web), mock.patch.object(s, "SEASONS_DIR", seasons):
             with self.assertRaises(RuntimeError):
                 s.build_seasons()  # recent ↔ archive 연도 겹침
-        # 2010 혼입 차단
+        # 2008~2026 19시즌 연속 — 2010 도 포함된다
         (web / "seasons_archive.json").write_text(json.dumps({"b": [{"player_id": "A", "season": 2010}], "p": []}), encoding="utf-8")
         with mock.patch.object(s, "WEB_DIR", web), mock.patch.object(s, "SEASONS_DIR", seasons):
+            index, buckets = s.build_seasons()
+        self.assertIn(2010, index["years"])
+        # 제외 시즌 규칙은 향후 다른 시즌을 제외할 때 그대로 동작한다
+        with mock.patch.object(s, "WEB_DIR", web), mock.patch.object(s, "SEASONS_DIR", seasons), mock.patch.object(
+            s, "EXCLUDED_YEARS", frozenset({2010})
+        ):
             with self.assertRaises(RuntimeError):
                 s.build_seasons()
 
@@ -375,7 +384,7 @@ class BatterPitcherParserTest(unittest.TestCase):
         self.assertEqual(rows[0]["outs"], 0)
         self.assertEqual(rows[0]["season"], 2027)
 
-    def test_batter_extract_skips_2010(self):
+    def test_batter_extract_includes_2010(self):
         import parse_batter_html as b
 
         html = (
@@ -395,7 +404,10 @@ class BatterPitcherParserTest(unittest.TestCase):
             "gameRules": {"qualifiedMultiplier": 2},
             "tieBreakers": {},
         }
-        self.assertEqual(b.extract_rows(fp, cfg), [])
+        rows = b.extract_rows(fp, cfg)
+        self.assertEqual(len(rows), 1)
+        self.assertEqual(rows[0]["season"], 2010)
+        self.assertEqual(rows[0]["name"], "김타자")
 
 
 class BoxscoreParserTest(unittest.TestCase):
@@ -486,7 +498,7 @@ class RecentFormSplitsGoldGloveTest(unittest.TestCase):
         self.assertTrue(g.is_error_event([5, "FC", "IF", "3B", None, "E5-4", [], [], "3야선[E5-4]"]))
         self.assertTrue(g.is_error_event([4, "SO", None, None, None, "E2-3", ["DTK"], [], "낫아웃+[E2-3]"]))
         self.assertFalse(g.is_error_event([1, "GB", None, "SS", None, "e6-1", [], [], "유땅"]))
-        self.assertNotIn(2010, g.SEASONS)
+        self.assertIn(2010, g.SEASONS)
         self.assertEqual(g.league_of_text("2020 영서리그 클래식부"), "yeongseo")
         self.assertEqual(g.league_of_text("2019 첼린저부"), "yeongseo")
         # req_pa <= 0 가드

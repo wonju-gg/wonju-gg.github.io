@@ -6,7 +6,7 @@
 아직 2027 데이터가 없으면 `months: []` 대기 상태로 깔끔하게 저장한다.
 
 입력
-  · `data/out/games/games_{YYYY}.json`      — 경기 일정·리그·날짜 (몰수/기권 경기·2010 시즌 제외)
+  · `data/out/games/games_{YYYY}.json`      — 경기 일정·리그·날짜 (몰수/기권 경기 제외)
   · `data/out/games/game_bat_{YYYY}.json`   — 경기별 타자 박스스코어 행
   · `data/out/games/game_pit_{YYYY}.json`   — 경기별 투수 박스스코어 행
 
@@ -25,7 +25,7 @@
       OBP = (안타 + 볼넷 + 사구) / (타수 + 볼넷 + 사구 + 희생플라이)
       SLG = 루타 / 타수,  루타 = 단타 + 2×2루타 + 3×3루타 + 4×홈런
       OPS = OBP + SLG
-  · 몰수/기권 경기(`core.loader.is_forfeit_game`)와 제외 시즌(2010)은 자동으로 빠진다.
+  · 몰수/기권 경기(`core.loader.is_forfeit_game`)와 제외 시즌은 자동으로 빠진다.
   · 선수 집계: 같은 월·리그의 경기 행을 합산하고, 소속팀/이름은 출전이 가장 많은 행 기준.
 
 Usage
@@ -159,7 +159,7 @@ def _ip_str(outs: int) -> str:
 
 
 def _discover_seasons(min_season: int) -> list[int]:
-    """`data/out/games/games_YYYY.json` 중 대상 시즌(>= min_season, 2010 제외)을 찾는다."""
+    """`data/out/games/games_YYYY.json` 중 대상 시즌(>= min_season, 제외 시즌 없음)을 찾는다."""
     years: list[int] = []
     if not OUT_GAMES.exists():
         return years
@@ -175,7 +175,7 @@ def _discover_seasons(min_season: int) -> list[int]:
 
 
 def _load_games(season: int) -> list[dict[str, Any]]:
-    """박스스코어 경기 목록 — 제외 시즌(2010)은 빈 리스트, 몰수/기권 경기는 제외."""
+    """박스스코어 경기 목록 — 제외 시즌은 빈 리스트, 몰수/기권 경기는 제외."""
     if is_excluded_season(season):
         return []
     path = OUT_GAMES / f"games_{season}.json"
@@ -617,7 +617,7 @@ class MonthlyMvpBuilder:
                     "label": CRITERIA_LINES[1],
                 },
                 "leagues": [{"id": lid, "name": name} for lid, name, _label, _fam in LEAGUES],
-                "excluded": ["2010 시즌", "몰수/기권 경기"],
+                "excluded": ["몰수/기권 경기"],
                 "lines": list(CRITERIA_LINES),
                 "rules": [dict(r) for r in CRITERIA_RULES],
                 "examples": [dict(e) for e in CRITERIA_EXAMPLES],

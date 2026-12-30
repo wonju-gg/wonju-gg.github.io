@@ -32,7 +32,7 @@
 
 | 파일 | 생성 | 내용 |
 |---|---|---|
-| `public/data/games/recent_form/{연도}.json` | `scripts/build_recent_form.py` (`pipeline.py --all` 포함) | 각 선수·역할(타자 `b`/투수 `p`)의 **최신 시즌 주 소속** 최근 최대 5경기 — 날짜·상대·점수·팀 결과·경기 기록(정규리그 · 2010 제외 · 몰수/기권 제외). 18개 연도 · 약 1.3MB |
+| `public/data/games/recent_form/{연도}.json` | `scripts/build_recent_form.py` (`pipeline.py --all` 포함) | 각 선수·역할(타자 `b`/투수 `p`)의 **최신 시즌 주 소속** 최근 최대 5경기 — 날짜·상대·점수·팀 결과·경기 기록(정규리그 · 몰수/기권 제외). 19개 연도(2008~2026) · 약 1.4MB |
 | `public/data/tier_snapshot_prev.json` | `scripts/build_tier_snapshot.py` (+ `scripts/build_tier_snapshot.mjs` — `domain.ts` 를 esbuild 로 번들해 프론트와 같은 계산식) | 최신 시즌(2026) 리그·포지션별 규정 충족자의 직전 티어·점수·순위 스냅샷(241명 · 25.7KB). **새 경기 파싱 전에** 실행해 직전 상태를 저장 → 화면은 현재 값과 비교해 실제 변동이 있을 때만 ▲/▼ 배지(같거나 시즌이 다르면 배지 없음) |
 
 ## 3. 빠른 점검

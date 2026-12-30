@@ -868,7 +868,7 @@ export default function GoldGloveView({ onOpenPlayer }: Props) {
                                   {rules?.eraMinAppearanceRatio ?? 0.5}(버림) · 제10조 4항 ③
                                 </li>
                                 <li>
-                                  <b className="text-slate-100">리그 경기만 산정</b>: 2010시즌·몰수/0행 경기 제외, 북원리그·영서리그 각
+                                  <b className="text-slate-100">리그 경기만 산정</b>: 몰수/0행 경기 제외, 북원리그·영서리그 각
                                   리그 내 경기만
                                 </li>
                                 <li>
@@ -1177,8 +1177,8 @@ export default function GoldGloveView({ onOpenPlayer }: Props) {
                   </div>
 
                   <p className="text-[11px] text-slate-400 leading-relaxed">
-                    {league.name}는 {firstLeagueYear}시즌부터 공식 기록이 있습니다. 2010시즌은 공식 시즌표가 없어 제외했고,
-                    2011시즌 별도 운영된 ‘토요리그’는 북원·영서 어느 리그에도 속하지 않아 두 리그 산정에서 제외했습니다.
+                    {league.name}는 {firstLeagueYear}시즌부터 공식 기록이 있습니다. 2011시즌 별도 운영된 ‘토요리그’는
+                    북원·영서 어느 리그에도 속하지 않아 두 리그 산정에서 제외했습니다.
                   </p>
                 </section>
               </div>
@@ -1195,7 +1195,7 @@ export default function GoldGloveView({ onOpenPlayer }: Props) {
                   등판) · 해당 포지션 최소 <b className="text-white">3회 선발</b> (지명타자 2회)
                 </p>
                 <p>
-                  <b className="font-extrabold text-amber-200">범위</b> — <b className="text-white">정규리그 정식 경기만</b> 산정 (2010년·몰수·포스트시즌
+                  <b className="font-extrabold text-amber-200">범위</b> — <b className="text-white">정규리그 정식 경기만</b> 산정 (몰수·포스트시즌
                   제외) · 선수 1명당 <b className="text-white">대표 포지션 1개</b>만 후보
                 </p>
                 <p>

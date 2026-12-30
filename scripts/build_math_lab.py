@@ -50,7 +50,7 @@ EPS = 1e-12
 # 7 타석 결과: [1B, 2B, 3B, HR, BB+HBP, SO, BIP_OUT]
 OUTCOME_NAMES = ["1B", "2B", "3B", "HR", "BB_HBP", "SO", "OUT"]
 
-# ── 실측 과분산 계수 (2026-12-29, 2008~2026 · 2010 제외 · pitcher_seasons.json ≥10이닝 N≈1,986) ──
+# ── 실측 과분산 계수 (2026-12-29, 2008~2026 19시즌 · pitcher_seasons.json ≥10이닝 N≈1,986) ──
 #   · 자책점(ER) 총 분산비(Pearson χ²/df, 리그·시즌 평균 대비): φ≈8.45 (통계 재검증 재현치 8.58, N=1,940)
 #     — 선수 간 실제 실력 차이가 섞여 있음.
 #   · 같은 투수 시즌 간 잔차 분산비(선수 평균 제거, N=1,767): φ≈3.03 → 순수 '운·경기 변동' 과분산.
@@ -716,7 +716,7 @@ def compute_fip_context(batter_priors: dict[str, Any], markov_models: dict[str, 
                 "SO는 약 -5.8~-7.0(높은 인플레이 출루·실책률 탓에 MLB보다 3.7~4.5배 큰 억제 가치)이다. "
                 "원본 사이트 FIP7 수치는 훼손하지 않고 참고치로만 기록."
             ),
-            "hrBreakdownSource": "data/out/games/hr_breakdown.json (2010 제외 · 공식 기록 기준 일치)",
+            "hrBreakdownSource": "data/out/games/hr_breakdown.json (2008~2026 19시즌 · 공식 기록 기준 일치)",
         },
     }
     hb_path = OUT_GAMES / "hr_breakdown.json"
@@ -726,7 +726,7 @@ def compute_fip_context(batter_priors: dict[str, Any], markov_models: dict[str, 
             tot = otf = g = 0
             for k, v in hb.items():
                 parts = str(k).split("|")
-                if len(parts) >= 2 and parts[1] == "2010":
+                if len(parts) < 2:
                     continue
                 v_otf = int(v.get("otf", 0))
                 v_g = int(v.get("g", 0))
@@ -800,11 +800,7 @@ def load_boxscore_stratum_rates(batters: list[dict]) -> tuple[dict[str, dict[str
 
     g_meta: dict[int, tuple[str, str]] = {}
     for fp in sorted(OUT_GAMES.glob("games_*.json")):
-        if fp.stem == "games_2010":
-            continue
         for g in json.loads(fp.read_text(encoding="utf-8")):
-            if str(g.get("season") or "") == "2010":
-                continue
             if g.get("is_forfeit") or g.get("forfeit") or g.get("status") == "forfeit":
                 continue
             g_meta[int(g["game_idx"])] = (
@@ -814,8 +810,6 @@ def load_boxscore_stratum_rates(batters: list[dict]) -> tuple[dict[str, dict[str
 
     fam_acc: dict[tuple[str, str], dict[str, float]] = defaultdict(lambda: defaultdict(float))
     for fp in sorted(OUT_GAMES.glob("game_bat_*.json")):
-        if fp.stem == "game_bat_2010":
-            continue
         for r in json.loads(fp.read_text(encoding="utf-8")):
             yf = g_meta.get(int(r["game_idx"]))
             if not yf:
@@ -825,8 +819,6 @@ def load_boxscore_stratum_rates(batters: list[dict]) -> tuple[dict[str, dict[str
                 d[k] += float(r.get(k) or 0)
 
     for fp in sorted(OUT_GAMES.glob("game_pit_*.json")):
-        if fp.stem == "game_pit_2010":
-            continue
         for r in json.loads(fp.read_text(encoding="utf-8")):
             yf = g_meta.get(int(r["game_idx"]))
             if not yf:

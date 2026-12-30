@@ -6,7 +6,7 @@
 선수 도감 · 1:1 비교에서 lazy-load 할 경량 집계 JSON을 만든다.
 
 집계 규칙
-- 대상: 2011~2026 정규리그 중 몰수경기(`is_forfeit_candidate=True`) 제외 (2010 이하 제외)
+- 대상: 2010~2026 정규리그 중 몰수경기(`is_forfeit_candidate=True`) 제외 (2010 시즌 공식 기록 포함)
 - 방법 A(완투 경기 기준 투타 상성): 경기의 한 side(팀)에 등판한 투수가 정확히 1명인 경우만
   상대 투수가 100% 확정된다. 그 경기의 타자 기록을 상대 투수의 투구 손(`t`), 타자의 타격 손(`b`)으로 나눠 집계.
   - 타자: `vsThrows.R` / `vsThrows.L`
@@ -51,10 +51,11 @@ OUT_PATH = PUB_GAMES / "player_splits.json"
 SPLITS_DIR = PUB_GAMES / "splits"
 SHARD_PREFIX_LEN = 2
 
-MIN_SEASON = 2011
+MIN_SEASON = 2010
 #: 시즌 최대값 — `data/out/games/games_*.json` 을 동적으로 탐색한다 (2027+ 자동 반영)
 MAX_SEASON = 2026
-EXCLUDED_SEASONS = {2010}
+#: 제외 시즌 — 2008~2026 19개 시즌 연속 공식 기록이 있어 현재 제외 시즌이 없다.
+EXCLUDED_SEASONS: set[int] = set()
 SEASON_FILE_RE = re.compile(r"^games_(\d{4})\.json$")
 
 H2H_MIN_PA = 6
@@ -101,7 +102,7 @@ NON_PA_CODES = {"SUB", "BR_ONLY", "EMPTY", "UNKNOWN"}
 
 
 def discover_max_season() -> int:
-    """`data/out/games/games_*.json` 중 2010·결손 연도를 제외한 최대 시즌 (없으면 MAX_SEASON)."""
+    """`data/out/games/games_*.json` 중 제외 시즌·결손 연도를 제외한 최대 시즌 (없으면 MAX_SEASON)."""
     years: list[int] = []
     if OUT_GAMES.exists():
         for fp in OUT_GAMES.glob("games_*.json"):
@@ -1162,7 +1163,7 @@ def build() -> dict[str, Any]:
         },
         "fields": FIELDS,
         "notes": [
-            f"{MIN_SEASON}~{max_season} 정규리그 · 몰수경기 · 스테이지/컵대회 경기 · 포스트시즌 game_idx · 2010 이하 제외",
+            f"{MIN_SEASON}~{max_season} 정규리그 · 몰수경기 · 스테이지/컵대회 경기 · 포스트시즌 game_idx 제외",
             "players[선수ID].b = 타자 스플릿, .p = 투수 스플릿 (투타 겸업 분리)",
             "각 스플릿 값은 배열이며 필드 순서는 meta.fields 참고. AVG/OBP/SLG/OPS/ERA7 은 ×1000 정수(meta.rateScale)",
             "상대 투수 확정 경기 기준(완투 + 투수교체 BF·기록 100% 일치) · 불일치 경기 제외",
@@ -1171,7 +1172,7 @@ def build() -> dict[str, Any]:
             "실패한 경기는 DP 동적 분할로 같은 5종 기록과 100% 일치하는 유일해가 있을 때만 추가 채택한다(bf_mismatch·stat_mismatch·모호해는 제외).",
             "투수 공식 outs 는 타석 기록(pas)만으로 재현되지 않아(검증 경기에서도 일치율 약 77%) 경성 제약으로 쓰지 않았다.",
             "BB는 고의볼넷(IBB) 포함, OBP = (H+BB+HBP)/(AB+BB+HBP+SF), SLG = 총루타/AB",
-            "투수 스타일 칩은 2011~2026 정규리그 통산(10이닝·3경기 이상) 실측 분위수 기반 참고 지표",
+            "투수 스타일 칩은 2010~2026 정규리그 통산(10이닝·3경기 이상) 실측 분위수 기반 참고 지표",
             "포스트시즌(regularVsPo.po)은 playoff_boxscores.json의 PO 출전 선수만 표시",
         ],
     }

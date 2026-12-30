@@ -1,15 +1,15 @@
 #!/usr/bin/env python3
 """Build the compact player title/achievement badge bundle.
 
-Reads official season tables + boxscore-level game rows (2008~2026, **2010 제외**)
+Reads official season tables + boxscore-level game rows (2008~2026, 19개 시즌 연속)
 and writes `public/data/games/player_badges.json` — one compact, gzip-friendly
 JSON file that the player profile loads lazily for the "칭호·업적 배지" bar/modal.
 
 Inputs
-  data/out/batter_seasons.json / pitcher_seasons.json    (공식 시즌, 2010 없음)
+  data/out/batter_seasons.json / pitcher_seasons.json    (공식 시즌, 2008~2026)
   data/out/games/game_bat_YYYY.json / game_pit_YYYY.json (경기별 박스스코어)
   data/out/games/games_YYYY.json                         (날짜·구장·시간대)
-  data/out/games/hr_breakdown.json                       (장외홈런, 2010 키 제외)
+  data/out/games/hr_breakdown.json                       (장외홈런)
   public/data/games/lineup_defense.json                  (2024~2026 수비 추정 실책)
   public/data/games/players_meta.json                    (표시용 선수명)
   config/player-aliases.json                             (레거시 gameone ID → 통합 ID)
@@ -21,7 +21,7 @@ Output
       · value 는 숫자/짧은 문자열이며, 표시 문구는 catalog[].vt 의 `{v}` 에 치환한다.
 
 Rules
-  · 2010 시즌은 공식 시즌표가 없으므로 박스스코어·장외홈런 집계에서 모두 제외.
+  · 2010 시즌은 북원리그(일요리그) 공식 시즌표가 있어 그대로 집계한다(2010 영서리그는 없음).
   · 몰수/취소 경기(타격·투구 0행, is_forfeit_candidate)는 자동 제외.
   · 희귀도(상위 X%) = 획득 인원 / 전체 추적 선수(2008~2026 공식·박스 기록 보유).
   · tier: legend(전설) ≤ 3% / rare(희귀) ≤ 15% / common(일반) > 15%.
@@ -55,7 +55,7 @@ SEASON_FILE_RE = re.compile(r"^games_(\d{4})\.json$")
 
 
 def discover_seasons() -> list[int]:
-    """`data/out/games/games_*.json` 에서 시즌을 동적으로 탐색한다 (2027+ 자동 반영, 2010 포함 — 내부에서 제외)."""
+    """`data/out/games/games_*.json` 에서 시즌을 동적으로 탐색한다 (2027+ 자동 반영)."""
     years: set[int] = set()
     if OUT_GAMES.exists():
         for fp in OUT_GAMES.glob("games_*.json"):
@@ -66,7 +66,7 @@ def discover_seasons() -> list[int]:
 
 
 SEASONS = discover_seasons()
-EXCLUDED_SEASONS = {2010}
+EXCLUDED_SEASONS: set[int] = set()
 
 TIER_LABELS = {"legend": "전설", "rare": "희귀", "common": "일반"}
 
@@ -374,15 +374,10 @@ def build(quiet: bool = False) -> dict[str, Any]:
     hr_breakdown = load_json(OUT_GAMES / "hr_breakdown.json", {}) or {}
     lineup_defense = load_json(PUB_GAMES / "lineup_defense.json", {}) or {}
 
-    # ── 경기 메타 (2010 제외, 몰수 후보 경기 제외) ─────────────────────────
+    # ── 경기 메타 (몰수 후보 경기 제외) ────────────────────────────────────
     games: dict[int, dict[str, Any]] = {}
     forfeit_ids: set[int] = set()
-    skipped_2010_games = 0
     for yr in SEASONS:
-        if yr in EXCLUDED_SEASONS:
-            rows = load_json(OUT_GAMES / f"games_{yr}.json", []) or []
-            skipped_2010_games = len(rows)
-            continue
         for g in load_json(OUT_GAMES / f"games_{yr}.json", []) or []:
             gid = g.get("game_idx")
             if gid is None:
@@ -394,7 +389,7 @@ def build(quiet: bool = False) -> dict[str, Any]:
             if g.get("is_forfeit_candidate"):
                 forfeit_ids.add(gid_i)
 
-    # ── 공식 시즌 집계 (2010 행 존재 시 방어적 제외) ────────────────────────
+    # ── 공식 시즌 집계 ────────────────────────────
     bat_off: dict[str, dict[str, float]] = defaultdict(lambda: defaultdict(float))
     pit_off: dict[str, dict[str, float]] = defaultdict(lambda: defaultdict(float))
     seasons_by_pid: dict[str, set[int]] = defaultdict(set)
@@ -404,7 +399,7 @@ def build(quiet: bool = False) -> dict[str, Any]:
         if not pid:
             continue
         yr = int(r.get("season") or 0)
-        if yr in EXCLUDED_SEASONS or yr <= 0:
+        if yr <= 0:
             continue
         d = bat_off[pid]
         for k in (
@@ -419,7 +414,7 @@ def build(quiet: bool = False) -> dict[str, Any]:
         if not pid:
             continue
         yr = int(r.get("season") or 0)
-        if yr in EXCLUDED_SEASONS or yr <= 0:
+        if yr <= 0:
             continue
         d = pit_off[pid]
         for k in (
@@ -430,7 +425,7 @@ def build(quiet: bool = False) -> dict[str, Any]:
             d[k] += float(r.get(k) or 0)
         seasons_by_pid[pid].add(yr)
 
-    # ── 박스스코어 집계 (2010 제외 · 몰수경기 제외) ─────────────────────────
+    # ── 박스스코어 집계 (몰수경기 제외) ─────────────────────────
     bx_bat: dict[str, dict[str, float]] = defaultdict(lambda: defaultdict(float))
     bx_bat_feats: dict[str, dict[str, int]] = defaultdict(lambda: defaultdict(int))
     bx_bat_time: dict[str, dict[str, list[float]]] = defaultdict(
@@ -446,16 +441,10 @@ def build(quiet: bool = False) -> dict[str, Any]:
     skipped_box_rows = 0
     zero_row_games = 0
     zero_row_pit_only = 0
-    box_2010_rows = 0
     bat_games_seen: set[int] = set()
     pit_games_seen: set[int] = set()
 
     for yr in SEASONS:
-        if yr in EXCLUDED_SEASONS:
-            box_2010_rows += len(load_json(OUT_GAMES / f"game_bat_{yr}.json", []) or [])
-            box_2010_rows += len(load_json(OUT_GAMES / f"game_pit_{yr}.json", []) or [])
-            continue
-
         for r in load_json(OUT_GAMES / f"game_bat_{yr}.json", []) or []:
             gid = int(r.get("game_idx") or 0)
             if gid in forfeit_ids:
@@ -541,7 +530,7 @@ def build(quiet: bool = False) -> dict[str, Any]:
         elif not has_bat and has_pit:
             zero_row_pit_only += 1
 
-    # ── 장외홈런 (hr_breakdown, 2010 키 제외) ──────────────────────────────
+    # ── 장외홈런 (hr_breakdown) ──────────────────────
     otf_by_pid: dict[str, int] = defaultdict(int)
     for key, val in hr_breakdown.items():
         parts = str(key).split("|")
@@ -549,10 +538,8 @@ def build(quiet: bool = False) -> dict[str, Any]:
             continue
         pid_raw, yr_s, _fam = parts
         try:
-            yr = int(yr_s)
+            int(yr_s)
         except ValueError:
-            continue
-        if yr in EXCLUDED_SEASONS:
             continue
         pid = resolve(pid_raw)
         if not pid:
@@ -709,7 +696,7 @@ def build(quiet: bool = False) -> dict[str, Any]:
         if f.get("sho", 0) >= 1:
             give(pid, "sho", int(f["sho"]))
 
-    # ── 전체 추적 선수 수 (2008~2026 공식·박스 기록 보유, 2010 제외) ────────
+    # ── 전체 추적 선수 수 (2008~2026 공식·박스 기록 보유) ────────
     all_pids: set[str] = set(bat_off) | set(pit_off) | set(bx_bat) | set(bx_pit)
     total_players = len(all_pids)
 
@@ -758,7 +745,7 @@ def build(quiet: bool = False) -> dict[str, Any]:
         if items:
             players_out[pid] = [[bid, val] for bid, val in items]
 
-    season_nums = sorted({int(y) for y in SEASONS if int(y) not in EXCLUDED_SEASONS})
+    season_nums = sorted({int(y) for y in SEASONS})
     payload = {
         "meta": {
             "version": 1,
@@ -779,7 +766,7 @@ def build(quiet: bool = False) -> dict[str, Any]:
     }
 
     if not quiet:
-        print_report(payload, earned, players_meta, games, zero_row_games, zero_row_pit_only, skipped_box_rows, box_2010_rows, skipped_2010_games)
+        print_report(payload, earned, players_meta, games, zero_row_games, zero_row_pit_only, skipped_box_rows)
 
     return payload
 
@@ -825,15 +812,12 @@ def print_report(
     zero_row_games: int,
     zero_row_pit_only: int,
     skipped_box_rows: int,
-    box_2010_rows: int,
-    skipped_2010_games: int,
 ) -> None:
     meta = payload["meta"]
     catalog = meta["catalog"]
     total = meta["totalPlayers"]
     print("=" * 96)
-    print(f"배지 카탈로그 분포 — 전체 추적 선수 {total:,}명 (2008~2026, 2010 제외 / 몰수·0행 경기 제외)")
-    print(f"  · 2010 제외: 경기 {skipped_2010_games}개, 박스 행 {box_2010_rows:,}개")
+    print(f"배지 카탈로그 분포 — 전체 추적 선수 {total:,}명 (2008~2026, 19시즌 · 몰수·0행 경기 제외)")
     print(f"  · 0행 경기(취소·몰수) {zero_row_games}개 (투구만 있는 경기 {zero_row_pit_only}개) · 무효 박스행 {skipped_box_rows:,}개")
     forfeit_games = sum(1 for g in games.values() if g.get("is_forfeit_candidate"))
     print(f"  · 몰수 후보 경기(is_forfeit_candidate) {forfeit_games}개 자동 제외 (모두 0행)")

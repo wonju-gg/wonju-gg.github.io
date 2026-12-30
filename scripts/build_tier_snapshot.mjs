@@ -59,8 +59,8 @@ import {
 } from ${JSON.stringify(DOMAIN_TS)};
 
 const WEB_DIR = ${JSON.stringify(WEB_DIR)};
-// 2010(공식 시즌표 없는 제외 시즌) 명시 제외 · 그 외 연도별 파일만
-const files = fs.readdirSync(WEB_DIR).filter((f) => /^\\d{4}\\.json$/.test(f) && f !== '2010.json').sort();
+// 2008~2026 연도별 시즌 파일 (2010 북원리그 포함 19시즌)
+const files = fs.readdirSync(WEB_DIR).filter((f) => /^\\d{4}\\.json$/.test(f)).sort();
 if (files.length === 0) {
   throw new Error('web/seasons/{연도}.json 이 없습니다: ' + WEB_DIR);
 }

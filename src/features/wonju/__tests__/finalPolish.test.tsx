@@ -115,18 +115,18 @@ describe('2026-12-29 비시즌 최종 마감 — 낮 하늘 가독성 · 프리�
     });
   });
 
-  describe('4-3) ※ 2010년 데이터 제외 1줄 고지', () => {
-    it('RecordsMilestonesCard 하단 — 작고 담백하게 1줄', () => {
+  describe('4-3) 2010 시즌 복원 — "데이터 제외 기준" 고지 제거', () => {
+    it('RecordsMilestonesCard 하단에 2010 제외 고지가 없다', () => {
       const html = renderToStaticMarkup(
         <RecordsMilestonesCard entries={[]} family="북원" type="BATTER" latestYear={2026} onOpenPlayer={() => {}} />
       );
-      expect(html).toContain('data-testid="records-milestones-2010-note"');
-      expect(html).toContain('※ 2010년 데이터 제외 기준');
+      expect(html).not.toContain('records-milestones-2010-note');
+      expect(html).not.toContain('※ 2010년 데이터 제외 기준');
       // 기존 이정표 카드 내용 유지
       expect(html).toContain('통산 이정표 임박');
       expect(html).toContain('2026 시즌 활동 선수 우선');
       const src = read('src/features/wonju/components/records/RecordsMilestonesCard.tsx');
-      expect(src).toContain('text-[11px] text-ink-3');
+      expect(src).not.toContain('2010');
     });
   });
 });

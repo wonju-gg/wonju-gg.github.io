@@ -1247,7 +1247,7 @@ function LeaderboardView({
                   특정 시즌 화면에서는 시즌 기준(예: 2026 시즌 = 정규리그 2026 …)으로 바꿔 보여 준다 */}
               {period === 'ALL' ? (
                 <OfficialBasisNote
-                  scope={`정규리그 ${seasonSpanLabel || '2008~2026'} · 2010 제외 · 몰수 제외 · 포스트시즌 별도`}
+                  scope={`정규리그 ${seasonSpanLabel || '2008~2026'} · 몰수 제외 · 포스트시즌 별도`}
                   basisDate={basisDate}
                 />
               ) : (

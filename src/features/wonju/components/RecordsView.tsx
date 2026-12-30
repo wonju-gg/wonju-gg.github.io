@@ -334,7 +334,7 @@ export default function RecordsView({
           scope={
             mode === 'year' && year
               ? `정규리그 ${year} · 몰수 제외 · 포스트시즌은 가을야구 섹션 별도`
-              : '정규리그 2008~2026 · 2010 제외 · 몰수 제외 · 포스트시즌은 가을야구 섹션 별도'
+              : '정규리그 2008~2026 · 몰수 제외 · 포스트시즌은 가을야구 섹션 별도'
           }
           basisDate={basisDate}
         />

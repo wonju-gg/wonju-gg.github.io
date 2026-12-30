@@ -110,9 +110,8 @@ export function ProfileMathLabCard({
   const pitcherLuck = playerType === 'PITCHER' ? gameMl?.errorAnalytics?.pitcherLuck?.[playerId] : null;
   const ttopCurve = playerType === 'PITCHER' ? gameMl?.ttopCurve : null;
 
-  // 박스스코어 파생 스카우팅(game_ml_insights.json)에는 공식 시즌 기록이 없는 2010 시즌이 섞여 있어
-  // 경기 수·도루·출루율이 같은 페이지의 통산표(공식 기록 합계)와 어긋난다.
   // 화면에 표시하는 공식 지표(경기 수·도루/성공률·출루율)는 공식 통산 기록(selfStats)을 우선한다.
+  // (박스스코어 파생 스카우팅과 공식 통산표는 집계 범위·이벤트 파싱 차이로 미세하게 어긋날 수 있다)
   const officialS = useMemo(() => {
     const off = selfStats as any;
     if (!off) return null;

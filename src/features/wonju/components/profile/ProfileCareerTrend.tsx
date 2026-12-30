@@ -81,7 +81,7 @@ export function ProfileCareerTrend({ selectedPlayer, profileData, eraBasis, basi
                   </>
                 )}
                 <p className="text-[11px] text-ink-3 leading-relaxed">
-                  ※ 원주 리그 통산 = 정규리그·2010 제외·몰수 제외 — 조회 기간 선택과 관계없이 전 시즌·전팀 공식 기록을 모두 합산한 누계입니다.
+                  ※ 원주 리그 통산 = 정규리그·몰수 제외 — 조회 기간 선택과 관계없이 전 시즌·전팀 공식 기록을 모두 합산한 누계입니다.
                   {basisDateText ? ` 기준일 ${basisDateText}` : ''}
                 </p>
               </div>

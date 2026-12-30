@@ -1,70 +1,60 @@
 {
   "schema_version": 1,
-  "generated_at": "2026-12-29T12:51:58+09:00",
+  "generated_at": "2026-12-30T08:54:33+09:00",
   "generated_by": "scripts/pipeline.py --manifest",
-  "excluded_seasons": [
-    2010
-  ],
+  "excluded_seasons": [],
   "contract_version": "2026-12-24",
   "files": {
     "games/gold_glove.json": {
       "contract": "gold_glove",
       "path": "public/data/games/gold_glove.json",
-      "size_bytes": 192899,
-      "sha256": "fdf1bab3f4f90df953e0d912a4e306e1cb58cd1819ab16e62661373965f90770",
+      "size_bytes": 198645,
+      "sha256": "6ac9377b54b8389b7f0848b0f6ab8ee84debe38b8f6d22e596e01740fcc04712",
       "schema_version": 2,
-      "verified_at": "2026-12-29T12:51:58+09:00",
-      "excluded_seasons": [
-        2010
-      ],
-      "exclusion_rule": "meta.seasons · leagues.*.seasons 에 2010 없음, meta.rules.excludedSeasons 에 2010 포함",
+      "verified_at": "2026-12-30T08:54:33+09:00",
+      "excluded_seasons": [],
+      "exclusion_rule": "meta.seasons 2008~2026 19시즌(2010 포함) · leagues.bukwon.seasons 에 2010 포함 · 영서에 2010 없음 · excludedSeasons 에 2010 없음",
       "counts": {
         "leagues": 2,
-        "meta.seasons": 18
+        "meta.seasons": 19
       }
     },
     "games/player_badges.json": {
       "contract": "player_badges",
       "path": "public/data/games/player_badges.json",
-      "size_bytes": 175432,
-      "sha256": "92e1a4853f21a9bc3238d71bf258c653dc80cac95833c0dd334ea753fd87929f",
+      "size_bytes": 178816,
+      "sha256": "eed8208b2a218a994d2fdc7b12bd47e9722ba40e524c0b3ec35fe9665f426f62",
       "schema_version": 1,
-      "verified_at": "2026-12-29T12:51:58+09:00",
-      "excluded_seasons": [
-        2010
-      ],
-      "exclusion_rule": "meta.excludedSeasons 에 2010 포함, 2010 시즌 배지 없음",
+      "verified_at": "2026-12-30T08:54:33+09:00",
+      "excluded_seasons": [],
+      "exclusion_rule": "meta.excludedSeasons 에 2010 없음 · 2010 시즌 배지 포함",
       "counts": {
-        "players": 1438,
+        "players": 1463,
         "meta.catalog": 26
       }
     },
     "games/player_splits.json": {
       "contract": "player_splits",
       "path": "public/data/games/player_splits.json",
-      "size_bytes": 2296974,
-      "sha256": "b142c6decb97f91742c89ab5c7c776b5ea7fbbf818dd811cae5094f64bd07a18",
+      "size_bytes": 2354171,
+      "sha256": "a03723156ad54cbb39a33416dee63dc5bbfb094dba97c4d623124d3acd176602",
       "schema_version": 1,
-      "verified_at": "2026-12-29T12:51:58+09:00",
-      "excluded_seasons": [
-        2010
-      ],
-      "exclusion_rule": "meta.excludedSeasons 에 2010 포함, meta.seasonRange 시작 >= 2011",
+      "verified_at": "2026-12-30T08:54:33+09:00",
+      "excluded_seasons": [],
+      "exclusion_rule": "meta.excludedSeasons 에 2010 없음 · meta.seasonRange 시작 <= 2010",
       "counts": {
-        "players": 3307
+        "players": 3439
       }
     },
     "games/lineup_defense.json": {
       "contract": "lineup_defense",
       "path": "public/data/games/lineup_defense.json",
       "size_bytes": 157038,
-      "sha256": "d5ddc93702e44d2c5ea0b2ec68287428b515514cd92f029226de3a41b8dd2ff1",
+      "sha256": "ba99e14ade258cf30ad84ec522e3c09d07776fca0bd44a7a8f606ad149f13dce",
       "schema_version": 2,
-      "verified_at": "2026-12-29T12:51:58+09:00",
-      "excluded_seasons": [
-        2010
-      ],
-      "exclusion_rule": "meta.seasons 에 2010 없음",
+      "verified_at": "2026-12-30T08:54:33+09:00",
+      "excluded_seasons": [],
+      "exclusion_rule": "meta.seasons(최근 3시즌) 에 제외 시즌 없음",
       "counts": {
         "clubs": 37
       }
@@ -73,13 +63,11 @@
       "contract": "wrapped_2026",
       "path": "public/data/games/wrapped_2026.json",
       "size_bytes": 176300,
-      "sha256": "34c078fd5e0ea9951e0b51a071cbde56dcbeb5706840587489bf06bf7771b8dd",
+      "sha256": "eac761378755af94f8f7c913f087124502249f40ed5a3c47bbb0660893202614",
       "schema_version": 1,
-      "verified_at": "2026-12-29T12:51:58+09:00",
-      "excluded_seasons": [
-        2010
-      ],
-      "exclusion_rule": "meta.season == 2026 (2010 데이터 미포함)",
+      "verified_at": "2026-12-30T08:54:33+09:00",
+      "excluded_seasons": [],
+      "exclusion_rule": "meta.season == 2026",
       "counts": {
         "batters": 470,
         "pitchers": 121
@@ -91,11 +79,9 @@
       "size_bytes": 18544,
       "sha256": "6d20187b05c07116d38d8d7420ab3392e19980419943563100b1c44888f8a275",
       "schema_version": 1,
-      "verified_at": "2026-12-29T12:51:58+09:00",
-      "excluded_seasons": [
-        2010
-      ],
-      "exclusion_rule": "championships · runnerUps 에 2010 시즌 없음",
+      "verified_at": "2026-12-30T08:54:33+09:00",
+      "excluded_seasons": [],
+      "exclusion_rule": "championships · runnerUps 는 2011~2026 포스트시즌 기준 (2010 포스트시즌 없음)",
       "counts": {
         "clubs": 41
       }
@@ -106,9 +92,9 @@
       "size_bytes": 305129,
       "sha256": "e378a0f38c0467ab21442a61d7438711d7b226b8797b3f2cbddee63b965f95e7",
       "schema_version": 1,
-      "verified_at": "2026-12-29T12:51:58+09:00",
+      "verified_at": "2026-12-30T08:54:33+09:00",
       "excluded_seasons": [],
-      "exclusion_rule": "선수 정적 속성 맵(시즌 집계 아님) — 2010 제외 규칙 해당 없음",
+      "exclusion_rule": "선수 정적 속성 맵(시즌 집계 아님) — 시즌 범위 규칙 해당 없음",
       "counts": {
         "players": 3317
       }
@@ -119,10 +105,8 @@
       "size_bytes": 50540,
       "sha256": "5bb71a973c313556c3e3d20f0fc31fb8e776adefad856a22e0a9b187f4dc3d1c",
       "schema_version": 1,
-      "verified_at": "2026-12-29T12:51:58+09:00",
-      "excluded_seasons": [
-        2010
-      ],
+      "verified_at": "2026-12-30T08:54:33+09:00",
+      "excluded_seasons": [],
       "exclusion_rule": "champions 시즌에 2010 없음 (2011~2026 포스트시즌)",
       "counts": {
         "champions": 34
@@ -134,9 +118,9 @@
       "size_bytes": 733006,
       "sha256": "ee1112d28b75b365f1ab4aba0b92fb62fd83e55ff6b692883e565c25f426cf03",
       "schema_version": 1,
-      "verified_at": "2026-12-29T12:51:58+09:00",
+      "verified_at": "2026-12-30T08:54:33+09:00",
       "excluded_seasons": [],
-      "exclusion_rule": "협회 공식 팀 순위 원문 — 2010 공식 집계가 존재해 보존(제외 예외)",
+      "exclusion_rule": "협회 공식 팀 순위 원문 — 2008~2026 19시즌(2010 원주북원리그 일요리그 포함) 보존",
       "counts": {
         "offense": 719,
         "defense": 713
@@ -145,32 +129,28 @@
     "math/game_ml_insights.json": {
       "contract": "game_ml_insights",
       "path": "public/data/math/game_ml_insights.json",
-      "size_bytes": 3271626,
-      "sha256": "f5267481b794867e1fd07726e4952c50a5b95a60bc595266ee40160587cc9287",
+      "size_bytes": 3331475,
+      "sha256": "87c7e128fc7727b9bc1be52eca7b25610924b2efc2f196af4c1e37212d0bfb3b",
       "schema_version": 1,
-      "verified_at": "2026-12-29T12:51:58+09:00",
-      "excluded_seasons": [
-        2010
-      ],
-      "exclusion_rule": "seasonTeamPower 에 '2010' 키 없음 · xwobaCv.pairsTested 에 2010 쌍 없음 · 2010 단독 선수는 batterQuality/pitcherLoad 에서 제외",
+      "verified_at": "2026-12-30T08:54:33+09:00",
+      "excluded_seasons": [],
+      "exclusion_rule": "seasonTeamPower 에 '2010' 키 포함 · xwobaCv.pairsTested 에 2010 쌍 포함 · 2010 단독 선수도 batterQuality/pitcherLoad 에 포함",
       "counts": {
-        "batterQuality": 2667,
-        "pitcherLoad": 973,
-        "seasonTeamPower": 18,
-        "xwobaCv.pairsTested": 16
+        "batterQuality": 2738,
+        "pitcherLoad": 1002,
+        "seasonTeamPower": 19,
+        "xwobaCv.pairsTested": 18
       }
     },
     "games/hall_of_fame.json": {
       "contract": "hall_of_fame",
       "path": "public/data/games/hall_of_fame.json",
-      "size_bytes": 46511,
-      "sha256": "f5ebf7f1eab2f7236f8345ed8520e58ad196eee9b7030b0044a3ad689d26a8f8",
+      "size_bytes": 46917,
+      "sha256": "e61b393ce484c55ec7f3b3b9a5da49dd3676efffca88834549a75b651ea299f6",
       "schema_version": 1,
-      "verified_at": "2026-12-29T12:51:58+09:00",
-      "excluded_seasons": [
-        2010
-      ],
-      "exclusion_rule": "meta.seasons 에 2010 없음 · meta.excludedSeasons 에 2010 포함 · 레전드/수상에 2010 없음",
+      "verified_at": "2026-12-30T08:54:33+09:00",
+      "excluded_seasons": [],
+      "exclusion_rule": "meta.seasons 에 2010 포함(2008~2026 19시즌) · meta.excludedSeasons 에 2010 없음",
       "counts": {
         "legends.batters": 10,
         "legends.pitchers": 10,
@@ -180,14 +160,12 @@
     "games/gym_leaders.json": {
       "contract": "gym_leaders",
       "path": "public/data/games/gym_leaders.json",
-      "size_bytes": 19053,
-      "sha256": "dd81861e4761926295e59662b4ce1244e6ddf5f4cce3106365e1ed8ef5b87565",
+      "size_bytes": 19042,
+      "sha256": "c8f664409b90b39762f357039e3924dd5c2016f000dbd1deafa6a221822fb74d",
       "schema_version": 1,
-      "verified_at": "2026-12-29T12:51:58+09:00",
-      "excluded_seasons": [
-        2010
-      ],
-      "exclusion_rule": "meta.season·prevSeason 에 2010 없음 · meta.excludedSeasons 에 2010 포함",
+      "verified_at": "2026-12-30T08:54:33+09:00",
+      "excluded_seasons": [],
+      "exclusion_rule": "meta.season·prevSeason 은 최신 시즌(2010 아님) · meta.excludedSeasons 에 2010 없음",
       "counts": {
         "leagues": 2
       }
@@ -195,26 +173,24 @@
     "games/monthly_mvp.json": {
       "contract": "monthly_mvp",
       "path": "public/data/games/monthly_mvp.json",
-      "size_bytes": 1709,
-      "sha256": "67219628807db8732e2fee3d4f7eebe3c073c38df45b36265f901d9746974afe",
+      "size_bytes": 1695,
+      "sha256": "d86ade802917517489e5579a2041045df06d2bc72cb22e5b9643f03e5a8f5dd5",
       "schema_version": 1,
-      "verified_at": "2026-12-29T12:51:58+09:00",
-      "excluded_seasons": [
-        2010
-      ],
-      "exclusion_rule": "minSeason >= 2011 · months[*].month 에 2010- 없음",
+      "verified_at": "2026-12-30T08:54:33+09:00",
+      "excluded_seasons": [],
+      "exclusion_rule": "minSeason >= 2011 (2027+ 월간 MVP) · months[*].month 에 2010- 없음",
       "counts": {}
     }
   },
   "summary": {
     "file_count": 13,
-    "total_bytes": 7444761,
+    "total_bytes": 7571318,
     "counts": {
       "gold_glove.leagues": 2,
-      "gold_glove.meta.seasons": 18,
-      "player_badges.players": 1438,
+      "gold_glove.meta.seasons": 19,
+      "player_badges.players": 1463,
       "player_badges.meta.catalog": 26,
-      "player_splits.players": 3307,
+      "player_splits.players": 3439,
       "lineup_defense.clubs": 37,
       "wrapped_2026.batters": 470,
       "wrapped_2026.pitchers": 121,
@@ -223,10 +199,10 @@
       "playoff_summary.champions": 34,
       "team_rankings_official.offense": 719,
       "team_rankings_official.defense": 713,
-      "game_ml_insights.batterQuality": 2667,
-      "game_ml_insights.pitcherLoad": 973,
-      "game_ml_insights.seasonTeamPower": 18,
-      "game_ml_insights.xwobaCv.pairsTested": 16,
+      "game_ml_insights.batterQuality": 2738,
+      "game_ml_insights.pitcherLoad": 1002,
+      "game_ml_insights.seasonTeamPower": 19,
+      "game_ml_insights.xwobaCv.pairsTested": 18,
       "hall_of_fame.legends.batters": 10,
       "hall_of_fame.legends.pitchers": 10,
       "hall_of_fame.clubs": 39,

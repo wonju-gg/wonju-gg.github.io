@@ -1713,11 +1713,11 @@ def main() -> int:
             touch_club(away_cid, away_name, yr_key, away_hdr["emblem_url"], latest_key)
             touch_club(home_cid, home_name, yr_key, home_hdr["emblem_url"], latest_key)
 
-            # 공개 집계 버킷의 누수 차단 기준: 2010 아님 · 몰수 아님 · 스테이지/컵대회 아님
+            # 공개 집계 버킷의 누수 차단 기준: 몰수 아님 · 스테이지/컵대회 아님 (2008~2026 19시즌 포함)
             # (원본 games_*.json 레코드는 그대로 보존한다)
             lg_blob = f"{lg_norm or ''} {linescore.get('league_label') or ''}"
             is_cup_game = any(kw in lg_blob for kw in ("시장기", "협회장기", "연합회장기"))
-            is_official_regular = (yr_key != "2010") and (not is_forfeit_cand) and (stage is None) and (not is_cup_game)
+            is_official_regular = (not is_forfeit_cand) and (stage is None) and (not is_cup_game)
 
             if mvp_pid:
                 mvp_pid = aliases.get(mvp_pid, mvp_pid)
@@ -1815,7 +1815,7 @@ def main() -> int:
             if media["has_video"]:
                 fa["has_video"] += 1
 
-            # 구장 통계 누적 (결측 H/E/B는 분모에서 분리 · 2010/몰수/스테이지 제외)
+            # 구장 통계 누적 (결측 H/E/B는 분모에서 분리 · 몰수/스테이지 제외)
             if stadium_norm and is_official_regular and inn_played > 0 and away_r is not None and home_r is not None:
                 st = stadium_acc.setdefault(stadium_norm, {
                     "stadium": stadium_disp, "stadium_norm": stadium_norm,

@@ -284,9 +284,7 @@ def extract_rows(path: Path, config: dict) -> list[dict]:
     league_group_code, league_name = league_context(document, path, config)
     kst_year = datetime.now(timezone(timedelta(hours=9))).year
     end_year = max(int(config["seasonRange"]["end"]), kst_year)
-    configured_seasons = {
-        s for s in range(config["seasonRange"]["start"], end_year + 1) if s != 2010
-    }
+    configured_seasons = set(range(config["seasonRange"]["start"], end_year + 1))
     file_season = season_from_file(path, configured_seasons)
     multiplier = config["gameRules"]["qualifiedMultiplier"]
     era_min_ratio = config["gameRules"].get("eraMinAppearanceRatio", 0.5)
@@ -344,7 +342,7 @@ def extract_rows(path: Path, config: dict) -> list[dict]:
 
             season_value = parse_number(values.get("season", ""))
             season = int(season_value) if season_value is not None else file_season
-            if season not in configured_seasons or season == 2010:
+            if season not in configured_seasons:
                 continue
 
             raw_name = values.get("name") or anchor_text
@@ -601,10 +599,10 @@ def write_meta(path: Path, config: dict, seasons: list[int] | None = None) -> No
     if seasons is None:
         start = config["seasonRange"]["start"]
         end = config["seasonRange"]["end"]
-        seasons = [s for s in range(start, end + 1) if s != 2010]
+        seasons = list(range(start, end + 1))
     meta = {
         "leagueId": config["targetLeagueId"],
-        "seasons": sorted(set(int(s) for s in seasons if int(s) != 2010)),
+        "seasons": sorted(set(int(s) for s in seasons)),
         "defaultEraInnings": config["gameRules"]["defaultEraInnings"],
         "tieBreakers": config["tieBreakers"],
         "lastUpdated": datetime.now(timezone.utc).isoformat(timespec="seconds").replace(
@@ -636,8 +634,6 @@ def _drop_season_drops(
         return drops
     old_counts = _season_counts([r for r in old if isinstance(r, dict) and r.get("season") is not None])
     for yr, old_n in sorted(old_counts.items()):
-        if yr == 2010:
-            continue
         new_n = new_counts.get(yr, 0)
         if old_n > 0 and new_n < old_n * 0.9:
             drops.append(f"{label} {yr}: {old_n} → {new_n}건 ({(1 - new_n / old_n) * 100:.1f}% 감소)")
@@ -670,8 +666,6 @@ def main(argv: list[str] | None = None) -> int:
     records = deduplicate(
         [record for path in inputs for record in extract_rows(path, config)]
     )
-    # 2010 명시 제외
-    records = [r for r in records if int(r.get("season", 0)) != 2010]
     if not records:
         print("No pitcher records found; existing JSON outputs were left unchanged.", file=sys.stderr)
         return 2

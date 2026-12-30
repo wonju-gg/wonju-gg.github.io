@@ -188,7 +188,7 @@ export function gammaQuantile(q: number, a: number, b: number): number {
 }
 
 /**
- * 실측 투수 과분산 계수 (2008~2026 · 2010 제외 · pitcher_seasons ≥10이닝 N≈1,986):
+ * 실측 투수 과분산 계수 (2008~2026 19시즌 · pitcher_seasons ≥10이닝 N≈1,986):
  *  · 자책점(ER) 총 분산비(리그·시즌 평균 대비) φ≈8.45 — 선수 간 실제 실력 차이 포함
  *  · 같은 투수 시즌 간 잔차 분산비(선수 평균 제거, N=1,767) φ≈3.03 → 순수 '운·경기 변동'
  *  · WHIP(H+BB/이닝) 잔차 분산비 φ≈2.35

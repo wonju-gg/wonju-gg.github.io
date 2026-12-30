@@ -570,7 +570,7 @@ export default function ProfileView({
             {/* 집계 범위·기준일 각주 — 통산 선택 시에만 "원주 리그 통산" 배너, 시즌 선택 시엔 그 시즌 기준으로 표기 */}
             {profilePeriod === 'ALL' ? (
               <OfficialBasisNote
-                scope={`정규리그 ${seasonSpanLabel || '2008~2026'} · 2010 제외 · 몰수 제외 · 포스트시즌 별도`}
+                scope={`정규리그 ${seasonSpanLabel || '2008~2026'} · 몰수 제외 · 포스트시즌 별도`}
                 basisDate={basisDate}
               />
             ) : (

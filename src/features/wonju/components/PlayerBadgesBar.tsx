@@ -355,7 +355,7 @@ export function PlayerBadgesBar({
                 </div>
               )}
               <p className="text-[10px] text-ink-3 leading-relaxed pt-1">
-                ※ 2008~2026 공식 시즌·박스스코어 기준(2010 시즌·몰수 경기 제외).
+                ※ 2008~2026 공식 시즌·박스스코어 기준(몰수 경기 제외).
                 {totalPlayers > 0
                   ? ` 희귀도는 전체 ${totalPlayers.toLocaleString()}명 중 획득 인원 비율입니다.`
                   : ''}

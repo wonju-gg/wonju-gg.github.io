@@ -39,7 +39,7 @@ export function buildCompareScopeLabel({
   recsB?: ComparePeriodRecord[] | null;
 }): string {
   if (!comparePeriod || comparePeriod === 'ALL') {
-    return `정규리그 ${seasonSpanLabel || '2008~2026'} · 2010 제외 · 몰수 제외 · 포스트시즌 별도`;
+    return `정규리그 ${seasonSpanLabel || '2008~2026'} · 몰수 제외 · 포스트시즌 별도`;
   }
   const mergedFamilies = new Set<string>();
   let hasMerged = false;

@@ -207,7 +207,7 @@ def main(argv: list[str] | None = None) -> int:
             "season": season,
             "anchorWeek": anchor,
             "basisDate": read_basis_date(),
-            "scope": f"최신 시즌({season}) 정규리그 규정 충족자 티어·점수·순위 (2010 제외 · 몰수 제외)",
+            "scope": f"최신 시즌({season}) 정규리그 규정 충족자 티어·점수·순위 (몰수 제외)",
             "rankRule": "타자 OPS 내림차순 · 투수 ERA(7이닝) 오름차순 · 리그·포지션별 (랭킹 홈 기본 정렬과 동일)",
             "note": (
                 "새 경기 데이터를 덮어쓰기 전에 scripts/build_tier_snapshot.py 로 직전 상태를 저장한다. "

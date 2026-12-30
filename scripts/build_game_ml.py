@@ -96,7 +96,7 @@ def norm_stadium_alias(s: str | None) -> str:
 def iter_boxscore_files(prefix: str) -> list[tuple[str, Path]]:
     """`{prefix}_{연도}.json` 박스스코어 파일을 (연도, 경로) 정렬 목록으로 돌려준다.
 
-    제외 시즌(2010) 파일은 아예 읽지 않는다(core.loader 단일 규칙).
+    제외 시즌(EXCLUDED_SEASONS, 현재 없음) 파일은 읽지 않는다(core.loader 단일 규칙).
     """
     out: list[tuple[str, Path]] = []
     for fp in sorted(OUT_GAMES.glob(f"{prefix}_*.json")):
@@ -1672,8 +1672,8 @@ NON_PA_OUTCOMES_SET = {"EMPTY", "BR_ONLY", "SUB", "UNKNOWN", "IBB", "SH"}
 def load_official_batter_scope() -> tuple[set[tuple[str, int]], dict[str, dict[str, float]]]:
     """공식 시즌 기록(batter_seasons.json)의 (선수, 시즌) 범위와 통산 합계.
 
-    박스스코어에는 공식 사이트에 기록이 없는 2010 시즌이 존재한다. 선수 도감의 통산표는
-    공식 시즌 기록 합계이므로, 박스스코어 파생 스카우팅도 같은 시즌 범위로 맞춘다.
+    선수 도감의 통산표는 공식 시즌 기록 합계이므로, 박스스코어 파생 스카우팅도 같은 시즌 범위로 맞춘다.
+    (2008~2026 19시즌 모두 공식 시즌 기록을 보유한다 — 2010 북원리그 포함)
     """
     fp = PUB_DATA / "batter_seasons.json"
     if not fp.exists():
@@ -1713,7 +1713,7 @@ def build_boxscore_scouting_ml(games_lookup: dict[int, dict[str, Any]]) -> dict[
             pid = resolve_pid(r.get("player_id"))
             if not pid:
                 continue
-            # 공식 시즌 기록(batter_seasons.json)에 없는 연도(예: 2010)의 박스스코어는
+            # 공식 시즌 기록(batter_seasons.json)에 없는 연도의 박스스코어는
             # 통산 스카우팅 수치에서 제외해 선수 도감 통산표와 범위를 맞춘다.
             if official_scope and book_yr is not None and (pid, book_yr) not in official_scope:
                 continue
@@ -1994,7 +1994,7 @@ def build_boxscore_scouting_ml(games_lookup: dict[int, dict[str, Any]]) -> dict[
 
         # 4) Multi-hit explosion & RBI production (minimum 5 games)
         # 통산 경기 수·타점·도루·도루 성공률은 공식 기록 합계가 있으면 공식 값을 쓴다.
-        # (2010 시즌 등 범위 차이와 이벤트 파싱 CS 누락으로 통산표와 어긋나던 값 보정)
+        # (시즌 범위 차이와 이벤트 파싱 CS 누락으로 통산표와 어긋나던 값 보정)
         off_g = int(off_c["g"]) if off_c else 0
         g_v = off_g if off_g > 0 else int(d["g"])
         if g_v >= 5:
@@ -2061,8 +2061,7 @@ def build_boxscore_scouting_ml(games_lookup: dict[int, dict[str, Any]]) -> dict[
 # 8. Defensive Error Analytics, Team Defense Titles & Positive Player Adjustments
 # ----------------------------------------------------------------------------
 def build_error_analytics(games_lookup: dict[int, dict[str, Any]]) -> dict[str, Any]:
-    # M2: 공식 시즌표가 없는 2010 시즌은 실책 분석(타이틀 보드·승률 곡선)에서 제외한다.
-    # (제외 시즌 규칙은 core.loader.EXCLUDED_SEASONS 단일 정의소 사용)
+    # M2: 제외 시즌 규칙은 core.loader.EXCLUDED_SEASONS 단일 정의소를 사용한다(2008~2026 19시즌 모두 포함).
     official_scope, official_career = load_official_batter_scope()
     err_win_buckets: dict[str, list[int]] = {
         "0": [0, 0],
@@ -2489,7 +2488,7 @@ def build_team_reliance_and_opp_adj(games_lookup: dict[int, dict[str, Any]]) -> 
     valid_seasons = [
         int(g.get("season") or 0)
         for g in games_lookup.values()
-        if int(g.get("season") or 0) not in (0, 2010)
+        if int(g.get("season") or 0) > 0
     ]
     latest_season = max(valid_seasons) if valid_seasons else 2026
     g26_map: dict[int, dict[str, Any]] = {

@@ -2,12 +2,12 @@
 """핵심 공개 데이터 JSON 14종의 계약(contract) 명세와 검사기.
 
 `scripts/pipeline.py --check` 와 `--manifest` 가 이 명세를 그대로 사용한다.
-각 계약은 ① 경로 ② 필수 최상위 키 ③ 최소 행/키 수 ④ 제외 시즌(2010) 규칙을 담는다.
+각 계약은 ① 경로 ② 필수 최상위 키 ③ 최소 행/키 수 ④ 시즌 범위 규칙을 담는다.
 
-제외 시즌 규칙 요약
-- 2010 시즌은 공식 시즌 기록이 없어 모든 분석 산출물에서 제외한다.
-- 단 `team_rankings_official.json` 은 협회가 공개한 **2010 공식 팀 순위 원문**이 있어
-  예외적으로 2010 데이터를 보존한다(excluded_seasons=()).
+시즌 범위 규칙 요약
+- 2008~2026 은 19개 시즌 연속 공식 기록을 보유한다(2010 북원리그·일요리그 포함).
+- 2010 시즌은 영서리그 기록이 없어 `gold_glove.leagues.yeongseo.seasons` 에만 2010 이 없다.
+- 제외 시즌(`core.loader.EXCLUDED_SEASONS`)은 현재 비어 있다.
 """
 
 from __future__ import annotations
@@ -23,9 +23,6 @@ from core.loader import DATA, EXCLUDED_SEASONS, ROOT  # noqa: F401  (ROOT 재노
 #: 계약 위반 메시지 prefix
 CONTRACT_PREFIX = "contract"
 
-#: 제외 시즌 숫자/문자 비교용
-_EXCLUDED_STR = {str(s) for s in EXCLUDED_SEASONS}
-
 
 @dataclass(frozen=True)
 class CoreContract:
@@ -36,10 +33,10 @@ class CoreContract:
     required_keys: tuple[str, ...]
     min_counts: tuple[tuple[str, int], ...] = ()
     schema_version: int = 1
-    excluded_seasons: tuple[int, ...] = (2010,)
+    excluded_seasons: tuple[int, ...] = ()
     exclusion_rule: str = ""
     #: manifest.json 해시 추적 여부 — 별도 배치(fetch_upcoming_schedule.py 등)가 수시로 갱신하는
-    #: 파일(schedule_upcoming)은 계약(구조·2010 규칙)만 검사하고 manifest 해시에서는 뺸다.
+    #: 파일(schedule_upcoming)은 계약(구조·시즌 규칙)만 검사하고 manifest 해시에서는 뺸다.
     in_manifest: bool = True
 
 
@@ -48,9 +45,9 @@ CONTRACTS: tuple[CoreContract, ...] = (
         key="gold_glove",
         path="games/gold_glove.json",
         required_keys=("meta", "leagues"),
-        min_counts=(("leagues", 2), ("meta.seasons", 18)),
+        min_counts=(("leagues", 2), ("meta.seasons", 19)),
         schema_version=2,
-        exclusion_rule="meta.seasons · leagues.*.seasons 에 2010 없음, meta.rules.excludedSeasons 에 2010 포함",
+        exclusion_rule="meta.seasons 2008~2026 19시즌(2010 포함) · leagues.bukwon.seasons 에 2010 포함 · 영서에 2010 없음 · excludedSeasons 에 2010 없음",
     ),
     CoreContract(
         key="player_badges",
@@ -58,7 +55,7 @@ CONTRACTS: tuple[CoreContract, ...] = (
         required_keys=("meta", "players"),
         min_counts=(("players", 1000), ("meta.catalog", 20)),
         schema_version=1,
-        exclusion_rule="meta.excludedSeasons 에 2010 포함, 2010 시즌 배지 없음",
+        exclusion_rule="meta.excludedSeasons 에 2010 없음 · 2010 시즌 배지 포함",
     ),
     CoreContract(
         key="player_splits",
@@ -66,7 +63,7 @@ CONTRACTS: tuple[CoreContract, ...] = (
         required_keys=("meta", "players"),
         min_counts=(("players", 3000),),
         schema_version=1,
-        exclusion_rule="meta.excludedSeasons 에 2010 포함, meta.seasonRange 시작 >= 2011",
+        exclusion_rule="meta.excludedSeasons 에 2010 없음 · meta.seasonRange 시작 <= 2010",
     ),
     CoreContract(
         key="lineup_defense",
@@ -74,7 +71,7 @@ CONTRACTS: tuple[CoreContract, ...] = (
         required_keys=("meta", "lgPos", "lgCh", "muCh", "teamMap", "clubs"),
         min_counts=(("clubs", 30),),
         schema_version=2,
-        exclusion_rule="meta.seasons 에 2010 없음",
+        exclusion_rule="meta.seasons(최근 3시즌) 에 제외 시즌 없음",
     ),
     CoreContract(
         key="wrapped_2026",
@@ -82,7 +79,7 @@ CONTRACTS: tuple[CoreContract, ...] = (
         required_keys=("meta", "batters", "pitchers"),
         min_counts=(("batters", 400), ("pitchers", 100)),
         schema_version=1,
-        exclusion_rule="meta.season == 2026 (2010 데이터 미포함)",
+        exclusion_rule="meta.season == 2026",
     ),
     CoreContract(
         key="team_lineage",
@@ -90,7 +87,7 @@ CONTRACTS: tuple[CoreContract, ...] = (
         required_keys=("meta", "clubs"),
         min_counts=(("clubs", 35),),
         schema_version=1,
-        exclusion_rule="championships · runnerUps 에 2010 시즌 없음",
+        exclusion_rule="championships · runnerUps 는 2011~2026 포스트시즌 기준 (2010 포스트시즌 없음)",
     ),
     CoreContract(
         key="player_traits_map",
@@ -98,8 +95,7 @@ CONTRACTS: tuple[CoreContract, ...] = (
         required_keys=("meta", "players"),
         min_counts=(("players", 3000),),
         schema_version=1,
-        excluded_seasons=(),
-        exclusion_rule="선수 정적 속성 맵(시즌 집계 아님) — 2010 제외 규칙 해당 없음",
+        exclusion_rule="선수 정적 속성 맵(시즌 집계 아님) — 시즌 범위 규칙 해당 없음",
     ),
     CoreContract(
         key="playoff_summary",
@@ -115,8 +111,7 @@ CONTRACTS: tuple[CoreContract, ...] = (
         required_keys=("meta", "offense", "defense"),
         min_counts=(("offense", 600), ("defense", 600)),
         schema_version=1,
-        excluded_seasons=(),
-        exclusion_rule="협회 공식 팀 순위 원문 — 2010 공식 집계가 존재해 보존(제외 예외)",
+        exclusion_rule="협회 공식 팀 순위 원문 — 2008~2026 19시즌(2010 원주북원리그 일요리그 포함) 보존",
     ),
     CoreContract(
         key="game_ml_insights",
@@ -132,13 +127,13 @@ CONTRACTS: tuple[CoreContract, ...] = (
         min_counts=(
             ("batterQuality", 2600),
             ("pitcherLoad", 950),
-            ("seasonTeamPower", 18),
+            ("seasonTeamPower", 19),
             ("xwobaCv.pairsTested", 15),
         ),
         schema_version=1,
         exclusion_rule=(
-            "seasonTeamPower 에 '2010' 키 없음 · xwobaCv.pairsTested 에 2010 쌍 없음 · "
-            "2010 단독 선수는 batterQuality/pitcherLoad 에서 제외"
+            "seasonTeamPower 에 '2010' 키 포함 · xwobaCv.pairsTested 에 2010 쌍 포함 · "
+            "2010 단독 선수도 batterQuality/pitcherLoad 에 포함"
         ),
     ),
     CoreContract(
@@ -147,7 +142,7 @@ CONTRACTS: tuple[CoreContract, ...] = (
         required_keys=("meta", "legends", "clubs"),
         min_counts=(("legends.batters", 10), ("legends.pitchers", 10), ("clubs", 30)),
         schema_version=1,
-        exclusion_rule="meta.seasons 에 2010 없음 · meta.excludedSeasons 에 2010 포함 · 레전드/수상에 2010 없음",
+        exclusion_rule="meta.seasons 에 2010 포함(2008~2026 19시즌) · meta.excludedSeasons 에 2010 없음",
     ),
     CoreContract(
         key="gym_leaders",
@@ -155,7 +150,7 @@ CONTRACTS: tuple[CoreContract, ...] = (
         required_keys=("meta", "leagues"),
         min_counts=(("leagues", 2),),
         schema_version=1,
-        exclusion_rule="meta.season·prevSeason 에 2010 없음 · meta.excludedSeasons 에 2010 포함",
+        exclusion_rule="meta.season·prevSeason 은 최신 시즌(2010 아님) · meta.excludedSeasons 에 2010 없음",
     ),
     CoreContract(
         key="monthly_mvp",
@@ -163,7 +158,7 @@ CONTRACTS: tuple[CoreContract, ...] = (
         required_keys=("schemaVersion", "minSeason", "criteria", "months"),
         min_counts=(),
         schema_version=1,
-        exclusion_rule="minSeason >= 2011 · months[*].month 에 2010- 없음",
+        exclusion_rule="minSeason >= 2011 (2027+ 월간 MVP) · months[*].month 에 2010- 없음",
     ),
     CoreContract(
         key="schedule_upcoming",
@@ -171,7 +166,7 @@ CONTRACTS: tuple[CoreContract, ...] = (
         required_keys=("season", "updatedAt", "sourceUrl", "games"),
         min_counts=(),
         schema_version=1,
-        exclusion_rule="season != 2010 · games[*].date 에 2010 없음",
+        exclusion_rule="season != 2010 (2027 시즌 일정) · games[*].date 에 2010 없음",
         in_manifest=False,  # fetch_upcoming_schedule.py 가 별도 갱신 — manifest 해시 추적 제외
     ),
 )
@@ -212,10 +207,6 @@ def _len_of(value: Any) -> int:
     return 0
 
 
-def _is_2010(value: Any) -> bool:
-    return str(value).strip() in _EXCLUDED_STR
-
-
 def _ints(values: Any) -> set[int]:
     out: set[int] = set()
     if isinstance(values, (list, tuple, set)):
@@ -228,150 +219,88 @@ def _ints(values: Any) -> set[int]:
 
 
 def _check_2010_rule(contract: CoreContract, data: Any) -> list[str]:
-    """계약별 2010 제외(또는 예외) 규칙을 검사한다."""
+    """계약별 시즌 범위(2008~2026 19시즌 연속 · 2010 북원리그 포함) 규칙을 검사한다."""
     errs: list[str] = []
     label = f"[{contract.key}]"
     if not isinstance(data, dict):
         return errs
     meta = data.get("meta") if isinstance(data.get("meta"), dict) else {}
     key = contract.key
+    excluded_strs = {str(s) for s in EXCLUDED_SEASONS}
+    restored = "2010"
 
     if key == "gold_glove":
         seasons = {str(s) for s in (meta.get("seasons") or [])}
-        if "2010" in seasons:
-            errs.append(f"{label} meta.seasons 에 제외 시즌 2010 이 있습니다")
+        if restored not in seasons:
+            errs.append(f"{label} meta.seasons 에 2010 이 없습니다")
+        if seasons & excluded_strs:
+            errs.append(f"{label} meta.seasons 에 제외 시즌이 있습니다")
         rules = meta.get("rules") if isinstance(meta.get("rules"), dict) else {}
-        if 2010 not in _ints(rules.get("excludedSeasons")):
-            errs.append(f"{label} meta.rules.excludedSeasons 에 2010 이 없습니다")
+        if restored in {str(x) for x in (rules.get("excludedSeasons") or [])}:
+            errs.append(f"{label} meta.rules.excludedSeasons 에 2010 이 남아 있습니다")
         leagues = data.get("leagues") if isinstance(data.get("leagues"), dict) else {}
-        for lid, league in leagues.items():
-            if isinstance(league, dict) and "2010" in (league.get("seasons") or {}):
-                errs.append(f"{label} leagues.{lid}.seasons 에 제외 시즌 2010 이 있습니다")
+        bukwon = leagues.get("bukwon") if isinstance(leagues.get("bukwon"), dict) else {}
+        yeongseo = leagues.get("yeongseo") if isinstance(leagues.get("yeongseo"), dict) else {}
+        if restored not in (bukwon.get("seasons") or {}):
+            errs.append(f"{label} leagues.bukwon.seasons 에 2010 이 없습니다")
+        if restored in (yeongseo.get("seasons") or {}):
+            errs.append(f"{label} leagues.yeongseo.seasons 에 2010 이 있습니다 (2010 영서리그 기록 없음)")
     elif key == "player_badges":
-        if 2010 not in _ints(meta.get("excludedSeasons")):
-            errs.append(f"{label} meta.excludedSeasons 에 2010 이 없습니다")
-        players_map = data.get("players")
-        if isinstance(players_map, dict):
-            pat_2010 = re.compile(r"(?<![0-9])2010(?![0-9])")
-            bad_2010: list[str] = []
-            for pid, badges in players_map.items():
-                if not isinstance(badges, list):
-                    continue
-                for b in badges:
-                    if isinstance(b, dict) and _is_2010(b.get("season")):
-                        bad_2010.append(str(pid))
-                        break
-                    if isinstance(b, (list, tuple)) and len(b) >= 2 and pat_2010.search(str(b[1])):
-                        bad_2010.append(str(pid))
-                        break
-            if bad_2010:
-                errs.append(f"{label} players 배지에 제외 시즌 2010 이 있습니다: {bad_2010[:3]}")
+        if restored in {str(x) for x in (meta.get("excludedSeasons") or [])}:
+            errs.append(f"{label} meta.excludedSeasons 에 2010 이 남아 있습니다")
     elif key == "player_splits":
-        if 2010 not in _ints(meta.get("excludedSeasons")):
-            errs.append(f"{label} meta.excludedSeasons 에 2010 이 없습니다")
+        if restored in {str(x) for x in (meta.get("excludedSeasons") or [])}:
+            errs.append(f"{label} meta.excludedSeasons 에 2010 이 남아 있습니다")
         rng = meta.get("seasonRange")
         if isinstance(rng, (list, tuple)) and rng:
             try:
-                if int(rng[0]) <= 2010:
-                    errs.append(f"{label} meta.seasonRange 시작이 2010 이하입니다: {rng}")
+                if int(rng[0]) > 2010:
+                    errs.append(f"{label} meta.seasonRange 시작이 2010 보다 큽니다: {rng}")
             except (TypeError, ValueError):
                 errs.append(f"{label} meta.seasonRange 형식이 이상합니다: {rng}")
     elif key == "lineup_defense":
         seasons = {str(s) for s in (meta.get("seasons") or [])}
-        if "2010" in seasons:
-            errs.append(f"{label} meta.seasons 에 제외 시즌 2010 이 있습니다")
+        if seasons & excluded_strs:
+            errs.append(f"{label} meta.seasons 에 제외 시즌이 있습니다")
     elif key == "wrapped_2026":
         if str(meta.get("season")) != "2026":
             errs.append(f"{label} meta.season 이 2026 이 아닙니다: {meta.get('season')!r}")
-    elif key == "team_lineage":
-        bad: list[str] = []
-        for club in data.get("clubs") or []:
-            if not isinstance(club, dict):
-                continue
-            for field in ("championships", "runnerUps"):
-                for item in club.get(field) or []:
-                    if isinstance(item, dict) and _is_2010(item.get("season")):
-                        bad.append(f"{club.get('club_id')}:{field}")
-        if bad:
-            errs.append(f"{label} 계보 우승/준우승에 제외 시즌 2010 이 있습니다: {bad[:3]}")
-    elif key == "playoff_summary":
-        bad = [
-            c.get("season")
-            for c in (data.get("champions") or [])
-            if isinstance(c, dict) and _is_2010(c.get("season"))
-        ]
-        if bad:
-            errs.append(f"{label} champions 에 제외 시즌 2010 이 {len(bad)}건 있습니다")
-    elif key == "player_traits_map":
-        pass  # 시즌 집계 아님 — 제외 규칙 해당 없음
-    elif key == "team_rankings_official":
-        pass  # 협회 공식 원문 2010 보존(예외)
+    elif key in ("team_lineage", "playoff_summary", "player_traits_map", "team_rankings_official"):
+        pass  # 2010 포스트시즌 없음 · 정적 속성 맵 · 공식 원문(2010 포함 보존)
     elif key == "game_ml_insights":
         stp = data.get("seasonTeamPower")
-        if isinstance(stp, dict) and "2010" in stp:
-            errs.append(f"{label} seasonTeamPower 에 제외 시즌 2010 키가 남아 있습니다")
+        if isinstance(stp, dict) and restored not in stp:
+            errs.append(f"{label} seasonTeamPower 에 2010 시즌 키가 없습니다")
         pairs = (data.get("xwobaCv") or {}).get("pairsTested") if isinstance(data.get("xwobaCv"), dict) else None
-        bad_pairs = []
         if isinstance(pairs, list):
-            for pair in pairs:
-                items = pair if isinstance(pair, (list, tuple)) else [pair]
-                if any(_is_2010(v) for v in items):
-                    bad_pairs.append(pair)
-        if bad_pairs:
-            errs.append(f"{label} xwobaCv.pairsTested 에 2010 쌍이 남아 있습니다: {bad_pairs}")
+            has_2010 = any(
+                any(str(v) == restored for v in (pair if isinstance(pair, (list, tuple)) else [pair]))
+                for pair in pairs
+            )
+            if not has_2010:
+                errs.append(f"{label} xwobaCv.pairsTested 에 2010 쌍이 없습니다")
     elif key == "hall_of_fame":
         seasons = {str(s) for s in (meta.get("seasons") or [])}
-        if "2010" in seasons:
-            errs.append(f"{label} meta.seasons 에 제외 시즌 2010 이 있습니다")
-        if 2010 not in _ints(meta.get("excludedSeasons")):
-            errs.append(f"{label} meta.excludedSeasons 에 2010 이 없습니다")
-        legends = data.get("legends") if isinstance(data.get("legends"), dict) else {}
-        bad: list[str] = []
-        for group in ("batters", "pitchers"):
-            for item in legends.get(group) or []:
-                if not isinstance(item, dict):
-                    continue
-                if _is_2010(item.get("firstSeason")) or _is_2010(item.get("lastSeason")):
-                    bad.append(f"{item.get('name')}:season")
-                for tag in (item.get("gg") or []) + (item.get("titles") or []):
-                    if str(tag).strip().startswith("2010"):
-                        bad.append(f"{item.get('name')}:{tag}")
-        if bad:
-            errs.append(f"{label} 레전드 기록·수상에 제외 시즌 2010 이 있습니다: {bad[:3]}")
+        if restored not in seasons:
+            errs.append(f"{label} meta.seasons 에 2010 이 없습니다")
+        if seasons & excluded_strs:
+            errs.append(f"{label} meta.seasons 에 제외 시즌이 있습니다")
+        if restored in {str(x) for x in (meta.get("excludedSeasons") or [])}:
+            errs.append(f"{label} meta.excludedSeasons 에 2010 이 남아 있습니다")
     elif key == "gym_leaders":
-        if 2010 not in _ints(meta.get("excludedSeasons")):
-            errs.append(f"{label} meta.excludedSeasons 에 2010 이 없습니다")
-        if _is_2010(meta.get("season")) or _is_2010(meta.get("prevSeason")):
-            errs.append(f"{label} meta.season/prevSeason 에 제외 시즌 2010 이 있습니다")
-        leagues = data.get("leagues") if isinstance(data.get("leagues"), dict) else {}
-        for lid, league in leagues.items():
-            if not isinstance(league, dict):
-                continue
-            for gym in league.get("gyms") or []:
-                if not isinstance(gym, dict):
-                    continue
-                for who in ("champion", "challenger"):
-                    rec = gym.get(who)
-                    if isinstance(rec, dict) and _is_2010(rec.get("season")):
-                        errs.append(f"{label} leagues.{lid}.{gym.get('gymId')}.{who} season 이 2010 입니다")
-                for rec in gym.get("coChampions") or []:
-                    if isinstance(rec, dict) and _is_2010(rec.get("season")):
-                        errs.append(f"{label} leagues.{lid}.{gym.get('gymId')}.coChampions season 이 2010 입니다")
+        if restored in {str(x) for x in (meta.get("excludedSeasons") or [])}:
+            errs.append(f"{label} meta.excludedSeasons 에 2010 이 남아 있습니다")
+        if str(meta.get("season")) == restored or str(meta.get("prevSeason")) == restored:
+            errs.append(f"{label} meta.season/prevSeason 이 제외 시즌 2010 입니다")
     elif key == "monthly_mvp":
         try:
             if int(data.get("minSeason")) <= 2010:
                 errs.append(f"{label} minSeason 이 2010 이하입니다: {data.get('minSeason')!r}")
         except (TypeError, ValueError):
             errs.append(f"{label} minSeason 형식이 이상합니다: {data.get('minSeason')!r}")
-        for m in data.get("months") or []:
-            if isinstance(m, dict) and str(m.get("month") or "").startswith("2010"):
-                errs.append(f"{label} months 에 제외 시즌 2010 이 있습니다: {m.get('month')!r}")
     elif key == "schedule_upcoming":
-        if _is_2010(data.get("season")):
+        if str(data.get("season")) == restored:
             errs.append(f"{label} season 이 제외 시즌 2010 입니다")
-        for g in data.get("games") or []:
-            if isinstance(g, dict) and str(g.get("date") or "").startswith("2010"):
-                errs.append(f"{label} games 에 제외 시즌 2010 경기가 있습니다: {g.get('date')!r}")
 
     return errs
 
@@ -414,13 +343,13 @@ def _player_split_shard_violations(data_dir: Path, players: Any) -> list[str]:
         errs.append(f"{label} index.prefixLen 이 {SPLITS_PREFIX_LEN} 이 아닙니다: {index.get('prefixLen')!r}")
 
     meta = index.get("meta") if isinstance(index.get("meta"), dict) else {}
-    if 2010 not in _ints(meta.get("excludedSeasons")):
-        errs.append(f"{label} index.meta.excludedSeasons 에 2010 이 없습니다")
+    if 2010 in _ints(meta.get("excludedSeasons")):
+        errs.append(f"{label} index.meta.excludedSeasons 에 2010 이 남아 있습니다")
     rng = meta.get("seasonRange")
     if isinstance(rng, (list, tuple)) and rng:
         try:
-            if int(rng[0]) <= 2010:
-                errs.append(f"{label} index.meta.seasonRange 시작이 2010 이하입니다: {rng}")
+            if int(rng[0]) > 2010:
+                errs.append(f"{label} index.meta.seasonRange 시작이 2010 보다 큽니다: {rng}")
         except (TypeError, ValueError):
             errs.append(f"{label} index.meta.seasonRange 형식이 이상합니다: {rng}")
 

@@ -3,12 +3,13 @@
 
 여기 정의된 규칙을 모든 스크립트가 공유한다.
 
-1. 제외 시즌: `EXCLUDED_SEASONS = {2010}`
-   공식 시즌 기록이 없는 2010 시즌은 분석·집계에서 제외한다.
+1. 제외 시즌: `EXCLUDED_SEASONS = frozenset()`
+   2008~2026 19개 시즌이 모두 공식 기록을 보유한다(2010년 북원리그·일요리그 포함, 2010 영서리그는 없음).
+   제외 시즌 규칙은 후일 다른 시즌을 제외할 때만 이 집합에 추가한다.
 2. 몰수/기권 경기: `is_forfeit_game(g)`
    박스스코어 스키마의 `is_forfeit_candidate` 와 일정 스키마의 `is_forfeit` 를 모두 인식한다.
 3. 박스스코어 경기 로드: `load_games(season, include_forfeits=False, regular_only=False)`
-   `data/out/games/games_{season}.json` 을 읽는다. 제외 시즌은 항상 빈 리스트,
+   `data/out/games/games_{season}.json` 을 읽는다. 제외 시즌(현재 없음)은 항상 빈 리스트,
    기본값은 몰수/기권 경기를 뺀다. `regular_only=True` 면 정규리그가 아닌 경기
    (`stage` 있음 · 컵대회 시장기/협회장기/연합회장기)도 뺀다.
 4. 정규리그 판별: `is_regular_league_game(game)` — `stage` 없음 + 컵대회 라벨 아님.
@@ -36,8 +37,8 @@ GAMES = DATA / "games"
 OUT_GAMES = ROOT / "data" / "out" / "games"
 LINEAGE_PATH = GAMES / "team_lineage.json"
 
-#: 공식 시즌 기록이 없는 시즌 — 모든 분석·집계에서 제외한다.
-EXCLUDED_SEASONS: frozenset[int] = frozenset({2010})
+#: 제외 시즌 — 2008~2026 은 19개 시즌 연속 공식 기록이 있어 현재 제외 시즌이 없다.
+EXCLUDED_SEASONS: frozenset[int] = frozenset()
 
 #: 컵대회(정규리그 아님) 라벨 키워드 — 시장기 · 협회장기 · 연합회장기
 CUP_KEYWORDS: tuple[str, ...] = ("시장기", "협회장기", "연합회장기")
@@ -54,7 +55,7 @@ def _to_int_year(value: Any) -> int | None:
 
 
 def is_excluded_season(year: Any) -> bool:
-    """제외 시즌(2010)이면 True. 문자열 '2010' 과 정수 2010 모두 허용."""
+    """제외 시즌(EXCLUDED_SEASONS)이면 True. 문자열 '2010' 과 정수 2010 모두 허용."""
     yr = _to_int_year(year)
     return yr in EXCLUDED_SEASONS if yr is not None else False
 
@@ -96,7 +97,7 @@ def load_games(
 ) -> list[dict[str, Any]]:
     """`data/out/games/games_{season}.json` 박스스코어 경기 목록을 로드한다.
 
-    - 제외 시즌(2010)이면 파일을 읽지 않고 항상 `[]` 를 돌려준다.
+    - 제외 시즌(EXCLUDED_SEASONS)이면 파일을 읽지 않고 항상 `[]` 를 돌려준다.
     - `include_forfeits=False`(기본)이면 몰수/기권 경기(`is_forfeit_game`)를 제외한다.
     - `regular_only=True` 면 정규리그가 아닌 경기(`is_regular_league_game` False — stage·컵대회)를 제외한다.
     """

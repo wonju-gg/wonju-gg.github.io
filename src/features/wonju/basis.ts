@@ -10,8 +10,8 @@
 /** 정규리그 공식 시즌표 기준 통산 라벨 */
 export const OFFICIAL_CAREER_LABEL = '원주 리그 통산';
 
-/** 기본 집계 범위 (2010 시즌은 공식 시즌표에 없어 제외, 몰수·기권 경기도 제외) */
-export const OFFICIAL_CAREER_SCOPE = '정규리그 2008~2026 · 2010 제외 · 몰수 제외';
+/** 기본 집계 범위 (2008~2026 19시즌 연속 공식 시즌표, 몰수·기권 경기도 제외) */
+export const OFFICIAL_CAREER_SCOPE = '정규리그 2008~2026 · 몰수 제외';
 
 /**
  * 명예의 전당 한정 범위.

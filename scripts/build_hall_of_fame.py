@@ -2,8 +2,8 @@
 """원주 야구 명예의 전당(Hall of Fame) 빌드.
 
 **2008~2026 전체 시즌** 공식 시즌표(`batter_seasons.json` · `pitcher_seasons.json`)를
-집계한다. 공식 시즌표가 0행인 **2010 시즌**과 **몰수/기권 경기**는 제외한다.
-골든글러브 수상(2008~2026, 2010 없음)과 포스트시즌 기록(2011~2026)은 존재하는 연도만
+집계한다(2010 북원리그 포함, 2010 영서리그 없음). **몰수/기권 경기**는 제외한다.
+골든글러브 수상(2008~2026 19시즌)과 포스트시즌 기록(2011~2026)은 존재하는 연도만
 자연 합산한다.
 
 산출물 `public/data/games/hall_of_fame.json` (lazy 로드, 경량)
@@ -30,7 +30,7 @@
      · 구단별 최다 기여 타자 1명 · 투수 1명 (최소 100타석 / 90아웃, 미달 시 최다값)
 
 Inputs
-  public/data/batter_seasons.json · pitcher_seasons.json     (공식 시즌표 2008~2026, 2010 없음)
+  public/data/batter_seasons.json · pitcher_seasons.json     (공식 시즌표 2008~2026 19시즌)
   public/data/games/gold_glove.json                          (골든글러브 수상자)
   public/data/playoff_boxscores.json                         (포스트시즌 2011~2026)
   public/data/games/team_lineage.json · clubs.json           (구단 계보·표기)
@@ -73,7 +73,7 @@ PO_SEASON_RANGE = (2011, 2026)
 
 
 def discover_season_years() -> list[int]:
-    """공식 시즌표(batter/pitcher_seasons)에서 시즌을 동적으로 탐색 (2010 제외)."""
+    """공식 시즌표(batter/pitcher_seasons)에서 시즌을 동적으로 탐색."""
     years: set[int] = set()
     for name in ("batter_seasons.json", "pitcher_seasons.json"):
         fp = DATA / name
@@ -178,7 +178,7 @@ class Builder:
         self.players_meta: dict[str, Any] = _read_json(DATA / "games" / "players_meta.json")
         self.schedule: list[dict[str, Any]] = _read_json(OUT_GAMES / "schedule_games.json")
 
-        # 2010 제외 방어(원천에 2010 이 있더라도 절대 섞이지 않게)
+        # 2008~2026 19시즌 모두 공식 시즌표를 보유한다(2010 북원리그 포함) — 제외 시즌 규칙은 core.loader SSOT
         self.batter_rows = [r for r in self.batter_rows if not is_excluded_season(r.get("season"))]
         self.pitcher_rows = [r for r in self.pitcher_rows if not is_excluded_season(r.get("season"))]
 
@@ -1167,8 +1167,8 @@ class Builder:
                 "generatedAt": now,
                 "generatedBy": "scripts/build_hall_of_fame.py",
                 "title": "원주 야구 명예의 전당",
-                "basisLabel": f"{self.season_range[0]}~{self.season_range[1]} 전체 시즌 기준 (공식 기록 없는 2010 · 몰수 제외)",
-                "subBasisLabel": f"골든글러브 {self.season_range[0]}~{self.season_range[1]}(2010 없음) · 포스트시즌 {self.po_seasons[0] if self.po_seasons else PO_SEASON_RANGE[0]}~{self.po_seasons[-1] if self.po_seasons else self.max_season} 합산",
+                "basisLabel": f"{self.season_range[0]}~{self.season_range[1]} 전체 시즌 기준 (몰수 제외)",
+                "subBasisLabel": f"골든글러브 {self.season_range[0]}~{self.season_range[1]} 19시즌 · 포스트시즌 {self.po_seasons[0] if self.po_seasons else PO_SEASON_RANGE[0]}~{self.po_seasons[-1] if self.po_seasons else self.max_season} 합산",
                 "seasonRange": list(self.season_range),
                 "seasons": [str(y) for y in reversed(self.seasons)],
                 "excludedSeasons": sorted(EXCLUDED_SEASONS),
@@ -1196,7 +1196,7 @@ class Builder:
                     "ebWobaCareerShrinkK": EB_WOBA_SHRINK_K_CAREER,
                 },
                 "notes": [
-                    "2010 시즌은 공식 시즌표가 0행(박스스코어만 존재)이므로 모든 집계에서 제외했습니다.",
+                    "2010 시즌은 북원리그(일요리그) 공식 시즌표만 있어 그대로 집계했습니다(2010 영서리그 기록 없음).",
                     "몰수·기권 경기는 공식 시즌표에 반영되지 않으며 별도 집계에서도 제외했습니다.",
                     "2011시즌 별도 운영된 '토요리그'는 타이틀 산정(북원·영서 계열)에서 제외했습니다.",
                     "포스트시즌(2011~2026) 기록은 공식 시즌과 분리해 표시하고 누적 가치에만 합산했습니다.",

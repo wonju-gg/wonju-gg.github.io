@@ -2,7 +2,7 @@
 """check_data_integrity.py 하드닝 단위 테스트 (2026-12-29).
 
   · load_json NaN/Infinity 리터럴 원천 차단 (parse_constant)
-  · 2010 부분문자열 오탐 방지 ('12010' 은 통과 · '2010년' 은 검출)
+  · 문자열 경계 검사 — 제외 시즌 규칙은 향후 다른 시즌을 제외할 때 그대로 동작('12011' 오탐 방지)
   · check_gym_leaders: 2027 개막 소표본(리그당 <= 8 · challenger null) 허용 · 2026 은 기존 16개 유지
   · check_schedule_upcoming: fetch_upcoming_schedule.validate_payload SSOT 재사용 (forfeit 무점수 허용)
 """
@@ -43,7 +43,7 @@ def gym_fixture(season: str) -> dict:
     return {
         "meta": {
             "version": 1, "generatedAt": "2027-01-01T00:00:00+09:00", "generatedBy": "scripts/build_gym_leaders.py",
-            "season": season, "excludedSeasons": [2010], "forfeitExcluded": True,
+            "season": season, "excludedSeasons": [], "forfeitExcluded": True,
             "rulesNote": "규정이닝·최소등판", "basisLabel": f"{season} 정규리그 기준",
             "totalGyms": 1, "updatedAt": "2027-01-01T00:00:00+09:00",
         },
@@ -84,13 +84,18 @@ class IntegrityHardeningTest(unittest.TestCase):
         self.assertEqual(cdi.errors, [])
 
     def test_mentions_excluded_season_respects_digit_boundaries(self):
-        self.assertTrue(cdi._mentions_excluded_season("2010년"))
-        self.assertTrue(cdi._mentions_excluded_season("2010"))
-        self.assertTrue(cdi._mentions_excluded_season("시즌2010"))
-        self.assertFalse(cdi._mentions_excluded_season("12010"))
-        self.assertFalse(cdi._mentions_excluded_season("20100"))
-        self.assertFalse(cdi._mentions_excluded_season("120100"))
-        self.assertFalse(cdi._mentions_excluded_season("2011"))
+        # 현재 제외 시즌이 없어 2010 은 정상 복원된 시즌 — 기본값은 항상 False
+        self.assertFalse(cdi._mentions_excluded_season("2010년"))
+        self.assertFalse(cdi._mentions_excluded_season("2010"))
+        # 제외 시즌 규칙은 향후 다른 시즌을 제외할 때 그대로 동작한다
+        with mock.patch.object(cdi, "EXCLUDED_YEAR_STRS", frozenset({"2011"})):
+            self.assertTrue(cdi._mentions_excluded_season("2011년"))
+            self.assertTrue(cdi._mentions_excluded_season("2011"))
+            self.assertTrue(cdi._mentions_excluded_season("시즌2011"))
+            self.assertFalse(cdi._mentions_excluded_season("12011"))
+            self.assertFalse(cdi._mentions_excluded_season("20110"))
+            self.assertFalse(cdi._mentions_excluded_season("120110"))
+            self.assertFalse(cdi._mentions_excluded_season("2010"))
 
     def test_schedule_upcoming_uses_ssot_validator_for_forfeit_without_score(self):
         tmp = tempfile.TemporaryDirectory()

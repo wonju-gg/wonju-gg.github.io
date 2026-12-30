@@ -5,7 +5,7 @@ CI(`.github/workflows/deploy.yml`)에서 `npm run build` 전에 실행하며,
 아래 항목을 깨치면(exit 1) 배포를 멈춘다.
 
 1. 골든글러브·칭호 배지·라인업 수비·2026 Wrapped JSON 파싱 및 핵심 키 존재
-2. 제외 시즌(2010)이 공식 시즌/배지/골든글러브/라인업 수비 데이터에 혼입되지 않았는지
+2. 2008~2026 연속 19시즌(2010 북원리그 포함) 공식 시즌 데이터·계약 정합성 확인
 3. 모든 배지 표시 이름이 8자 이하인지
 """
 
@@ -27,7 +27,10 @@ GAMES = DATA / "games"
 
 GG_POSITIONS = ("P", "C", "1B", "2B", "3B", "SS", "LF", "CF", "RF", "DH")
 MAX_BADGE_LABEL_LEN = 8
-EXCLUDED_SEASON = str(next(iter(EXCLUDED_SEASONS)))
+#: 제외 시즌 문자열 집합 — 2008~2026 19시즌 연속 공식 기록이 있어 현재 비어 있다.
+EXCLUDED_YEAR_STRS = frozenset(str(s) for s in EXCLUDED_SEASONS)
+#: 2010 시즌은 북원리그(일요리그) 공식 기록만 존재한다(영서리그 기록 없음).
+RESTORED_SEASON = "2010"
 
 
 def _player_years(prefix: str) -> dict[str, set[str]]:
@@ -62,8 +65,11 @@ def fail(message: str) -> None:
 
 
 def _mentions_excluded_season(value: str) -> bool:
-    """문자열 값에 제외 시즌(2010)이 숫자 경계로 등장하는지 — '12010' 같은 부분문자열 오탐 방지."""
-    return re.search(rf"(?<!\d){re.escape(EXCLUDED_SEASON)}(?!\d)", value) is not None
+    """문자열 값에 제외 시즌(EXCLUDED_SEASONS)이 숫자 경계로 등장하는지 — '12010' 같은 부분문자열 오탐 방지."""
+    return any(
+        re.search(rf"(?<!\d){re.escape(season)}(?!\d)", value) is not None
+        for season in EXCLUDED_YEAR_STRS
+    )
 
 
 def _reject_non_finite(token: str):
@@ -108,8 +114,11 @@ def check_gold_glove() -> None:
         fail(f"[{label}] meta.seasons 가 비어 있습니다")
         seasons = []
     season_strs = {str(s) for s in seasons}
-    if EXCLUDED_SEASON in season_strs:
-        fail(f"[{label}] meta.seasons 에 제외 시즌 {EXCLUDED_SEASON} 이 포함되어 있습니다")
+    excluded_hits = sorted(season_strs & EXCLUDED_YEAR_STRS)
+    if excluded_hits:
+        fail(f"[{label}] meta.seasons 에 제외 시즌 {excluded_hits} 이 포함되어 있습니다")
+    if RESTORED_SEASON not in season_strs:
+        fail(f"[{label}] meta.seasons 에 2010 시즌이 없습니다 — 2008~2026 19시즌 연속이어야 합니다")
 
     positions = meta.get("positions")
     if not isinstance(positions, list) or not positions:
@@ -124,8 +133,8 @@ def check_gold_glove() -> None:
         fail(f"[{label}] meta.rules.revision 이 없습니다")
     else:
         excluded = rules.get("excludedSeasons")
-        if not isinstance(excluded, list) or int(EXCLUDED_SEASON) not in excluded:
-            fail(f"[{label}] meta.rules.excludedSeasons 에 {EXCLUDED_SEASON} 이 없습니다")
+        if not isinstance(excluded, list) or RESTORED_SEASON in {str(x) for x in excluded}:
+            fail(f"[{label}] meta.rules.excludedSeasons 에 2010 이 제외 시즌으로 남아 있습니다")
 
     weights = meta.get("weights")
     if not isinstance(weights, dict) or not weights:
@@ -143,8 +152,8 @@ def check_gold_glove() -> None:
             fail(f"[{label}] leagues.{league_id}.seasons 가 비어 있습니다")
             continue
         for year, season in league_seasons.items():
-            if str(year) == EXCLUDED_SEASON:
-                fail(f"[{label}] leagues.{league_id}.seasons 에 제외 시즌 {EXCLUDED_SEASON} 이 있습니다")
+            if str(year) in EXCLUDED_YEAR_STRS:
+                fail(f"[{label}] leagues.{league_id}.seasons 에 제외 시즌 {year} 이 있습니다")
             if not isinstance(season, dict):
                 fail(f"[{label}] {league_id}/{year} 시즌 데이터가 객체가 아닙니다")
                 continue
@@ -174,6 +183,13 @@ def check_gold_glove() -> None:
                         fail(f"[{label}] {league_id}/{year}/{pos}[{idx}] gg 점수가 숫자가 아닙니다")
                 if len(scores) >= 2 and any(scores[i] < scores[i + 1] for i in range(len(scores) - 1)):
                     fail(f"[{label}] {league_id}/{year}/{pos} 후보가 GG-Score 내림차순이 아닙니다: {scores}")
+
+    bukwon_seasons = (leagues.get("bukwon") or {}).get("seasons") or {}
+    if RESTORED_SEASON not in bukwon_seasons:
+        fail(f"[{label}] leagues.bukwon.seasons 에 2010 시즌(북원리그·일요리그)이 없습니다")
+    yeongseo_seasons = (leagues.get("yeongseo") or {}).get("seasons") or {}
+    if RESTORED_SEASON in yeongseo_seasons:
+        fail(f"[{label}] leagues.yeongseo.seasons 에 2010 시즌이 있습니다 — 2010 영서리그 기록은 없습니다")
 
     if not any(e.startswith(f"[{label}]") for e in errors):
         checked.append(f"{label}: 시즌 {len(season_strs)}개 · 리그 {len(leagues)}개")
@@ -205,8 +221,8 @@ def check_player_badges() -> None:
         catalog = []
 
     excluded = meta.get("excludedSeasons")
-    if not isinstance(excluded, list) or int(EXCLUDED_SEASON) not in excluded:
-        fail(f"[{label}] meta.excludedSeasons 에 {EXCLUDED_SEASON} 이 없습니다")
+    if not isinstance(excluded, list) or RESTORED_SEASON in {str(x) for x in excluded}:
+        fail(f"[{label}] meta.excludedSeasons 에 2010 이 제외 시즌으로 남아 있습니다")
 
     total_players = meta.get("totalPlayers")
     if not isinstance(total_players, int) or total_players <= 0:
@@ -233,8 +249,8 @@ def check_player_badges() -> None:
                 f"[{label}] 배지 '{badge_id}' 표시 이름이 {MAX_BADGE_LABEL_LEN}자를 초과합니다: "
                 f"'{name}' ({len(name)}자)"
             )
-        if EXCLUDED_SEASON in json.dumps(entry, ensure_ascii=False):
-            fail(f"[{label}] 배지 '{badge_id}' 정의에 제외 시즌 {EXCLUDED_SEASON} 이 언급됩니다")
+        if _mentions_excluded_season(json.dumps(entry, ensure_ascii=False)):
+            fail(f"[{label}] 배지 '{badge_id}' 정의에 제외 시즌이 언급됩니다")
         if entry.get("tier") not in ("legend", "rare", "common"):
             fail(f"[{label}] 배지 '{badge_id}' tier 값이 올바르지 않습니다: {entry.get('tier')!r}")
 
@@ -249,9 +265,9 @@ def check_player_badges() -> None:
             badge_id, value = pair[0], pair[1]
             if badge_id not in valid_ids:
                 fail(f"[{label}] players[{player_id}] 가 catalog 에 없는 배지 '{badge_id}' 를 참조합니다")
-            # 문자열 값 한정 · 숫자 경계 검사 — "2010년" 은 잡고 "12010" 같은 문자열 오탐은 피한다
+            # 문자열 값 한정 · 숫자 경계 검사 — '12010' 같은 문자열 오탐은 피한다
             if isinstance(value, str) and _mentions_excluded_season(value):
-                fail(f"[{label}] players[{player_id}] 배지 '{badge_id}' 값에 제외 시즌 {EXCLUDED_SEASON} 이 있습니다")
+                fail(f"[{label}] players[{player_id}] 배지 '{badge_id}' 값에 제외 시즌이 있습니다")
 
     if not any(e.startswith(f"[{label}]") for e in errors):
         checked.append(f"{label}: 배지 {len(valid_ids)}종 · 선수 {len(players)}명")
@@ -277,8 +293,8 @@ def check_lineup_defense() -> None:
         seasons = meta.get("seasons")
         if not isinstance(seasons, list) or not seasons:
             fail(f"[{label}] meta.seasons 가 비어 있습니다")
-        elif EXCLUDED_SEASON in {str(s) for s in seasons}:
-            fail(f"[{label}] meta.seasons 에 제외 시즌 {EXCLUDED_SEASON} 이 있습니다")
+        elif {str(s) for s in seasons} & EXCLUDED_YEAR_STRS:
+            fail(f"[{label}] meta.seasons 에 제외 시즌이 있습니다")
         positions = meta.get("positions")
         if not isinstance(positions, list) or not positions:
             fail(f"[{label}] meta.positions 가 비어 있습니다")
@@ -350,9 +366,9 @@ def check_official_seasons() -> None:
             if not isinstance(rows, list) or not rows:
                 fail(f"[{label}] '{key}' 레코드 배열이 비어 있습니다")
                 continue
-            leaked = [r for r in rows if isinstance(r, dict) and str(r.get("season")) == EXCLUDED_SEASON]
+            leaked = [r for r in rows if isinstance(r, dict) and str(r.get("season")) in EXCLUDED_YEAR_STRS]
             if leaked:
-                fail(f"[{label}] '{key}' 레코드에 제외 시즌 {EXCLUDED_SEASON} 이 {len(leaked)}건 있습니다")
+                fail(f"[{label}] '{key}' 레코드에 제외 시즌이 {len(leaked)}건 있습니다")
         if "cutoffYear" in data and not isinstance(data.get("cutoffYear"), (int, float)):
             fail(f"[{label}] cutoffYear 가 숫자가 아닙니다")
         if not any(e.startswith(f"[{label}]") for e in errors):
@@ -369,11 +385,14 @@ def check_official_seasons() -> None:
             if rows is not None:
                 fail(f"[{label}] 최상위가 배열이 아닙니다")
             continue
-        leaked = [r for r in rows if isinstance(r, dict) and str(r.get("season")) == EXCLUDED_SEASON]
+        leaked = [r for r in rows if isinstance(r, dict) and str(r.get("season")) in EXCLUDED_YEAR_STRS]
         if leaked:
-            fail(f"[{label}] 레코드에 제외 시즌 {EXCLUDED_SEASON} 이 {len(leaked)}건 있습니다")
+            fail(f"[{label}] 레코드에 제외 시즌이 {len(leaked)}건 있습니다")
+        restored = [r for r in rows if isinstance(r, dict) and str(r.get("season")) == RESTORED_SEASON]
+        if not restored:
+            fail(f"[{label}] 2010 시즌 레코드가 없습니다 — 2008~2026 19시즌 연속이어야 합니다")
         if not any(e.startswith(f"[{label}]") for e in errors):
-            checked.append(f"{label}: {len(rows)}행")
+            checked.append(f"{label}: {len(rows)}행 (2010 {len(restored)}행 포함)")
 
 
 # ---------------------------------------------------------------------------
@@ -407,10 +426,15 @@ def check_sharded_data() -> None:
                 fail(f"[web/seasons/index.json] {key} 가 숫자가 아닙니다")
         if years and index.get("latestYear") != max(int(y) for y in years):
             fail("[web/seasons/index.json] latestYear 가 최신 연도와 다릅니다")
+        if years:
+            year_set = {int(y) for y in years}
+            holes = [y for y in range(2008, max(year_set) + 1) if y not in year_set]
+            if holes:
+                fail(f"[web/seasons/index.json] 2008~{max(year_set)} 연속 시즌 중 빠진 시즌이 있습니다: {holes}")
 
         for y in years:
-            if str(y) == EXCLUDED_SEASON:
-                fail(f"[web/seasons/index.json] 제외 시즌 {EXCLUDED_SEASON} 이 포함되어 있습니다")
+            if str(y) in EXCLUDED_YEAR_STRS:
+                fail(f"[web/seasons/index.json] 제외 시즌 {y} 이 포함되어 있습니다")
             label = f"web/seasons/{y}.json"
             payload = load_json(seasons_dir / f"{y}.json", label)
             if not isinstance(payload, dict):
@@ -667,10 +691,10 @@ def check_player_splits() -> None:
         return
 
     sr = meta.get("seasonRange")
-    if not (isinstance(sr, list) and len(sr) == 2 and sr[0] == 2011 and isinstance(sr[1], int) and not isinstance(sr[1], bool) and sr[1] >= 2026):
-        fail(f"[{label}] meta.seasonRange 가 [2011, 2026+] 가 아닙니다: {sr!r}")
-    if 2010 not in (meta.get("excludedSeasons") or []):
-        fail(f"[{label}] meta.excludedSeasons 에 2010 이 없습니다")
+    if not (isinstance(sr, list) and len(sr) == 2 and sr[0] == 2010 and isinstance(sr[1], int) and not isinstance(sr[1], bool) and sr[1] >= 2026):
+        fail(f"[{label}] meta.seasonRange 가 [2010, 2026+] 가 아닙니다: {sr!r}")
+    if RESTORED_SEASON in {str(x) for x in (meta.get("excludedSeasons") or [])}:
+        fail(f"[{label}] meta.excludedSeasons 에 2010 이 제외 시즌으로 남아 있습니다")
     if meta.get("forfeitExcluded") is not True:
         fail(f"[{label}] meta.forfeitExcluded 가 true 가 아닙니다")
     scale = meta.get("rateScale")
@@ -826,47 +850,47 @@ def check_player_splits() -> None:
 
 
 def check_game_ml_fixes() -> None:
-    """C1 몰수경기 · C2 팀키 · M2 2010 제외 · C3 계보 · 포스트시즌 보류 규칙 회귀 방지."""
+    """C1 몰수경기 · C2 팀키 · 2010 시즌 포함 · C3 계보 · 포스트시즌 보류 규칙 회귀 방지."""
     label = "math/game_ml_insights.json"
     data = load_json(DATA / "math" / "game_ml_insights.json", label)
     if not isinstance(data, dict):
         return
     ea = data.get("errorAnalytics") or {}
     tds = ea.get("teamDefenseBySeason") or {}
-    if "2010" in tds:
-        fail(f"[{label}] errorAnalytics.teamDefenseBySeason 에 제외 시즌 2010 이 남아 있습니다")
+    if RESTORED_SEASON not in tds:
+        fail(f"[{label}] errorAnalytics.teamDefenseBySeason 에 2010 시즌이 없습니다")
     for yr in ("2014", "2016"):
         if yr not in tds:
             fail(f"[{label}] errorAnalytics.teamDefenseBySeason 에 {yr} 시즌이 없습니다")
 
-    # --- 2010 혼입 4곳 전수 제외 회귀 검증 ---------------------------------
-    # (1) batterQuality: 2010 단독 선수 혼입 0명
+    # --- 2010 시즌 포함 4곳 회귀 검증 ---------------------------------------
+    # (1) batterQuality: 2010 단독 선수 포함(표본 10타석 이상)
     bat_years = _player_years("game_bat")
-    only_2010_bat = {pid for pid, yrs in bat_years.items() if yrs == {EXCLUDED_SEASON}}
+    only_2010_bat = {pid for pid, yrs in bat_years.items() if yrs == {RESTORED_SEASON}}
     bq = data.get("batterQuality") or {}
-    leaked_bq = sorted(only_2010_bat & set(bq))
-    if leaked_bq:
-        fail(f"[{label}] batterQuality 에 제외 시즌 2010 단독 선수가 {len(leaked_bq)}명 남아 있습니다")
-    # (2) pitcherLoad: 2010 단독 선수 혼입 0명
+    bq_2010 = sorted(only_2010_bat & set(bq))
+    if only_2010_bat and not bq_2010:
+        fail(f"[{label}] batterQuality 에 2010 단독 선수가 한 명도 없습니다 (전체 {len(only_2010_bat)}명)")
+    # (2) pitcherLoad: 2010 단독 선수 포함(등판 2경기 이상)
     pit_years = _player_years("game_pit")
-    only_2010_pit = {pid for pid, yrs in pit_years.items() if yrs == {EXCLUDED_SEASON}}
+    only_2010_pit = {pid for pid, yrs in pit_years.items() if yrs == {RESTORED_SEASON}}
     pl = data.get("pitcherLoad") or {}
-    leaked_pl = sorted(only_2010_pit & set(pl))
-    if leaked_pl:
-        fail(f"[{label}] pitcherLoad 에 제외 시즌 2010 단독 선수가 {len(leaked_pl)}명 남아 있습니다")
-    # (3) seasonTeamPower: 2010 키 없음
+    pl_2010 = sorted(only_2010_pit & set(pl))
+    if only_2010_pit and not pl_2010:
+        fail(f"[{label}] pitcherLoad 에 2010 단독 선수가 한 명도 없습니다 (전체 {len(only_2010_pit)}명)")
+    # (3) seasonTeamPower: 2010 키 포함
     stp = data.get("seasonTeamPower") or {}
-    if "2010" in stp:
-        fail(f"[{label}] seasonTeamPower 에 제외 시즌 2010 키가 남아 있습니다")
-    # (4) xwobaCv.pairsTested: 2010 쌍 없음
+    if RESTORED_SEASON not in stp:
+        fail(f"[{label}] seasonTeamPower 에 2010 시즌 키가 없습니다")
+    # (4) xwobaCv.pairsTested: 2010 쌍 포함
     pairs = ((data.get("xwobaCv") or {}).get("pairsTested")) or []
-    bad_pairs = [
+    pairs_2010 = [
         pair
         for pair in pairs
-        if any(str(v) == EXCLUDED_SEASON for v in (pair if isinstance(pair, list) else [pair]))
+        if any(str(v) == RESTORED_SEASON for v in (pair if isinstance(pair, list) else [pair]))
     ]
-    if bad_pairs:
-        fail(f"[{label}] xwobaCv.pairsTested 에 제외 시즌 2010 쌍이 남아 있습니다: {bad_pairs[:4]}")
+    if not pairs_2010:
+        fail(f"[{label}] xwobaCv.pairsTested 에 2010 쌍이 없습니다")
     hall = ea.get("teamTitlesHall") or []
     north_years = sorted({t.get("season") for t in hall if t.get("div") == "북원"})
     if len(north_years) < 18:
@@ -914,14 +938,14 @@ def check_game_ml_fixes() -> None:
             fail(f"[{rel}] 파일이 없습니다")
     if not errors or all(not e.startswith(("[math/game_ml", "[games", "[team_lineage", "[playoff_summary", "[games/player_traits_map", "[team_rankings_official")) for e in errors):
         checked.append(
-            f"game_ml_fixes: 몰수 {flag_true}경기 · 북원 타이틀 {len(north_years)}시즌 · 2010 제외(4섹션 0건: "
-            f"batterQuality 2010단독 {len(only_2010_bat)}명 중 0 · pitcherLoad 2010단독 {len(only_2010_pit)}명 중 0) · "
-            f"계보/포스트시즌/투타맵 OK"
+            f"game_ml_fixes: 몰수 {flag_true}경기 · 북원 타이틀 {len(north_years)}시즌 · 2010 포함(4섹션: "
+            f"batterQuality 2010단독 {len(bq_2010)}/{len(only_2010_bat)}명 · pitcherLoad 2010단독 {len(pl_2010)}/{len(only_2010_pit)}명 · "
+            f"seasonTeamPower 2010 키 · xwobaCv 2010 쌍 {len(pairs_2010)}개) · 계보/포스트시즌/투타맵 OK"
         )
 
 
 def _latest_official_season() -> int:
-    """원천 공식 시즌표(batter/pitcher_seasons.json)의 최신 시즌 (제외 시즌 2010 무시)."""
+    """원천 공식 시즌표(batter/pitcher_seasons.json)의 최신 시즌."""
     latest = 0
     for name in ("batter_seasons.json", "pitcher_seasons.json"):
         path = DATA / name
@@ -970,7 +994,7 @@ def _completed_hall_of_fame_season() -> int:
 
 
 def check_hall_of_fame() -> None:
-    """원주 야구 명예의 전당 (games/hall_of_fame.json) — 2008~완료된 최신 시즌, 2010 제외."""
+    """원주 야구 명예의 전당 (games/hall_of_fame.json) — 2008~완료된 최신 시즌, 19시즌 연속."""
     label = "hall_of_fame.json"
     data = load_json(GAMES / "hall_of_fame.json", label)
     if not isinstance(data, dict):
@@ -979,18 +1003,21 @@ def check_hall_of_fame() -> None:
         return
     meta = data.get("meta") or {}
     seasons = [str(s) for s in (meta.get("seasons") or [])]
-    if EXCLUDED_SEASON in seasons:
-        fail(f"[{label}] meta.seasons 에 제외 시즌 {EXCLUDED_SEASON} 이 있습니다")
+    excluded_hits = sorted({s for s in seasons} & EXCLUDED_YEAR_STRS)
+    if excluded_hits:
+        fail(f"[{label}] meta.seasons 에 제외 시즌 {excluded_hits} 이 있습니다")
+    if RESTORED_SEASON not in seasons:
+        fail(f"[{label}] meta.seasons 에 2010 시즌이 없습니다")
     # 완료된 최대 시즌 기준(build_hall_of_fame.completed_max_season SSOT) — 2027 3~10월 진행 중 시즌으로 배포가 막히지 않게 일치
     latest_hof = _completed_hall_of_fame_season()
     if not latest_hof:
-        latest_hof = max((int(x) for x in seasons if str(x).isdigit() and str(x) != EXCLUDED_SEASON), default=2026)
+        latest_hof = max((int(x) for x in seasons if str(x).isdigit()), default=2026)
     expected_span = f"2008~{latest_hof}"
     if "2008" not in seasons or str(latest_hof) not in seasons:
         fail(f"[{label}] meta.seasons 가 {expected_span} 전체 기간을 포함하지 않습니다")
     excluded = meta.get("excludedSeasons") or []
-    if int(EXCLUDED_SEASON) not in [int(x) for x in excluded if str(x).isdigit()]:
-        fail(f"[{label}] meta.excludedSeasons 에 {EXCLUDED_SEASON} 이 없습니다")
+    if RESTORED_SEASON in {str(x) for x in excluded}:
+        fail(f"[{label}] meta.excludedSeasons 에 2010 이 제외 시즌으로 남아 있습니다")
     if expected_span not in str(meta.get("basisLabel") or ""):
         fail(f"[{label}] meta.basisLabel 이 {expected_span} 기준으로 표기되지 않았습니다: {meta.get('basisLabel')!r}")
     legends = data.get("legends") if isinstance(data.get("legends"), dict) else {}
@@ -1012,11 +1039,11 @@ def check_hall_of_fame() -> None:
             for key in extra_keys:
                 if key not in r or r.get(key) is None:
                     fail(f"[{label}] legends.{group}[{i}] ('{r.get('name')}') 필수 키 '{key}' 누락")
-            if str(r.get("firstSeason")) == EXCLUDED_SEASON or str(r.get("lastSeason")) == EXCLUDED_SEASON:
-                fail(f"[{label}] legends.{group}[{i}] '{r.get('name')}' 시즌에 {EXCLUDED_SEASON} 이 있습니다")
+            if str(r.get("firstSeason")) in EXCLUDED_YEAR_STRS or str(r.get("lastSeason")) in EXCLUDED_YEAR_STRS:
+                fail(f"[{label}] legends.{group}[{i}] '{r.get('name')}' 시즌에 제외 시즌이 있습니다")
             for tag in (r.get("gg") or []) + (r.get("titles") or []):
-                if str(tag).strip().startswith(EXCLUDED_SEASON):
-                    fail(f"[{label}] legends.{group}[{i}] '{r.get('name')}' 수상에 {EXCLUDED_SEASON} 이 있습니다: {tag}")
+                if _mentions_excluded_season(str(tag)):
+                    fail(f"[{label}] legends.{group}[{i}] '{r.get('name')}' 수상에 제외 시즌이 있습니다: {tag}")
             scores.append(float(r.get("hofScore") or 0))
         if any(scores[i] < scores[i + 1] for i in range(len(scores) - 1)):
             fail(f"[{label}] legends.{group} 가 명예 지수 내림차순이 아닙니다: {scores}")
@@ -1034,12 +1061,12 @@ def check_hall_of_fame() -> None:
             fail(f"[{label}] clubs '{c.get('name')}' 에 타자/투수 프랜차이즈 스타가 없습니다")
     if not any(e.startswith(f"[{label}]") for e in errors):
         checked.append(
-            f"{label}: {expected_span}(2010 제외) · 타자/투수 레전드 TOP 10 · 구단 {len(clubs)}개(활성 {len(active)})"
+            f"{label}: {expected_span}(19시즌) · 타자/투수 레전드 TOP 10 · 구단 {len(clubs)}개(활성 {len(active)})"
         )
 
 
 def check_gym_leaders() -> None:
-    """시즌 타이틀(1위·2위 배지) (games/gym_leaders.json) — 최신 시즌 정규리그, 2010 제외."""
+    """시즌 타이틀(1위·2위 배지) (games/gym_leaders.json) — 최신 시즌 정규리그 19시즌 연속."""
     label = "gym_leaders.json"
     data = load_json(GAMES / "gym_leaders.json", label)
     if not isinstance(data, dict):
@@ -1050,10 +1077,10 @@ def check_gym_leaders() -> None:
     for key in ("season", "updatedAt", "generatedBy", "rulesNote", "basisLabel"):
         if meta.get(key) in (None, ""):
             fail(f"[{label}] meta.'{key}' 누락")
-    if EXCLUDED_SEASON not in [str(s) for s in (meta.get("excludedSeasons") or [])]:
-        fail(f"[{label}] meta.excludedSeasons 에 {EXCLUDED_SEASON} 이 없습니다")
-    if str(meta.get("season")) == EXCLUDED_SEASON:
-        fail(f"[{label}] meta.season 이 제외 시즌 {EXCLUDED_SEASON} 입니다")
+    if RESTORED_SEASON in {str(s) for s in (meta.get("excludedSeasons") or [])}:
+        fail(f"[{label}] meta.excludedSeasons 에 2010 이 제외 시즌으로 남아 있습니다")
+    if str(meta.get("season")) in EXCLUDED_YEAR_STRS:
+        fail(f"[{label}] meta.season 이 제외 시즌입니다")
 
     # 원천 공식 시즌표의 최신 시즌과 비교한다 (2027 데이터가 들어오면 자동으로 2027이어야 함)
     latest = 0
@@ -1293,7 +1320,7 @@ def check_gym_leaders() -> None:
     if not any(e.startswith(f"[{label}]") for e in errors):
         checked.append(
             f"{label}: {season} 정규리그(직전 {meta.get('prevSeason')}) · 북원/영서 {total}개 타이틀 · "
-            f"1위·2위 value 원천 교차검증 OK (장외·그라운드홈런 hr_breakdown 대조) · 2010 제외"
+            f"1위·2위 value 원천 교차검증 OK (장외·그라운드홈런 hr_breakdown 대조) · 19시즌 연속"
         )
 
 

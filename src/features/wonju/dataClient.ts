@@ -7,7 +7,7 @@
  *
  * - 인메모리 Promise 캐시: 같은 파일을 여러 화면에서 불러도 네트워크 요청은 1회.
  * - 실패(null/throw) 시 캐시를 비워 다음 진입에서 재시도할 수 있다.
- * - public/data/manifest.json 이 데이터 계약·sha256·제외 시즌(2010)의 기준이다.
+ * - public/data/manifest.json 이 데이터 계약·sha256·시즌 범위 규칙의 기준이다.
  */
 
 import {

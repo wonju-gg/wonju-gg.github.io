@@ -151,10 +151,11 @@ class OddsRatioAndFipContextTest(unittest.TestCase):
         )
         hb = ctx["hrBreakdown"]
         self.assertIsNotNone(hb)
-        # 2010년 키는 공식 기록 원칙대로 제외되어야 한다 (고정 하드코딩 대신 원본 JSON과 일치 검증)
+        # 2008~2026 19시즌 전부 포함(2010 북원리그 포함) — 고정 하드코딩 대신 원본 JSON과 일치 검증
         raw_hb = json.loads((m.OUT_GAMES / "hr_breakdown.json").read_text(encoding="utf-8"))
-        exp_otf = sum(int(v.get("otf", 0)) for k, v in raw_hb.items() if k.split("|")[1] != "2010")
-        exp_g = sum(int(v.get("g", 0)) for k, v in raw_hb.items() if k.split("|")[1] != "2010")
+        exp_otf = sum(int(v.get("otf", 0)) for k, v in raw_hb.items())
+        exp_g = sum(int(v.get("g", 0)) for k, v in raw_hb.items())
+        self.assertTrue(any(k.split("|")[1] == "2010" for k in raw_hb))
         self.assertEqual(hb["overTheFence"], exp_otf)
         self.assertEqual(hb["ground"], exp_g)
         self.assertEqual(hb["total"], exp_otf + exp_g)

@@ -34,7 +34,7 @@ export function RecordsEnvTimeline({
     >
       <div className="space-y-3">
         <p className="text-[11px] text-ink-2">
-          시대별 타고투저 변화를 비교해 보세요 (2010 시즌 원천 기록 미수록). 7이닝 기대득점과 실책 출루율은
+          시대별 타고투저 변화를 비교해 보세요. 7이닝 기대득점과 실책 출루율은
           마르코프 체인 보정치 기준입니다.
         </p>
         {!allYearsLoaded && availableYears && availableYears.length > 0 && (

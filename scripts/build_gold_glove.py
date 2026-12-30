@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Build the season × league × position Golden Glove bundle (GG-Score).
 
-Reads official season tables (2008~2026, **2010 제외**) + boxscore game rows and
+Reads official season tables (2008~2026 19시즌 · 2010 북원리그 포함) + boxscore game rows and
 writes `public/data/games/gold_glove.json` — one compact, lazy-loaded JSON file
 used by the "🥇 골든글러브" tab.
 
@@ -11,7 +11,7 @@ used by the "🥇 골든글러브" tab.
   · 규정타석: 해당 시즌 해당 리그 팀 정식경기 수 × 2.0 (`qualifiedMultiplier: 2`)
   · 규정이닝: 팀 정식경기 수 × 2.0 이닝(× 6아웃) AND
               등판 ≥ floor(팀 경기 수 × 0.5) (`eraMinAppearanceRatio: 0.5`, 제10조 4항 ③)
-  · 리그 경기만 산정: 2010 시즌(공식 시즌표 없음), 몰수/0행 경기 제외
+  · 리그 경기만 산정: 몰수/0행 경기 제외 (2010 영서리그 기록 없음)
   · 동률 타이브레이커: `tieBreakers` (타자 pa_desc/ab_desc/g_desc, 투수 outs_desc/w_desc/so_desc)
   · 영서리그 프로 출신 수상 제외(`excludeProFromAwards: true`)는 원천 데이터에
     프로 경력 플래그(`is_pro_background`)가 전무해 적용 불가 → UI 각주로 명시.
@@ -70,13 +70,13 @@ OUT_PATH = PUB_GAMES / "gold_glove.json"
 ALIAS_PATH = ROOT / "config" / "player-aliases.json"
 RULES_PATH = ROOT / "config" / "league-rules.json"
 
-EXCLUDED_SEASONS = {2010}
+EXCLUDED_SEASONS: set[int] = set()
 SEASON_FILE_RE = re.compile(r"^games_(\d{4})\.json$")
 KST = timezone(timedelta(hours=9))
 
 
 def discover_seasons() -> list[int]:
-    """`data/out/games/games_*.json` 에서 시즌을 동적으로 탐색한다 (2027+ 자동 반영, 2010 제외)."""
+    """`data/out/games/games_*.json` 에서 시즌을 동적으로 탐색한다 (2027+ 자동 반영)."""
     years: set[int] = set()
     if OUT_GAMES.exists():
         for fp in OUT_GAMES.glob("games_*.json"):
@@ -229,11 +229,11 @@ def is_error_event(pa: Any) -> bool:
     return "실" in head
 
 
-# ── 수비 집계 (리그별, 2008~2026, 2010·몰수·0행 경기 제외) ───────────────────
+# ── 수비 집계 (리그별, 2008~2026 19시즌, 몰수·0행 경기 제외) ───────────────────
 def defense_season(year: int, league_id: str, resolve) -> dict[str, Any] | None:
     """박스스코어(game_bat_*) 선발 수비수 기준 추정 실책·기회·선발 횟수 집계 (리그 내 경기만).
 
-    - 정규리그만(스테이지·컵대회 제외) · 몰수/기권 제외 · 2010 제외
+    - 정규리그만(스테이지·컵대회 제외) · 몰수/기권 제외
     - team 분리는 club_id 가 아니라 side(away/home) 기준 — 빈 club_id 충돌 방지
     """
     if year in EXCLUDED_SEASONS or is_excluded_season(year):

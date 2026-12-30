@@ -4,7 +4,7 @@
 Reads cleaned public/data/batter_seasons.json & pitcher_seasons.json.
 Writes compact stripped bundles into public/data/web/:
   - seasons_recent.json   (latest 2 seasons: cutoffYear = maxSeason - 1 .. maxSeason)
-  - seasons_archive.json  (every remaining season < cutoffYear, 2010 제외)
+  - seasons_archive.json  (every remaining season < cutoffYear, 2008~2026 연속 19시즌)
 
 Then runs build_sharded_data.main() (per-year season files · players directory · spray shards).
 `build_sharded_data` 실패 시 전체를 실패(exit 1)로 처리한다 (Fail-Closed, 무음 무시 금지).
@@ -27,12 +27,12 @@ WEB_DIR = PUB_DATA / "web"
 GAME_INDEX_PATH = ROOT / "data" / "raw" / "schedule" / "game_index.json"
 OUT_INDEX_PATH = OUT_GAMES / "index.json"
 
-#: 제외 시즌 — 분석·집계·번들에서 2010 을 절대 넣지 않는다.
-EXCLUDED_SEASONS: frozenset[str] = frozenset({"2010"})
+#: 제외 시즌 — 2008~2026 19개 시즌은 모두 공식 기록이 있어 현재 제외 시즌이 없다.
+EXCLUDED_SEASONS: frozenset[str] = frozenset()
 
 #: 기본 박스스코어 완비 시즌 (game_index / index.json 이 없을 때만 사용하는 폴백)
 BASE_FULL_HR_SEASONS: frozenset[str] = frozenset(
-    {"2008", "2009", "2011", "2019", "2020", "2021", "2022", "2023", "2024", "2025", "2026"}
+    {"2008", "2009", "2010", "2011", "2019", "2020", "2021", "2022", "2023", "2024", "2025", "2026"}
 )
 
 
@@ -40,7 +40,7 @@ def resolve_full_hr_seasons(
     game_index_path: Path | None = None,
     out_index_path: Path | None = None,
 ) -> set[str]:
-    """박스스코어 파싱이 완비된 시즌 집합 — 2010 은 항상 제외."""
+    """박스스코어 파싱이 완비된 시즌 집합."""
     gi_path = game_index_path or GAME_INDEX_PATH
     oi_path = out_index_path or OUT_INDEX_PATH
     base = set(BASE_FULL_HR_SEASONS)
@@ -164,7 +164,7 @@ def _atomic_write_text(path: Path, text: str) -> None:
 
 
 def _valid_year(row: Any) -> int | None:
-    """행의 시즌이 유효한 정수이고 제외 시즌(2010)이 아니면 그 해를 돌려준다."""
+    """행의 시즌이 유효한 정수이고 제외 시즌(EXCLUDED_SEASONS)이 아니면 그 해를 돌려준다."""
     if not isinstance(row, dict):
         return None
     raw = row.get("season")

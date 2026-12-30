@@ -307,7 +307,7 @@ export function RecordsStadiumCompare() {
           </div>
 
           <p className="pt-3 text-[11px] text-ink-3 leading-snug">
-            현재 운영 태장 2~4구장 기준 · 2010·몰수 경기 제외 · 파크 팩터는 3구장 평균 7이닝 득점 = 100
+            현재 운영 태장 2~4구장 기준 · 몰수 경기 제외 · 파크 팩터는 3구장 평균 7이닝 득점 = 100
           </p>
         </>
       )}

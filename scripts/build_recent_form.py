@@ -17,7 +17,7 @@
                                                "p": {"lg","team","g":[[...],...]}}}}
 
   규칙
-    · 정규리그만 · 2010 시즌 제외 · 몰수/기권(is_forfeit_game) 경기 제외 · 컵대회/스테이지 경기 제외
+    · 정규리그만 · 몰수/기권(is_forfeit_game) 경기 제외 · 컵대회/스테이지 경기 제외
     · 각 선수·역할(타자/투수)의 **최신 시즌 주 소속** + 주 소속 리그와 같은 리그 경기만, 최근 날짜순 최대 5경기
     · 투수 결측치(np·bf·er·hbp 등)는 0 이 아닌 null 로 보존
     · player-aliases.json 을 원천 레코드·경기 레코드 양쪽에 적용해 프론트 선수 ID와 맞춘다.
@@ -54,7 +54,8 @@ if str(SCRIPTS) not in sys.path:
 from core.loader import is_excluded_season, is_forfeit_game, is_regular_league_game  # noqa: E402
 
 KST = timezone(timedelta(hours=9))
-EXCLUDED_SEASONS = {2010}
+#: 제외 시즌 — 2008~2026 19개 시즌 연속 공식 기록이 있어 현재 제외 시즌이 없다.
+EXCLUDED_SEASONS: set[int] = set()
 MAX_GAMES = 5
 
 BAT_FIELDS = ["date", "opp", "ts", "os", "res", "ab", "h", "d2", "d3", "hr", "rbi", "r", "bb", "hbp", "so", "sb"]
@@ -357,7 +358,7 @@ def main() -> int:
             "generatedAt": now,
             "season": year,
             "maxGames": MAX_GAMES,
-            "scope": "정규리그 최근 최대 5경기 · 몰수/기권 경기 제외 · 컵대회/포스트시즌 제외 · 2010 시즌 제외",
+            "scope": "정규리그 최근 최대 5경기 · 몰수/기권 경기 제외 · 컵대회/포스트시즌 제외",
             "fields": {"b": BAT_FIELDS, "p": PIT_FIELDS},
             "teams": sorted({e["team"] for p in players.values() for e in p.values() if e.get("team")}),
         }

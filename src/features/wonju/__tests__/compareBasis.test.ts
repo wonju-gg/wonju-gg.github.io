@@ -37,13 +37,13 @@ describe('compareBasis — 1:1 비교 합산 라벨', () => {
     ]);
   });
 
-  it('통산(ALL)은 기존 문구 그대로 — 2010 제외 포함', () => {
+  it('통산(ALL)은 2008~2026 19시즌 연속 기준 — 2010 제외 문구 없음', () => {
     const recs = [
       { year: 2025, league: '2025 북원리그' },
       { year: 2026, league: '2026 북원리그' }
     ];
     expect(buildCompareScopeLabel({ comparePeriod: 'ALL', seasonSpanLabel: '2008~2026', recsA: recs, recsB: recs })).toBe(
-      '정규리그 2008~2026 · 2010 제외 · 몰수 제외 · 포스트시즌 별도'
+      '정규리그 2008~2026 · 몰수 제외 · 포스트시즌 별도'
     );
   });
 

@@ -6,12 +6,12 @@
 규칙
   · 기준 시즌: 공식 시즌표(`public/data/batter_seasons.json` · `pitcher_seasons.json`)에
     실제 기록이 있는 **가장 최신 시즌**(현재 2026 → 2027 데이터가 들어오면 자동으로 2027).
-    제외 시즌(2010)과 몰수/기권 경기(공식 시즌표에 미반영)는 자동으로 빠진다.
+    제외 시즌(현재 없음)과 몰수/기권 경기(공식 시즌표에 미반영)는 자동으로 빠진다.
   · 리그: 북원리그(2부) · 영서리그(3부) 각각 8개 타이틀 = 총 16개 타이틀.
       타자 5개 — 타율(AVG) · 장외홈런(HR_OTF) · 그라운드홈런(HR_G) · OPS(장타력) · 도루(SB)
       투수 3개 — 평균자책(ERA7) · 탈삼진(SO) · 다승(W)
   · 홈런은 `data/out/games/hr_breakdown.json`(박스스코어 장외/그라운드 분리 집계)을 읽어
-    장외홈런(`otf`)·그라운드홈런(`g`)으로 나눠 집계한다 (2010 제외).
+    장외홈런(`otf`)·그라운드홈런(`g`)으로 나눠 집계한다 (2008~2026 19시즌).
   · 자격(기존 리그 타이틀 규칙 `build_hall_of_fame.py` 와 동일):
       - 타율 · OPS : 규정타석(`qualification.qualified`) 충족자
       - 평균자책   : 규정이닝(`qualification.qualified` and `era_eligible`) 충족자
@@ -48,7 +48,7 @@ ROOT = SCRIPTS.parent
 if str(SCRIPTS) not in sys.path:
     sys.path.insert(0, str(SCRIPTS))
 
-from core.loader import DATA, is_excluded_season  # noqa: E402
+from core.loader import DATA  # noqa: E402
 
 OUT_PATH = DATA / "games" / "gym_leaders.json"
 HR_BREAKDOWN_PATH = ROOT / "data" / "out" / "games" / "hr_breakdown.json"
@@ -89,7 +89,7 @@ DANGER_LABELS = {"tight": "초접전", "close": "접전", "safe": "선두 유지
 RULES_NOTE = (
     "타율·OPS는 규정타석, 평균자책은 규정이닝·최소등판 충족자 기준 · "
     "장외홈런·그라운드홈런·도루·탈삼진·다승 누적 부문은 리그 기록 보유자 전체 기준 "
-    "(2010 시즌 · 몰수/기권 경기 제외) · 홈런은 장외홈런·그라운드홈런 분리 집계. "
+    "(몰수/기권 경기 제외) · 홈런은 장외홈런·그라운드홈런 분리 집계. "
     "격차 = 1위 기록에서 2위 기록을 뺀 크기(평균자책은 2위−1위)."
 )
 
@@ -182,9 +182,9 @@ class Builder:
                 cur = self.hr_map.setdefault((yr, fam, rpid), [0, 0])
                 cur[0] += int(hv.get("otf") or 0)
                 cur[1] += int(hv.get("g") or 0)
-        # 2010 제외 방어(원천에 2010 이 있더라도 절대 섞이지 않게)
-        self.batter_rows = [r for r in raw_b if isinstance(r, dict) and not is_excluded_season(r.get("season"))]
-        self.pitcher_rows = [r for r in raw_p if isinstance(r, dict) and not is_excluded_season(r.get("season"))]
+        # 2008~2026 19개 시즌 모두 공식 기록을 보유한다(2010 북원리그 포함)
+        self.batter_rows = [r for r in raw_b if isinstance(r, dict)]
+        self.pitcher_rows = [r for r in raw_p if isinstance(r, dict)]
 
         years: set[int] = set()
         for r in self.batter_rows + self.pitcher_rows:
@@ -529,11 +529,11 @@ class Builder:
             ],
             "dangerThresholds": DANGER_THRESHOLDS,
             "dangerLabels": DANGER_LABELS,
-            "excludedSeasons": [2010],
+            "excludedSeasons": [],
             "forfeitExcluded": True,
             "rulesNote": RULES_NOTE,
             "basisLabel": (
-                f"{self.latest_season} 정규리그 기준 (공식 시즌표 · 2010·몰수 제외) · "
+                f"{self.latest_season} 정규리그 기준 (공식 시즌표 · 몰수 제외) · "
                 "타율·OPS 규정타석 / 평균자책 규정이닝 충족"
             ),
             "previousSeasonBasisLabel": (

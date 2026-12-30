@@ -952,7 +952,7 @@ export function TierGuideModal({
     {
       name: '연도·리그 보정',
       weight: '보정',
-      avg: '2008~2026, 2010 제외 전체 평균 wOBA .439',
+      avg: '2008~2026 전체 평균 wOBA .439',
       desc: '매 시즌·북원/영서 평균 wOBA와의 차이를 원주 전체 평균 기준으로 환산해 시대·리그 차이를 맞춥니다.'
     },
     {
@@ -1182,7 +1182,7 @@ export function TierGuideModal({
               <div className="space-y-1.5">
                 <p className="font-bold text-slate-200">점수 계산 (W-Score 100)</p>
                 <p>
-                  원주시 2008~2026(2010 제외) 규정 충족 선수 분포를 기준으로, 타자·투수 모두 <strong className="text-white">규정 풀 평균 = 50.0점</strong>이
+                  원주시 2008~2026 규정 충족 선수 분포를 기준으로, 타자·투수 모두 <strong className="text-white">규정 풀 평균 = 50.0점</strong>이
                   되도록 표준화한 0~100점 점수입니다. 미국식 스카우팅 <strong className="text-white">20–80 스케일</strong>은 50 + (점수 − 50) × 0.9로
                   환산합니다.
                 </p>
@@ -1215,7 +1215,7 @@ export function TierGuideModal({
               <div className="space-y-1">
                 <p className="font-bold text-slate-200">티어 커트라인 기준</p>
                 <p>
-                  커트라인은 2008~2026, 2010 제외 규정 충족 시즌 기록(4,496타자행 · 438투수행)의 상위 3 / 8 / 18 / 32 / 50 / 72% 분위수입니다.
+                  커트라인은 2008~2026 규정 충족 시즌 기록(4,584타자행 · 450투수행)의 상위 3 / 8 / 18 / 32 / 50 / 72% 분위수를 기준으로 정했습니다.
                   타자(EB-wOBA)와 투수(FIP7·ERA7·WHIP·이닝)는 점수 분포가 달라 컷을 따로 둡니다.
                 </p>
               </div>

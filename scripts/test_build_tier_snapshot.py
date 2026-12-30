@@ -173,9 +173,10 @@ class MainGuardTest(unittest.TestCase):
         self.assertIn("[skip]", out)
         self.assertEqual(self.out.read_bytes(), before)
 
-    def test_mjs_excludes_2010_and_handles_empty_latest_season_file(self):
+    def test_mjs_includes_2010_and_handles_empty_latest_season_file(self):
         src = (SCRIPTS / "build_tier_snapshot.mjs").read_text(encoding="utf-8")
-        self.assertIn("f !== '2010.json'", src)
+        self.assertNotIn("f !== '2010.json'", src)
+        self.assertIn("2008~2026", src)
         self.assertIn("b.length + p.length === 0", src)
         self.assertIn("console.log = (...a) => console.error(...a)", src)
 

@@ -36,6 +36,7 @@ import { normalizeTeamKey, type EmblemManifest } from '../schedule';
 import { TeamEmblem } from './ScheduleGameCard';
 import { useDialogA11y } from './Shared';
 import { BaseballSpinner } from './BaseballSpinner';
+import { ACTION_LOADING_LABELS, ActionLoadingOverlay } from './ActionLoadingOverlay';
 import { isKakaoTalkInApp, openInExternalBrowser } from '../kakaoInApp';
 import {
   OFFICER_MODAL_LINK,
@@ -584,6 +585,8 @@ export default function MyTeamsModal({
           ) : null}
         </div>
       </div>
+      {/* 저장(알림 구독·동기화 포함) 지연 시 치악산 W 스피너 오버레이 — 중복 탭 차단 */}
+      <ActionLoadingOverlay label={saving ? ACTION_LOADING_LABELS.myTeamsSave : null} />
     </div>
   );
 }

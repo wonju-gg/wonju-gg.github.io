@@ -64,6 +64,7 @@ import {
 } from '../teamLineup';
 import { ensurePushSubscription } from '../webPush';
 import { useDialogA11y } from './Shared';
+import { ACTION_LOADING_LABELS, ActionLoadingOverlay } from './ActionLoadingOverlay';
 
 // ============================================================================
 // 팀 운영진 전용 — 오더지 작성 · 즉시발송 · 팀원/초대 링크 관리 모달 (360px · 50~60대 최적화)
@@ -632,6 +633,21 @@ export default function OfficerLineupModal({
   const roleLabel = OFFICER_ROLE_LABELS[officer.role];
   const activeSlot = picker?.kind === 'slot' ? slots[picker.index] : null;
   const lineupEmpty = filledCount === 0 && !pitcherName.trim();
+
+  // 공용 액션 로딩 오버레이 문구 — 느린 저장·발송·초대 링크 재발급·팀원 해제·권한 내려놓기·알림 연결
+  const actionLoadingLabel = sending
+    ? ACTION_LOADING_LABELS.lineupSend
+    : saving
+      ? ACTION_LOADING_LABELS.lineupSave
+      : rotatingInvite
+        ? ACTION_LOADING_LABELS.inviteRotate
+        : resigning
+          ? ACTION_LOADING_LABELS.officerResign
+          : enablingMyPush
+            ? ACTION_LOADING_LABELS.pushConnect
+            : removingId
+              ? ACTION_LOADING_LABELS.memberRemove
+              : null;
 
   const content = (
     <div
@@ -1623,6 +1639,7 @@ export default function OfficerLineupModal({
           </div>
         </div>
       )}
+      <ActionLoadingOverlay label={actionLoadingLabel} />
     </div>
   );
 

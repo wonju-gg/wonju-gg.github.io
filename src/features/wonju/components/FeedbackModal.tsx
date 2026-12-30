@@ -35,6 +35,7 @@ import {
 import { getEmblemManifest } from "../dataClient";
 import { loadTeamRankingsOfficial } from "../math/mathData";
 import { BaseballSpinner } from "./BaseballSpinner";
+import { ACTION_LOADING_LABELS, ActionLoadingOverlay } from "./ActionLoadingOverlay";
 import AdminLineupTestTab from "./AdminLineupTestTab";
 import type { RosterTeam } from "../adminLineup";
 import {
@@ -2527,6 +2528,8 @@ export default function FeedbackModal({ open, onClose, rosters }: FeedbackModalP
           </div>
         </div>
       )}
+      {/* 의견 전송 지연 시 치악산 W 스피너 오버레이 — 중복 전송 차단 */}
+      <ActionLoadingOverlay label={submitting ? ACTION_LOADING_LABELS.feedbackSend : null} />
     </>
   );
 }

@@ -18,6 +18,7 @@ import {
   type TeamMemberRecord
 } from '../teamLineup';
 import { useDialogA11y } from './Shared';
+import { ACTION_LOADING_LABELS, ActionLoadingOverlay, useActionLoading } from './ActionLoadingOverlay';
 
 // ============================================================================
 // 팀원용 오더지 확인 모달 — 푸시 클릭(?lineup={id}) 또는 ★ 내 팀 카드에서 오픈
@@ -49,6 +50,8 @@ export default function MemberLineupViewerModal({
   const [loading, setLoading] = useState(false);
   const [needLogin, setNeedLogin] = useState(false);
   const [notFound, setNotFound] = useState(false);
+  // 카카오 OAuth 이동 — 누르는 즉시 W 스피너 오버레이(pageshow · visibilitychange · 10초 안전 해제)
+  const kakaoLoading = useActionLoading({ autoRelease: true });
 
   useEffect(() => {
     if (!visible) return;
@@ -164,6 +167,7 @@ export default function MemberLineupViewerModal({
               </p>
               <a
                 href={loginUrl}
+                onClick={() => kakaoLoading.show(ACTION_LOADING_LABELS.kakaoLogin)}
                 className="flex min-h-[52px] w-full items-center justify-center rounded-xl bg-[#FEE500] text-[16px] font-black text-[#191919]"
               >
                 카카오로 1초 로그인
@@ -254,6 +258,7 @@ export default function MemberLineupViewerModal({
           </button>
         </div>
       </div>
+      <ActionLoadingOverlay label={kakaoLoading.label} />
     </div>
   );
 

@@ -43,6 +43,7 @@ import {
 } from '../teamLineup';
 import { ensurePushSubscription } from '../webPush';
 import { useDialogA11y } from './Shared';
+import { ACTION_LOADING_LABELS, ActionLoadingOverlay, useActionLoading } from './ActionLoadingOverlay';
 
 // ============================================================================
 // 팀원 등록 모달 — 감독 전용 초대 링크(?join=토큰 또는 테스트 ?join=WLV-4821)
@@ -186,6 +187,8 @@ export default function MemberJoinModal({
   const [pushEnabling, setPushEnabling] = useState(false);
   const [pushStatus, setPushStatus] = useState<string | null>(null);
   const [kakaoHref, setKakaoHref] = useState<string | null>(null);
+  // 카카오 OAuth 이동 — 누르는 즉시 W 스피너 오버레이(pageshow · visibilitychange · 10초 안전 해제)
+  const kakaoLoading = useActionLoading({ autoRelease: true });
 
   // 열릴 때마다 초기화 + liveMode 면 초대 토큰 검증
   useEffect(() => {
@@ -548,6 +551,10 @@ export default function MemberJoinModal({
     typeof window !== 'undefined' ? buildJoinKakaoLoginUrl(window.location.origin, validCode) : '#';
   const pushState = liveMode ? getOfficerPushState() : null;
 
+  const kakaoLoadingLabel = submitting
+    ? ACTION_LOADING_LABELS.memberJoin
+    : kakaoLoading.label;
+
   const content = (
     <div
       data-testid="member-join-modal"
@@ -737,7 +744,10 @@ export default function MemberJoinModal({
               <a
                 data-testid="member-join-kakao-login"
                 href={kakaoLoginHref}
-                onClick={() => savePendingJoinToken(validCode)}
+                onClick={() => {
+                  savePendingJoinToken(validCode);
+                  kakaoLoading.show(ACTION_LOADING_LABELS.kakaoLogin);
+                }}
                 className="flex min-h-[54px] w-full items-center justify-center gap-2 rounded-xl bg-[#FEE500] px-3 text-[17px] font-black text-[#191919] transition-[filter] hover:brightness-95 active:scale-[0.99]"
               >
                 카카오로 1초 시작하기
@@ -1021,6 +1031,7 @@ export default function MemberJoinModal({
           )}
         </div>
       </div>
+      <ActionLoadingOverlay label={kakaoLoadingLabel} />
     </div>
   );
 

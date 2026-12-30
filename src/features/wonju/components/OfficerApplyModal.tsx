@@ -77,6 +77,7 @@ import {
 import { sortTeamsForSelect, type RosterTeam } from '../adminLineup';
 import { normalizeTeamKey, resolveEmblemSrc, type EmblemManifest } from '../schedule';
 import { useDialogA11y } from './Shared';
+import { ACTION_LOADING_LABELS, ActionLoadingOverlay, useActionLoading } from './ActionLoadingOverlay';
 
 // ============================================================================
 // 감독·단장 권한 신청 모달 — 카카오 로그인 + officer_applications 실연동
@@ -142,6 +143,8 @@ export default function OfficerApplyModal({
   const [deleteError, setDeleteError] = useState<string | null>(null);
   // 자동 새로고침(visibilitychange · focus) 1.5초 쿨다운 타임스탬프
   const lastRefreshAtRef = useRef(0);
+  // 카카오 OAuth 이동 — 누르는 즉시 W 스피너 오버레이(pageshow · visibilitychange · 10초 안전 해제)
+  const kakaoLoading = useActionLoading({ autoRelease: true });
 
   const [teamName, setTeamName] = useState('');
   const [pickerOpen, setPickerOpen] = useState(false);
@@ -884,6 +887,17 @@ export default function OfficerApplyModal({
     </div>
   ) : null;
 
+  // 공용 액션 로딩 오버레이 문구 — 느린 제출·권한 내려놓기·삭제·알림 연결·카카오 이동 중 가장 먼저 걸린 상태 하나
+  const actionLoadingLabel = submitting
+    ? ACTION_LOADING_LABELS.officerApply
+    : resigningId
+      ? ACTION_LOADING_LABELS.officerResign
+      : deletingId
+        ? ACTION_LOADING_LABELS.officerDelete
+        : pendingPushId || pushEnabling
+          ? ACTION_LOADING_LABELS.pushConnect
+          : kakaoLoading.label;
+
   const content = (
     <div
       data-testid="officer-apply-modal"
@@ -958,6 +972,7 @@ export default function OfficerApplyModal({
               <a
                 data-testid="officer-kakao-login"
                 href={kakaoLoginUrl}
+                onClick={() => kakaoLoading.show(ACTION_LOADING_LABELS.kakaoLogin)}
                 className="flex min-h-[54px] w-full items-center justify-center gap-2 rounded-xl bg-[#FEE500] px-3 text-[17px] font-black text-[#191919] transition-[filter] hover:brightness-95 active:scale-[0.99] motion-reduce:active:scale-100"
               >
                 {OFFICER_KAKAO_LOGIN_LABEL}
@@ -1527,6 +1542,7 @@ export default function OfficerApplyModal({
       <>
         {content}
         {teamSheet}
+        <ActionLoadingOverlay label={actionLoadingLabel} />
       </>
     );
   }
@@ -1534,6 +1550,7 @@ export default function OfficerApplyModal({
     <>
       {createPortal(content, document.body)}
       {teamSheet ? createPortal(teamSheet, document.body) : null}
+      <ActionLoadingOverlay label={actionLoadingLabel} />
     </>
   );
 }

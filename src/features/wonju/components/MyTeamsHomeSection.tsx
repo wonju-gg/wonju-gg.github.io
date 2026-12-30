@@ -17,6 +17,7 @@ import {
   type ScheduleGame
 } from '../schedule';
 import { LeagueBadge, TeamEmblem } from './ScheduleGameCard';
+import { ACTION_LOADING_LABELS, ActionLoadingOverlay } from './ActionLoadingOverlay';
 import { PUSH_SCHEDULE_LABEL, ensurePushSubscription, usePushSetupState } from '../webPush';
 import {
   OFFICER_HOME_QUIET_LINK,
@@ -598,6 +599,10 @@ export default function MyTeamsHomeSection({
           </div>
         );
       })()}
+      {/* 오더 알림 연결 지연 시 치악산 W 스피너 오버레이 */}
+      <ActionLoadingOverlay
+        label={connectingTeamId ? ACTION_LOADING_LABELS.pushConnect : null}
+      />
     </section>
   );
 }

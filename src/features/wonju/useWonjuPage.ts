@@ -144,9 +144,18 @@ function isValidSeasonParam(value: string | null | undefined): value is string {
   return isValidSeasonValue(value);
 }
 
-function defaultSortFor(pos: LeaderboardPos): { key: string; dir: 'asc' | 'desc' } {
-  // 랭킹 홈 기본 정렬 (타자 OPS 내림차순 · 투수 ERA 오름차순)
-  return pos === 'PITCHER' ? { key: 'eraSafe', dir: 'asc' } : { key: 'ops', dir: 'desc' };
+export function defaultSortFor(pos: LeaderboardPos): { key: string; dir: 'asc' | 'desc' } {
+  // 랭킹 홈 기본 정렬 (타자 타율 내림차순 · 투수 ERA 오름차순) — 2026-12-31 타자 기본을 타율로 변경
+  return pos === 'PITCHER' ? { key: 'eraSafe', dir: 'asc' } : { key: 'avg', dir: 'desc' };
+}
+
+/** URL의 sort/dir 로 정렬 상태를 정한다 — ?sort= 가 있으면 URL 우선, 없으면 포지션 기본 정렬(타자 타율↓ · 투수 ERA↑).
+ *  ?sort= 없이 ?dir= 만 있는 경우(기본 지표의 방향만 뒤집은 링크)도 기본 지표에 그 방향을 적용한다. */
+export function sortStateFromUrl(url: Pick<UrlState, 'sort' | 'dir' | 'pos'>): { key: string; dir: 'asc' | 'desc' } {
+  const pos = url.pos || 'BATTER';
+  if (url.sort) return { key: url.sort, dir: url.dir || defaultDirForKey(url.sort, pos) };
+  const def = defaultSortFor(pos);
+  return { key: def.key, dir: url.dir || def.dir };
 }
 
 /** 값이 낮을수록 좋은 지표 — ?sort= 만 있고 ?dir= 이 없을 때도 올바른 방향으로 정렬한다. */
@@ -559,14 +568,7 @@ export function useWonjuPage() {
     [bundleCache, baselines, pitcherBaselines, eraBasis]
   );
 
-  const [sortConfig, setSortConfig] = useState(() => {
-    const s = initialUrl.current.sort;
-    if (s) {
-      const pos = initialUrl.current.pos || 'BATTER';
-      return { key: s, dir: initialUrl.current.dir || defaultDirForKey(s, pos) };
-    }
-    return defaultSortFor(initialUrl.current.pos || 'BATTER');
-  });
+  const [sortConfig, setSortConfig] = useState(() => sortStateFromUrl(initialUrl.current));
   const [showTierInfo, setShowTierInfo] = useState(false);
   const [page, setPage] = useState(1);
 
@@ -847,11 +849,7 @@ export function useWonjuPage() {
       setViewMode(next.mode || 'table');
       setTableDetailMode(next.detail || 'basic');
       setQualifiedOnly(next.qual ?? true);
-      setSortConfig(
-        next.sort
-          ? { key: next.sort, dir: next.dir || defaultDirForKey(next.sort, next.pos || 'BATTER') }
-          : defaultSortFor(next.pos || 'BATTER')
-      );
+      setSortConfig(sortStateFromUrl(next));
       setProfileTabState(next.tab || 'summary');
       setComparePeriodChoice(next.cseason || null);
       if (next.pperiod) setProfilePeriod(next.pperiod);
@@ -999,7 +997,7 @@ export function useWonjuPage() {
   const handlePositionTabChange = useCallback((nextPos: 'BATTER' | 'PITCHER') => {
     setPositionTab(nextPos);
     setTierFilter('ALL');
-    setSortConfig(nextPos === 'BATTER' ? { key: 'ops', dir: 'desc' } : { key: 'eraSafe', dir: 'asc' });
+    setSortConfig(defaultSortFor(nextPos));
   }, []);
 
   // 1:1 비교 모드 전환 — 지금 모드에서 고른 선수를 기억해 두고, 새 모드에 기억된 선수를 되살린다.
@@ -1577,7 +1575,7 @@ export function useWonjuPage() {
   // ==========================================================================
   // 프로필 라이벌 자동 추천 (2026-12-26)
   //   같은 리그 · 같은 포지션(타자/투수) · 선수의 최신 시즌 기준.
-  //   랭킹 홈 기본 정렬(타자 OPS 내림차순 · 투수 ERA 오름차순)에서 규정 충족자만 모아
+  //   프로필 라이벌 순위 기준(타자 OPS 내림차순 · 투수 ERA 오름차순)에서 규정 충족자만 모아
   //   내 바로 위 선수(내가 1위면 바로 아래 2위)를 찾는다.
   //   ※ 순위·목록 계산은 랭킹 홈(getPlayerBundle + compareWithTieBreakers)과 같은 코드를 쓴다.
   // ==========================================================================

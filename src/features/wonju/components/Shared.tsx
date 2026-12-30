@@ -620,16 +620,17 @@ export function StatTh({
   const flexAlign =
     align === 'center' ? 'justify-center' : align === 'left' ? 'justify-start' : 'justify-end';
   const isActive = sortConfig.key === sortKey;
-
+  // 정렬 전환은 즉시(transition-colors 없음): 150ms 색 페이드 중에는 방금 누른 열과 이전 열이
+  // 동시에 골드로 물들어 "두 열이 섞여 보이는" 버그가 있었다(2026-12-31). 활성 1열만 골드, 나머지는 투명.
   return (
     <th
       {...rowActivateProps(() => onSort(sortKey), tip ? `${label} 정렬 · ${tip}` : `${label} 정렬`)}
       title={tip}
       aria-sort={isActive ? (sortConfig.dir === 'desc' ? 'descending' : 'ascending') : 'none'}
-      className={`py-2 px-2 sm:py-2.5 cursor-pointer hover:text-white transition-colors select-none whitespace-nowrap ${alignCls} ${
+      className={`py-2 px-2 sm:py-2.5 cursor-pointer hover:text-white select-none whitespace-nowrap focus-visible:outline focus-visible:outline-1 focus-visible:-outline-offset-2 focus-visible:outline-gold ${alignCls} ${
         dense ? 'sm:px-1 sm:py-2' : 'sm:px-2.5'
       } ${
-        isActive ? 'text-white bg-gold/10 shadow-[inset_0_-2px_0_0_#e5b84b]' : 'text-slate-300'
+        isActive ? 'text-white bg-gold/10 shadow-[inset_0_-2px_0_0_#e5b84b]' : 'text-slate-300 bg-transparent'
       } ${className}`}
     >
       {/* 정렬 클릭 영역 ↔ ? 도움말 영역 분리(2026-12-27):

@@ -238,13 +238,14 @@ function MobileStatTh({
   onSort: (key: string) => void;
 }) {
   const isActive = sortConfig.key === sortKey;
+  // transition-colors 없음 — 색 페이드 중 두 열이 동시에 골드로 보이는 문제 방지(2026-12-31). 활성 1열만 골드.
   return (
     <th
       {...rowActivateProps(() => onSort(sortKey), `${label} 정렬 · ${tip}`)}
       title={tip}
       aria-sort={isActive ? (sortConfig.dir === 'desc' ? 'descending' : 'ascending') : 'none'}
-      className={`px-0.5 py-2 cursor-pointer select-none whitespace-nowrap text-right transition-colors ${
-        isActive ? 'text-white bg-gold/10 shadow-[inset_0_-2px_0_0_#e5b84b]' : 'text-slate-300'
+      className={`px-0.5 py-2 cursor-pointer select-none whitespace-nowrap text-right focus-visible:outline focus-visible:outline-1 focus-visible:-outline-offset-2 focus-visible:outline-gold ${
+        isActive ? 'text-white bg-gold/10 shadow-[inset_0_-2px_0_0_#e5b84b]' : 'text-slate-300 bg-transparent'
       }`}
     >
       {/* 정렬 클릭 영역 ↔ ? 도움말 영역 분리(2026-12-27):
@@ -1288,14 +1289,23 @@ function LeaderboardView({
                   </div>
                   <div className="flex items-center gap-2 shrink-0">
                     <span className="hidden lg:inline text-ink-3">위 TOP 4는 W-Score 순 · 표는 선택한 열 기준</span>
-                    {sortConfig.key !== 'tier' && (
+                    {sortConfig.key !== 'tier' ? (
                       <button
                         type="button"
                         onClick={() => handleSort('tier')}
                         className="text-[11px] font-semibold text-brand-soft hover:text-white transition-colors"
                         title="위 TOP 4 카드와 같은 W-Score(티어 점수) 순으로 아래 표를 정렬합니다"
                       >
-                        W-Score 순 정렬
+                        점수순으로 보기
+                      </button>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => handleSort(positionTab === 'PITCHER' ? 'eraSafe' : 'avg')}
+                        className="text-[11px] font-semibold text-brand-soft hover:text-white transition-colors"
+                        title={`기본 정렬(${positionTab === 'PITCHER' ? '평균자책 낮은 순' : '타율 높은 순'})로 되돌립니다`}
+                      >
+                        {positionTab === 'PITCHER' ? 'ERA순으로 보기' : '타율순으로 보기'}
                       </button>
                     )}
                     <span className="hidden sm:inline text-ink-3">행 클릭 → 선수 도감 상세</span>
@@ -1792,7 +1802,7 @@ function LeaderboardView({
                           key={key}
                           type="button"
                           onClick={() => handleSort(key)}
-                          className={`h-10 px-3 rounded-xl text-xs font-semibold whitespace-nowrap transition-colors ${
+                          className={`h-10 px-3 rounded-xl text-xs font-semibold whitespace-nowrap ${
                             active
                               ? 'bg-slate-100 text-slate-900 shadow-sm'
                               : 'bg-card-2/70 text-ink-2 hover:text-white border border-line'

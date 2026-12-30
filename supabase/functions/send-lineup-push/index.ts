@@ -305,7 +305,10 @@ Deno.serve(async (req: Request) => {
       });
 
       try {
-        await webpush.sendNotification(sub, payload, { TTL: 60 * 60 * 12 });
+        await webpush.sendNotification(sub, payload, {
+          TTL: 60 * 60 * 12,
+          urgency: 'high'
+        });
         sent += 1;
       } catch (err: unknown) {
         const statusCode =

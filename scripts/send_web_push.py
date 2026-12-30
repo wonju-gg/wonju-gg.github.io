@@ -457,7 +457,9 @@ def send_one(
 
     from pywebpush import WebPushException, webpush
 
-    headers = {"Topic": topic[:32]} if topic else None
+    headers: dict[str, str] = {"Urgency": "high"}
+    if topic:
+        headers["Topic"] = topic[:32]
     try:
         webpush(
             subscription_info=subscription_info,

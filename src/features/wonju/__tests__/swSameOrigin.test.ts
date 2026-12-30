@@ -258,7 +258,7 @@ describe('public/sw.js — push icon · badge same-origin 가드 + 기존 동작
     sw = loadServiceWorker();
   });
 
-  it('payload 가 없으면 기존 기본값 그대로 (title · body · icon · badge · tag · data.url)', async () => {
+  it('payload 가 없으면 기존 기본값 + 즉시 알림 옵션(silent=false · vibrate · timestamp)을 채운다', async () => {
     const shown = await sw.dispatchPush(undefined, { hasData: false });
     expect(shown).toEqual({
       title: 'WONJU.GG',
@@ -268,9 +268,36 @@ describe('public/sw.js — push icon · badge same-origin 가드 + 기존 동작
         badge: '/icons/badge-96.png',
         tag: 'wonju-gg-game',
         renotify: true,
+        silent: false,
+        vibrate: [200, 100, 200],
+        timestamp: expect.any(Number),
         data: { url: '/' }
       }
     });
+  });
+
+  it('앱이 열려 있을 때 postMessage(WGG_PUSH_RECEIVED)로 same-origin URL 만 안전하게 전달한다', async () => {
+    const posted: unknown[] = [];
+    sw.windows.push({
+      url: `${ORIGIN}/`,
+      // @ts-expect-error postMessage is invoked on open WindowClient
+      postMessage(msg: unknown) {
+        posted.push(msg);
+      }
+    });
+    await sw.dispatchPush({
+      title: '⚾ WOLVES 선발 오더지',
+      body: '내 자리: 4번 타자',
+      url: 'https://evil.example.com/phish'
+    });
+    expect(posted).toEqual([
+      {
+        type: 'WGG_PUSH_RECEIVED',
+        title: '⚾ WOLVES 선발 오더지',
+        body: '내 자리: 4번 타자',
+        url: HOME
+      }
+    ]);
   });
 
   it('상대경로 icon · badge 와 title · body · url 은 그대로 유지한다', async () => {

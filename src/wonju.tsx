@@ -10,6 +10,7 @@ import InstallAppPrompt, { FooterInstallButton } from './features/wonju/componen
 import { ViewSkeleton } from './features/wonju/components/Skeleton';
 import { BaseballSpinner } from './features/wonju/components/BaseballSpinner';
 import MyTeamsModal from './features/wonju/components/MyTeamsModal';
+import PushBannerToast from './features/wonju/components/PushBannerToast';
 import { useMyTeams } from './features/wonju/myTeams';
 import { buildRosterTeams, parseJoinCode } from './features/wonju/adminLineup';
 import {
@@ -647,6 +648,7 @@ export default function App() {
           />
         </Suspense>
       )}
+      <PushBannerToast />
       <InstallAppPrompt />
       <FeedbackFab rosters={feedbackRosters} />
     </div>

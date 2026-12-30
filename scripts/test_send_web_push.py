@@ -394,7 +394,10 @@ class SeasonNoGameNotificationTest(unittest.TestCase):
                         result = push.send_one(info, payload, "vapid-key", "mailto:test@example.com", ttl=3600, topic="wgg-2027-03-13")
                 self.assertEqual(result, expected)
                 self.assertEqual(captured[0]["ttl"], 3600)
-                self.assertEqual(captured[0]["headers"], {"Topic": "wgg-2027-03-13"})
+                self.assertEqual(
+                    captured[0]["headers"],
+                    {"Urgency": "high", "Topic": "wgg-2027-03-13"},
+                )
 
         # 일반 예외도 'error'
         class BoomModule(types.ModuleType):

@@ -211,8 +211,8 @@ export function AppHeader({
         className={showSky ? 'relative z-[60] isolate sky-header-text-shadow' : undefined}
       >
       {showSky && <SkyBackdrop phase={sky.phase} raining={sky.raining} variant="header" />}
-      {/* 1단: 상단 스트립 */}
-      <div className={showSky ? 'border-b border-line/70' : 'bg-canvas/90 border-b border-line/70'}>
+      {/* 1단: 상단 스트립 (iOS standalone black-translucent 상태바·노치 겹침 방지용 safe-top) */}
+      <div className={showSky ? 'safe-top border-b border-line/70' : 'safe-top bg-canvas/90 border-b border-line/70'}>
         <div className="max-w-[1500px] mx-auto px-3 sm:px-4 h-11 flex items-center justify-between gap-2 sm:gap-3 text-xs">
           <div className="flex items-center gap-2 sm:gap-3 min-w-0">
             <span className="text-[15px] font-extrabold tracking-tight text-white shrink-0">

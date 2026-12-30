@@ -10,6 +10,32 @@
   "background_color": "#0B1120",
   "theme_color": "#0B1120",
   "lang": "ko",
+  "launch_handler": {
+    "client_mode": "focus-existing"
+  },
+  "shortcuts": [
+    {
+      "name": "경기일정",
+      "short_name": "경기일정",
+      "description": "2027 시즌 북원·영서 주말 경기일정",
+      "url": "/?view=schedule",
+      "icons": [{ "src": "/icons/icon-192.png", "sizes": "192x192", "type": "image/png" }]
+    },
+    {
+      "name": "팀 전력",
+      "short_name": "팀 전력",
+      "description": "북원·영서 팀 전력 비교 · 스카우팅",
+      "url": "/?view=team",
+      "icons": [{ "src": "/icons/icon-192.png", "sizes": "192x192", "type": "image/png" }]
+    },
+    {
+      "name": "기록실",
+      "short_name": "기록실",
+      "description": "역대 시즌·통산 기록실",
+      "url": "/?view=records",
+      "icons": [{ "src": "/icons/icon-192.png", "sizes": "192x192", "type": "image/png" }]
+    }
+  ],
   "icons": [
     {
       "src": "/icons/icon-192.png",

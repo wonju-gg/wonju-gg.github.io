@@ -67,8 +67,23 @@ self.addEventListener('notificationclick', (event) => {
   event.waitUntil(
     (async () => {
       const windows = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+      // 1) 정확히 같은 URL 이 이미 열려 있으면 그대로 포커스
       for (const client of windows) {
         if (client.url === url && typeof client.focus === 'function') return client.focus();
+      }
+      // 2) 같은 앱(same-origin) 창이 열려 있으면 새 창을 중복으로 열지 않고 해당 URL 로 이동·포커스
+      for (const client of windows) {
+        try {
+          if (new URL(client.url).origin === self.location.origin) {
+            if (typeof client.navigate === 'function') {
+              const navigated = await client.navigate(url);
+              if (navigated && typeof navigated.focus === 'function') return navigated.focus();
+            }
+            if (typeof client.focus === 'function') return client.focus();
+          }
+        } catch (err) {
+          // navigate 불가 창은 다음 창 또는 openWindow 폴백
+        }
       }
       if (self.clients.openWindow) return self.clients.openWindow(url);
       return undefined;

@@ -226,6 +226,30 @@ describe('public/sw.js — notificationclick URL same-origin 가드', () => {
     expect(sw.opened).toEqual([]);
     expect(sw.focused).toEqual([`${ORIGIN}/?view=schedule`]);
   });
+
+  it('다른 경로의 같은 앱(same-origin) 창이 열려 있으면 새 창 대신 navigate + focus 로 재사용한다', async () => {
+    const navigated: string[] = [];
+    sw.windows.push({
+      url: HOME,
+      focus: async () => {
+        sw.focused.push(HOME);
+        return HOME;
+      },
+      navigate: async (nextUrl: string) => {
+        navigated.push(nextUrl);
+        return {
+          focus: async () => {
+            sw.focused.push(nextUrl);
+            return nextUrl;
+          }
+        };
+      }
+    } as FakeWindow);
+    await sw.dispatchClick({ url: '/?view=schedule' });
+    expect(sw.opened).toEqual([]);
+    expect(navigated).toEqual([`${ORIGIN}/?view=schedule`]);
+    expect(sw.focused).toEqual([`${ORIGIN}/?view=schedule`]);
+  });
 });
 
 describe('public/sw.js — push icon · badge same-origin 가드 + 기존 동작 유지', () => {

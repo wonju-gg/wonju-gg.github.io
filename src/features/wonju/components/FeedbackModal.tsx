@@ -574,30 +574,6 @@ export default function FeedbackModal({ open, onClose, rosters }: FeedbackModalP
     [applySession],
   );
 
-  // 「나에게만 텔레그램 테스트 발송」 — 관리자 JWT(adminFetch)로 send-lineup-test Edge Function 호출.
-  // 요청 본문은 항상 관리자 본인만(target: 'admin_only')이며, 미배포(404)·에러·네트워크 실패도
-  // 던지지 않고 결과만 돌려준다(AdminLineupTestTab 이 폴백 안내를 보여준다).
-  const sendLineupTest = useCallback(
-    async (
-      payload: { text: string; target: "admin_only" },
-    ): Promise<{ ok: boolean; status?: number }> => {
-      try {
-        const res = await adminFetch("/functions/v1/send-lineup-test", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(payload),
-        });
-        return { ok: res.ok, status: res.status };
-      } catch (err) {
-        return {
-          ok: false,
-          status: err instanceof AdminApiError ? err.status : 0,
-        };
-      }
-    },
-    [adminFetch],
-  );
-
   const loadRows = useCallback(async () => {
     if (!sessionRef.current) return;
     setLoadingRows(true);
@@ -2118,7 +2094,7 @@ export default function FeedbackModal({ open, onClose, rosters }: FeedbackModalP
                       )}
                     </section>
 
-                    <AdminLineupTestTab rosters={rosters} isAdmin={Boolean(session)} onSendTest={sendLineupTest} />
+                    <AdminLineupTestTab rosters={rosters} isAdmin={Boolean(session)} />
                   </div>
                 )}
 

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { Check, ChevronDown, ChevronUp, Copy, Eye, Lock, RotateCcw, Save, Send, X } from 'lucide-react';
+import { Check, ChevronDown, ChevronUp, Copy, Eye, Lock, RotateCcw, Save, X } from 'lucide-react';
 import {
   ADMIN_LINEUP_STORAGE_KEY,
   LINEUP_DEFAULT_PREVIEW_PLAYER,
@@ -30,7 +30,6 @@ import {
   LINEUP_SHARE_URL,
   LINEUP_SIM_ROLES,
   LINEUP_SIM_ROLE_LABELS,
-  LINEUP_TEST_SEND_TARGET,
   lineupMatchBadgeText,
   lineupRoleConfirmedText,
   loadLineupDraft,
@@ -70,17 +69,7 @@ export type AdminLineupTestTabProps = {
   rosters?: RosterTeam[];
   /** 관리자 세션이 확인된 상태인지 (true 가 아니면 절대 렌더하지 않는다) */
   isAdmin?: boolean;
-  /**
-   * 「나에게만 텔레그램 테스트 발송」 — 관리자 JWT 를 실어 send-lineup-test Edge Function 을 호출한다.
-   * 발송 대상은 항상 관리자 본인만(target: 'admin_only') — 타 팀·팀원 발송 0건.
-   */
-  onSendTest?: (payload: LineupTestSendPayload) => Promise<LineupTestSendOutcome>;
 };
-
-export type LineupTestSendPayload = { text: string; target: 'admin_only' };
-export type LineupTestSendOutcome = { ok: boolean; status?: number };
-
-type SendResult = 'sent' | 'fallback' | 'expired' | 'denied';
 
 /** 텍스트 복사 — Clipboard API 우선 · 막힌 환경은 textarea 폴백 · 실패도 예외 없이 false */
 async function copyText(text: string): Promise<boolean> {
@@ -111,18 +100,12 @@ async function copyText(text: string): Promise<boolean> {
 // 통합 바텀시트 — 타순 행(선수 버튼·포지션 버튼 어느 쪽을 탭해도 같은 시트) 또는 선발 투수
 type PickerState = { kind: 'slot'; index: number } | { kind: 'pitcher' } | null;
 
-export default function AdminLineupTestTab({ rosters, isAdmin, onSendTest }: AdminLineupTestTabProps) {
+export default function AdminLineupTestTab({ rosters, isAdmin }: AdminLineupTestTabProps) {
   if (!isAdminLineupVisible(isAdmin)) return null;
-  return <AdminLineupTestTabBody rosters={rosters ?? []} onSendTest={onSendTest} />;
+  return <AdminLineupTestTabBody rosters={rosters ?? []} />;
 }
 
-function AdminLineupTestTabBody({
-  rosters,
-  onSendTest
-}: {
-  rosters: RosterTeam[];
-  onSendTest?: (payload: LineupTestSendPayload) => Promise<LineupTestSendOutcome>;
-}) {
+function AdminLineupTestTabBody({ rosters }: { rosters: RosterTeam[] }) {
   // 저장된 초대 코드가 없으면 팀별로 자동 생성해 draft 에 담는다(로컬 저장)
   const [draft, setDraft] = useState<LineupDraft>(() => ensureLineupInviteCode(loadLineupDraft()));
   const [picker, setPicker] = useState<PickerState>(null);
@@ -133,9 +116,7 @@ function AdminLineupTestTabBody({
   const [savedToast, setSavedToast] = useState<string | null>(null);
   const [showPreview, setShowPreview] = useState(false);
   const [resetConfirm, setResetConfirm] = useState(false);
-  const [sendBusy, setSendBusy] = useState(false);
-  const [sendResult, setSendResult] = useState<SendResult | null>(null);
-  const [copyNotice, setCopyNotice] = useState<'invite' | 'lineup' | 'kakao' | null>(null);
+  const [copyNotice, setCopyNotice] = useState<'invite' | 'kakao' | null>(null);
   // 권한 신청(감독·단장·총무) 체험 — 이 관리자 테스트 화면 안에서만 쓰는 로컬 시뮬레이션
   const [roleSim, setRoleSim] = useState<LineupSimRole>(() => loadLineupSimRole());
   // 「팀원 화면 미리보기」 — 현재 초대 코드·팀으로 MemberJoinModal 을 바로 연다(주소창 변경 없음)
@@ -243,7 +224,7 @@ function AdminLineupTestTabBody({
     toastTimer.current = window.setTimeout(() => setSavedToast(null), 2200);
   }, []);
 
-  const flashCopy = useCallback((kind: 'invite' | 'lineup' | 'kakao') => {
+  const flashCopy = useCallback((kind: 'invite' | 'kakao') => {
     setCopyNotice(kind);
     if (copyTimer.current != null) window.clearTimeout(copyTimer.current);
     copyTimer.current = window.setTimeout(() => setCopyNotice(null), 2200);
@@ -268,11 +249,6 @@ function AdminLineupTestTabBody({
     if (ok) flashCopy('invite');
   }, [draft.team, draft.inviteCode, flashCopy]);
 
-  const copyLineupText = useCallback(async () => {
-    const ok = await copyText(formatLineupTelegramText(draft, draft.previewPlayer));
-    if (ok) flashCopy('lineup');
-  }, [draft, flashCopy]);
-
   /** 카톡 단톡방 오더지 복사 — 원탭으로 전체 오더지 텍스트를 클립보드에 복사 */
   const copyKakaoLineup = useCallback(async () => {
     const ok = await copyText(formatLineupTelegramText(draft, draft.previewPlayer));
@@ -283,29 +259,6 @@ function AdminLineupTestTabBody({
   const toggleRevised = useCallback(() => {
     setDraft((prev) => ({ ...prev, revised: !prev.revised }));
   }, []);
-
-  /** 「나에게만 텔레그램 테스트 발송」 — 실패(미배포·에러·네트워크)해도 절대 크래시 없이 폴백 안내 */
-  const handleSendSelf = useCallback(async () => {
-    if (sendBusy) return;
-    setSendResult(null);
-    if (!onSendTest) {
-      setSendResult('fallback');
-      return;
-    }
-    const text = formatLineupTelegramText(draft, draft.previewPlayer);
-    setSendBusy(true);
-    try {
-      const res = await onSendTest({ text, target: LINEUP_TEST_SEND_TARGET });
-      if (res.ok) setSendResult('sent');
-      else if (res.status === 401) setSendResult('expired');
-      else if (res.status === 403) setSendResult('denied');
-      else setSendResult('fallback');
-    } catch {
-      setSendResult('fallback');
-    } finally {
-      setSendBusy(false);
-    }
-  }, [draft, onSendTest, sendBusy]);
 
   const patchDraft = useCallback((patch: Partial<LineupDraft>) => {
     setDraft((prev) => ({ ...prev, ...patch }));
@@ -1037,70 +990,6 @@ function AdminLineupTestTabBody({
         <p data-testid="lineup-preview-note" className="text-[11px] leading-relaxed text-ink-3">
           ※ 테스트 미리보기 — 실제 푸시 발송 없음
         </p>
-        <div className="space-y-1.5 border-t border-line pt-2">
-          <button
-            type="button"
-            data-testid="lineup-send-self-btn"
-            onClick={() => void handleSendSelf()}
-            disabled={sendBusy}
-            className="inline-flex min-h-[44px] w-full items-center justify-center gap-1.5 rounded-xl border border-gold/50 bg-gold/10 px-3 text-[12.5px] font-black text-gold transition-colors hover:bg-gold/20 disabled:opacity-60 active:scale-[0.99] motion-reduce:active:scale-100"
-          >
-            <Send className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-            {sendBusy ? '발송 중…' : '나에게만 텔레그램 테스트 발송'}
-          </button>
-          {sendResult === 'sent' && (
-            <p
-              role="status"
-              data-testid="lineup-send-self-result"
-              className="text-center text-[12px] font-bold text-emerald-300"
-            >
-              ✓ 내 텔레그램으로 테스트 발송됨!
-            </p>
-          )}
-          {sendResult === 'fallback' && (
-            <div className="space-y-1.5" data-testid="lineup-send-self-fallback">
-              <p role="status" className="text-[11px] leading-relaxed font-bold text-amber-200">
-                아직 테스트 발송 함수 연결 전이에요 — 위 미리보기·문구 복사는 정상 사용 가능
-              </p>
-              <button
-                type="button"
-                data-testid="lineup-copy-lineup-btn"
-                onClick={() => void copyLineupText()}
-                className="inline-flex h-9 w-full items-center justify-center gap-1.5 rounded-lg border border-line bg-card px-2 text-[12px] font-bold text-ink-2 transition-colors hover:text-white active:scale-[0.99] motion-reduce:active:scale-100"
-              >
-                <Copy className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                오더지 문구 복사
-              </button>
-            </div>
-          )}
-          {sendResult === 'expired' && (
-            <p
-              role="status"
-              data-testid="lineup-send-self-result"
-              className="text-[11px] leading-relaxed font-bold text-rose-300"
-            >
-              관리자 로그인이 만료됐어요 — 다시 로그인 후 시도해 주세요
-            </p>
-          )}
-          {sendResult === 'denied' && (
-            <p
-              role="status"
-              data-testid="lineup-send-self-result"
-              className="text-[11px] leading-relaxed font-bold text-rose-300"
-            >
-              관리자 권한이 확인되지 않아 테스트 발송을 보내지 않았어요
-            </p>
-          )}
-          {copyNotice === 'lineup' && (
-            <p
-              role="status"
-              data-testid="lineup-copy-lineup-toast"
-              className="text-center text-[11px] font-bold text-emerald-300"
-            >
-              ✓ 복사됨
-            </p>
-          )}
-        </div>
       </div>
 
       {/* ── 저장 · 내 알림 미리보기 ── */}

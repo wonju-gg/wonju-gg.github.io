@@ -682,9 +682,6 @@ export function sortTeamsForSelect(teams: RosterTeam[]): RosterTeam[] {
 /** 초대 코드 형식 — 대문자 3글자 접두사 + 하이픈 + 4자리 숫자 (예: WLV-4821 · WGG-4821) */
 export const LINEUP_INVITE_CODE_PATTERN = /^[A-Z]{3}-\d{4}$/;
 
-/** 테스트 발송 대상 — 관리자 본인에게만(타 팀·팀원 발송 0건) */
-export const LINEUP_TEST_SEND_TARGET = 'admin_only' as const;
-
 /** 공유 문구 기본 URL */
 export const LINEUP_SHARE_URL = 'https://wonju-gg.github.io/';
 

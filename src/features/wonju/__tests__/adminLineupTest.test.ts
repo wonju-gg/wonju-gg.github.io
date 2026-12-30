@@ -22,7 +22,6 @@ import {
   LINEUP_SIDES,
   LINEUP_SIM_ROLES,
   LINEUP_SIM_ROLE_LABELS,
-  LINEUP_TEST_SEND_TARGET,
   MEMBER_JOIN_STORAGE_KEY,
   buildJoinUrl,
   buildPlayerNotification,
@@ -500,7 +499,7 @@ describe('비관리자 미노출 가드', () => {
     expect(modal).toContain('{session && (\n                    <button');
     expect(modal).toContain('{adminTab === "lineup" && session && (');
     expect(modal).toContain(
-      '<AdminLineupTestTab rosters={rosters} isAdmin={Boolean(session)} onSendTest={sendLineupTest} />'
+      '<AdminLineupTestTab rosters={rosters} isAdmin={Boolean(session)} />'
     );
     // 오더지 패널은 관리자 전용 pane(list) 안에서만 등장한다 — 일반 제보 작성(form) 구역에는 없다
     const formStart = modal.indexOf('{pane === "form" && (');
@@ -1018,7 +1017,7 @@ describe('초대 공유 문구 · 텔레그램 발송 문구', () => {
   });
 });
 
-describe('초대 코드 · 나에게만 발송 — 소스 가드(관리자 전용 · 비로그인 미노출)', () => {
+describe('초대 코드 · 텔레그램 테스트 발송 제거 — 소스 가드(관리자 전용 · 비로그인 미노출)', () => {
   const tab = readFileSync('src/features/wonju/components/AdminLineupTestTab.tsx', 'utf8');
   const modal = readFileSync('src/features/wonju/components/FeedbackModal.tsx', 'utf8');
 
@@ -1043,22 +1042,32 @@ describe('초대 코드 · 나에게만 발송 — 소스 가드(관리자 전�
     expect(tab).toContain('formatJoinShareMessage(');
   });
 
-  it('나에게만 테스트 발송 — 안전 배지·버튼·admin_only·폴백 안내·오더지 문구 복사', () => {
+  it('나에게만 텔레그램 테스트 발송 버튼·상태·dead code 제거 — 안전 배지·카톡 복사는 유지', () => {
     expect(tab).toContain('lineup-send-safety-badge');
     expect(tab).toContain('등록된 우리 팀원 전원 자동 발송 (테스트 중: 관리자 본인만 · 타 팀·팀원 발송 0건)');
-    expect(tab).toContain('lineup-send-self-btn');
-    expect(tab).toContain('나에게만 텔레그램 테스트 발송');
-    expect(tab).toContain('LINEUP_TEST_SEND_TARGET');
-    expect(tab).toContain('target: LINEUP_TEST_SEND_TARGET');
-    expect(tab).toContain('✓ 내 텔레그램으로 테스트 발송됨!');
-    expect(tab).toContain('아직 테스트 발송 함수 연결 전이에요 — 위 미리보기·문구 복사는 정상 사용 가능');
-    expect(tab).toContain('lineup-copy-lineup-btn');
-    expect(tab).toContain('오더지 문구 복사');
+    // 제거된 텔레그램 테스트 발송 UI·상태·안내 문구
+    expect(tab).not.toContain('lineup-send-self-btn');
+    expect(tab).not.toContain('나에게만 텔레그램 테스트 발송');
+    expect(tab).not.toContain('LINEUP_TEST_SEND_TARGET');
+    expect(tab).not.toContain('onSendTest');
+    expect(tab).not.toContain('sendBusy');
+    expect(tab).not.toContain('sendResult');
+    expect(tab).not.toContain('LineupTestSendPayload');
+    expect(tab).not.toContain('LineupTestSendOutcome');
+    expect(tab).not.toContain('내 텔레그램으로 테스트 발송됨');
+    expect(tab).not.toContain('아직 테스트 발송 함수 연결 전이에요');
+    expect(tab).not.toContain('lineup-copy-lineup-btn');
+    expect(tab).not.toContain('오더지 문구 복사');
+    expect(tab).not.toContain('lineup-send-self-result');
+    expect(tab).not.toContain('lineup-send-self-fallback');
+    // 유지: 카톡 단톡방 오더지 복사(같은 텔레그램 문구 포맷 사용)
     expect(tab).toContain('formatLineupTelegramText(');
+    expect(tab).toContain('lineup-kakao-copy-btn');
     // 실제 웹 푸시·DB 테이블을 건드리지 않는다
     expect(tab).not.toContain('push_subscriptions');
     expect(tab).not.toContain('send_web_push');
-    expect(LINEUP_TEST_SEND_TARGET).toBe('admin_only');
+    const logic = readFileSync('src/features/wonju/adminLineup.ts', 'utf8');
+    expect(logic).not.toContain('LINEUP_TEST_SEND_TARGET');
   });
 
   it('발송 대상 선택 UI 없음 · 우리 팀원 전원 자동 발송 안내 · 나로 볼 선수는 미리보기용 라벨', () => {
@@ -1086,11 +1095,11 @@ describe('초대 코드 · 나에게만 발송 — 소스 가드(관리자 전�
     expect(tab).toContain('copyKakaoLineup');
   });
 
-  it('Edge Function 호출 — 관리자 JWT(adminFetch) · /functions/v1/send-lineup-test · body 그대로', () => {
-    expect(modal).toContain('/functions/v1/send-lineup-test');
-    expect(modal).toContain('adminFetch("/functions/v1/send-lineup-test"');
-    expect(modal).toContain('body: JSON.stringify(payload)');
-    expect(modal).toContain('onSendTest={sendLineupTest}');
+  it('텔레그램 테스트 발송 호출 제거 — FeedbackModal 에 send-lineup-test·sendLineupTest·onSendTest 없음', () => {
+    expect(modal).not.toContain('/functions/v1/send-lineup-test');
+    expect(modal).not.toContain('sendLineupTest');
+    expect(modal).not.toContain('onSendTest');
+    expect(modal).toMatch(/<AdminLineupTestTab rosters=\{rosters\} isAdmin=\{Boolean\(session\)\} \/>/);
   });
 
   it('기존 보안 경계 유지 — FeedbackModal 의 session 이 있을 때만 오더지 렌더 · 비로그인 미노출', () => {

@@ -129,6 +129,10 @@ export type LeaderboardViewProps = {
   onOpenMyTeams?: () => void;
   /** 감독·단장·총무 권한 신청 모달 열기 (★ 내 팀 카드 맨 아래 1줄 링크 · 승인 임원 골드 배지) */
   onOpenOfficerApply?: () => void;
+  /** 승인된 운영진 오더지 관리 화면 열기 */
+  onOpenOfficerLineup?: (app: import('../officerAuth').OfficerApplication) => void;
+  /** 팀원용 발송 오더지 보기 모달 열기 */
+  onOpenMemberLineup?: (lineup: import('../teamLineup').TeamLineupRecord) => void;
   /** 데이터 기준일(meta.json lastUpdated) */
   basisDate?: string | null;
 };
@@ -311,6 +315,8 @@ function LeaderboardView({
   onOpenMyTeam,
   onOpenMyTeams,
   onOpenOfficerApply,
+  onOpenOfficerLineup,
+  onOpenMemberLineup,
   basisDate
 }: LeaderboardViewProps) {
   // TOP 4 카드 리그 — 하단 필터바 리그(leagueFilter: 북원리그/영서리그)와 하나의 상태를 공유한다.
@@ -727,6 +733,8 @@ function LeaderboardView({
                 onOpenTeam={onOpenMyTeam}
                 onOpenModal={onOpenMyTeams}
                 onOpenOfficerApply={onOpenOfficerApply}
+                onOpenOfficerLineup={onOpenOfficerLineup}
+                onOpenMemberLineup={onOpenMemberLineup}
               />
             )}
 

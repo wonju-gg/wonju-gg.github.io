@@ -91,10 +91,20 @@ export type OfficerApplyModalProps = {
   open: boolean;
   /** 최신 시즌 팀 목록 (팀 드롭다운 — 북원/영서) */
   teams?: RosterTeam[];
+  /** 팀 전력 화면 등에서 눌렀을 때 자동 선택할 팀명 */
+  initialTeamName?: string | null;
+  /** 승인된 운영진이 `오더지 작성 열기`를 눌렀을 때 실제 오더지 관리 화면 열기 */
+  onOpenLineup?: (app: OfficerApplication) => void;
   onClose: () => void;
 };
 
-export default function OfficerApplyModal({ open, teams, onClose }: OfficerApplyModalProps) {
+export default function OfficerApplyModal({
+  open,
+  teams,
+  initialTeamName,
+  onOpenLineup,
+  onClose
+}: OfficerApplyModalProps) {
   const panelRef = useRef<HTMLDivElement>(null);
   useDialogA11y(open, onClose, panelRef);
 
@@ -212,6 +222,19 @@ export default function OfficerApplyModal({ open, teams, onClose }: OfficerApply
     setPushMessage(null);
     setPushEnabling(false);
   }, [open]);
+
+  // 팀 전력 등 특정 팀 컨텍스트에서 열렸으면 해당 팀을 자동 선택한다.
+  useEffect(() => {
+    if (!open) return;
+    const explicit = String(initialTeamName ?? '').trim();
+    if (!explicit) return;
+    const explicitMatch =
+      sortedTeams.find((t) => t.name === explicit) ?? { name: explicit, league: '' };
+    autoMyTeamsRef.current = null;
+    userPickedTeamRef.current = true;
+    setTeamName(explicitMatch.name);
+    setLeagueTab(leagueOfTeam(explicitMatch));
+  }, [open, initialTeamName, sortedTeams]);
 
   // `★ 내 팀` 기본값이 팀 목록보다 먼저 읽혔거나 이름 표기가 조금 다르면, 팀 목록이 준비됐을 때
   // club_id(또는 정규화 팀명)로 같은 팀을 찾아 실제 목록의 이름·리그로 맞춘다.
@@ -730,7 +753,7 @@ export default function OfficerApplyModal({ open, teams, onClose }: OfficerApply
           style={{ WebkitOverflowScrolling: 'touch' }}
         >
           {!session ? (
-            /* ── 미로그인: 큰 안내 1줄 + 노란 카카오 버튼 ── */
+            /* ── 미로그인: 큰 안내 1줄 + 신청 혜택 3줄 + 노란 카카오 버튼 ── */
             <div className="space-y-4">
               <p
                 data-testid="officer-apply-guide"
@@ -738,6 +761,25 @@ export default function OfficerApplyModal({ open, teams, onClose }: OfficerApply
               >
                 {OFFICER_APPLY_GUIDE}
               </p>
+
+              <div
+                role="list"
+                data-testid="officer-apply-benefits"
+                className="space-y-2 rounded-xl border border-line bg-card-2 px-3.5 py-3 text-[13.5px] leading-snug font-bold text-slate-200"
+              >
+                <div role="listitem" className="flex items-start gap-2">
+                  <span aria-hidden="true" className="shrink-0">⚾</span>
+                  <span>1~9번 선발 오더지 작성 · 카톡 단톡방 1탭 공유</span>
+                </div>
+                <div role="listitem" className="flex items-start gap-2">
+                  <span aria-hidden="true" className="shrink-0">🔔</span>
+                  <span>팀 전용 링크로 팀원 등록 → 내 타순·포지션 알림 발송</span>
+                </div>
+                <div role="listitem" className="flex items-start gap-2">
+                  <span aria-hidden="true" className="shrink-0">✅</span>
+                  <span>게임원 락커룸 감독·총무·단장 확인 후 무료 승인</span>
+                </div>
+              </div>
 
               <a
                 data-testid="officer-kakao-login"
@@ -896,7 +938,13 @@ export default function OfficerApplyModal({ open, teams, onClose }: OfficerApply
                   <button
                     type="button"
                     data-testid="officer-open-lineup"
-                    onClick={() => setLineupNote(true)}
+                    onClick={() => {
+                      if (onOpenLineup) {
+                        onOpenLineup(approved);
+                      } else {
+                        setLineupNote(true);
+                      }
+                    }}
                     className="flex min-h-[54px] w-full items-center justify-center gap-1.5 rounded-xl bg-gold px-3 text-[17px] font-black text-[#17120a] transition-[filter] hover:brightness-110 active:scale-[0.99] motion-reduce:active:scale-100"
                   >
                     <ShieldCheck className="h-4 w-4 shrink-0" aria-hidden="true" />

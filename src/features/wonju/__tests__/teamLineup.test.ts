@@ -1,0 +1,251 @@
+import { describe, expect, it, vi } from 'vitest';
+import { readFileSync } from 'node:fs';
+import {
+  buildRosterTeams,
+  isDbInviteToken,
+  isValidJoinToken,
+  parseJoinCode
+} from '../adminLineup';
+import {
+  TEAM_LINEUP_MESSAGES,
+  applyAttendanceTap,
+  createEmptyTeamLineupSlots,
+  describeMemberRoleLabel,
+  fetchInviteDetails,
+  fetchInvitePreview,
+  findMemberLineupRole,
+  formatTeamLineupShareText,
+  joinTeamByInvite,
+  parseLineupParam,
+  sendTeamLineupPush
+} from '../teamLineup';
+import type { KakaoSession } from '../officerAuth';
+
+const MOCK_SESSION: KakaoSession = {
+  accessToken: 'tok-test-123',
+  refreshToken: 'ref-test-123',
+  expiresAt: Date.now() + 3600_000,
+  userId: '11111111-1111-4111-8111-111111111111',
+  email: 'coach@example.com',
+  nickname: '테스트감독'
+};
+
+describe('buildRosterTeams — 동명이인 player_id 분리', () => {
+  it('같은 팀의 서로 다른 player_id 동명이인(예: 머스틴스 이상헌 #26 · #99)은 별도 선수로 유지', () => {
+    const teams = buildRosterTeams(
+      [
+        {
+          id: 'E61975BE6F011A32D4AEBF9F51AC2255',
+          name: '이상헌',
+          type: 'BATTER',
+          backNumber: '26',
+          seasons: [{ year: '2026', name: '이상헌', team: '머스틴스', league: '영서리그', backNumber: '26' }]
+        },
+        {
+          id: 'FB9FE117947BBCE49FAD4E88512948C5',
+          name: '이상헌',
+          type: 'BATTER',
+          backNumber: '99',
+          seasons: [{ year: '2026', name: '이상헌', team: '머스틴스', league: '영서리그', backNumber: '99' }]
+        }
+      ],
+      '2026'
+    );
+    expect(teams).toHaveLength(1);
+    expect(teams[0].players).toHaveLength(2);
+    expect(teams[0].players.map((p) => `${p.name}#${p.backNumber}`)).toEqual(['이상헌#26', '이상헌#99']);
+    expect(teams[0].players.map((p) => p.playerId)).toEqual([
+      'E61975BE6F011A32D4AEBF9F51AC2255',
+      'FB9FE117947BBCE49FAD4E88512948C5'
+    ]);
+  });
+});
+
+describe('초대 토큰 & 딥링크 파싱', () => {
+  it('DB 12자 토큰과 레거시 WLV-4821 모두 파싱하고 7자 오타는 차단', () => {
+    expect(isDbInviteToken('K7M3P9W2X4H8')).toBe(true);
+    expect(isDbInviteToken('WLV-4821')).toBe(false);
+    expect(isValidJoinToken('K7M3P9W2X4H8')).toBe(true);
+    expect(isValidJoinToken('WLV-4821')).toBe(true);
+    expect(parseJoinCode('?join=k7m3p9w2x4h8')).toBe('K7M3P9W2X4H8');
+    expect(parseJoinCode('?join=WLV4821')).toBeNull();
+  });
+
+  it('parseLineupParam — UUID 형식만 통과', () => {
+    const id = '123e4567-e89b-12d3-a456-426614174000';
+    expect(parseLineupParam(`?lineup=${id}`)).toBe(id);
+    expect(parseLineupParam('?lineup=not-a-uuid')).toBeNull();
+    expect(parseLineupParam('')).toBeNull();
+  });
+});
+
+describe('현장 출석순 채우기(applyAttendanceTap) & 동명이인 개인 매칭', () => {
+  it('도착한 선수를 누른 순서대로 1~9번 자동 채우고 다시 누르면 당겨서 취소', () => {
+    let slots = createEmptyTeamLineupSlots();
+    const p1 = { playerId: 'PID-1', name: '이상헌', backNumber: '26' };
+    const p2 = { playerId: 'PID-2', name: '이상헌', backNumber: '99' };
+    const p3 = { playerId: 'PID-3', name: '홍길동', backNumber: '7' };
+
+    slots = applyAttendanceTap(slots, p1);
+    slots = applyAttendanceTap(slots, p2);
+    slots = applyAttendanceTap(slots, p3);
+    expect(slots.slice(0, 3).map((s) => `${s.playerId}:${s.name}`)).toEqual([
+      'PID-1:이상헌',
+      'PID-2:이상헌',
+      'PID-3:홍길동'
+    ]);
+
+    // p2 취소 → p3가 2번으로 당겨짐
+    slots = applyAttendanceTap(slots, p2);
+    expect(slots.slice(0, 3).map((s) => s.playerId)).toEqual(['PID-1', 'PID-3', null]);
+  });
+
+  it('findMemberLineupRole — 동명이인이라도 playerId 기준으로 본인 타순만 정확히 매칭', () => {
+    const slots = createEmptyTeamLineupSlots();
+    slots[0] = { playerId: 'PID-26', name: '이상헌', backNumber: '26', position: 'CF' };
+    slots[3] = { playerId: 'PID-99', name: '이상헌', backNumber: '99', position: '1B' };
+    const lineup = { slots, pitcherId: 'PID-P', pitcherName: '김투수' };
+
+    const r26 = findMemberLineupRole(lineup, { playerId: 'PID-26', playerName: '이상헌' });
+    const r99 = findMemberLineupRole(lineup, { playerId: 'PID-99', playerName: '이상헌' });
+    const rBench = findMemberLineupRole(lineup, { playerId: 'PID-OTHER', playerName: '이상헌' });
+    const rPitcher = findMemberLineupRole(lineup, { playerId: 'PID-P', playerName: '김투수' });
+
+    expect(describeMemberRoleLabel(r26)).toBe('1번 타자 · 중견수(CF)');
+    expect(describeMemberRoleLabel(r99)).toBe('4번 타자 · 1루수(1B)');
+    expect(describeMemberRoleLabel(rBench)).toBe('대기 명단');
+    expect(describeMemberRoleLabel(rPitcher)).toBe('선발 투수(P)');
+  });
+
+  it('formatTeamLineupShareText — 카톡 공유용 [수정] 표기·상대·타순 포함', () => {
+    const slots = createEmptyTeamLineupSlots();
+    slots[0] = { playerId: 'p1', name: '원영식', backNumber: '17', position: 'SS' };
+    const txt = formatTeamLineupShareText({
+      teamName: 'WOLVES',
+      gameDate: '2027-03-14',
+      gameTime: '10:00',
+      field: '태장 2구장',
+      side: '1루(홈)',
+      opponent: '노블레스',
+      pitcherName: '이현우',
+      slots,
+      revised: true
+    });
+    expect(txt).toContain('[수정] ⚾ WOLVES 선발 오더지');
+    expect(txt).toContain('상대: 노블레스');
+    expect(txt).toContain('1번 SS · 원영식 #17');
+    expect(txt).toContain('선발 P · 이현우');
+  });
+});
+
+describe('Supabase 팀원 가입 & 즉시발송 API 클라이언트', () => {
+  it('fetchInvitePreview & fetchInviteDetails 정상 응답 파싱', async () => {
+    const mockFetch = vi
+      .fn()
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify({ valid: true, team_id: '3372', team_name: 'WOLVES' }), {
+          status: 200
+        })
+      )
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            valid: true,
+            team_id: '3372',
+            team_name: 'WOLVES',
+            taken_player_ids: ['PID-TAKEN'],
+            my_membership: null
+          }),
+          { status: 200 }
+        )
+      );
+
+    const pv = await fetchInvitePreview('K7M3P9W2X4H8', {
+      baseUrl: 'https://demo.supabase.co',
+      anonKey: 'anon-key',
+      fetchImpl: mockFetch as unknown as typeof fetch
+    });
+    expect(pv).toEqual({ valid: true, teamId: '3372', teamName: 'WOLVES' });
+
+    const dt = await fetchInviteDetails(MOCK_SESSION, 'K7M3P9W2X4H8', {
+      baseUrl: 'https://demo.supabase.co',
+      anonKey: 'anon-key',
+      fetchImpl: mockFetch as unknown as typeof fetch
+    });
+    expect(dt.ok).toBe(true);
+    if (dt.ok) {
+      expect(dt.details.takenPlayerIds).toEqual(['PID-TAKEN']);
+    }
+  });
+
+  it('joinTeamByInvite — 이미 선점된 선수(PLAYER_ALREADY_TAKEN)면 명확한 한글 에러 반환', async () => {
+    const mockFetch = vi.fn().mockResolvedValueOnce(
+      new Response(JSON.stringify({ message: 'PLAYER_ALREADY_TAKEN' }), { status: 400 })
+    );
+    const res = await joinTeamByInvite(
+      MOCK_SESSION,
+      { token: 'K7M3P9W2X4H8', playerId: 'PID-1', playerName: '원영식', backNumber: '17' },
+      {
+        baseUrl: 'https://demo.supabase.co',
+        anonKey: 'anon-key',
+        fetchImpl: mockFetch as unknown as typeof fetch
+      }
+    );
+    expect(res.ok).toBe(false);
+    if (!res.ok) {
+      expect(res.code).toBe('taken');
+      expect(res.message).toBe(TEAM_LINEUP_MESSAGES.playerAlreadyTaken);
+    }
+  });
+
+  it('sendTeamLineupPush — 200 성공 요약 & 429 쿨다운 처리', async () => {
+    const mockFetch = vi
+      .fn()
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({ ok: true, total_members: 18, push_ready: 12, sent: 11, failed: 1, cleaned: 1 }),
+          { status: 200 }
+        )
+      )
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify({ ok: false, error: 'COOLDOWN', wait_seconds: 42 }), {
+          status: 429
+        })
+      );
+
+    const okRes = await sendTeamLineupPush(MOCK_SESSION, '123e4567-e89b-12d3-a456-426614174000', false, {
+      baseUrl: 'https://demo.supabase.co',
+      anonKey: 'anon-key',
+      fetchImpl: mockFetch as unknown as typeof fetch
+    });
+    expect(okRes.ok).toBe(true);
+    expect(okRes.sent).toBe(11);
+    expect(okRes.message).toContain('18명 중 알림 켜진 11명');
+
+    const coolRes = await sendTeamLineupPush(MOCK_SESSION, '123e4567-e89b-12d3-a456-426614174000', true, {
+      baseUrl: 'https://demo.supabase.co',
+      anonKey: 'anon-key',
+      fetchImpl: mockFetch as unknown as typeof fetch
+    });
+    expect(coolRes.ok).toBe(false);
+    expect(coolRes.status).toBe(429);
+    expect(coolRes.message).toContain('42초');
+  });
+});
+
+describe('1차 MVP UI 진입점 & 보안 소스 가드', () => {
+  it('TeamView · OfficerApplyModal · OfficerLineupModal · Edge Function 필수 구조 존재', () => {
+    const teamView = readFileSync('src/features/wonju/components/TeamView.tsx', 'utf8');
+    const applyModal = readFileSync('src/features/wonju/components/OfficerApplyModal.tsx', 'utf8');
+    const lineupModal = readFileSync('src/features/wonju/components/OfficerLineupModal.tsx', 'utf8');
+    const edgeFn = readFileSync('supabase/functions/send-lineup-push/index.ts', 'utf8');
+
+    expect(teamView).toContain('team-view-officer-apply');
+    expect(teamView).toContain('team-view-officer-lineup');
+    expect(applyModal).toContain('officer-apply-benefits');
+    expect(lineupModal).toContain('officer-mode-attendance');
+    expect(lineupModal).toContain('officer-rotate-invite');
+    expect(edgeFn).toContain('isAllowedPushHost');
+    expect(edgeFn).toContain('COOLDOWN_MS');
+  });
+});

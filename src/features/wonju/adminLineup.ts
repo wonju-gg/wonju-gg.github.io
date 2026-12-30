@@ -60,6 +60,7 @@ export const LINEUP_SIDES = ['1루(홈)', '3루(원정)'] as const;
 export type LineupSide = (typeof LINEUP_SIDES)[number];
 
 export type LineupSlot = {
+  playerId?: string;
   name: string;
   position: LineupPosition | '';
 };
@@ -561,6 +562,8 @@ export function buildPlayerNotification(draft: LineupDraft): PlayerNotification 
 // ── 로스터 (앱이 들고 있는 선수 데이터에서 최신 시즌 팀별 로스터 구성) ───────
 
 export type RosterPlayer = {
+  /** 게임원 고유 player_id (동명이인 구분 · 중복 선점 방지 기준키) */
+  playerId?: string;
   name: string;
   backNumber: string | null;
   /** 투수 기록이 있는 선수 */
@@ -591,8 +594,11 @@ function normalizeBackNumber(value: unknown): string | null {
 }
 
 /**
- * 앱의 batters/pitchers(선수 객체: { name, seasons: [{ year, team, league, backNumber }] })에서
- * 지정 시즌의 팀별 로스터를 만든다. 같은 이름은 한 번만(등번호 오름차순 → 이름 가나다순).
+ * 앱의 batters/pitchers(선수 객체: { id, name, seasons: [{ year, team, league, backNumber }] })에서
+ * 지정 시즌의 팀별 로스터를 만든다.
+ * · 같은 player_id(타자·투수 겸업)는 1명으로 합치고 pitcher=true.
+ * · 같은 팀 동명이인(서로 다른 player_id, 예: 머스틴스 이상헌 #26 / #99)은 별도 선수로 보존한다.
+ * · 정렬: 등번호 오름차순 → 이름 가나다순.
  */
 export function buildRosterTeams(players: unknown[], season: string): RosterTeam[] {
   const seasonStr = String(season);
@@ -606,6 +612,7 @@ export function buildRosterTeams(players: unknown[], season: string): RosterTeam
     const pr = p as Record<string, unknown>;
     const seasons = Array.isArray(pr.seasons) ? pr.seasons : [];
     const playerType = pr.type === 'PITCHER' ? 'PITCHER' : 'BATTER';
+    const rawId = String(pr.id ?? pr.player_id ?? '').trim();
     for (const s of seasons) {
       if (!s || typeof s !== 'object') continue;
       const sr = s as Record<string, unknown>;
@@ -620,13 +627,17 @@ export function buildRosterTeams(players: unknown[], season: string): RosterTeam
         teams.set(teamName, team);
       }
       if (!team.league) team.league = leagueShortName(sr.league);
-      const existing = team.players.get(name);
+      const dedupeKey = rawId ? `id:${rawId}` : `name:${name}`;
+      const existing = team.players.get(dedupeKey);
       const backNumber = normalizeBackNumber(sr.backNumber ?? pr.backNumber);
       if (existing) {
         if (playerType === 'PITCHER') existing.pitcher = true;
         if (!existing.backNumber && backNumber) existing.backNumber = backNumber;
       } else {
-        team.players.set(name, { name, backNumber, pitcher: playerType === 'PITCHER' });
+        const entry: RosterPlayer = rawId
+          ? { playerId: rawId, name, backNumber, pitcher: playerType === 'PITCHER' }
+          : { name, backNumber, pitcher: playerType === 'PITCHER' };
+        team.players.set(dedupeKey, entry);
       }
     }
   }
@@ -831,9 +842,21 @@ export function buildJoinUrl(baseUrl: string = LINEUP_SHARE_URL, code: string = 
   }
 }
 
+/** DB 발급 팀 전용 초대 토큰 패턴 (10~24자 대문자 영숫자 — 기본 12자) */
+export const TEAM_INVITE_TOKEN_PATTERN = /^[A-Z0-9]{10,24}$/;
+
+export function isDbInviteToken(code: string | null | undefined): boolean {
+  return TEAM_INVITE_TOKEN_PATTERN.test(String(code ?? '').trim().toUpperCase());
+}
+
+export function isValidJoinToken(code: string | null | undefined): boolean {
+  const upper = String(code ?? '').trim().toUpperCase();
+  return LINEUP_INVITE_CODE_PATTERN.test(upper) || TEAM_INVITE_TOKEN_PATTERN.test(upper);
+}
+
 /**
- * `?join=WLV-4821` 검색 문자열 → 초대 코드(`WLV-4821`).
- * · 소문자·공백은 정규화하고, 형식(`^[A-Z]{3}-\d{4}$`)이 아니면 null.
+ * `?join=WLV-4821` 또는 DB 발급 `?join=K7M3P9W2X4H8` 검색 문자열 → 초대 코드/토큰.
+ * · 소문자·공백은 정규화하고, 유효 형식이 아니면 null.
  * · `join` 파라미터가 없거나 빈 값이면 null.
  */
 export function parseJoinCode(search: string | null | undefined): string | null {
@@ -851,7 +874,7 @@ export function parseJoinCode(search: string | null | undefined): string | null 
     return null;
   }
   const upper = String(value ?? '').trim().toUpperCase();
-  return LINEUP_INVITE_CODE_PATTERN.test(upper) ? upper : null;
+  return isValidJoinToken(upper) ? upper : null;
 }
 
 /**

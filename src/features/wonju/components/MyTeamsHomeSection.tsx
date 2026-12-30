@@ -18,7 +18,18 @@ import {
 } from '../schedule';
 import { LeagueBadge, TeamEmblem } from './ScheduleGameCard';
 import { PUSH_SCHEDULE_LABEL, usePushSetupState } from '../webPush';
-import { OFFICER_HOME_QUIET_LINK, officerBadgeText, useOfficerState } from '../officerAuth';
+import {
+  OFFICER_HOME_QUIET_LINK,
+  officerBadgeText,
+  useOfficerState,
+  type OfficerApplication
+} from '../officerAuth';
+import {
+  describeMemberRoleLabel,
+  findMemberLineupRole,
+  useMyTeamMemberships,
+  type TeamLineupRecord
+} from '../teamLineup';
 
 // ============================================================================
 // 홈 상단 ★ 내 팀 요약 섹션
@@ -33,18 +44,25 @@ import { OFFICER_HOME_QUIET_LINK, officerBadgeText, useOfficerState } from '../o
 export default function MyTeamsHomeSection({
   onOpenTeam,
   onOpenModal,
-  onOpenOfficerApply
+  onOpenOfficerApply,
+  onOpenOfficerLineup,
+  onOpenMemberLineup
 }: {
   onOpenTeam: (team: string) => void;
   onOpenModal: () => void;
   /** 감독·단장·총무 권한 신청 모달 열기 (하단 1줄 링크 · 승인 임원 골드 배지) */
   onOpenOfficerApply?: () => void;
+  /** 승인된 운영진 오더지 관리 화면 직접 열기 */
+  onOpenOfficerLineup?: (app: OfficerApplication) => void;
+  /** 팀원이 최근 발송된 우리 팀 오더지 열기 */
+  onOpenMemberLineup?: (lineup: TeamLineupRecord) => void;
 }) {
   const teams = useMyTeams().slice(0, MY_TEAMS_MAX);
   const notifyStore = useTeamNotifyMap();
   // 승인된 감독·단장·총무 세션이면 하단 1줄이 골드 배지(`✅ {직책} · 권한 확인`)로 바뀐다.
   // 세션이 없으면 네트워크 요청 0 — 일반 방문자는 조용한 1줄 링크만 본다.
   const officer = useOfficerState();
+  const { memberships, latestLineups } = useMyTeamMemberships();
   const [manifest, setManifest] = useState<EmblemManifest | null>(null);
   const [games, setGames] = useState<ScheduleGame[]>([]);
   const [official, setOfficial] = useState<unknown>(null);
@@ -265,6 +283,44 @@ export default function MyTeamsHomeSection({
                   </span>
                 </div>
 
+                {/* 등록된 팀원 선수 배지 + 최근 발송된 내 오더 보기 */}
+                {(() => {
+                  const member = memberships.find((m) =>
+                    sameTeam({ name: m.teamName, clubId: m.teamId }, team)
+                  );
+                  const sentLineup = latestLineups.find((l) =>
+                    sameTeam({ name: l.teamName, clubId: l.teamId }, team)
+                  );
+                  if (!member && !sentLineup) return null;
+                  const roleLabel =
+                    member && sentLineup
+                      ? describeMemberRoleLabel(findMemberLineupRole(sentLineup, member))
+                      : '';
+                  return (
+                    <div className="mt-2 flex flex-wrap items-center justify-between gap-1.5">
+                      {member && (
+                        <span
+                          data-testid={`my-team-member-badge-${key}`}
+                          className="inline-flex items-center gap-1 rounded-lg border border-emerald-400/35 bg-emerald-500/15 px-2 py-1 text-[11px] font-bold text-emerald-200 whitespace-nowrap"
+                        >
+                          ⚾ 내 선수: {member.backNumber ? `#${member.backNumber} ` : ''}
+                          {member.playerName}
+                        </span>
+                      )}
+                      {sentLineup && onOpenMemberLineup && (
+                        <button
+                          type="button"
+                          data-testid={`my-team-open-lineup-${key}`}
+                          onClick={() => onOpenMemberLineup(sentLineup)}
+                          className="pointer-events-auto relative z-10 inline-flex min-h-[34px] items-center gap-1 rounded-lg border border-gold/45 bg-gold/15 px-2.5 py-1 text-[11.5px] font-black text-gold transition-colors hover:bg-gold/25"
+                        >
+                          📋 {roleLabel ? `내 오더 · ${roleLabel}` : '선발 오더 보기'} →
+                        </button>
+                      )}
+                    </div>
+                  );
+                })()}
+
                 {/* 하단: 팀 기록 보기 (알림 버튼 제거 — 2026-12-29) */}
                 <div className="mt-2.5 flex items-center">
                   <span className="inline-flex items-center gap-0.5 text-xs font-bold text-slate-200 group-hover:text-white whitespace-nowrap transition-colors">
@@ -278,17 +334,25 @@ export default function MyTeamsHomeSection({
         })}
       </div>
 
-      {/* 감독·단장·총무 진입점 — 카드 맨 아래 조용한 회색 1줄(승인된 임원은 골드 배지) */}
+      {/* 감독·단장·총무 진입점 — 카드 맨 아래 조용한 회색 1줄(승인된 임원은 오더지 관리 골드 버튼) */}
       {onOpenOfficerApply && (
         <div className="flex justify-center">
           {officer.approved ? (
             <button
               type="button"
-              onClick={onOpenOfficerApply}
+              onClick={() => {
+                if (onOpenOfficerLineup && officer.approved) {
+                  onOpenOfficerLineup(officer.approved);
+                } else {
+                  onOpenOfficerApply();
+                }
+              }}
               data-testid="my-teams-officer-badge"
               className="inline-flex min-h-[44px] w-full max-w-[420px] items-center justify-center rounded-xl border border-[#FACC15]/50 bg-[#FACC15]/10 px-3 text-[14px] leading-snug font-black text-[#FACC15] transition-colors hover:bg-[#FACC15]/20 active:scale-[0.99] motion-reduce:active:scale-100"
             >
-              {officerBadgeText(officer.approved)}
+              {onOpenOfficerLineup
+                ? `📋 ${officer.approved.teamName} 오더지 관리 · ${officerBadgeText(officer.approved)}`
+                : officerBadgeText(officer.approved)}
             </button>
           ) : (
             <button

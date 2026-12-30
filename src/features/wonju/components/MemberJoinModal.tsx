@@ -1,30 +1,55 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { Check, ExternalLink, X } from 'lucide-react';
+import { Bell, Check, ExternalLink, Lock, X } from 'lucide-react';
 import {
-  LINEUP_INVITE_CODE_PATTERN,
+  isDbInviteToken,
+  isValidJoinToken,
   matchTeamByInviteCode,
   saveMemberJoin,
   sortTeamsForSelect,
+  type RosterPlayer,
   type RosterTeam
 } from '../adminLineup';
 import { buildKakaoExternalUrl, isKakaoTalkInApp } from '../kakaoInApp';
+import { getMyTeams, sameTeam, setMyTeams } from '../myTeams';
+import {
+  addOfficerTeamToMyTeams,
+  canOfferOfficerPush,
+  ensureFreshKakaoSession,
+  loadKakaoSession,
+  readCurrentPushSubscription,
+  type KakaoSession
+} from '../officerAuth';
+import {
+  TEAM_LINEUP_MESSAGES,
+  buildJoinKakaoLoginUrl,
+  clearPendingJoinToken,
+  fetchInviteDetails,
+  fetchInvitePreview,
+  joinTeamByInvite,
+  savePendingJoinToken,
+  updateMyMemberPush
+} from '../teamLineup';
+import { ensurePushSubscription } from '../webPush';
 import { useDialogA11y } from './Shared';
 
 // ============================================================================
-// 팀원 등록 모달 — 감독 전용 초대 링크(?join=WLV-4821)로 들어온 팀원용 큰 글씨 화면
-//   · URL 에 유효한 ?join=코드가 있을 때만 App(wonju.tsx)이 이 모달을 렌더한다.
-//     → 일반 방문자(?join= 없음)에게는 0% 노출(App 이 아예 렌더하지 않음).
-//   · 관리자 오더지(테스트)의 「팀원 화면 미리보기」는 teamName 을 미리 지정해 같은 모달을
-//     바로 연다(닫아도 주소창은 그대로 — preview).
-//   · 한 화면에 딱 한 가지 행동: 아래에서 내 이름 누르기 → 등록 완료.
-//   · 50~60대 형님들 기준 큰 글씨(15~24px) · 큰 버튼(min-h 48px+) · 2열 이름 그리드.
-//   · 저장은 브라우저 localStorage(wgg_member_join_v1)에만 — DB·네트워크 없음.
+// 팀원 등록 모달 — 감독 전용 초대 링크(?join=토큰 또는 테스트 ?join=WLV-4821)
+//   · DB 발급 토큰(10~24자 영숫자):
+//     1) 미로그인 → 팀명 미리보기 + 카카오 1탭 로그인
+//     2) 로그인 완료 → 우리 팀 로스터에서 내 이름(+등번호) 선택
+//        · 동명이인은 player_id 로 분리 표시 (#등번호 · 투수 구분)
+//        · 이미 다른 계정이 등록한 선수는 `등록됨` 잠금(중복·사칭 차단)
+//     3) 완료 → `★ 내 팀` 자동 추가 + (선택) Web Push 알림 켜기
+//   · 관리자 미리보기(preview=true) 또는 레거시 WLV-4821 코드는 로컬 미리보기 모드 유지.
 // ============================================================================
 
 /** 정직한 작은 안내 1줄 — 완료 화면·하단에 그대로 노출 */
 export const MEMBER_JOIN_NOTE =
   '※ 테스트 단계 — 정식 오픈 후 오더지·내 타순 알림이 이 기기로 바로 옵니다';
+
+export const MEMBER_JOIN_LIVE_NOTE =
+  '등록하면 우리 팀 오더지가 발송될 때 내 타순·포지션을 바로 확인할 수 있어요';
 
 /** 큰 안내 1줄 */
 export const MEMBER_JOIN_GUIDE = '아래에서 내 이름을 눌러 주세요';
@@ -35,15 +60,21 @@ export const MEMBER_JOIN_MANUAL_LABEL = '내 이름이 없어요 (직접 쓰기)
 export type MemberJoinModalProps = {
   /** 열림 여부 */
   open: boolean;
-  /** 초대 코드 (예: WLV-4821 · WLV-0032) — 형식이 틀리면 아무것도 렌더하지 않는다 */
+  /** 초대 코드/토큰 (DB 12자 토큰 또는 테스트 WLV-4821) */
   code?: string | null;
-  /** 관리자 미리보기처럼 팀을 미리 지정할 때 (없으면 코드 접두사로 자동 매칭) */
+  /** 관리자 미리보기처럼 팀을 미리 지정할 때 */
   teamName?: string;
   /** 최신 시즌 팀별 로스터 — 이름 버튼 목록 */
   rosters?: RosterTeam[];
-  /** 관리자 「팀원 화면 미리보기」 — 닫아도 주소창(?join=)을 건드리지 않는다(안내용) */
+  /** 관리자 「팀원 화면 미리보기」 — 닫아도 주소창(?join=)을 건드리지 않는다 */
   preview?: boolean;
   onClose: () => void;
+};
+
+type SelectedChoice = {
+  playerId: string | null;
+  name: string;
+  backNumber: string | null;
 };
 
 export default function MemberJoinModal({
@@ -59,15 +90,14 @@ export default function MemberJoinModal({
   const normalizedCode = String(code ?? '')
     .trim()
     .toUpperCase();
-  const validCode = LINEUP_INVITE_CODE_PATTERN.test(normalizedCode) ? normalizedCode : null;
+  const validCode = isValidJoinToken(normalizedCode) ? normalizedCode : null;
   const visible = Boolean(open && validCode);
+  const liveMode = Boolean(validCode && isDbInviteToken(validCode) && !preview);
 
   useDialogA11y(visible, onClose, panelRef);
 
   const teams = useMemo(() => sortTeamsForSelect(Array.isArray(rosters) ? rosters : []), [rosters]);
 
-  // 미리 지정한 팀이 있으면 그 팀, 없으면 코드 접두사로 자동 매칭
-  // (한글 팀 공용 WGG 등 불명확하면 빈 문자열 → 팀 선택 드롭다운 1개를 크게 보여준다)
   const initialTeamName = useMemo(() => {
     const forced = String(teamName ?? '').trim();
     if (forced) return forced;
@@ -75,78 +105,279 @@ export default function MemberJoinModal({
     return byCode ? byCode.name : '';
   }, [teamName, teams, validCode]);
 
+  const [session, setSession] = useState<KakaoSession | null>(() => loadKakaoSession());
+  const [inviteLoading, setInviteLoading] = useState(false);
+  const [inviteValid, setInviteValid] = useState(true);
+  const [inviteTeamId, setInviteTeamId] = useState('');
+  const [inviteTeamName, setInviteTeamName] = useState('');
+  const [takenPlayerIds, setTakenPlayerIds] = useState<Set<string>>(() => new Set());
+  const [myExistingPlayerId, setMyExistingPlayerId] = useState<string | null>(null);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+
   const [selectedTeamName, setSelectedTeamName] = useState(initialTeamName);
-  const [selectedName, setSelectedName] = useState('');
+  const [selectedChoice, setSelectedChoice] = useState<SelectedChoice | null>(null);
   const [manualOpen, setManualOpen] = useState(false);
   const [manualName, setManualName] = useState('');
+  const [manualBack, setManualBack] = useState('');
+  const [submitting, setSubmitting] = useState(false);
   const [completed, setCompleted] = useState<{
-    playerName: string;
+    teamId: string;
     teamName: string;
+    playerName: string;
+    backNumber: string | null;
+    hasPush: boolean;
   } | null>(null);
+  const [pushEnabling, setPushEnabling] = useState(false);
+  const [pushStatus, setPushStatus] = useState<string | null>(null);
   const [kakaoHref, setKakaoHref] = useState<string | null>(null);
 
-  // 열릴 때마다 초기화 — 팀은 코드 접두사로 자동 매칭(또는 미리 지정한 팀)
+  // 열릴 때마다 초기화 + liveMode 면 초대 토큰 검증
   useEffect(() => {
     if (!visible || !validCode) return;
     setCompleted(null);
-    setSelectedName('');
+    setSelectedChoice(null);
     setManualOpen(false);
     setManualName('');
+    setManualBack('');
+    setErrorMsg(null);
+    setPushStatus(null);
+    setPushEnabling(false);
     setSelectedTeamName(initialTeamName);
-  }, [visible, validCode, initialTeamName]);
 
-  // 카톡 인앱 브라우저 감지 — 그때만 노란 안내 카드 + 크롬으로 열기 버튼
+    if (!liveMode) {
+      setInviteLoading(false);
+      setInviteValid(true);
+      setInviteTeamId('');
+      setInviteTeamName('');
+      setTakenPlayerIds(new Set());
+      setMyExistingPlayerId(null);
+      return;
+    }
+
+    let alive = true;
+    setInviteLoading(true);
+    setInviteValid(true);
+
+    const loadInvite = async () => {
+      const fresh = await ensureFreshKakaoSession(loadKakaoSession());
+      if (!alive) return;
+      setSession(fresh);
+
+      if (!fresh) {
+        const pv = await fetchInvitePreview(validCode);
+        if (!alive) return;
+        setInviteValid(pv.valid);
+        setInviteTeamId(pv.teamId);
+        setInviteTeamName(pv.teamName);
+        if (pv.teamName) setSelectedTeamName(pv.teamName);
+        setInviteLoading(false);
+        return;
+      }
+
+      const res = await fetchInviteDetails(fresh, validCode);
+      if (!alive) return;
+      if (!res.ok) {
+        setErrorMsg(res.message);
+        setInviteLoading(false);
+        return;
+      }
+      setInviteValid(res.details.valid);
+      setInviteTeamId(res.details.teamId);
+      setInviteTeamName(res.details.teamName);
+      if (res.details.teamName) setSelectedTeamName(res.details.teamName);
+      setTakenPlayerIds(new Set(res.details.takenPlayerIds));
+      if (res.details.myMembership) {
+        setMyExistingPlayerId(res.details.myMembership.playerId);
+        setSelectedChoice({
+          playerId: res.details.myMembership.playerId,
+          name: res.details.myMembership.playerName,
+          backNumber: res.details.myMembership.backNumber
+        });
+      } else {
+        setMyExistingPlayerId(null);
+      }
+      setInviteLoading(false);
+    };
+
+    void loadInvite();
+    return () => {
+      alive = false;
+    };
+  }, [visible, validCode, initialTeamName, liveMode]);
+
+  // 카톡 인앱 브라우저 감지
   useEffect(() => {
-    if (!visible) {
+    if (!visible || typeof navigator === 'undefined' || typeof window === 'undefined') {
       setKakaoHref(null);
       return;
     }
-    if (typeof navigator === 'undefined' || typeof window === 'undefined') return;
     setKakaoHref(
       isKakaoTalkInApp(navigator.userAgent) ? buildKakaoExternalUrl(window.location.href) : null
     );
   }, [visible]);
 
-  const team = useMemo(
-    () => teams.find((t) => t.name === selectedTeamName) ?? null,
-    [teams, selectedTeamName]
-  );
+  const effectiveTeamName = liveMode ? inviteTeamName || selectedTeamName : selectedTeamName;
+  const team = useMemo(() => {
+    if (!effectiveTeamName) return null;
+    return (
+      teams.find((t) => t.name === effectiveTeamName) ??
+      teams.find((t) => sameTeam({ name: t.name }, { name: effectiveTeamName })) ??
+      null
+    );
+  }, [teams, effectiveTeamName]);
+
   const players = team?.players ?? [];
 
-  const activeName = (manualOpen ? manualName : selectedName).trim().slice(0, 30);
+  // 같은 팀 동명이인 여부 맵 — 동명이인이면 보조 표기(#등번호 · 투수/타자) 강조
+  const duplicateNames = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const p of players) counts.set(p.name, (counts.get(p.name) ?? 0) + 1);
+    const set = new Set<string>();
+    counts.forEach((c, n) => {
+      if (c > 1) set.add(n);
+    });
+    return set;
+  }, [players]);
 
-  const handleSelectPlayer = useCallback((name: string) => {
-    setSelectedName(name);
+  const activeName = (manualOpen ? manualName : selectedChoice?.name ?? '').trim().slice(0, 30);
+  const activePlayerId = manualOpen ? null : selectedChoice?.playerId ?? null;
+  const activeBackNumber = manualOpen
+    ? /^\d{1,3}$/.test(manualBack.trim())
+      ? manualBack.trim()
+      : null
+    : selectedChoice?.backNumber ?? null;
+
+  const handleSelectPlayer = useCallback((p: RosterPlayer) => {
+    setSelectedChoice({
+      playerId: p.playerId ?? null,
+      name: p.name,
+      backNumber: p.backNumber
+    });
     setManualOpen(false);
     setManualName('');
+    setManualBack('');
+    setErrorMsg(null);
   }, []);
 
   const handleOpenManual = useCallback(() => {
     setManualOpen(true);
-    setSelectedName('');
+    setSelectedChoice(null);
+    setErrorMsg(null);
   }, []);
 
   const handleCloseManual = useCallback(() => {
     setManualOpen(false);
     setManualName('');
+    setManualBack('');
+    setErrorMsg(null);
   }, []);
 
-  const handleSubmit = useCallback(() => {
-    if (!validCode || !team || !activeName) return;
-    const playerName = activeName.slice(0, 30);
-    saveMemberJoin({
-      code: validCode,
-      teamName: team.name,
-      playerName,
-      joinedAt: new Date().toISOString()
-    });
-    setCompleted({ playerName, teamName: team.name });
-  }, [validCode, team, activeName]);
+  const handleEnablePush = useCallback(async () => {
+    if (!completed?.teamId || pushEnabling) return;
+    setPushEnabling(true);
+    setPushStatus(null);
+    try {
+      const fresh = await ensureFreshKakaoSession(loadKakaoSession());
+      if (!fresh) {
+        setPushStatus(TEAM_LINEUP_MESSAGES.loginExpired);
+        return;
+      }
+      const res = await ensurePushSubscription();
+      if (!res.ok || !res.subscription) {
+        setPushStatus(res.notice || '알림을 켜지 못했어요. 브라우저 알림 권한을 확인해 주세요.');
+        return;
+      }
+      const subJson =
+        typeof res.subscription.toJSON === 'function'
+          ? (res.subscription.toJSON() as Record<string, unknown>)
+          : null;
+      const saved = subJson ? await updateMyMemberPush(fresh, completed.teamId, subJson) : false;
+      if (saved) {
+        setCompleted((prev) => (prev ? { ...prev, hasPush: true } : prev));
+        setPushStatus('🔔 내 타순 알림이 연결되었어요!');
+      } else {
+        setPushStatus('알림 저장에 실패했어요. 잠시 후 다시 시도해 주세요.');
+      }
+    } finally {
+      setPushEnabling(false);
+    }
+  }, [completed, pushEnabling]);
+
+  const handleSubmit = useCallback(async () => {
+    if (!validCode || !activeName) return;
+
+    if (!liveMode) {
+      if (!team) return;
+      saveMemberJoin({
+        code: validCode,
+        teamName: team.name,
+        playerName: activeName,
+        joinedAt: new Date().toISOString()
+      });
+      setCompleted({
+        teamId: team.clubId || team.name,
+        teamName: team.name,
+        playerName: activeName,
+        backNumber: activeBackNumber,
+        hasPush: false
+      });
+      return;
+    }
+
+    if (submitting) return;
+    setSubmitting(true);
+    setErrorMsg(null);
+    try {
+      const fresh = await ensureFreshKakaoSession(loadKakaoSession());
+      if (!fresh) {
+        setSession(null);
+        setErrorMsg(TEAM_LINEUP_MESSAGES.loginExpired);
+        return;
+      }
+      const existingSub = await readCurrentPushSubscription().catch(() => null);
+      const res = await joinTeamByInvite(fresh, {
+        token: validCode,
+        playerId: activePlayerId,
+        playerName: activeName,
+        backNumber: activeBackNumber,
+        pushSubscription: existingSub
+      });
+      if (!res.ok) {
+        setErrorMsg(res.message);
+        return;
+      }
+      clearPendingJoinToken();
+      // `★ 내 팀` 자동 추가 (최대 2팀 슬롯 여유 있을 때)
+      try {
+        const matchedRoster = teams.find((t) => sameTeam({ name: t.name }, { name: res.member.teamName }));
+        const synced = addOfficerTeamToMyTeams(getMyTeams(), {
+          clubId: res.member.teamId,
+          name: res.member.teamName,
+          league: matchedRoster?.league
+        });
+        if (synced.added) setMyTeams(synced.teams);
+      } catch {
+        // ignore storage errors
+      }
+      setCompleted({
+        teamId: res.member.teamId,
+        teamName: res.member.teamName,
+        playerName: res.member.playerName,
+        backNumber: res.member.backNumber,
+        hasPush: res.member.hasPush
+      });
+    } finally {
+      setSubmitting(false);
+    }
+  }, [validCode, activeName, activePlayerId, activeBackNumber, liveMode, team, submitting, teams]);
 
   if (!visible || !validCode) return null;
 
-  const titleTeam = team?.name || String(teamName ?? '').trim();
+  const titleTeam = effectiveTeamName || String(teamName ?? '').trim();
   const title = titleTeam ? `⚾ ${titleTeam} 팀원 등록` : '⚾ 팀원 등록';
+  const kakaoLoginHref =
+    typeof window !== 'undefined' ? buildJoinKakaoLoginUrl(window.location.origin, validCode) : '#';
+  const pushOfferable = liveMode && canOfferOfficerPush();
 
   const content = (
     <div
@@ -194,24 +425,118 @@ export default function MemberJoinModal({
           {completed ? (
             <div
               data-testid="member-join-complete"
-              className="flex flex-col items-center gap-3 py-6 text-center"
+              className="flex flex-col items-center gap-3 py-5 text-center"
             >
-              <span aria-hidden="true" className="text-[56px] leading-none">
+              <span aria-hidden="true" className="text-[52px] leading-none">
                 ✅
               </span>
               <p
                 data-testid="member-join-complete-title"
-                className="text-[24px] leading-snug font-black text-white"
+                className="text-[22px] leading-snug font-black text-white"
               >
+                {completed.backNumber ? `#${completed.backNumber} ` : ''}
                 {completed.playerName}님 등록됐어요!
               </p>
-              <p className="text-[16px] font-bold text-gold-soft">
-                {completed.teamName} · 팀원 등록 완료
+              <p className="text-[15px] font-bold text-gold-soft">
+                {completed.teamName} · ★ 내 팀 선수 등록 완료
               </p>
+
+              {liveMode && (
+                <div className="mt-2 w-full space-y-2 rounded-2xl border border-line bg-card-2 p-3.5 text-center">
+                  {completed.hasPush ? (
+                    <p className="text-[14px] font-black text-emerald-300">
+                      🔔 이 기기 알림 연결 완료 — 오더지 발송 시 내 타순을 바로 알려 드려요
+                    </p>
+                  ) : pushOfferable ? (
+                    <>
+                      <p className="text-[13px] font-bold text-slate-200">
+                        알림을 켜 두면 감독님이 오더지를 보낼 때 내 타순이 바로 떠요
+                      </p>
+                      <button
+                        type="button"
+                        data-testid="member-join-enable-push"
+                        disabled={pushEnabling}
+                        onClick={() => void handleEnablePush()}
+                        className="inline-flex min-h-[48px] w-full items-center justify-center gap-1.5 rounded-xl bg-brand px-3 text-[15px] font-black text-white transition-[filter] hover:brightness-110 disabled:opacity-50"
+                      >
+                        <Bell className="h-4 w-4 shrink-0" aria-hidden="true" />
+                        {pushEnabling ? '알림 켜는 중...' : '🔔 내 타순 알림 켜기'}
+                      </button>
+                    </>
+                  ) : (
+                    <p className="text-[12.5px] leading-relaxed font-bold text-ink-2">
+                      홈 화면에 앱을 추가하면 푸시 알림을 받을 수 있어요.
+                      <br />
+                      알림을 켜지 않아도 홈의 ★ 내 팀에서 오더지를 언제든 확인할 수 있어요.
+                    </p>
+                  )}
+                  {pushStatus && (
+                    <p role="status" className="text-[12.5px] font-bold text-gold-soft">
+                      {pushStatus}
+                    </p>
+                  )}
+                </div>
+              )}
+            </div>
+          ) : liveMode && inviteLoading ? (
+            <div className="py-10 text-center text-[15px] font-bold text-ink-2">
+              초대 링크를 확인하는 중...
+            </div>
+          ) : liveMode && !inviteValid ? (
+            <div
+              data-testid="member-join-invalid"
+              className="space-y-2 rounded-2xl border border-rose-400/40 bg-rose-950/30 p-5 text-center"
+            >
+              <p className="text-[17px] font-black text-rose-200">만료된 초대 링크예요</p>
+              <p className="text-[13.5px] leading-relaxed text-ink-2">
+                {TEAM_LINEUP_MESSAGES.invalidToken}
+              </p>
+            </div>
+          ) : liveMode && !session ? (
+            /* ── DB 초대 링크 + 미로그인: 카카오 1탭 로그인 유도 ── */
+            <div className="space-y-4">
+              {kakaoHref && (
+                <section
+                  data-testid="member-join-kakao-card"
+                  className="space-y-2 rounded-2xl border-2 border-[#FEE500] bg-[#FEE500] p-3 text-[#3C1E1E]"
+                >
+                  <p className="text-[15px] leading-snug font-black">
+                    카톡 안에서는 로그인·알림이 막힐 수 있어요.
+                    <br />
+                    크롬으로 열면 깔끔하게 등록돼요!
+                  </p>
+                  <a
+                    data-testid="member-join-kakao-open"
+                    href={kakaoHref}
+                    className="flex min-h-[52px] w-full items-center justify-center gap-1.5 rounded-xl bg-[#3C1E1E] px-3 text-[16px] font-black text-[#FEE500] transition-[filter] hover:brightness-110"
+                  >
+                    <ExternalLink className="h-4 w-4 shrink-0" aria-hidden="true" />
+                    크롬으로 열기 (권장)
+                  </a>
+                </section>
+              )}
+
+              <div className="space-y-2 rounded-2xl border border-line bg-card-2 p-4 text-center">
+                <p className="text-[17px] font-black text-white">
+                  {titleTeam || '우리 팀'} 선수로 영구 등록할게요
+                </p>
+                <p className="text-[13.5px] leading-relaxed text-ink-2">
+                  중복 등록·동명이인 혼선을 막기 위해 카카오로 1초 본인 확인 후 내 이름을 골라요.
+                </p>
+              </div>
+
+              <a
+                data-testid="member-join-kakao-login"
+                href={kakaoLoginHref}
+                onClick={() => savePendingJoinToken(validCode)}
+                className="flex min-h-[54px] w-full items-center justify-center gap-2 rounded-xl bg-[#FEE500] px-3 text-[17px] font-black text-[#191919] transition-[filter] hover:brightness-95 active:scale-[0.99]"
+              >
+                카카오로 1초 시작하기
+              </a>
             </div>
           ) : (
             <>
-              {/* 카톡 인앱 브라우저 안내 — 이름 고르기는 카톡 안에서도 그대로 가능 */}
+              {/* 카톡 인앱 브라우저 안내 */}
               {kakaoHref && (
                 <section
                   data-testid="member-join-kakao-card"
@@ -236,8 +561,18 @@ export default function MemberJoinModal({
                 </section>
               )}
 
-              {/* 팀이 불명확할 때만 — 큰 팀 선택 드롭다운 1개 */}
-              {!team && (
+              {errorMsg && (
+                <p
+                  role="alert"
+                  data-testid="member-join-error"
+                  className="rounded-xl border border-rose-400/45 bg-rose-950/35 px-3 py-2.5 text-[13.5px] font-bold text-rose-200"
+                >
+                  {errorMsg}
+                </p>
+              )}
+
+              {/* 레거시 모드에서 팀이 불명확할 때만 팀 선택 */}
+              {!liveMode && !team && (
                 <label className="block space-y-1.5">
                   <span className="block text-[17px] font-black text-gold-soft">
                     팀을 먼저 골라 주세요
@@ -247,7 +582,7 @@ export default function MemberJoinModal({
                     value={selectedTeamName}
                     onChange={(e) => {
                       setSelectedTeamName(e.target.value);
-                      setSelectedName('');
+                      setSelectedChoice(null);
                       setManualOpen(false);
                       setManualName('');
                     }}
@@ -266,7 +601,7 @@ export default function MemberJoinModal({
                 </label>
               )}
 
-              {team && (
+              {(team || liveMode) && (
                 <>
                   <p
                     data-testid="member-join-guide"
@@ -282,25 +617,48 @@ export default function MemberJoinModal({
                       aria-label="팀원 이름"
                       data-testid="member-join-player-grid"
                     >
-                      {players.map((p) => {
-                        const active = !manualOpen && selectedName === p.name;
+                      {players.map((p, idx) => {
+                        const key = p.playerId || `${p.name}-${p.backNumber ?? idx}`;
+                        const isTaken = Boolean(liveMode && p.playerId && takenPlayerIds.has(p.playerId));
+                        const isMine = Boolean(liveMode && p.playerId && myExistingPlayerId === p.playerId);
+                        const active =
+                          !manualOpen &&
+                          selectedChoice !== null &&
+                          (p.playerId
+                            ? selectedChoice.playerId === p.playerId
+                            : selectedChoice.name === p.name);
+                        const isHomonym = duplicateNames.has(p.name);
                         return (
                           <button
-                            key={p.name}
+                            key={key}
                             type="button"
+                            disabled={isTaken}
                             data-testid={`member-join-player-${p.name}`}
                             aria-pressed={active}
-                            onClick={() => handleSelectPlayer(p.name)}
+                            onClick={() => handleSelectPlayer(p)}
                             className={`flex min-h-[54px] items-center justify-between gap-1 rounded-xl border-2 px-3 py-2 text-left text-[16px] transition-colors active:scale-[0.98] motion-reduce:active:scale-100 ${
-                              active
-                                ? 'border-gold bg-gold/20 text-gold'
-                                : 'border-line bg-card-2 text-white hover:border-gold/40'
+                              isTaken
+                                ? 'cursor-not-allowed border-line/50 bg-card/50 text-ink-3 opacity-55'
+                                : active
+                                  ? 'border-gold bg-gold/20 text-gold'
+                                  : 'border-line bg-card-2 text-white hover:border-gold/40'
                             }`}
                           >
-                            <span className="min-w-0 truncate text-[16px] leading-tight font-black">
-                              {p.name}
+                            <span className="min-w-0 truncate leading-tight">
+                              <span className="block truncate text-[16px] font-black">{p.name}</span>
+                              {isTaken ? (
+                                <span className="block text-[11px] font-bold text-ink-3">등록됨</span>
+                              ) : isMine ? (
+                                <span className="block text-[11px] font-bold text-emerald-300">내 등록</span>
+                              ) : isHomonym ? (
+                                <span className="block text-[11px] font-bold text-amber-300">
+                                  {p.backNumber ? `#${p.backNumber}` : ''} {p.pitcher ? '투수' : '타자'}
+                                </span>
+                              ) : null}
                             </span>
-                            {active ? (
+                            {isTaken ? (
+                              <Lock className="h-4 w-4 shrink-0 text-ink-3" aria-hidden="true" />
+                            ) : active ? (
                               <Check className="h-4 w-4 shrink-0" aria-hidden="true" />
                             ) : p.backNumber ? (
                               <span className="shrink-0 text-[13px] font-bold text-ink-3 tabular-nums">
@@ -335,21 +693,36 @@ export default function MemberJoinModal({
                       </button>
                     ) : (
                       <div className="space-y-2">
-                        <label htmlFor="member-join-manual-input" className="block space-y-1">
-                          <span className="block text-[15px] font-bold text-ink-2">
-                            내 이름을 그대로 써 주세요
-                          </span>
-                          <input
-                            id="member-join-manual-input"
-                            data-testid="member-join-manual-input"
-                            type="text"
-                            maxLength={30}
-                            value={manualName}
-                            onChange={(e) => setManualName(e.target.value)}
-                            placeholder="이름"
-                            className="min-h-[52px] w-full min-w-0 rounded-xl border-2 border-line bg-canvas/60 px-3 text-[17px] font-bold text-white outline-none placeholder:text-ink-3 focus:border-gold/60"
-                          />
-                        </label>
+                        <div className="grid grid-cols-[1fr_88px] gap-2">
+                          <label htmlFor="member-join-manual-input" className="block space-y-1">
+                            <span className="block text-[14px] font-bold text-ink-2">
+                              내 이름 (신입)
+                            </span>
+                            <input
+                              id="member-join-manual-input"
+                              data-testid="member-join-manual-input"
+                              type="text"
+                              maxLength={30}
+                              value={manualName}
+                              onChange={(e) => setManualName(e.target.value)}
+                              placeholder="이름"
+                              className="min-h-[52px] w-full min-w-0 rounded-xl border-2 border-line bg-canvas/60 px-3 text-[17px] font-bold text-white outline-none placeholder:text-ink-3 focus:border-gold/60"
+                            />
+                          </label>
+                          <label htmlFor="member-join-manual-back" className="block space-y-1">
+                            <span className="block text-[14px] font-bold text-ink-2">등번호</span>
+                            <input
+                              id="member-join-manual-back"
+                              type="text"
+                              inputMode="numeric"
+                              maxLength={3}
+                              value={manualBack}
+                              onChange={(e) => setManualBack(e.target.value.replace(/\D/g, '').slice(0, 3))}
+                              placeholder="선택"
+                              className="min-h-[52px] w-full min-w-0 rounded-xl border-2 border-line bg-canvas/60 px-2.5 text-center text-[17px] font-bold text-white outline-none placeholder:text-ink-3 focus:border-gold/60 tabular-nums"
+                            />
+                          </label>
+                        </div>
                         <button
                           type="button"
                           data-testid="member-join-manual-cancel"
@@ -367,7 +740,7 @@ export default function MemberJoinModal({
           )}
         </div>
 
-        {/* ── 하단 고정 바: 정직한 안내 1줄 + 큰 버튼 ── */}
+        {/* ── 하단 고정 바 ── */}
         <div
           data-testid="member-join-footer"
           className="shrink-0 space-y-2 border-t border-line bg-[#0B1120] px-4 pt-3 pb-[calc(0.875rem+env(safe-area-inset-bottom))]"
@@ -376,9 +749,9 @@ export default function MemberJoinModal({
             data-testid="member-join-note"
             className="text-center text-[12px] leading-relaxed text-ink-3"
           >
-            {MEMBER_JOIN_NOTE}
+            {liveMode ? MEMBER_JOIN_LIVE_NOTE : MEMBER_JOIN_NOTE}
           </p>
-          {completed ? (
+          {completed || (liveMode && (!inviteValid || !session)) ? (
             <button
               type="button"
               data-testid="member-join-done-close"
@@ -391,11 +764,11 @@ export default function MemberJoinModal({
             <button
               type="button"
               data-testid="member-join-submit"
-              onClick={handleSubmit}
-              disabled={!team || !activeName}
+              onClick={() => void handleSubmit()}
+              disabled={submitting || (!liveMode && !team) || !activeName}
               className="min-h-[58px] w-full rounded-2xl bg-gold text-[19px] font-black text-[#17120a] transition-[filter] hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-35 active:scale-[0.99] motion-reduce:active:scale-100"
             >
-              등록 완료
+              {submitting ? '등록 중...' : '등록 완료'}
             </button>
           )}
         </div>
@@ -403,8 +776,6 @@ export default function MemberJoinModal({
     </div>
   );
 
-  // 모달 바깥(모달 안 모달·스크롤 상자)에 갇히지 않도록 document.body 로 포털
-  // · SSR(테스트)에서는 document 가 없으므로 그대로 마크업을 돌려준다.
   if (typeof document === 'undefined') return content;
   return createPortal(content, document.body);
 }

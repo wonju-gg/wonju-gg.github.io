@@ -48,7 +48,8 @@ export const APP_QUERY_KEYS = [
   'gyear',
   'gview',
   'join',
-  'apply'
+  'apply',
+  'lineup'
 ] as const;
 
 const APP_QUERY_KEY_SET: ReadonlySet<string> = new Set(APP_QUERY_KEYS);

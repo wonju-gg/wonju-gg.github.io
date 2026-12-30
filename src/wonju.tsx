@@ -15,8 +15,14 @@ import { buildRosterTeams, parseJoinCode } from './features/wonju/adminLineup';
 import {
   consumeKakaoCallback,
   isAuthCallbackHash,
-  parseApplyParam
+  parseApplyParam,
+  type OfficerApplication
 } from './features/wonju/officerAuth';
+import {
+  parseLineupParam,
+  peekPendingJoinToken,
+  type TeamLineupRecord
+} from './features/wonju/teamLineup';
 import { writeQueryParam } from './features/wonju/urlParams';
 
 // 카카오 로그인 콜백 해시(#access_token=...)는 첫 렌더·URL 정리(replaceState)보다 먼저
@@ -33,7 +39,11 @@ function initialOfficerApplyOpen(): boolean {
 }
 
 const OfficerApplyModal = lazy(() => import('./features/wonju/components/OfficerApplyModal'));
+const OfficerLineupModal = lazy(() => import('./features/wonju/components/OfficerLineupModal'));
 const MemberJoinModal = lazy(() => import('./features/wonju/components/MemberJoinModal'));
+const MemberLineupViewerModal = lazy(
+  () => import('./features/wonju/components/MemberLineupViewerModal')
+);
 const LeaderboardView = lazy(() => import('./features/wonju/components/LeaderboardView'));
 const RecordsView = lazy(() => import('./features/wonju/components/RecordsView'));
 const GoldGloveView = lazy(() => import('./features/wonju/components/GoldGloveView'));
@@ -56,38 +66,51 @@ export default function App() {
   const [officerApplyOpen, setOfficerApplyOpen] = useState<boolean>(() =>
     initialOfficerApplyOpen()
   );
-  const openOfficerApply = useCallback(() => setOfficerApplyOpen(true), []);
+  const [officerApplyTeam, setOfficerApplyTeam] = useState<string | null>(null);
+  const openOfficerApply = useCallback(() => {
+    setOfficerApplyTeam(null);
+    setOfficerApplyOpen(true);
+  }, []);
+  const openOfficerApplyForTeam = useCallback((teamName?: string) => {
+    setOfficerApplyTeam(teamName ? String(teamName).trim() : null);
+    setOfficerApplyOpen(true);
+  }, []);
   const closeOfficerApply = useCallback(() => {
     setOfficerApplyOpen(false);
+    setOfficerApplyTeam(null);
     writeQueryParam('apply', null);
   }, []);
-  // 깨진 ?apply= 값(예: ?apply=xxx)은 모달 없이 주소에서 조용히 정리한다.
-  useEffect(() => {
-    if (typeof window === 'undefined') return;
-    try {
-      const search = window.location.search;
-      if (new URLSearchParams(search).has('apply') && parseApplyParam(search) !== 'officer') {
-        writeQueryParam('apply', null);
-      }
-    } catch {
-      // URL 조작이 막힌 환경은 무시
-    }
+
+  // 승인된 운영진 오더지 관리 모달
+  const [officerLineupApp, setOfficerLineupApp] = useState<OfficerApplication | null>(null);
+  const openOfficerLineup = useCallback((app: OfficerApplication) => {
+    setOfficerApplyOpen(false);
+    setOfficerLineupApp(app);
   }, []);
-  // 카카오 로그인 콜백 — 해시 토큰을 세션(wgg_kakao_session_v1)으로 바꾸고 해시를 지운다.
-  useEffect(() => {
-    if (!INITIAL_AUTH_HASH || !isAuthCallbackHash(INITIAL_AUTH_HASH)) return;
-    let alive = true;
-    void consumeKakaoCallback(INITIAL_AUTH_HASH)
-      .then((session) => {
-        if (alive && session) setOfficerApplyOpen(true);
-      })
-      .catch(() => undefined);
-    return () => {
-      alive = false;
-    };
+  const closeOfficerLineup = useCallback(() => setOfficerLineupApp(null), []);
+
+  // 팀원용 오더지 보기 모달(?lineup={uuid} 또는 ★ 내 팀 카드)
+  const [memberLineupView, setMemberLineupView] = useState<{
+    lineup?: TeamLineupRecord | null;
+    lineupId?: string | null;
+  } | null>(() => {
+    if (typeof window === 'undefined') return null;
+    try {
+      const id = parseLineupParam(window.location.search);
+      return id ? { lineupId: id } : null;
+    } catch {
+      return null;
+    }
+  });
+  const openMemberLineup = useCallback((lineup: TeamLineupRecord) => {
+    setMemberLineupView({ lineup });
+  }, []);
+  const closeMemberLineup = useCallback(() => {
+    setMemberLineupView(null);
+    writeQueryParam('lineup', null);
   }, []);
 
-  // 감독 전용 초대 링크(?join=WLV-4821) — 유효한 코드가 있을 때만 팀원 등록 모달을 연다.
+  // 감독 전용 초대 링크(?join=토큰) — 유효한 코드가 있을 때만 팀원 등록 모달을 연다.
   //   · ?join= 없는 일반 방문자에게는 아예 렌더하지 않는다(0개 노출).
   const [joinCode, setJoinCode] = useState<string | null>(() => {
     if (typeof window === 'undefined') return null;
@@ -101,15 +124,57 @@ export default function App() {
     setJoinCode(null);
     writeQueryParam('join', null);
   }, []);
-  // 형식이 깨진 ?join= 값은 주소에서 조용히 정리한다(모달은 열지 않음).
+
+  // 깨진 ?apply= / ?join= / ?lineup= 값은 모달 없이 주소에서 조용히 정리한다.
   useEffect(() => {
-    if (joinCode || typeof window === 'undefined') return;
+    if (typeof window === 'undefined') return;
     try {
-      if (new URLSearchParams(window.location.search).has('join')) writeQueryParam('join', null);
+      const search = window.location.search;
+      const params = new URLSearchParams(search);
+      if (params.has('apply') && parseApplyParam(search) !== 'officer') {
+        writeQueryParam('apply', null);
+      }
+      if (!joinCode && params.has('join')) {
+        writeQueryParam('join', null);
+      }
+      if (!memberLineupView?.lineupId && params.has('lineup') && !parseLineupParam(search)) {
+        writeQueryParam('lineup', null);
+      }
     } catch {
       // URL 조작이 막힌 환경은 무시
     }
-  }, [joinCode]);
+  }, [joinCode, memberLineupView]);
+
+  // 카카오 로그인 콜백 — 해시 토큰을 세션(wgg_kakao_session_v1)으로 바꾸고 해시를 지운다.
+  //   · ?join= 또는 sessionStorage 보류 토큰이 있으면 MemberJoinModal 로 복귀
+  //   · ?lineup= 딥링크가 있으면 MemberLineupViewerModal 유지
+  //   · 그 외에는 OfficerApplyModal 자동 오픈
+  useEffect(() => {
+    if (!INITIAL_AUTH_HASH || !isAuthCallbackHash(INITIAL_AUTH_HASH)) return;
+    let alive = true;
+    void consumeKakaoCallback(INITIAL_AUTH_HASH)
+      .then((session) => {
+        if (!alive || !session) return;
+        const urlJoin =
+          typeof window !== 'undefined' ? parseJoinCode(window.location.search) : null;
+        const pendingJoin = urlJoin || peekPendingJoinToken();
+        if (pendingJoin) {
+          setJoinCode(pendingJoin);
+          return;
+        }
+        const urlLineup =
+          typeof window !== 'undefined' ? parseLineupParam(window.location.search) : null;
+        if (urlLineup) {
+          setMemberLineupView({ lineupId: urlLineup });
+          return;
+        }
+        setOfficerApplyOpen(true);
+      })
+      .catch(() => undefined);
+    return () => {
+      alive = false;
+    };
+  }, []);
   const {
 
     batters,
@@ -357,6 +422,8 @@ export default function App() {
             archiveLoaded={archiveLoaded}
             ensureYears={ensureYearsLoaded}
             ensureAllYears={ensureArchiveLoaded}
+            onOpenOfficerApply={openOfficerApplyForTeam}
+            onOpenOfficerLineup={openOfficerLineup}
           />
         ) : (
           <main className="flex-1 max-w-[1500px] w-full mx-auto px-3 py-4 sm:px-4 sm:py-6 space-y-5">
@@ -406,6 +473,8 @@ export default function App() {
                 onOpenMyTeam={handleOpenMyTeam}
                 onOpenMyTeams={openMyTeams}
                 onOpenOfficerApply={openOfficerApply}
+                onOpenOfficerLineup={openOfficerLineup}
+                onOpenMemberLineup={openMemberLineup}
                 basisDate={lastUpdated}
               />
             )}
@@ -535,13 +604,35 @@ export default function App() {
           <OfficerApplyModal
             open={officerApplyOpen}
             teams={feedbackRosters}
+            initialTeamName={officerApplyTeam}
+            onOpenLineup={openOfficerLineup}
             onClose={closeOfficerApply}
+          />
+        </Suspense>
+      )}
+      {officerLineupApp && (
+        <Suspense fallback={null}>
+          <OfficerLineupModal
+            open={Boolean(officerLineupApp)}
+            officer={officerLineupApp}
+            rosters={feedbackRosters}
+            onClose={closeOfficerLineup}
           />
         </Suspense>
       )}
       {joinCode && (
         <Suspense fallback={null}>
           <MemberJoinModal open code={joinCode} rosters={feedbackRosters} onClose={closeJoinModal} />
+        </Suspense>
+      )}
+      {memberLineupView && (
+        <Suspense fallback={null}>
+          <MemberLineupViewerModal
+            open={Boolean(memberLineupView)}
+            lineup={memberLineupView.lineup}
+            lineupId={memberLineupView.lineupId}
+            onClose={closeMemberLineup}
+          />
         </Suspense>
       )}
       <InstallAppPrompt />

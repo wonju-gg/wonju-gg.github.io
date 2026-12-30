@@ -428,7 +428,12 @@ describe('로스터 연동 — 앱의 최신 시즌 선수 데이터 → 팀별 
     );
     expect(merged).toHaveLength(1);
     expect(merged[0].players).toHaveLength(1);
-    expect(merged[0].players[0]).toEqual({ name: '겸업선수', backNumber: '5', pitcher: true });
+    expect(merged[0].players[0]).toEqual({
+      playerId: 'x',
+      name: '겸업선수',
+      backNumber: '5',
+      pitcher: true
+    });
   });
 
   it('로스터 데이터가 없거나 비어도 예외 없이 빈 배열', () => {

@@ -31,6 +31,7 @@ import { TeamFilterBar } from './TeamFilterBar';
 import { loadGameMlInsights, loadTeamRankingsOfficial, type GameMlInsightsData } from '../math/mathData';
 import { getTeamLineage } from '../dataClient';
 import { sameTeam, useMyTeams } from '../myTeams';
+import { useOfficerState, type OfficerApplication } from '../officerAuth';
 import { getLatestSeason } from '../season';
 import { trackTeamView } from '../analytics';
 import { PageHero, Pill } from './Chrome';
@@ -70,7 +71,9 @@ export default function TeamView({
   loadedYears,
   archiveLoaded,
   ensureYears,
-  ensureAllYears
+  ensureAllYears,
+  onOpenOfficerApply,
+  onOpenOfficerLineup
 }: {
   batters: any[];
   pitchers: any[];
@@ -91,8 +94,13 @@ export default function TeamView({
   archiveLoaded?: boolean;
   ensureYears?: (years: number[]) => Promise<void> | void;
   ensureAllYears?: () => Promise<void> | void;
+  /** 팀 운영진(감독·총무·단장) 권한 신청 모달 열기 — 현재 선택 팀 자동 세팅 */
+  onOpenOfficerApply?: (teamName?: string) => void;
+  /** 이미 이 팀의 승인된 운영진이면 바로 오더지 관리 화면 열기 */
+  onOpenOfficerLineup?: (app: OfficerApplication) => void;
 }) {
   const eraBasis = TEAM_ERA_BASIS;
+  const officer = useOfficerState();
   const [leagueFilter, setLeagueFilter] = useState<'전체 리그' | '북원리그' | '영서리그'>(normalizeTeamLeagueFromUrl);
   const [boardLeague, setBoardLeague] = useState<'북원리그' | '영서리그'>(() =>
     normalizeTeamLeagueFromUrl() === '영서리그' ? '영서리그' : '북원리그'
@@ -907,6 +915,40 @@ export default function TeamView({
                   )}
                 </div>
               )}
+
+              {/* 팀 운영진 진입점 — 일반 방문자에게는 조용한 1줄, 승인된 이 팀 운영진에게는 골드 오더지 버튼 */}
+              {activeTeam && (onOpenOfficerApply || onOpenOfficerLineup) && (() => {
+                const matchedOfficer = officer.applications.find(
+                  (a) => a.status === 'approved' && sameTeam({ name: a.teamName }, { name: activeTeam })
+                );
+                if (matchedOfficer && onOpenOfficerLineup) {
+                  return (
+                    <div className="pt-1 border-t border-line/60">
+                      <button
+                        type="button"
+                        data-testid="team-view-officer-lineup"
+                        onClick={() => onOpenOfficerLineup(matchedOfficer)}
+                        className="inline-flex min-h-[42px] w-full items-center justify-center gap-1.5 rounded-xl border border-gold/55 bg-gold/15 px-3 text-[13px] font-black text-gold transition-colors hover:bg-gold/25 active:scale-[0.99] motion-reduce:active:scale-100"
+                      >
+                        📋 {activeTeam} 오더지 관리 열기 →
+                      </button>
+                    </div>
+                  );
+                }
+                if (!onOpenOfficerApply) return null;
+                return (
+                  <div className="pt-1 border-t border-line/60">
+                    <button
+                      type="button"
+                      data-testid="team-view-officer-apply"
+                      onClick={() => onOpenOfficerApply(activeTeam)}
+                      className="inline-flex min-h-[38px] w-full items-center justify-center rounded-lg px-2 text-center text-[12px] leading-snug font-bold text-ink-3 transition-colors hover:text-slate-200"
+                    >
+                      이 팀의 감독·총무·단장이신가요? · 오더지·알림 권한 신청 →
+                    </button>
+                  </div>
+                );
+              })()}
             </section>
 
             {/* 3줄 스카우팅 카드 — 무기 1 · 약점 1 · 경계 대상 TOP 2 */}

@@ -139,15 +139,31 @@ export default function ProfileView({
   const [localProfileTab, setLocalProfileTab] = useState<'summary' | 'scout' | 'records'>('summary');
   const profileTab = profileTabProp ?? localProfileTab;
   const setProfileTab = setProfileTabProp ?? setLocalProfileTab;
-  // 프로필 탭(요약·타구/스카우팅·시즌 기록) 전환 · 타자/투수 전환 · 다른 선수 진입 시
-  // 이전 화면의 스크롤 위치가 남지 않도록 맨 위로 부드럽게 리셋한다 (첫 진입은 그대로).
-  const profileScrollKeyRef = useRef(`${selectedPlayer?.id ?? ''}:${profileType}:${profileTab}`);
+  // 스크롤 리셋 규칙 (1차 재배치):
+  // · 다른 선수 진입 · 타자/투수 전환 시에만 맨 위로 리셋한다.
+  // · 같은 선수·같은 타입에서 탭만 바뀌면 히어로로 튕기지 않고 탭바 위치를 유지한다.
+  //   (탭바가 고정 위치보다 위에 있으면 탭바 상단까지만 스크롤)
+  const profileIdentityKeyRef = useRef(`${selectedPlayer?.id ?? ''}:${profileType}`);
+  const profileTabKeyRef = useRef(profileTab);
   useEffect(() => {
-    const key = `${selectedPlayer?.id ?? ''}:${profileType}:${profileTab}`;
-    if (profileScrollKeyRef.current === key) return;
-    profileScrollKeyRef.current = key;
-    if (typeof window !== 'undefined' && typeof window.scrollTo === 'function') {
-      window.scrollTo({ top: 0, behavior: 'smooth' });
+    const identityKey = `${selectedPlayer?.id ?? ''}:${profileType}`;
+    if (profileIdentityKeyRef.current !== identityKey) {
+      profileIdentityKeyRef.current = identityKey;
+      profileTabKeyRef.current = profileTab;
+      if (typeof window !== 'undefined' && typeof window.scrollTo === 'function') {
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+      }
+      return;
+    }
+    if (profileTabKeyRef.current === profileTab) return;
+    profileTabKeyRef.current = profileTab;
+    if (typeof window === 'undefined' || typeof document === 'undefined') return;
+    const bar = document.querySelector('[data-testid="profile-tab-bar"]');
+    if (!bar || typeof bar.getBoundingClientRect !== 'function') return;
+    const stickyTop = window.innerWidth >= 640 ? 51 : 0;
+    const rectTop = bar.getBoundingClientRect().top;
+    if (rectTop < stickyTop && typeof window.scrollBy === 'function') {
+      window.scrollBy({ top: rectTop - stickyTop, behavior: 'smooth' });
     }
   }, [selectedPlayer?.id, profileType, profileTab]);
   const [wrappedRaw, setWrappedRaw] = useState<Wrapped2026RawData | null>(null);
@@ -519,7 +535,7 @@ export default function ProfileView({
   }
 
   return (
-          <div className="space-y-3 sm:space-y-5">
+          <div className="space-y-4 [&>*]:scroll-mt-[72px] sm:[&>*]:scroll-mt-[124px]">
 
             {/* ① 프로필 헤더 — 모바일·PC 모두 이름 · 팀 · 티어가 가장 먼저 보인다 */}
             <ProfileHeroCard
@@ -565,6 +581,12 @@ export default function ProfileView({
               setActiveView={setActiveView}
               setSelectedPlayerId={setSelectedPlayerId}
               openCompareWithPlayer={openCompareWithPlayer}
+              rivalInfo={rivalInfoForPeriod}
+              onOpenRival={openCompareWithRival}
+              otherTeams={(profileData.uniqueTeams || []).filter(
+                (t: string) => t !== String(periodPrimaryRecord?.team || selectedPlayer.seasons?.[0]?.team || '')
+              )}
+              openTeamView={openTeamView}
             />
 
             <ProfileTabBar

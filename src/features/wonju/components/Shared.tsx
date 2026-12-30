@@ -481,7 +481,7 @@ export function TierBadge({
   if (tier === 'A+') {
     return (
       <span
-        className={`inline-flex items-center justify-center rounded-full bg-cyan-400/10 text-cyan-300 border border-cyan-400/30 whitespace-nowrap ${sizeClass}`}
+        className={`inline-flex items-center justify-center rounded-full bg-[#F7F3E8]/12 text-[#F7F3E8] border border-[#F7F3E8]/35 whitespace-nowrap ${sizeClass}`}
         title={tip}
       >
         A+
@@ -501,7 +501,7 @@ export function TierBadge({
   if (tier === 'B+') {
     return (
       <span
-        className={`inline-flex items-center justify-center rounded-full bg-emerald-500/10 text-emerald-300 border border-emerald-400/30 whitespace-nowrap ${sizeClass}`}
+        className={`inline-flex items-center justify-center rounded-full bg-white/[0.05] text-ink-2 border border-white/15 whitespace-nowrap ${sizeClass}`}
         title={tip}
       >
         B+
@@ -511,7 +511,7 @@ export function TierBadge({
   if (tier === 'B') {
     return (
       <span
-        className={`inline-flex items-center justify-center rounded-full bg-teal-500/10 text-teal-300 border border-teal-400/25 whitespace-nowrap ${sizeClass}`}
+        className={`inline-flex items-center justify-center rounded-full bg-white/[0.04] text-ink-3 border border-white/12 whitespace-nowrap ${sizeClass}`}
         title={tip}
       >
         B

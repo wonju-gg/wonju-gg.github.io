@@ -595,6 +595,8 @@ export function loadKakaoSession(
 export function clearKakaoSession(storage: OfficerStorage = defaultStorage()): void {
   try {
     storage?.removeItem?.(KAKAO_SESSION_STORAGE_KEY);
+    storage?.removeItem?.(OFFICER_STATE_CACHE_KEY);
+    storage?.removeItem?.('wgg_my_team_member_cache_v1');
   } catch {
     // 저장소가 막힌 환경은 무시
   }
@@ -1467,11 +1469,12 @@ export const OFFICER_STATE_CACHE_KEY = 'wgg_officer_state_cache_v1';
 export type OfficerStateCache = {
   userId: string;
   approved: OfficerApplication | null;
+  approvedList?: OfficerApplication[];
   pending: OfficerApplication[];
   updatedAt: number;
 };
 
-/** OfficerApplication → 캐시 저장용 화이트리스트(push_subscription 등 미포함) */
+/** OfficerApplication → 캐시 저장용 화이트리스트(push_subscription·이메일 원문 미포함) */
 export function sanitizeOfficerApplicationForCache(raw: unknown): OfficerApplication | null {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
   const r = raw as Record<string, unknown>;
@@ -1486,7 +1489,7 @@ export function sanitizeOfficerApplicationForCache(raw: unknown): OfficerApplica
     role: r.role,
     applicantName: String(r.applicantName ?? '').trim(),
     kakaoNickname: String(r.kakaoNickname ?? '').trim(),
-    kakaoEmail: String(r.kakaoEmail ?? '').trim(),
+    kakaoEmail: '',
     officialMatch: r.officialMatch === true,
     status,
     createdAt: String(r.createdAt ?? '').trim(),
@@ -1506,9 +1509,14 @@ export function saveOfficerStateCache(
     if (!storage) return false;
     const list: OfficerApplication[] = Array.isArray(applications) ? [...applications] : [];
     const approved = findApprovedOfficer(list);
+    const approvedList = list
+      .filter((a) => a && a.status === 'approved')
+      .map(sanitizeOfficerApplicationForCache)
+      .filter((x): x is OfficerApplication => Boolean(x));
     const payload: OfficerStateCache = {
       userId: uid,
       approved: approved ? sanitizeOfficerApplicationForCache(approved) : null,
+      approvedList,
       pending: list
         .filter((a) => a && a.status === 'pending')
         .map(sanitizeOfficerApplicationForCache)
@@ -1551,9 +1559,14 @@ export function loadOfficerStateCache(
       return null;
     }
     const updatedAt = Number(parsed.updatedAt);
+    const approved = parsed.approved ? sanitizeOfficerApplicationForCache(parsed.approved) : null;
+    const approvedList = (Array.isArray(parsed.approvedList) ? parsed.approvedList : [])
+      .map(sanitizeOfficerApplicationForCache)
+      .filter((x): x is OfficerApplication => Boolean(x));
     return {
       userId: uid,
-      approved: parsed.approved ? sanitizeOfficerApplicationForCache(parsed.approved) : null,
+      approved,
+      approvedList: approvedList.length > 0 ? approvedList : approved ? [approved] : [],
       pending: (Array.isArray(parsed.pending) ? parsed.pending : [])
         .map(sanitizeOfficerApplicationForCache)
         .filter((x): x is OfficerApplication => Boolean(x)),
@@ -1577,7 +1590,19 @@ export function loadCachedOfficerApplications(
   const cache = loadOfficerStateCache(session.userId, storage);
   if (!cache) return [];
   const list: OfficerApplication[] = [...cache.pending];
-  if (cache.approved) list.push(cache.approved);
+  const seen = new Set(list.map((a) => a.id));
+  const approvedItems =
+    cache.approvedList && cache.approvedList.length > 0
+      ? cache.approvedList
+      : cache.approved
+        ? [cache.approved]
+        : [];
+  for (const app of approvedItems) {
+    if (!seen.has(app.id)) {
+      seen.add(app.id);
+      list.push(app);
+    }
+  }
   return list;
 }
 

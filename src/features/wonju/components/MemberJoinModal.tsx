@@ -859,7 +859,7 @@ export default function MemberJoinModal({
                               data-testid={`member-join-player-${p.name}`}
                               aria-pressed={active}
                               onClick={() => handleSelectPlayer(p)}
-                              className={`flex min-h-[54px] items-center justify-between gap-1 rounded-xl border-2 px-3 py-2 text-left text-[16px] transition-colors active:scale-[0.98] motion-reduce:active:scale-100 ${
+                              className={`flex min-h-[54px] min-w-0 items-center justify-between gap-1 rounded-xl border-2 px-3 py-2 text-left text-[16px] transition-colors active:scale-[0.98] motion-reduce:active:scale-100 ${
                                 isTaken
                                   ? 'cursor-not-allowed border-line/50 bg-card/50 text-ink-3 opacity-55'
                                   : active

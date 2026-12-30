@@ -395,7 +395,7 @@ export default function MyTeamsModal({
                     aria-label={`${choice.name} ${active ? '선택됨' : '선택'}`}
                     data-testid={`my-team-choice-${choice.clubId || choice.name}`}
                     onClick={() => selectChoice(choice)}
-                    className={`relative flex flex-col items-center gap-1.5 rounded-xl border px-1.5 py-2.5 min-h-[96px] transition-colors active:scale-[0.98] motion-reduce:active:scale-100 ${
+                    className={`relative flex min-w-0 flex-col items-center gap-1.5 rounded-xl border px-1.5 py-2.5 min-h-[96px] transition-colors active:scale-[0.98] motion-reduce:active:scale-100 ${
                       active
                         ? 'border-[#FACC15] bg-[#FACC15]/10 ring-1 ring-[#FACC15]/45'
                         : 'border-line/70 bg-card-2/70 hover:border-white/25 hover:bg-white/[0.06]'

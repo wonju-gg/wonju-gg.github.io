@@ -483,7 +483,7 @@ describe('팀원 오더 알림 동기화 · 즉시발송 1탭 · 정확한 발�
       const method = init?.method ?? 'GET';
       const body = init?.body ? JSON.parse(String(init.body)) : null;
       calls.push({ url, method, body });
-      if (url.includes('/rest/v1/team_members')) {
+      if (url.includes('/rpc/list_my_team_memberships') || url.includes('/rest/v1/team_members')) {
         return new Response(
           JSON.stringify([
             {
@@ -494,7 +494,7 @@ describe('팀원 오더 알림 동기화 · 즉시발송 1탭 · 정확한 발�
               player_id: 'p1',
               player_name: '원영식',
               back_number: '10',
-              push_subscription: null,
+              has_push: false,
               joined_at: '2026-12-30T00:00:00Z'
             }
           ]),
@@ -774,4 +774,47 @@ describe('메인 즉시 표시 — 계정 분리형 SWR 캐시(wgg_my_team_membe
     expect(oa).toContain('clearOfficerStateCache();');
   });
 });
+
+describe('보안 패치 · 이중 운영진 · 360px 모바일 레이아웃 회귀 가드', () => {
+  it('Supabase SQL · Edge Function 보안 패치(SSRF 대문자 차단 · push_subscription SELECT 차단 · 원자적 쿨다운)', () => {
+    const lineupSql = readFileSync('docs/officer-lineup-supabase-setup.md', 'utf8');
+    const pushSql = readFileSync('docs/web-push-supabase-setup.md', 'utf8');
+    const edgeFn = readFileSync('supabase/functions/send-lineup-push/index.ts', 'utf8');
+
+    expect(lineupSql).toContain("regexp_replace(lower(v_endpoint), '^https://([^/?#]+).*$', '\\1')");
+    expect(pushSql).toContain("regexp_replace(lower(p_endpoint), '^https://([^/?#]+).*$', '\\1')");
+    expect(lineupSql).toContain('revoke select (push_subscription) on public.team_members from authenticated;');
+    expect(lineupSql).toContain('create or replace function public.list_team_members(p_team_id text)');
+    expect(lineupSql).toContain('create or replace function public.claim_team_push_cooldown(');
+    expect(lineupSql).toContain('create trigger trg_guard_team_lineup_sent_fields');
+
+    expect(edgeFn).toContain("rpc('claim_team_push_cooldown'");
+    expect(edgeFn).toContain("rpc('is_wonju_admin')");
+  });
+
+  it('프런트 보안·이중 운영진·360px 깨짐 방지 소스 가드', () => {
+    const tl = readFileSync('src/features/wonju/teamLineup.ts', 'utf8');
+    const oa = readFileSync('src/features/wonju/officerAuth.ts', 'utf8');
+    const wonju = readFileSync('src/wonju.tsx', 'utf8');
+    const lineupModal = readFileSync('src/features/wonju/components/OfficerLineupModal.tsx', 'utf8');
+    const applyModal = readFileSync('src/features/wonju/components/OfficerApplyModal.tsx', 'utf8');
+    const joinModal = readFileSync('src/features/wonju/components/MemberJoinModal.tsx', 'utf8');
+    const myTeamsModal = readFileSync('src/features/wonju/components/MyTeamsModal.tsx', 'utf8');
+
+    expect(tl).toContain('/rest/v1/rpc/list_team_members');
+    expect(tl).toContain('/rest/v1/rpc/list_my_team_memberships');
+    expect(oa).toContain("kakaoEmail: ''");
+    expect(oa).toContain('approvedList');
+    expect(wonju).toContain('clearPendingJoinToken()');
+
+    // 360px 모바일 넘침 방지 + 빈 로스터 안내
+    expect(lineupModal).toContain('min-[400px]:grid-cols-2');
+    expect(lineupModal).toContain('data-testid="officer-attendance-empty"');
+    expect(lineupModal).toContain('data-testid="officer-picker-empty"');
+    expect(applyModal).toContain('flex-col gap-2 rounded-xl border border-line/80 bg-card-2/70 px-3 py-2.5 sm:flex-row sm:items-center');
+    expect(joinModal).toContain('flex min-h-[54px] min-w-0 items-center');
+    expect(myTeamsModal).toContain('relative flex min-w-0 flex-col items-center');
+  });
+});
+
 

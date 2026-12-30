@@ -58,8 +58,8 @@ begin
   if p_endpoint !~* '^https://[^/?#@:\s]+(/|$)' then
     raise exception 'invalid endpoint scheme';
   end if;
-  v_host := lower(regexp_replace(p_endpoint, '^https://([^/?#]+).*$', '\1'));
-  if not (
+  v_host := regexp_replace(lower(p_endpoint), '^https://([^/?#]+).*$', '\1');
+  if v_host like '.%' or not (
     v_host in (
       'fcm.googleapis.com',
       'android.googleapis.com',

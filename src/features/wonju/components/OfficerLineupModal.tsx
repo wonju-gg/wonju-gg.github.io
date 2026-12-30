@@ -737,8 +737,8 @@ export default function OfficerLineupModal({
                 </div>
 
                 {editMetaOpen && (
-                  <div className="grid grid-cols-2 gap-2 border-t border-line/70 pt-2.5 text-[13px]">
-                    <label className="space-y-1">
+                  <div className="grid grid-cols-1 gap-2 border-t border-line/70 pt-2.5 text-[13px] min-[400px]:grid-cols-2">
+                    <label className="min-w-0 space-y-1">
                       <span className="block text-[11px] font-bold text-ink-3">날짜</span>
                       <input
                         type="date"
@@ -752,24 +752,24 @@ export default function OfficerLineupModal({
                             setLineupId(null);
                           }
                         }}
-                        className="min-h-[42px] w-full rounded-lg border border-line bg-canvas px-2 text-white"
+                        className="min-h-[42px] w-full min-w-0 max-w-full rounded-lg border border-line bg-canvas px-2 text-white"
                       />
                     </label>
-                    <label className="space-y-1">
+                    <label className="min-w-0 space-y-1">
                       <span className="block text-[11px] font-bold text-ink-3">시간</span>
                       <input
                         type="time"
                         value={gameTime}
                         onChange={(e) => setGameTime(e.target.value)}
-                        className="min-h-[42px] w-full rounded-lg border border-line bg-canvas px-2 text-white"
+                        className="min-h-[42px] w-full min-w-0 max-w-full rounded-lg border border-line bg-canvas px-2 text-white"
                       />
                     </label>
-                    <label className="space-y-1">
+                    <label className="min-w-0 space-y-1">
                       <span className="block text-[11px] font-bold text-ink-3">구장</span>
                       <select
                         value={field}
                         onChange={(e) => setField(e.target.value)}
-                        className="min-h-[42px] w-full rounded-lg border border-line bg-canvas px-2 text-white"
+                        className="min-h-[42px] w-full min-w-0 max-w-full rounded-lg border border-line bg-canvas px-2 text-white"
                       >
                         {LINEUP_FIELDS.map((f) => (
                           <option key={f} value={f}>
@@ -778,12 +778,12 @@ export default function OfficerLineupModal({
                         ))}
                       </select>
                     </label>
-                    <label className="space-y-1">
+                    <label className="min-w-0 space-y-1">
                       <span className="block text-[11px] font-bold text-ink-3">더그아웃</span>
                       <select
                         value={side}
                         onChange={(e) => setSide(e.target.value as LineupSide | '')}
-                        className="min-h-[42px] w-full rounded-lg border border-line bg-canvas px-2 text-white"
+                        className="min-h-[42px] w-full min-w-0 max-w-full rounded-lg border border-line bg-canvas px-2 text-white"
                       >
                         {LINEUP_SIDES.map((s) => (
                           <option key={s} value={s}>
@@ -792,7 +792,7 @@ export default function OfficerLineupModal({
                         ))}
                       </select>
                     </label>
-                    <label className="col-span-2 space-y-1">
+                    <label className="min-w-0 space-y-1 min-[400px]:col-span-2">
                       <span className="block text-[11px] font-bold text-ink-3">상대팀</span>
                       <input
                         type="text"
@@ -800,7 +800,7 @@ export default function OfficerLineupModal({
                         value={opponent}
                         onChange={(e) => setOpponent(e.target.value)}
                         placeholder="예: 원주스타즈"
-                        className="min-h-[42px] w-full rounded-lg border border-line bg-canvas px-2.5 text-white"
+                        className="min-h-[42px] w-full min-w-0 max-w-full rounded-lg border border-line bg-canvas px-2.5 text-white"
                       />
                     </label>
                   </div>
@@ -808,12 +808,14 @@ export default function OfficerLineupModal({
 
                 {/* 선발 투수 1줄 버튼 */}
                 <div className="flex items-center justify-between gap-2 border-t border-line/70 pt-2">
-                  <span className="text-[13px] font-black text-sky-300">선발 투수(P)</span>
+                  <span className="shrink-0 text-[13px] font-black whitespace-nowrap text-sky-300">
+                    선발 투수(P)
+                  </span>
                   <button
                     type="button"
                     data-testid="officer-pick-pitcher"
                     onClick={() => setPicker({ kind: 'pitcher' })}
-                    className="min-h-[40px] rounded-xl border border-line bg-card px-3 text-[14px] font-black text-white hover:border-gold/50"
+                    className="min-h-[40px] min-w-0 max-w-[65%] truncate rounded-xl border border-line bg-card px-3 text-[14px] font-black text-white hover:border-gold/50"
                   >
                     {pitcherName || '투수 선택 →'}
                   </button>
@@ -882,6 +884,16 @@ export default function OfficerLineupModal({
                     </div>
                   )}
 
+                  {filteredAttendancePlayers.length === 0 ? (
+                    <p
+                      data-testid="officer-attendance-empty"
+                      className="rounded-xl border border-line bg-card-2 px-3 py-5 text-center text-[13px] font-bold text-ink-2"
+                    >
+                      {attendanceQuery.trim()
+                        ? '검색 결과가 없어요.'
+                        : '불러온 선수 명단이 없어요. 팀원 관리에서 초대 링크를 공유해 주세요.'}
+                    </p>
+                  ) : (
                   <div className="grid grid-cols-2 gap-2">
                     {visibleAttendancePlayers.map((p, idx) => {
                       const slotIndex = slots.findIndex((s) =>
@@ -894,7 +906,7 @@ export default function OfficerLineupModal({
                           key={p.playerId || `${p.name}-${idx}`}
                           type="button"
                           onClick={() => setSlots((prev) => applyAttendanceTap(prev, p))}
-                          className={`flex min-h-[50px] items-center justify-between gap-1.5 rounded-xl border-2 px-3 py-1.5 text-left transition-colors ${
+                          className={`flex min-h-[50px] min-w-0 items-center justify-between gap-1.5 rounded-xl border-2 px-3 py-1.5 text-left transition-colors ${
                             picked
                               ? 'border-emerald-400 bg-emerald-500/20 text-white'
                               : 'border-line bg-card-2 text-slate-200 hover:border-gold/40'
@@ -918,6 +930,7 @@ export default function OfficerLineupModal({
                       );
                     })}
                   </div>
+                  )}
 
                   {!attendanceQuery.trim() && filteredAttendancePlayers.length > ATTENDANCE_PREVIEW_LIMIT && (
                     <button
@@ -1198,7 +1211,7 @@ export default function OfficerLineupModal({
                             setMemberFilter(key);
                             setShowAllMembers(false);
                           }}
-                          className={`min-h-[38px] rounded-xl border text-[12px] font-black transition-colors ${
+                          className={`min-h-[38px] min-w-0 truncate rounded-xl border px-1.5 text-[12px] font-black whitespace-nowrap transition-colors ${
                             memberFilter === key
                               ? 'border-gold bg-gold/20 text-gold'
                               : 'border-line bg-card-2 text-ink-2'
@@ -1522,6 +1535,16 @@ export default function OfficerLineupModal({
                     />
                   </div>
                 )}
+                {filteredPickerPlayers.length === 0 ? (
+                  <p
+                    data-testid="officer-picker-empty"
+                    className="rounded-xl border border-line bg-card-2 px-3 py-5 text-center text-[13px] font-bold text-ink-2"
+                  >
+                    {pickerQuery.trim()
+                      ? '검색 결과가 없어요.'
+                      : '불러온 선수 명단이 없어요. 팀원 관리에서 초대 링크를 공유해 주세요.'}
+                  </p>
+                ) : (
                 <div className="grid grid-cols-2 gap-1.5">
                   {filteredPickerPlayers.map((p, idx) => {
                     const isUsedElsewhere =
@@ -1555,7 +1578,7 @@ export default function OfficerLineupModal({
                             handlePickSlotPlayer(picker.index, p);
                           }
                         }}
-                        className={`flex min-h-[44px] items-center justify-between gap-1 rounded-xl border px-2.5 text-left text-[13.5px] font-black ${
+                        className={`flex min-h-[44px] min-w-0 items-center justify-between gap-1 rounded-xl border px-2.5 text-left text-[13.5px] font-black ${
                           isUsedElsewhere
                             ? 'cursor-not-allowed border-line/40 bg-card/40 text-ink-3 opacity-45'
                             : isCurrent
@@ -1582,6 +1605,7 @@ export default function OfficerLineupModal({
                     );
                   })}
                 </div>
+                )}
               </div>
             </div>
 

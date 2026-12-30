@@ -1041,87 +1041,98 @@ export default function OfficerApplyModal({
                 )}
               </div>
 
-              {/* 승인된 임원 — 오더지 작성 열기 + 본인 권한 내려놓기 */}
-              {approved && (
-                <div
-                  data-testid="officer-approved-card"
-                  className="space-y-2.5 rounded-2xl border-2 border-gold/60 bg-gold/10 p-3.5"
-                >
-                  <p
-                    data-testid="officer-approved-badge"
-                    className="text-center text-[16px] leading-snug font-black text-gold"
-                  >
-                    {officerBadgeText(approved)}
-                  </p>
-                  <button
-                    type="button"
-                    data-testid="officer-open-lineup"
-                    onClick={() => {
-                      if (onOpenLineup) {
-                        onOpenLineup(approved);
-                      } else {
-                        setLineupNote(true);
-                      }
-                    }}
-                    className="flex min-h-[54px] w-full items-center justify-center gap-1.5 rounded-xl bg-gold px-3 text-[17px] font-black text-[#17120a] transition-[filter] hover:brightness-110 active:scale-[0.99] motion-reduce:active:scale-100"
-                  >
-                    <ShieldCheck className="h-4 w-4 shrink-0" aria-hidden="true" />
-                    {OFFICER_OPEN_LINEUP_LABEL}
-                  </button>
-                  {lineupNote && (
-                    <p
-                      data-testid="officer-open-lineup-note"
-                      role="status"
-                      className="text-center text-[13px] leading-relaxed font-bold text-gold-soft"
-                    >
-                      {OFFICER_OPEN_LINEUP_NOTE}
-                    </p>
-                  )}
+              {/* 승인된 임원 — 팀별 오더지 작성 열기 + 본인 권한 내려놓기 (2팀 이중 승인 지원) */}
+              {approved && (() => {
+                const approvedItems = apps.filter((a) => a.status === 'approved');
+                const list = approvedItems.length > 0 ? approvedItems : [approved];
+                return (
+                  <div className="space-y-2.5">
+                    {list.map((app, idx) => (
+                      <div
+                        key={app.id}
+                        data-testid={idx === 0 ? 'officer-approved-card' : `officer-approved-card-${idx}`}
+                        className="space-y-2.5 rounded-2xl border-2 border-gold/60 bg-gold/10 p-3.5"
+                      >
+                        <p
+                          data-testid={idx === 0 ? 'officer-approved-badge' : `officer-approved-badge-${idx}`}
+                          className="text-center text-[16px] leading-snug font-black text-gold"
+                        >
+                          {list.length > 1 ? `${app.teamName} · ` : ''}
+                          {idx === 0 ? officerBadgeText(approved) : officerBadgeText(app)}
+                        </p>
+                        <button
+                          type="button"
+                          data-testid="officer-open-lineup"
+                          onClick={() => {
+                            if (onOpenLineup) {
+                              onOpenLineup(app);
+                            } else {
+                              setLineupNote(true);
+                            }
+                          }}
+                          className="flex min-h-[54px] w-full items-center justify-center gap-1.5 rounded-xl bg-gold px-3 text-[17px] font-black text-[#17120a] transition-[filter] hover:brightness-110 active:scale-[0.99] motion-reduce:active:scale-100"
+                        >
+                          <ShieldCheck className="h-4 w-4 shrink-0" aria-hidden="true" />
+                          {list.length > 1 ? `${app.teamName} ${OFFICER_OPEN_LINEUP_LABEL}` : OFFICER_OPEN_LINEUP_LABEL}
+                        </button>
+                        {idx === 0 && lineupNote && (
+                          <p
+                            data-testid="officer-open-lineup-note"
+                            role="status"
+                            className="text-center text-[13px] leading-relaxed font-bold text-gold-soft"
+                          >
+                            {OFFICER_OPEN_LINEUP_NOTE}
+                          </p>
+                        )}
 
-                  {/* 본인 권한 내려놓기 (2단계 확인) */}
-                  {confirmResignId === approved.id ? (
-                    <div
-                      data-testid="officer-resign-confirm"
-                      className="space-y-2 rounded-xl border border-rose-400/50 bg-rose-950/35 p-3"
-                    >
-                      <p className="text-center text-[13px] leading-snug font-bold text-rose-100">
-                        {approved.teamName} {OFFICER_ROLE_LABELS[approved.role]} 권한을 내려놓을까요?
-                        <br />
-                        <span className="text-[12px] text-rose-200/80">
-                          오더지 작성·발송 권한이 즉시 해제되며 필요 시 다시 신청할 수 있어요.
-                        </span>
-                      </p>
-                      <div className="grid grid-cols-2 gap-2">
-                        <button
-                          type="button"
-                          onClick={() => setConfirmResignId(null)}
-                          className="min-h-[44px] rounded-xl border border-line bg-card text-[14px] font-bold text-ink-2"
-                        >
-                          취소
-                        </button>
-                        <button
-                          type="button"
-                          data-testid="officer-resign-confirm-yes"
-                          disabled={resigningId === approved.id}
-                          onClick={() => void handleResignRole(approved)}
-                          className="min-h-[44px] rounded-xl bg-rose-500 text-[14px] font-black text-white disabled:opacity-50"
-                        >
-                          {resigningId === approved.id ? '해제 중...' : '네, 권한 내려놓기'}
-                        </button>
+                        {/* 본인 권한 내려놓기 (2단계 확인) */}
+                        {confirmResignId === app.id ? (
+                          <div
+                            data-testid="officer-resign-confirm"
+                            className="space-y-2 rounded-xl border border-rose-400/50 bg-rose-950/35 p-3"
+                          >
+                            <p className="text-center text-[13px] leading-snug font-bold text-rose-100">
+                              {app.teamName} {OFFICER_ROLE_LABELS[app.role]} 권한을 내려놓을까요?
+                              <br />
+                              <span className="text-[12px] text-rose-200/80">
+                                오더지 작성·발송 권한이 즉시 해제되며 필요 시 다시 신청할 수 있어요.
+                              </span>
+                            </p>
+                            <div className="grid grid-cols-2 gap-2">
+                              <button
+                                type="button"
+                                onClick={() => setConfirmResignId(null)}
+                                className="min-h-[44px] rounded-xl border border-line bg-card text-[14px] font-bold text-ink-2"
+                              >
+                                취소
+                              </button>
+                              <button
+                                type="button"
+                                data-testid="officer-resign-confirm-yes"
+                                disabled={resigningId === app.id}
+                                onClick={() => void handleResignRole(app)}
+                                className="min-h-[44px] rounded-xl bg-rose-500 text-[14px] font-black text-white disabled:opacity-50"
+                              >
+                                {resigningId === app.id ? '해제 중...' : '네, 권한 내려놓기'}
+                              </button>
+                            </div>
+                          </div>
+                        ) : (
+                          <button
+                            type="button"
+                            data-testid={idx === 0 ? 'officer-resign-btn' : `officer-resign-btn-${idx}`}
+                            onClick={() => setConfirmResignId(app.id)}
+                            className="min-h-[40px] w-full rounded-xl border border-line/80 bg-card/70 px-3 text-[13px] font-bold text-ink-3 transition-colors hover:border-rose-400/50 hover:text-rose-200"
+                          >
+                            {list.length > 1 ? `${app.teamName} ` : ''}
+                            {OFFICER_ROLE_LABELS[app.role]} 권한 내려놓기
+                          </button>
+                        )}
                       </div>
-                    </div>
-                  ) : (
-                    <button
-                      type="button"
-                      data-testid="officer-resign-btn"
-                      onClick={() => setConfirmResignId(approved.id)}
-                      className="min-h-[40px] w-full rounded-xl border border-line/80 bg-card/70 px-3 text-[13px] font-bold text-ink-3 transition-colors hover:border-rose-400/50 hover:text-rose-200"
-                    >
-                      {OFFICER_ROLE_LABELS[approved.role]} 권한 내려놓기
-                    </button>
-                  )}
-                </div>
-              )}
+                    ))}
+                  </div>
+                );
+              })()}
 
               {/* 승인 완료 후에는 중복 신청 폼을 기본 숨김(필요한 2팀 운영진만 토글로 열기) */}
               {approved && !showExtraForm && (
@@ -1303,7 +1314,7 @@ export default function OfficerApplyModal({
                   <div
                     data-testid="officer-push-hint"
                     data-push-kind={pushState.kind}
-                    className="flex items-center gap-2 rounded-xl border border-line/80 bg-card-2/70 px-3 py-2"
+                    className="flex flex-col gap-2 rounded-xl border border-line/80 bg-card-2/70 px-3 py-2.5 sm:flex-row sm:items-center"
                   >
                     <p className="min-w-0 flex-1 text-[12.5px] leading-snug font-bold text-ink-2">
                       {OFFICER_PUSH_HINT_MESSAGE}
@@ -1315,7 +1326,7 @@ export default function OfficerApplyModal({
                       onClick={() => {
                         void handleEnablePush();
                       }}
-                      className="inline-flex min-h-[40px] shrink-0 items-center justify-center rounded-lg border border-gold/45 bg-gold/10 px-3 text-[13px] font-black whitespace-nowrap text-gold transition-colors hover:bg-gold/20 disabled:opacity-50 active:scale-[0.98] motion-reduce:active:scale-100"
+                      className="inline-flex min-h-[40px] w-full shrink-0 items-center justify-center rounded-lg border border-gold/45 bg-gold/10 px-3 text-[13px] font-black whitespace-nowrap text-gold transition-colors hover:bg-gold/20 disabled:opacity-50 active:scale-[0.98] motion-reduce:active:scale-100 sm:w-auto"
                     >
                       {pushEnabling
                         ? OFFICER_PUSH_ENABLING_LABEL

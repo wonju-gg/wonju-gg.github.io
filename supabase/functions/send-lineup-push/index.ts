@@ -218,7 +218,7 @@ Deno.serve(async (req: Request) => {
     return jsonResponse({ ok: false, error: 'LINEUP_NOT_FOUND' }, 404, origin);
   }
 
-  // 3) 승인된 팀 운영진 권한 확인 (감독·총무·단장 동일 권한)
+  // 3) 승인된 팀 운영진 권한 확인 (감독·총무·단장 동일 권한 + 관리자 예외)
   const { data: officerRow } = await adminClient
     .from('officer_applications')
     .select('id')
@@ -228,32 +228,75 @@ Deno.serve(async (req: Request) => {
     .limit(1)
     .maybeSingle();
 
+  let isAdmin = false;
   if (!officerRow) {
+    const anonKey = Deno.env.get('SUPABASE_ANON_KEY') || serviceKey;
+    const userClient = createClient(supabaseUrl, anonKey, {
+      auth: { persistSession: false, autoRefreshToken: false },
+      global: { headers: { Authorization: `Bearer ${jwt}` } }
+    });
+    const { data: adminCheck } = await userClient.rpc('is_wonju_admin');
+    isAdmin = adminCheck === true;
+  }
+
+  if (!officerRow && !isAdmin) {
     return jsonResponse({ ok: false, error: 'FORBIDDEN' }, 403, origin);
   }
 
-  // 4) 팀당 60초 재발송 쿨다운 (실수 연타 방지)
-  const { data: recentSent } = await adminClient
-    .from('team_lineups')
-    .select('sent_at')
-    .eq('team_id', lineup.team_id)
-    .eq('status', 'sent')
-    .not('sent_at', 'is', null)
-    .order('sent_at', { ascending: false })
-    .limit(1)
-    .maybeSingle();
-
-  if (recentSent?.sent_at) {
-    const elapsed = Date.now() - Date.parse(recentSent.sent_at);
-    if (Number.isFinite(elapsed) && elapsed >= 0 && elapsed < COOLDOWN_MS) {
-      const waitSec = Math.ceil((COOLDOWN_MS - elapsed) / 1000);
+  // 4) 팀당 60초 재발송 쿨다운 — 발송 전에 원자적으로 선점(동시 연타 TOCTOU 차단)
+  const nowIso = new Date().toISOString();
+  const { data: claimData, error: claimErr } = await adminClient.rpc('claim_team_push_cooldown', {
+    p_team_id: lineup.team_id,
+    p_cooldown_seconds: Math.round(COOLDOWN_MS / 1000)
+  });
+  if (!claimErr && claimData && typeof claimData === 'object') {
+    const allowed = (claimData as Record<string, unknown>).allowed === true;
+    if (!allowed) {
+      const waitSec = Number((claimData as Record<string, unknown>).wait_seconds ?? 60);
       return jsonResponse(
-        { ok: false, error: 'COOLDOWN', wait_seconds: waitSec },
+        { ok: false, error: 'COOLDOWN', wait_seconds: Math.max(1, waitSec) },
         429,
         origin
       );
     }
+  } else {
+    // 1-2단계 SQL 미적용 환경 폴백: team_lineups.sent_at 검사 후 발송 전에 즉시 선점
+    const { data: recentSent } = await adminClient
+      .from('team_lineups')
+      .select('sent_at')
+      .eq('team_id', lineup.team_id)
+      .eq('status', 'sent')
+      .not('sent_at', 'is', null)
+      .order('sent_at', { ascending: false })
+      .limit(1)
+      .maybeSingle();
+
+    if (recentSent?.sent_at) {
+      const elapsed = Date.now() - Date.parse(recentSent.sent_at);
+      if (Number.isFinite(elapsed) && elapsed >= 0 && elapsed < COOLDOWN_MS) {
+        const waitSec = Math.ceil((COOLDOWN_MS - elapsed) / 1000);
+        return jsonResponse(
+          { ok: false, error: 'COOLDOWN', wait_seconds: waitSec },
+          429,
+          origin
+        );
+      }
+    }
   }
+
+  // 발송 전에 오더지 상태·sent_at 선점 기록 (동시 요청 레이스 최소화)
+  const isRevised = revisedFlag || lineup.revised === true;
+  await adminClient
+    .from('team_lineups')
+    .update({
+      status: 'sent',
+      revised: isRevised,
+      sent_at: nowIso,
+      sent_by: callerId,
+      updated_by: callerId,
+      updated_at: nowIso
+    })
+    .eq('id', lineup.id);
 
   // 5) 등록 팀원 조회 & 개인화 푸시 발송
   const { data: members, error: membersErr } = await adminClient
@@ -269,7 +312,6 @@ Deno.serve(async (req: Request) => {
 
   const memberList = Array.isArray(members) ? members : [];
   const slots: LineupSlot[] = Array.isArray(lineup.slots) ? lineup.slots : [];
-  const isRevised = revisedFlag || lineup.revised === true;
   const title = `${isRevised ? '[수정] ' : ''}⚾ ${lineup.team_name} 선발 오더지`;
   const whenLine = [
     formatDateShort(lineup.game_date),
@@ -335,20 +377,7 @@ Deno.serve(async (req: Request) => {
       .in('id', expiredMemberIds);
   }
 
-  // 7) 오더지 발송 상태 기록
-  const nowIso = new Date().toISOString();
-  await adminClient
-    .from('team_lineups')
-    .update({
-      status: 'sent',
-      revised: isRevised,
-      sent_at: nowIso,
-      sent_by: callerId,
-      updated_by: callerId,
-      updated_at: nowIso
-    })
-    .eq('id', lineup.id);
-
+  // 7) 오더지 발송 상태는 발송 전 단계에서 이미 선점 기록됨
   return jsonResponse(
     {
       ok: true,

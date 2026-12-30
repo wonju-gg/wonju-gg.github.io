@@ -20,6 +20,7 @@ import {
   type OfficerApplication
 } from './features/wonju/officerAuth';
 import {
+  clearPendingJoinToken,
   parseLineupParam,
   peekPendingJoinToken,
   type TeamLineupRecord
@@ -128,6 +129,7 @@ export default function App() {
     }
   });
   const closeJoinModal = useCallback(() => {
+    clearPendingJoinToken();
     setJoinCode(null);
     writeQueryParam('join', null);
   }, []);
@@ -166,6 +168,7 @@ export default function App() {
           typeof window !== 'undefined' ? parseJoinCode(window.location.search) : null;
         const pendingJoin = urlJoin || peekPendingJoinToken();
         if (pendingJoin) {
+          clearPendingJoinToken();
           setJoinCode(pendingJoin);
           return;
         }

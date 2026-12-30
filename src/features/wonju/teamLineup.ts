@@ -649,7 +649,7 @@ export async function updateMyMemberPush(
   }
 }
 
-/** 내 등록 팀원 목록 조회 */
+/** 내 등록 팀원 목록 조회 (보안 RPC 우선 — push_subscription 원문 미노출, 미배포 환경 404 폴백) */
 export async function fetchMyTeamMemberships(
   session: KakaoSession,
   options: TeamLineupApiOptions = {}
@@ -657,11 +657,24 @@ export async function fetchMyTeamMemberships(
   const base = resolveBaseUrl(options.baseUrl);
   const anon = resolveAnonKey(options.anonKey);
   if (!base || !anon || !session.userId) return [];
+  const fetchImpl = resolveFetch(options.fetchImpl);
   try {
+    const rpcRes = await fetchImpl(`${base}/rest/v1/rpc/list_my_team_memberships`, {
+      method: 'POST',
+      headers: authHeaders(anon, session.accessToken),
+      body: '{}'
+    });
+    if (rpcRes.ok) {
+      const data = await rpcRes.json().catch(() => null);
+      if (Array.isArray(data)) {
+        return data.map(normalizeMemberRow).filter((x): x is TeamMemberRecord => Boolean(x));
+      }
+    }
+    if (rpcRes.status !== 404) return [];
     const url = `${base}/rest/v1/team_members?select=id,team_id,team_name,user_id,player_id,player_name,back_number,push_subscription,joined_at&user_id=eq.${encodeURIComponent(
       session.userId
     )}&order=joined_at.desc`;
-    const res = await resolveFetch(options.fetchImpl)(url, {
+    const res = await fetchImpl(url, {
       method: 'GET',
       headers: authHeaders(anon, session.accessToken)
     });
@@ -674,7 +687,7 @@ export async function fetchMyTeamMemberships(
   }
 }
 
-/** 운영진용 — 우리 팀 등록 팀원 전체 조회 */
+/** 운영진용 — 우리 팀 등록 팀원 전체 조회 (보안 RPC 우선 — push_subscription 원문 미노출, 미배포 404 폴백) */
 export async function fetchTeamMembers(
   session: KakaoSession,
   teamId: string,
@@ -683,11 +696,24 @@ export async function fetchTeamMembers(
   const base = resolveBaseUrl(options.baseUrl);
   const anon = resolveAnonKey(options.anonKey);
   if (!base || !anon || !teamId) return [];
+  const fetchImpl = resolveFetch(options.fetchImpl);
   try {
+    const rpcRes = await fetchImpl(`${base}/rest/v1/rpc/list_team_members`, {
+      method: 'POST',
+      headers: authHeaders(anon, session.accessToken),
+      body: JSON.stringify({ p_team_id: teamId })
+    });
+    if (rpcRes.ok) {
+      const data = await rpcRes.json().catch(() => null);
+      if (Array.isArray(data)) {
+        return data.map(normalizeMemberRow).filter((x): x is TeamMemberRecord => Boolean(x));
+      }
+    }
+    if (rpcRes.status !== 404) return [];
     const url = `${base}/rest/v1/team_members?select=id,team_id,team_name,user_id,player_id,player_name,back_number,push_subscription,joined_at&team_id=eq.${encodeURIComponent(
       teamId
     )}&order=joined_at.asc`;
-    const res = await resolveFetch(options.fetchImpl)(url, {
+    const res = await fetchImpl(url, {
       method: 'GET',
       headers: authHeaders(anon, session.accessToken)
     });

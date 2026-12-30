@@ -81,8 +81,8 @@ begin
     return false;
   end if;
 
-  v_host := lower(regexp_replace(v_endpoint, '^https://([^/?#]+).*$', '\1'));
-  if not (
+  v_host := regexp_replace(lower(v_endpoint), '^https://([^/?#]+).*$', '\1');
+  if v_host like '.%' or not (
     v_host in (
       'fcm.googleapis.com',
       'android.googleapis.com',
@@ -775,6 +775,209 @@ revoke all on function public.resign_officer_role(uuid) from public;
 grant execute on function public.resign_officer_role(uuid) to authenticated, service_role;
 revoke all on function public.update_my_officer_push(uuid, jsonb) from public;
 grant execute on function public.update_my_officer_push(uuid, jsonb) to authenticated, service_role;
+```
+
+---
+
+## 1-2단계 — 보안 강화 패치 SQL (권장 · 10초)
+
+팀원 Web Push 암호화 키(`push_subscription`) 브라우저 노출 차단, 대문자 `HTTPS://` SSRF 정규식 보강, 60초 쿨다운 레이스 차단, 신입 이름 중복 차단을 한 번에 적용합니다.
+
+```sql
+-- 1) SSRF 호스트 화이트리스트 대문자 HTTPS:// 우회 차단
+create or replace function public.is_valid_push_subscription(p_sub jsonb)
+returns boolean
+language plpgsql
+immutable
+set search_path = public, pg_temp
+as $$
+declare
+  v_endpoint text;
+  v_p256dh text;
+  v_auth text;
+  v_host text;
+begin
+  if p_sub is null or jsonb_typeof(p_sub) <> 'object' then
+    return false;
+  end if;
+  v_endpoint := btrim(coalesce(p_sub ->> 'endpoint', ''));
+  v_p256dh := btrim(coalesce(p_sub #>> '{keys,p256dh}', ''));
+  v_auth := btrim(coalesce(p_sub #>> '{keys,auth}', ''));
+  if length(v_endpoint) < 20 or length(v_endpoint) > 1000 or v_endpoint ~ '\s' then
+    return false;
+  end if;
+  if v_endpoint !~* '^https://[^/?#@:\s]+(/|$)' then
+    return false;
+  end if;
+  v_host := regexp_replace(lower(v_endpoint), '^https://([^/?#]+).*$', '\1');
+  if v_host like '.%' or not (
+    v_host in (
+      'fcm.googleapis.com',
+      'android.googleapis.com',
+      'updates.push.services.mozilla.com',
+      'push.services.mozilla.com'
+    )
+    or v_host like '%.push.apple.com'
+    or v_host like '%.notify.windows.com'
+    or v_host like '%.push.services.mozilla.com'
+    or v_host like '%.push.samsungosp.com'
+  ) then
+    return false;
+  end if;
+  if length(v_p256dh) < 10 or length(v_p256dh) > 300 then return false; end if;
+  if length(v_auth) < 10 or length(v_auth) > 300 then return false; end if;
+  return true;
+end;
+$$;
+
+-- 2) team_members.push_subscription 직접 SELECT 차단 + has_push 전용 RPC 2종
+revoke select (push_subscription) on public.team_members from authenticated;
+
+create or replace function public.list_my_team_memberships()
+returns table (
+  id uuid,
+  team_id text,
+  team_name text,
+  user_id uuid,
+  player_id text,
+  player_name text,
+  back_number text,
+  has_push boolean,
+  joined_at timestamptz
+)
+language plpgsql
+security definer
+set search_path = public, pg_temp
+as $$
+declare
+  v_uid uuid := auth.uid();
+begin
+  if v_uid is null then
+    raise exception 'UNAUTHORIZED';
+  end if;
+  return query
+    select tm.id, tm.team_id, tm.team_name, tm.user_id, tm.player_id,
+           tm.player_name, tm.back_number,
+           (tm.push_subscription is not null) as has_push,
+           tm.joined_at
+      from public.team_members tm
+     where tm.user_id = v_uid
+     order by tm.joined_at desc;
+end;
+$$;
+
+create or replace function public.list_team_members(p_team_id text)
+returns table (
+  id uuid,
+  team_id text,
+  team_name text,
+  user_id uuid,
+  player_id text,
+  player_name text,
+  back_number text,
+  has_push boolean,
+  joined_at timestamptz
+)
+language plpgsql
+security definer
+set search_path = public, pg_temp
+as $$
+declare
+  v_uid uuid := auth.uid();
+  v_team_id text := btrim(coalesce(p_team_id, ''));
+begin
+  if v_uid is null or not (public.is_approved_team_officer(v_team_id) or public.is_wonju_admin()) then
+    raise exception 'FORBIDDEN';
+  end if;
+  return query
+    select tm.id, tm.team_id, tm.team_name, tm.user_id, tm.player_id,
+           tm.player_name, tm.back_number,
+           (tm.push_subscription is not null) as has_push,
+           tm.joined_at
+      from public.team_members tm
+     where tm.team_id = v_team_id
+     order by tm.joined_at asc;
+end;
+$$;
+
+revoke all on function public.list_my_team_memberships() from public;
+grant execute on function public.list_my_team_memberships() to authenticated, service_role;
+revoke all on function public.list_team_members(text) from public;
+grant execute on function public.list_team_members(text) to authenticated, service_role;
+
+-- 3) 60초 쿨다운 원자적 선점 테이블(service_role 전용) + RPC
+create table if not exists public.team_push_cooldowns (
+  team_id text primary key,
+  last_sent_at timestamptz not null default now()
+);
+alter table public.team_push_cooldowns enable row level security;
+drop policy if exists "team_push_cooldowns_service_all" on public.team_push_cooldowns;
+create policy "team_push_cooldowns_service_all" on public.team_push_cooldowns
+  for all to service_role using (true) with check (true);
+
+create or replace function public.claim_team_push_cooldown(
+  p_team_id text,
+  p_cooldown_seconds int default 60
+)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public, pg_temp
+as $$
+declare
+  v_team_id text := btrim(coalesce(p_team_id, ''));
+  v_sec int := greatest(1, least(coalesce(p_cooldown_seconds, 60), 600));
+  v_prev timestamptz;
+  v_wait int;
+begin
+  if v_team_id = '' then
+    return jsonb_build_object('allowed', false, 'wait_seconds', v_sec);
+  end if;
+
+  insert into public.team_push_cooldowns (team_id, last_sent_at)
+  values (v_team_id, now())
+  on conflict (team_id) do update
+    set last_sent_at = now()
+   where public.team_push_cooldowns.last_sent_at <= now() - make_interval(secs => v_sec)
+  returning last_sent_at into v_prev;
+
+  if found then
+    return jsonb_build_object('allowed', true, 'wait_seconds', 0);
+  end if;
+
+  select last_sent_at into v_prev
+    from public.team_push_cooldowns
+   where team_id = v_team_id;
+  v_wait := greatest(1, ceil(extract(epoch from ((v_prev + make_interval(secs => v_sec)) - now())))::int);
+  return jsonb_build_object('allowed', false, 'wait_seconds', v_wait);
+end;
+$$;
+
+revoke all on function public.claim_team_push_cooldown(text, int) from public;
+grant execute on function public.claim_team_push_cooldown(text, int) to service_role;
+
+-- 4) 운영진 직접 UPDATE로 sent_at 초기화 / sent→draft 회귀 방지 트리거
+create or replace function public.guard_team_lineup_sent_fields()
+returns trigger
+language plpgsql
+set search_path = public, pg_temp
+as $$
+begin
+  if current_user <> 'service_role' and not public.is_wonju_admin() then
+    if old.status = 'sent' and new.status <> 'sent' then
+      new.status := 'sent';
+    end if;
+    new.sent_at := old.sent_at;
+    new.sent_by := old.sent_by;
+  end if;
+  return new;
+end;
+$$;
+
+drop trigger if exists trg_guard_team_lineup_sent_fields on public.team_lineups;
+create trigger trg_guard_team_lineup_sent_fields
+  before update on public.team_lineups
+  for each row execute function public.guard_team_lineup_sent_fields();
 ```
 
 ---

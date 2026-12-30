@@ -21,8 +21,10 @@ if str(SCRIPTS) not in sys.path:
 import crawl_team_officers as cto  # noqa: E402
 
 
-def _player_li(role: str | None, name_line: str, dt_line: str) -> str:
-    staff = f'<strong class="staff"><span>{role}</span></strong>' if role else ""
+def _player_li(role: str | list[str] | None, name_line: str, dt_line: str) -> str:
+    roles = [role] if isinstance(role, str) else list(role or [])
+    # 실제 게임원 HTML 처럼 한 카드에 직책 배지가 여러 개 붙을 수 있다(코치+감독, 단장+감독 등).
+    staff = "\n\t\t\t\t".join(f'<strong class="staff"><span>{r}</span></strong>' for r in roles)
     return f"""
         <li>
             <div class="player on">
@@ -123,6 +125,93 @@ class ParseTests(unittest.TestCase):
         )
         parsed = cto.parse_club_officers(html)
         self.assertEqual(parsed["staff"], [{"role": "감독", "name": "홍길동", "back_number": "12"}])
+
+    def test_parse_card_with_two_staff_badges_keeps_both_roles_on_same_player(self):
+        """회귀(2026-12-30): 한 카드에 코치+감독 배지가 같이 있으면 감독이 누락되던 버그."""
+        html = (
+            "<html><head><title>원주크레인스</title></head><body><ul class=\"player_list\">"
+            + _player_li(None, "박상면(0)", "0.박상면")
+            + _player_li(["코치", "감독"], "박종윤(1)", "1.박종윤")
+            + _player_li("단장", "임영민(2)", "2.임영민")
+            + "</ul></body></html>"
+        )
+        parsed = cto.parse_club_officers(html)
+        self.assertEqual(
+            [(o["role"], o["name"], o.get("back_number")) for o in parsed["staff"]],
+            [("코치", "박종윤", "1"), ("감독", "박종윤", "1"), ("단장", "임영민", "2")],
+        )
+        self.assertEqual(
+            [(o["role"], o["name"], o.get("back_number")) for o in cto.filter_display_roles(parsed["staff"])],
+            [("감독", "박종윤", "1"), ("단장", "임영민", "2")],
+        )
+
+    def test_parse_card_with_director_and_president_badges_both_map_to_that_player(self):
+        """회귀(2026-12-30): `단장`+`감독` 배지가 한 카드에 있을 때 첫 배지만 읽어 역할이 밀리던 버그."""
+        html = (
+            "<html><head><title>스트라이크</title></head><body><ul class=\"player_list\">"
+            + _player_li("총무", "박진우(36)", "36.박진우")
+            + _player_li(["단장", "감독"], "방민호(21)", "21.방민호")
+            + _player_li("코치", "신종우(18)", "18.신종우")
+            + _player_li(None, "송루겸(11)", "11.송루겸")
+            + "</ul></body></html>"
+        )
+        parsed = cto.parse_club_officers(html)
+        self.assertEqual(
+            [(o["role"], o["name"], o.get("back_number")) for o in parsed["staff"]],
+            [
+                ("총무", "박진우", "36"),
+                ("단장", "방민호", "21"),
+                ("감독", "방민호", "21"),
+                ("코치", "신종우", "18"),
+            ],
+        )
+        # 노출 직책은 감독 → 단장 순으로 같은 선수(방민호)에 붙고, 다른 선수에게 밀리지 않는다.
+        self.assertEqual(
+            [(o["role"], o["name"], o.get("back_number")) for o in cto.filter_display_roles(parsed["staff"])],
+            [("감독", "방민호", "21"), ("단장", "방민호", "21")],
+        )
+
+    def test_parse_staff_badge_after_history_still_matches_same_li_only(self):
+        """직책 배지가 이름(dl.history) 뒤에 있어도 같은 <li> 안이면 매칭되고, 다른 카드로 넘어가지 않는다."""
+        html = (
+            "<html><head><title>테스트팀</title></head><body><ul class=\"player_list\">"
+            "<li><a href=\"/member/login\">로그인</a></li>"
+            '<li><div class="player on"><dl class="history"><dt>플레이어</dt><dd>'
+            '<span class="rank">-위</span> 구본웅(0)</dd><dd><span class="score">0.00</span></dd></dl>'
+            '<strong class="staff"><span>감독</span></strong></div>'
+            '<dl class="info"><dt>0.구본웅</dt><dd>미지정</dd></dl></li>'
+            '<li><div class="player on"><dl class="history"><dt>플레이어</dt><dd>'
+            '<span class="rank">-위</span> 박건우(27)</dd></dl>'
+            '<strong class="staff"><span>마스터</span></strong></div>'
+            '<dl class="info"><dt>27.박건우</dt><dd>내야수</dd></dl></li>'
+            "</ul></body></html>"
+        )
+        parsed = cto.parse_club_officers(html)
+        self.assertEqual(
+            [(o["role"], o["name"], o.get("back_number")) for o in parsed["staff"]],
+            [("감독", "구본웅", "0"), ("마스터", "박건우", "27")],
+        )
+        self.assertEqual(
+            [(o["role"], o["name"], o.get("back_number")) for o in cto.filter_display_roles(parsed["staff"])],
+            [("감독", "구본웅", "0")],
+        )
+
+    def test_parse_ignores_non_player_li_between_cards(self):
+        """내비게이션 <li>가 사이에 끼어도 선수 카드(<div class=player>)만 읽는다."""
+        html = (
+            "<html><head><title>강원 풀베이스</title></head><body><ul class=\"nav\">"
+            '<li class="on"><a href="?club_idx=7990">전체</a></li>'
+            "</ul><ul class=\"player_list\">"
+            + _player_li(["코치", "감독"], "김성호(55)", "55.김성호")
+            + '</ul><ul class="nav"><li><span>한국 프로야구 페넌트레이스</span></li></ul>'
+            + "</body></html>"
+        )
+        parsed = cto.parse_club_officers(html)
+        self.assertEqual(
+            [(o["role"], o["name"], o.get("back_number")) for o in cto.filter_display_roles(parsed["staff"])],
+            [("감독", "김성호", "55")],
+        )
+        self.assertEqual(parsed["team_name"], "강원 풀베이스")
 
     def test_filter_display_roles_only_director_and_president_sorted(self):
         raw = cto.parse_club_officers(WOLVES_HTML)["staff"]

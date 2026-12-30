@@ -198,8 +198,16 @@ def _parse_name_and_number(history_raw: str, info_dt_raw: str) -> tuple[str, str
     return dt, ""
 
 
-_PLAYER_ITEM_RE = re.compile(r'<li[^>]*>\s*<div class="player[^"]*">(.*?)</li>', re.S)
-_STAFF_RE = re.compile(r'<strong class="staff"[^>]*>(.*?)</strong>', re.S)
+#: 선수 카드 한 장 = `<li>...</li>` 1블록. 정규식이 카드 경계를 넘어 다른 선수의 이름을 물지 않도록
+#: `<li>` 안에서만 임원 태그와 이름을 찾는다. 선수 카드가 아닌 내비게이션 `<li>` 는 아래에서 거른다.
+_LI_BLOCK_RE = re.compile(r"<li\b[^>]*>(.*?)</li>", re.S | re.I)
+#: 선수 카드 판별 — `<div class="player ...">` 를 가진 `<li>` 만 선수 카드다.
+_PLAYER_DIV_RE = re.compile(r'<div\b[^>]*\bclass\s*=\s*"[^"]*\bplayer\b[^"]*"', re.I)
+#: 임원 직책 배지. 한 선수 카드 안에 직책이 **여러 개** 붙을 수 있다(예: 코치+감독, 단장+감독).
+#: 기존처럼 첫 번째 `<strong class="staff">` 만 읽으면 뒤의 `감독` 이 통째로 누락된다(2026-12-30 버그).
+_STAFF_RE = re.compile(
+    r'<strong\b[^>]*\bclass\s*=\s*"[^"]*\bstaff\b[^"]*"[^>]*>(.*?)</strong>', re.S | re.I
+)
 _HISTORY_RE = re.compile(r'<dl class="history"[^>]*>(.*?)</dl>', re.S)
 _INFO_DT_RE = re.compile(r'<dl class="info"[^>]*>.*?<dt[^>]*>(.*?)</dt>', re.S)
 _TITLE_RE = re.compile(r"<title[^>]*>(.*?)</title>", re.S | re.I)
@@ -208,34 +216,41 @@ _TITLE_RE = re.compile(r"<title[^>]*>(.*?)</title>", re.S | re.I)
 def parse_club_officers(page: str) -> dict[str, Any]:
     """구단 선수단 HTML → {team_name, staff:[{role,name,back_number?}]}.
 
-    `<strong class="staff">` 가 붙은 선수만 임원으로 추출하고, 직책은 원문 그대로 보존한다.
-    (감독·단장만 남기는 필터는 `filter_display_roles` 에서 따로 한다.)
+    `<li>...</li>` 선수 카드 블록 단위로 파싱한다. 각 카드 안의 `<strong class="staff">` **전부**를
+    읽어, 그 카드 안의 선수 이름·등번호(`dl.history` 첫 dd, 없으면 `dl.info dt`)에 1:1 로 붙인다.
+    한 카드에 직책이 여러 개면(코치+감독, 단장+감독 등) 직책마다 항목을 하나씩 만든다.
+    직책은 원문 그대로 보존한다(감독·단장만 남기는 필터는 `filter_display_roles` 에서 따로 한다).
     """
-    m = _TITLE_RE.search(page or "")
+    page = page or ""
+    m = _TITLE_RE.search(page)
     team_name = _clean_text(_strip_tags(m.group(1)), 60) if m else ""
     staff: list[dict[str, str]] = []
     seen: set[tuple[str, str, str]] = set()
-    for item in _PLAYER_ITEM_RE.finditer(page or ""):
+    for item in _LI_BLOCK_RE.finditer(page):
         block = item.group(1)
-        staff_m = _STAFF_RE.search(block)
-        if not staff_m:
-            continue
-        role = _clean_text(_strip_tags(staff_m.group(1)), MAX_ROLE_LEN)
-        if not role:
+        if not _PLAYER_DIV_RE.search(block):
+            continue  # 내비게이션·탭 등 선수 카드가 아닌 <li>
+        roles: list[str] = []
+        for raw_role in _STAFF_RE.findall(block):
+            role = _clean_text(_strip_tags(raw_role), MAX_ROLE_LEN)
+            if role and role not in roles:
+                roles.append(role)
+        if not roles:
             continue
         hist_m = _HISTORY_RE.search(block)
         info_m = _INFO_DT_RE.search(block)
         name, num = _parse_name_and_number(
             hist_m.group(1) if hist_m else "", info_m.group(1) if info_m else ""
         )
-        officer = _whitelist_staff({"role": role, "name": name, "back_number": num})
-        if not officer:
-            continue
-        key = (officer["role"], officer["name"], officer.get("back_number", ""))
-        if key in seen:
-            continue
-        seen.add(key)
-        staff.append(officer)
+        for role in roles:
+            officer = _whitelist_staff({"role": role, "name": name, "back_number": num})
+            if not officer:
+                continue
+            key = (officer["role"], officer["name"], officer.get("back_number", ""))
+            if key in seen:
+                continue
+            seen.add(key)
+            staff.append(officer)
     return {"team_name": team_name, "staff": staff}
 
 

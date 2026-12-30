@@ -1,5 +1,5 @@
 {
-  "updated_at": "2026-12-30T17:39:51+09:00",
+  "updated_at": "2026-12-30T18:28:51+09:00",
   "season": 2026,
   "teams": {
     "466": {
@@ -128,7 +128,13 @@
     "7990": {
       "team_name": "강원 풀베이스",
       "source": "gameone_locker_room",
-      "staff": []
+      "staff": [
+        {
+          "role": "감독",
+          "name": "김성호",
+          "back_number": "55"
+        }
+      ]
     },
     "8091": {
       "team_name": "ROTC 다이아몬즈",
@@ -188,6 +194,11 @@
       "team_name": "스트라이크",
       "source": "gameone_locker_room",
       "staff": [
+        {
+          "role": "감독",
+          "name": "방민호",
+          "back_number": "21"
+        },
         {
           "role": "단장",
           "name": "방민호",
@@ -361,6 +372,11 @@
       "source": "gameone_locker_room",
       "staff": [
         {
+          "role": "감독",
+          "name": "박종윤",
+          "back_number": "1"
+        },
+        {
           "role": "단장",
           "name": "임영민",
           "back_number": "2"
@@ -370,7 +386,13 @@
     "42204": {
       "team_name": "SexyGuys",
       "source": "gameone_locker_room",
-      "staff": []
+      "staff": [
+        {
+          "role": "감독",
+          "name": "구본웅",
+          "back_number": "0"
+        }
+      ]
     },
     "42267": {
       "team_name": "파파특공대",

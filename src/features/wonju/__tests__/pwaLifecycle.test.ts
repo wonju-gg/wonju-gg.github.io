@@ -170,9 +170,9 @@ describe('PWA 매니페스트 · safe-top · 앱 시작 SW 등록 계약 가드'
     expect(readFileSync('src/features/wonju/components/Chrome.tsx', 'utf8')).toContain('safe-top');
   });
 
-  it('main.tsx — 앱 시작 시 registerAppServiceWorker + installResumeFreshCheck 연결', () => {
+  it('main.tsx — 앱 시작 시 registerAppServiceWorker 연결 · installResumeFreshCheck(자동 새로고침) 비활성', () => {
     const main = readFileSync('src/main.tsx', 'utf8');
     expect(main).toContain('registerAppServiceWorker()');
-    expect(main).toContain('installResumeFreshCheck()');
+    expect(main).not.toContain('installResumeFreshCheck');
   });
 });

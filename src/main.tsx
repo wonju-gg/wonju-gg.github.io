@@ -3,14 +3,14 @@ import { createRoot } from 'react-dom/client';
 import App from './wonju';
 import ErrorBoundary from './features/wonju/components/ErrorBoundary';
 import { installClientErrorTracking } from './features/wonju/analytics';
-import { installResumeFreshCheck, registerAppServiceWorker } from './features/wonju/pwaLifecycle';
+import { registerAppServiceWorker } from './features/wonju/pwaLifecycle';
 import './style.css';
 
 // 조용한 클라이언트 에러 수집(최소 수집 · 세션당 3건 · Supabase 미설정/로컬 개발은 무시)
 installClientErrorTracking();
-// PWA 초경량 SW 자동 등록(삼성 인터넷·안드로이드 WebAPK 설치 호환) + 15분+ 복귀 시 최신 데이터·배포 감지
+// PWA 초경량 SW 자동 등록(삼성 인터넷·안드로이드 WebAPK 설치 호환)
 registerAppServiceWorker();
-installResumeFreshCheck();
+// 15분+ 복귀 시 자동 새로고침은 크롬에서 원치 않는 새로고침이 발생해 비활성화
 
 /**
  * 청크(preload) 로드 실패 자동 복구.

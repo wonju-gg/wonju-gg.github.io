@@ -30,8 +30,10 @@ import {
   sortPitcherRoster
 } from '../teamAnalysis';
 import { formatInnings, formatRate } from '../domain';
+import { normalizeEmblemManifest, resolveEmblemSrc } from '../schedule';
 
 const TEAM_VIEW = readFileSync('src/features/wonju/components/TeamView.tsx', 'utf8');
+const TEAM_FILTER_BAR = readFileSync('src/features/wonju/components/TeamFilterBar.tsx', 'utf8');
 
 describe('teamAnalysis — 시즌 성적(승-패-무·승률)', () => {
   it('공식 수비 행이 있으면 승·패·승률을 쓰고 무승부 = 팀 경기 수 − 승 − 패', () => {
@@ -617,5 +619,61 @@ describe('teamAnalysis — TeamView 소스 가드', () => {
     expect(TEAM_VIEW).toContain('<h3 className="text-sm font-extrabold text-white">팀 진단 리포트</h3>');
     const check = readFileSync('scripts/quick_ui_check.mjs', 'utf8');
     expect(check).toContain("document.body.innerText.includes('팀 진단 리포트')");
+  });
+});
+
+describe('teamAnalysis — 팀 로고(TeamEmblem) 선택 바·시즌 요약 헤더 직관화', () => {
+  it('TeamView — 팀 선택 바에 엠블럼 매니페스트를 내려주고 시즌 요약 헤더에 TeamEmblem 36px + 팀명 + 리그 부제', () => {
+    expect(TEAM_VIEW).toContain("import { getEmblemManifest, getTeamLineage } from '../dataClient';");
+    expect(TEAM_VIEW).toContain("import { TeamEmblem } from './ScheduleGameCard';");
+    expect(TEAM_VIEW).toContain('const [emblemManifest, setEmblemManifest] = useState<EmblemManifest | null>(null);');
+    expect(TEAM_VIEW).toContain('getEmblemManifest()');
+    expect(TEAM_VIEW).toContain('emblemManifest={emblemManifest}');
+    expect(TEAM_VIEW).toContain('data-testid="team-summary-header"');
+    expect(TEAM_VIEW).toContain('<TeamEmblem name={summary.team} manifest={emblemManifest} size={36} />');
+    expect(TEAM_VIEW).toContain('data-testid="team-summary-name"');
+    expect(TEAM_VIEW).toContain('font-black text-white leading-tight truncate');
+    expect(TEAM_VIEW).toContain('{summary.team}');
+    expect(TEAM_VIEW).toContain('{divisionKey} · 시즌 요약');
+    // 헤더 안에서 TeamEmblem → 팀명 → 부제 → 전체 비교 버튼 순서
+    const header = TEAM_VIEW.indexOf('data-testid="team-summary-header"');
+    const emblem = TEAM_VIEW.indexOf('<TeamEmblem name={summary.team} manifest={emblemManifest} size={36} />');
+    const sub = TEAM_VIEW.indexOf('{divisionKey} · 시즌 요약');
+    const jump = TEAM_VIEW.indexOf('data-testid="team-power-jump-compare"');
+    expect(header).toBeGreaterThan(0);
+    expect(emblem).toBeGreaterThan(header);
+    expect(sub).toBeGreaterThan(emblem);
+    expect(jump).toBeGreaterThan(sub);
+    // 기존 전체 비교 버튼·1탭 점프 유지
+    expect(TEAM_VIEW).toContain('전체 비교 ↓');
+    expect(TEAM_VIEW).toContain("compareRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })");
+  });
+
+  it('TeamFilterBar — 드롭다운 트리거(24px)·옵션 줄(22px)에 해당 팀 TeamEmblem 표시, 매니페스트 없으면 이니셜 폴백', () => {
+    expect(TEAM_FILTER_BAR).toContain("import { TeamEmblem } from './ScheduleGameCard';");
+    expect(TEAM_FILTER_BAR).toContain('emblemManifest?: EmblemManifest | null;');
+    expect(TEAM_FILTER_BAR).toContain('data-testid="team-select-trigger"');
+    expect(TEAM_FILTER_BAR).toContain('<TeamEmblem name={activeName} manifest={emblemManifest ?? null} size={24} />');
+    expect(TEAM_FILTER_BAR).toContain('data-testid="team-select-option"');
+    expect(TEAM_FILTER_BAR).toContain('<TeamEmblem name={d.team} manifest={emblemManifest ?? null} size={22} />');
+    expect(TEAM_FILTER_BAR).toContain('emblemManifest={emblemManifest} />');
+    // 옵션 줄: 로고 → 팀명 → 체크 → 리그 배지 → 인원
+    const opt = TEAM_FILTER_BAR.indexOf('data-testid="team-select-option"');
+    const em = TEAM_FILTER_BAR.indexOf('<TeamEmblem name={d.team}');
+    const name = TEAM_FILTER_BAR.indexOf('{d.team}</span>', opt);
+    const check = TEAM_FILTER_BAR.indexOf('{selected && <Check', opt);
+    expect(em).toBeGreaterThan(opt);
+    expect(name).toBeGreaterThan(em);
+    expect(check).toBeGreaterThan(name);
+  });
+
+  it('실제 엠블럼 매니페스트(public/emblems/manifest.json)로 원주크레인스·레드베릴(RedBeryl) 로고를 찾는다', () => {
+    const raw = JSON.parse(readFileSync('public/emblems/manifest.json', 'utf8'));
+    const manifest = normalizeEmblemManifest(raw);
+    expect(manifest).not.toBeNull();
+    expect(resolveEmblemSrc(manifest, '원주크레인스')).toMatch(/^\/emblems\/\d+\.webp$/);
+    expect(resolveEmblemSrc(manifest, '레드베릴(RedBeryl)')).toMatch(/^\/emblems\/\d+\.webp$/);
+    expect(resolveEmblemSrc(manifest, '평창쉬리야구단')).toMatch(/^\/emblems\/\d+\.webp$/);
+    expect(resolveEmblemSrc(null, '원주크레인스')).toBeNull();
   });
 });

@@ -1,7 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Check, ChevronDown, Search, Star, X } from 'lucide-react';
 import type { YearLeagueAvailability } from '../team';
+import type { EmblemManifest } from '../schedule';
 import { CustomSelectSheet } from './CustomSelectSheet';
+import { TeamEmblem } from './ScheduleGameCard';
 
 type LeagueFilter = '전체 리그' | '북원리그' | '영서리그';
 
@@ -23,11 +25,13 @@ function leagueBadge(league: string): string {
 function TeamCombobox({
   directory,
   value,
-  onSelect
+  onSelect,
+  emblemManifest
 }: {
   directory: TeamDirectoryItem[];
   value: string;
   onSelect: (team: string) => void;
+  emblemManifest?: EmblemManifest | null;
 }) {
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState('');
@@ -35,6 +39,7 @@ function TeamCombobox({
   const inputRef = useRef<HTMLInputElement | null>(null);
 
   const active = directory.find((d) => d.team === value) || null;
+  const activeName = active ? active.team : directory[0]?.team || '';
 
   useEffect(() => {
     if (!open) return;
@@ -84,10 +89,16 @@ function TeamCombobox({
         aria-expanded={open}
         aria-haspopup="listbox"
         aria-label="팀 선택"
+        data-testid="team-select-trigger"
         onClick={() => setOpen((o) => !o)}
-        className="w-full h-11 sm:h-10 inline-flex items-center justify-between gap-2 rounded-xl bg-card-2/70 border border-line pl-3 pr-2.5 text-sm font-semibold text-white outline-none focus:ring-2 focus:ring-gold/25 focus:border-gold/60 hover:border-white/20"
+        className="w-full h-11 sm:h-10 inline-flex items-center justify-between gap-1.5 rounded-xl bg-card-2/70 border border-line pl-2 pr-2 text-sm font-semibold text-white outline-none focus:ring-2 focus:ring-gold/25 focus:border-gold/60 hover:border-white/20"
       >
-        <span className="truncate">{active ? active.team : directory[0]?.team || '팀 선택'}</span>
+        <span className="flex items-center gap-1.5 min-w-0">
+          {activeName && (
+            <TeamEmblem name={activeName} manifest={emblemManifest ?? null} size={24} />
+          )}
+          <span className="truncate">{active ? active.team : directory[0]?.team || '팀 선택'}</span>
+        </span>
         <span className="flex items-center gap-1.5 shrink-0">
           {active && (
             <span
@@ -102,7 +113,7 @@ function TeamCombobox({
       </button>
 
       {open && (
-        <div className="absolute left-0 right-0 sm:right-auto sm:w-[288px] top-[calc(100%+6px)] z-40 rounded-xl border border-line bg-card shadow-2xl shadow-black/50 p-2 space-y-2">
+        <div className="absolute left-0 right-auto w-[calc(100vw-48px)] sm:w-[288px] top-[calc(100%+6px)] z-40 rounded-xl border border-line bg-card shadow-2xl shadow-black/50 p-2 space-y-2">
           <div className="relative">
             <Search className="w-3.5 h-3.5 text-ink-3 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
             <input
@@ -143,19 +154,21 @@ function TeamCombobox({
                     type="button"
                     role="option"
                     aria-selected={selected}
+                    data-testid="team-select-option"
                     onClick={() => {
                       onSelect(d.team);
                       setOpen(false);
                     }}
-                    className={`w-full flex items-center justify-between gap-2 px-2.5 py-2 rounded-lg text-left text-xs transition-colors ${
+                    className={`w-full flex items-center justify-between gap-2 px-2 py-2 rounded-lg text-left text-xs transition-colors ${
                       selected ? 'bg-brand/20 text-white' : 'text-ink-2 hover:bg-white/[0.06] hover:text-white'
                     }`}
                   >
                     <span className="flex items-center gap-1.5 min-w-0">
-                      {selected && <Check className="w-3.5 h-3.5 text-brand-soft shrink-0" />}
+                      <TeamEmblem name={d.team} manifest={emblemManifest ?? null} size={22} />
                       <span className={`truncate font-bold ${selected ? 'text-white' : 'text-slate-200'}`}>{d.team}</span>
                     </span>
                     <span className="flex items-center gap-1.5 shrink-0">
+                      {selected && <Check className="w-3.5 h-3.5 text-brand-soft shrink-0" />}
                       {badge && (
                         <span
                           className={`px-1.5 py-0.5 rounded text-[10px] font-bold ${
@@ -196,7 +209,8 @@ export function TeamFilterBar({
   activeTeam,
   onSelectTeam,
   pinnedTeam,
-  onTogglePinTeam
+  onTogglePinTeam,
+  emblemManifest
 }: {
   years: string[];
   activeYear: string;
@@ -209,6 +223,7 @@ export function TeamFilterBar({
   onSelectTeam: (team: string) => void;
   pinnedTeam?: string | null;
   onTogglePinTeam?: (team: string) => void;
+  emblemManifest?: EmblemManifest | null;
 }) {
   const missingLeagues = [
     !yearLeagues.north ? '북원리그' : null,
@@ -273,7 +288,7 @@ export function TeamFilterBar({
         {/* 모바일 2줄: 팀 검색 드롭다운 + 내 팀 고정 */}
         <div className="flex items-center gap-2 w-full sm:contents">
           <div className="flex-1 min-w-0 sm:flex-none sm:w-[230px]">
-            <TeamCombobox directory={directory} value={activeTeam} onSelect={onSelectTeam} />
+            <TeamCombobox directory={directory} value={activeTeam} onSelect={onSelectTeam} emblemManifest={emblemManifest} />
           </div>
           {onTogglePinTeam && activeTeam && (
             <button

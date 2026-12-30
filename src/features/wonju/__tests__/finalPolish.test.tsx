@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { TeamEmblem } from '../components/ScheduleGameCard';
+import { normalizeEmblemManifest } from '../schedule';
 import { RecordsMilestonesCard } from '../components/records/RecordsMilestonesCard';
 
 const read = (rel: string) => readFileSync(rel, 'utf8');
@@ -112,6 +113,22 @@ describe('2026-12-29 비시즌 최종 마감 — 낮 하늘 가독성 · 프리�
       expect(src).toContain('onError={() => setFailed(true)}');
       expect(src).toContain('data-emblem-fallback="shield-svg"');
       expect(src).toContain('strokeLinejoin="round"');
+    });
+
+    it('TeamEmblem — 매니페스트에 팀명이 있으면 공식 로고 <img>(팀명 alt) 를 그린다', () => {
+      const manifest = normalizeEmblemManifest(
+        JSON.parse(read('public/emblems/manifest.json'))
+      );
+      const html = renderToStaticMarkup(<TeamEmblem name="원주크레인스" manifest={manifest} size={36} />);
+      expect(html).toContain('data-testid="schedule-team-emblem"');
+      expect(html).toContain('alt="원주크레인스 로고"');
+      expect(html).toMatch(/src="\/emblems\/\d+\.webp"/);
+      expect(html).toContain('width="32"');
+      expect(html).toContain('width:36px;height:36px');
+      expect(html).not.toContain('schedule-team-initials');
+      // 매니페스트에 없는 팀은 이니셜 배지로 폴백
+      const fallback = renderToStaticMarkup(<TeamEmblem name="없는팀이름" manifest={manifest} size={24} />);
+      expect(fallback).toContain('data-testid="schedule-team-initials"');
     });
   });
 

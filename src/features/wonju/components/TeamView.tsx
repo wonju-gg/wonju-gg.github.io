@@ -32,12 +32,14 @@ import {
   type PitcherSortMode
 } from '../teamAnalysis';
 import { TeamFilterBar } from './TeamFilterBar';
+import { TeamEmblem } from './ScheduleGameCard';
 import { loadGameMlInsights, loadTeamRankingsOfficial, type GameMlInsightsData } from '../math/mathData';
-import { getTeamLineage } from '../dataClient';
+import { getEmblemManifest, getTeamLineage } from '../dataClient';
 import { sameTeam, useMyTeams } from '../myTeams';
 import { useOfficerState, type OfficerApplication } from '../officerAuth';
 import { getLatestSeason } from '../season';
 import { trackTeamView } from '../analytics';
+import type { EmblemManifest } from '../schedule';
 import { PageHero, Pill } from './Chrome';
 import { TeamSkeleton } from './Skeleton';
 import { DivisionChip, HelpTip, MethodologyDetails, TierBadge, rowActivateProps } from './Shared';
@@ -118,6 +120,8 @@ export default function TeamView({
   const [gameMl, setGameMl] = useState<GameMlInsightsData | null>(null);
   const [lineage, setLineage] = useState<any | null>(null);
   const [officialRanks, setOfficialRanks] = useState<any | null>(null);
+  // 팀 로고(게임원 엠블럼) — 팀 선택 드롭다운·시즌 요약 헤더에 사용. 실패 시 TeamEmblem 이 이니셜 배지로 폴백.
+  const [emblemManifest, setEmblemManifest] = useState<EmblemManifest | null>(null);
   // 연도 목록은 인덱스(availableYears)로 완전하게 보여 주고, 실제 시즌 데이터는 선택 연도만 받는다.
   const years = useMemo(() => {
     const fromData = getTeamYears(batters, pitchers);
@@ -174,6 +178,18 @@ export default function TeamView({
     getTeamLineage().then((d) => {
       if (d) setLineage(d);
     });
+  }, []);
+
+  useEffect(() => {
+    let alive = true;
+    getEmblemManifest()
+      .then((m) => {
+        if (alive) setEmblemManifest(m);
+      })
+      .catch(() => undefined);
+    return () => {
+      alive = false;
+    };
   }, []);
 
   const divOfLeague = leagueFilter === '영서리그' ? '영서' : leagueFilter === '북원리그' ? '북원' : null;
@@ -620,6 +636,7 @@ export default function TeamView({
           onSelectTeam={onSelectTeam}
           pinnedTeam={pinnedTeam}
           onTogglePinTeam={onTogglePinTeam}
+          emblemManifest={emblemManifest}
         />
 
         {summary && (
@@ -630,9 +647,23 @@ export default function TeamView({
               data-testid="team-season-strip"
               className="bg-card border border-line rounded-2xl p-3 sm:p-4 space-y-2.5 scroll-mt-4 sm:scroll-mt-14"
             >
-              {/* 전체 비교 점프 — 32팀 비교표는 로스터 아래(탭 맨 하단)로 이동 */}
-              <div className="flex items-center justify-between gap-2">
-                <span className="text-[11px] font-bold text-ink-3 whitespace-nowrap">시즌 요약</span>
+              {/* 시즌 요약 헤더 — 선택 팀 로고 + 팀명 + 리그 부제 / 오른쪽 전체 비교 점프(32팀 비교표는 로스터 아래·탭 맨 하단) */}
+              <div className="flex items-center justify-between gap-2" data-testid="team-summary-header">
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <TeamEmblem name={summary.team} manifest={emblemManifest} size={36} />
+                  <div className="min-w-0">
+                    <h2
+                      data-testid="team-summary-name"
+                      className="text-[15px] sm:text-base font-black text-white leading-tight truncate"
+                      title={summary.team}
+                    >
+                      {summary.team}
+                    </h2>
+                    <p data-testid="team-summary-sub" className="text-[11px] font-bold text-ink-3 leading-tight truncate">
+                      {divisionKey} · 시즌 요약
+                    </p>
+                  </div>
+                </div>
                 <button
                   type="button"
                   data-testid="team-power-jump-compare"
@@ -640,7 +671,7 @@ export default function TeamView({
                   onClick={() =>
                     compareRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })
                   }
-                  className="inline-flex min-h-[36px] items-center gap-1 rounded-lg border border-line/70 bg-card-2 px-2.5 text-[11px] font-bold text-brand-soft whitespace-nowrap touch-manipulation transition-colors hover:bg-white/[0.06] hover:text-white active:scale-[0.98] motion-reduce:active:scale-100"
+                  className="shrink-0 inline-flex min-h-[36px] items-center gap-1 rounded-lg border border-line/70 bg-card-2 px-2.5 text-[11px] font-bold text-brand-soft whitespace-nowrap touch-manipulation transition-colors hover:bg-white/[0.06] hover:text-white active:scale-[0.98] motion-reduce:active:scale-100"
                 >
                   전체 비교 ↓
                 </button>

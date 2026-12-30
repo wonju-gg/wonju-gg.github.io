@@ -1052,6 +1052,7 @@ function LeaderboardView({
                           onChange={setPeriod}
                           ariaLabel="연도별 시즌 선택"
                           sheetTitle="시즌 선택"
+                          align="center"
                           options={seasonOptions.map((s) => ({
                             value: s,
                             label: s === 'ALL' ? '시즌별' : `${s}`

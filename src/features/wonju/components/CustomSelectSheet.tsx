@@ -25,7 +25,7 @@ type CustomSelectSheetProps = {
   className?: string;
   title?: string;
   disabled?: boolean;
-  align?: 'left' | 'right';
+  align?: 'left' | 'right' | 'center';
   /** 아이콘 전용 트리거 (예: 타순 교체 버튼) */
   iconOnly?: boolean;
   triggerContent?: ReactNode;
@@ -203,10 +203,15 @@ export function CustomSelectSheet({
     }
   };
 
-  const triggerAlign = align === 'right' ? 'justify-end' : 'justify-between text-left';
+  const triggerAlign =
+    align === 'right'
+      ? 'justify-end gap-1.5'
+      : align === 'center'
+        ? 'justify-center text-center gap-1'
+        : 'justify-between text-left gap-1.5';
   const triggerBase = iconOnly
     ? 'touch-manipulation inline-flex items-center justify-center outline-none transition-colors focus-visible:ring-2 focus-visible:ring-gold/60 disabled:opacity-50 disabled:cursor-not-allowed'
-    : `touch-manipulation inline-flex items-center gap-1.5 outline-none transition-colors focus-visible:ring-2 focus-visible:ring-gold/60 disabled:opacity-50 disabled:cursor-not-allowed ${triggerAlign}`;
+    : `touch-manipulation inline-flex items-center outline-none transition-colors focus-visible:ring-2 focus-visible:ring-gold/60 disabled:opacity-50 disabled:cursor-not-allowed ${triggerAlign}`;
 
   return (
     <>

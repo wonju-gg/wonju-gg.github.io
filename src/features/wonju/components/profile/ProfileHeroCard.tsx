@@ -195,7 +195,7 @@ export function ProfileHeroCard({
             </h1>
             <TierChangeBadge change={tierChange} />
           </div>
-          <p className="mt-2 text-[13px] leading-snug text-ink-2">
+          <p className="mt-2 text-[13px] leading-snug text-ink-2 [word-break:keep-all]">
             {divisionLabel}
             {posLine && (
               <>
@@ -205,12 +205,12 @@ export function ProfileHeroCard({
                 </span>
               </>
             )}
-            {boxMeta?.mainSlot && <> · {boxMeta.mainSlot}</>}
+            {boxMeta?.mainSlot && <> · <span className="whitespace-nowrap">{boxMeta.mainSlot}</span></>}
             {tr?.hand && <> · {tr.hand}</>}
             {boxMeta?.isTwoWay && <> · 투타 겸업</>}
           </p>
-          <p className="mt-0.5 text-[13px] leading-snug text-ink-3">
-            활동 {years.length}시즌({years[years.length - 1]}–{years[0]}) · {arch.label}
+          <p className="mt-0.5 text-[13px] leading-snug text-ink-3 [word-break:keep-all]">
+            <span className="whitespace-nowrap">활동 {years.length}시즌({years[years.length - 1]}–{years[0]})</span> · <span className="whitespace-nowrap">{arch.label}</span>
             {boxMeta && boxMeta.mvpCount > 0 && (
               <span title={`경기 MVP ${boxMeta.mvpCount}회`}> · MVP {boxMeta.mvpCount}회</span>
             )}
@@ -254,22 +254,22 @@ export function ProfileHeroCard({
         </p>
         {isBatterHero ? (
           <>
-            <div className="mt-2 grid grid-cols-3 gap-2 tabular-nums">
+            <div className="mt-2 grid grid-cols-[1.35fr_1fr_1fr] gap-2 tabular-nums">
               <div className="min-w-0">
                 <p className="text-xs text-ink-3">OPS</p>
-                <p className="text-4xl font-bold font-mono text-gold-soft leading-none mt-1">
+                <p className="text-[34px] sm:text-4xl font-bold font-mono text-gold-soft leading-none mt-1 whitespace-nowrap">
                   {stats.ops != null ? Number(stats.ops).toFixed(3) : "—"}
                 </p>
               </div>
               <div className="min-w-0">
                 <p className="text-xs text-ink-3">타율</p>
-                <p className="text-2xl font-bold font-mono text-white leading-none mt-2.5">
+                <p className="text-2xl font-bold font-mono text-white leading-none mt-2.5 whitespace-nowrap">
                   {stats.avg != null ? formatRate(Number(stats.avg)) : "—"}
                 </p>
               </div>
               <div className="min-w-0">
                 <p className="text-xs text-ink-3">출루율</p>
-                <p className="text-2xl font-bold font-mono text-white leading-none mt-2.5">
+                <p className="text-2xl font-bold font-mono text-white leading-none mt-2.5 whitespace-nowrap">
                   {stats.obp != null ? formatRate(Number(stats.obp)) : "—"}
                 </p>
               </div>
@@ -289,22 +289,22 @@ export function ProfileHeroCard({
           </>
         ) : (
           <>
-            <div className="mt-2 grid grid-cols-3 gap-2 tabular-nums">
+            <div className="mt-2 grid grid-cols-[1.35fr_1fr_1fr] gap-2 tabular-nums">
               <div className="min-w-0">
                 <p className="text-xs text-ink-3">평균자책 ({eraBasis}이닝)</p>
-                <p className="text-4xl font-bold font-mono text-gold-soft leading-none mt-1">
+                <p className="text-[34px] sm:text-4xl font-bold font-mono text-gold-soft leading-none mt-1 whitespace-nowrap">
                   {stats.eraSafe != null ? Number(stats.eraSafe).toFixed(2) : "—"}
                 </p>
               </div>
               <div className="min-w-0">
                 <p className="text-xs text-ink-3">WHIP</p>
-                <p className="text-2xl font-bold font-mono text-white leading-none mt-2.5">
+                <p className="text-2xl font-bold font-mono text-white leading-none mt-2.5 whitespace-nowrap">
                   {stats.whipSafe != null ? Number(stats.whipSafe).toFixed(2) : "—"}
                 </p>
               </div>
               <div className="min-w-0">
                 <p className="text-xs text-ink-3">소화 이닝</p>
-                <p className="text-2xl font-bold font-mono text-white leading-none mt-2.5">
+                <p className="text-2xl font-bold font-mono text-white leading-none mt-2.5 whitespace-nowrap">
                   {stats.ipDisplay ?? "—"}
                 </p>
               </div>

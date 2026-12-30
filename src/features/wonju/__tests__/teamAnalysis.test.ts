@@ -606,12 +606,35 @@ describe('teamAnalysis — TeamView 소스 가드', () => {
     expect(TEAM_VIEW).not.toContain('북원(2부)과 영서(3부)를 구분해');
   });
 
-  it('모바일 디테일 교정 — nowrap 단위 · 2단 티어 헤더 · 비교표 2×2 · 페이드 힌트 유지', () => {
+  it('모바일 디테일 교정 — nowrap 단위 · 2단 티어 헤더 · 비교표 4×1 1줄 정렬 버튼 · 페이드 힌트 유지', () => {
     expect(TEAM_VIEW).toContain('data-testid="team-attack-baseline"');
-    expect(TEAM_VIEW).toContain('grid-cols-2 sm:flex sm:flex-wrap');
+    expect(TEAM_VIEW).toContain('grid grid-cols-4 gap-1 sm:gap-0.5');
     expect(TEAM_VIEW).toContain('data-testid="team-table-scroll-hint"');
     // pb-32 가드(홈)와 무관하게 TeamView 변경 아님을 확인하는 대신, 기존 고정 힌트 클래스 유지
     expect(TEAM_VIEW).toContain('pointer-events-none absolute inset-y-0 right-0 w-5 bg-gradient-to-l from-card');
+  });
+
+  it('비교표 정렬·리그 버튼 1줄 세그먼트 — 짧은 라벨(Elo/OPS/ERA/S+·S) + aria-label 전체 설명 + 북원·영서 이중 괄호 제거', () => {
+    for (const [key, label, ariaLabel] of [
+      ['elo', 'Elo', 'Elo 파워 순 정렬'],
+      ['ops', 'OPS', '팀 OPS 순 정렬'],
+      ['era', 'ERA', '팀 ERA 순 정렬'],
+      ['highTier', 'S+·S', 'S+·S 보유 순 정렬']
+    ]) {
+      expect(TEAM_VIEW).toContain(`['${key}', '${label}', '${ariaLabel}']`);
+    }
+    expect(TEAM_VIEW).toContain('aria-label={ariaLabel}');
+    expect(TEAM_VIEW).toContain('min-h-[38px] h-10 px-1 sm:px-3 inline-flex items-center justify-center rounded-lg text-xs font-extrabold whitespace-nowrap');
+    // 리그 탭: 2열 grid 1줄 · 북원 (2부) (N) 이중 괄호 제거 · 전체 이름은 aria-label 로 유지
+    expect(TEAM_VIEW).toContain('grid grid-cols-2 gap-0.5 w-full sm:inline-flex sm:w-auto');
+    expect(TEAM_VIEW).toContain("['북원리그', '북원', '북원리그 2부', divisionBoards['북원리그'].length]");
+    expect(TEAM_VIEW).toContain("['영서리그', '영서', '영서리그 3부', divisionBoards['영서리그'].length]");
+    expect(TEAM_VIEW).toContain('aria-label={`${fullName} ${count}팀`}');
+    expect(TEAM_VIEW).toContain('{label} <span className="font-mono opacity-80">({count})</span>');
+    // 예전 라벨·2×2 그리드 제거 확인
+    expect(TEAM_VIEW).not.toContain('Elo 파워 순\'');
+    expect(TEAM_VIEW).not.toContain('S+·S 보유 순\'');
+    expect(TEAM_VIEW).not.toContain('grid-cols-2 sm:flex sm:flex-wrap');
   });
 
   it('풀 리포트 — 진단 섹션 제목이 팀 진단 리포트다', () => {

@@ -1809,19 +1809,21 @@ export default function TeamView({
                   </div>
                   <p className="text-[11px] text-ink-3">팀을 누르면 상세 전력이 열려요.</p>
                 </div>
-                <div className="flex flex-wrap items-center gap-2">
-                  <div className="inline-flex bg-card-2/70 border border-line/70 p-1 rounded-xl gap-0.5" role="tablist" aria-label="리그 디비전 선택">
+                <div className="flex flex-col sm:flex-row sm:flex-wrap sm:items-center gap-2">
+                  {/* 리그 탭: 모바일 360px에서도 1줄 [북원 (17) | 영서 (15)] — 이중 괄호 제거 */}
+                  <div className="grid grid-cols-2 gap-0.5 w-full sm:inline-flex sm:w-auto bg-card-2/70 border border-line/70 p-1 rounded-xl" role="tablist" aria-label="리그 디비전 선택">
                     {([
-                      ['북원리그', '북원 (2부)', divisionBoards['북원리그'].length],
-                      ['영서리그', '영서 (3부)', divisionBoards['영서리그'].length]
-                    ] as const).map(([lgKey, label, count]) => (
+                      ['북원리그', '북원', '북원리그 2부', divisionBoards['북원리그'].length],
+                      ['영서리그', '영서', '영서리그 3부', divisionBoards['영서리그'].length]
+                    ] as const).map(([lgKey, label, fullName, count]) => (
                       <button
                         key={lgKey}
                         type="button"
                         role="tab"
                         aria-selected={boardLeague === lgKey}
+                        aria-label={`${fullName} ${count}팀`}
                         onClick={() => setBoardLeague(lgKey)}
-                        className={`h-10 px-3 rounded-lg text-xs font-semibold whitespace-nowrap transition-colors ${
+                        className={`min-h-[38px] h-10 inline-flex items-center justify-center px-2 sm:px-3 rounded-lg text-xs font-extrabold whitespace-nowrap touch-manipulation transition-colors ${
                           boardLeague === lgKey ? 'bg-slate-100 text-slate-900 shadow-sm' : 'text-ink-2 hover:text-white'
                         }`}
                       >
@@ -1830,20 +1832,22 @@ export default function TeamView({
                     ))}
                   </div>
 
-                  <div className="grid grid-cols-2 sm:flex sm:flex-wrap w-full sm:w-auto bg-card-2/70 border border-line/70 p-1 rounded-xl gap-0.5">
+                  {/* 정렬 4버튼: 모바일 360px에서도 1줄 4칸 [Elo | OPS | ERA | S+·S] — 짧은 라벨 + aria-label에 전체 설명 */}
+                  <div className="grid grid-cols-4 gap-1 sm:gap-0.5 w-full sm:inline-grid sm:w-auto bg-card-2/70 border border-line/70 p-1 rounded-xl">
                     {([
-                      ['elo', 'Elo 파워 순'],
-                      ['ops', '팀 OPS 순'],
-                      ['era', '팀 ERA 순'],
-                      ['highTier', 'S+·S 보유 순']
-                    ] as const).map(([key, label]) => (
+                      ['elo', 'Elo', 'Elo 파워 순 정렬'],
+                      ['ops', 'OPS', '팀 OPS 순 정렬'],
+                      ['era', 'ERA', '팀 ERA 순 정렬'],
+                      ['highTier', 'S+·S', 'S+·S 보유 순 정렬']
+                    ] as const).map(([key, label, ariaLabel]) => (
                       <button
                         key={key}
                         type="button"
                         aria-pressed={teamSort === key}
+                        aria-label={ariaLabel}
                         data-testid={`team-sort-${key}`}
                         onClick={() => setTeamSort(key)}
-                        className={`h-10 px-2 sm:px-3 rounded-lg text-xs font-semibold whitespace-nowrap touch-manipulation transition-colors justify-center ${
+                        className={`min-h-[38px] h-10 px-1 sm:px-3 inline-flex items-center justify-center rounded-lg text-xs font-extrabold whitespace-nowrap touch-manipulation transition-colors ${
                           teamSort === key ? 'bg-slate-100 text-slate-900 shadow-sm' : 'text-ink-2 hover:text-white'
                         }`}
                       >

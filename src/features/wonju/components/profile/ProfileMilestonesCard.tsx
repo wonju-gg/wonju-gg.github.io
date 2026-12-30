@@ -65,7 +65,7 @@ export function ProfileMilestonesCard({ milestones, mathForecasts, selectedPlaye
                       </span>
                     </div>
 
-                    {/* 남은 개수 크게 */}
+                    {/* 남은 개수 크게 — remainingDisplay 에 단위가 이미 들어 있다(예: 27개 · 31점 · 12.1이닝) */}
                     <div className="flex items-baseline gap-1.5">
                       <span
                         data-testid="milestone-remaining"
@@ -73,7 +73,7 @@ export function ProfileMilestonesCard({ milestones, mathForecasts, selectedPlaye
                       >
                         {m.remainingDisplay ?? '—'}
                       </span>
-                      <span className="text-xs font-bold text-amber-200/90">{m.unit} 남음</span>
+                      <span className="text-xs font-bold text-amber-200/90">남음</span>
                     </div>
 
                     {/* 진행 바 — 현재 / 목표 */}

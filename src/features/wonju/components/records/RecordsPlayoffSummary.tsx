@@ -3,6 +3,20 @@ import { Trophy } from 'lucide-react';
 import { rowActivateProps } from '../Shared';
 import { AccordionSection } from '../AccordionSection';
 import { RecordPagination } from './recordColumns';
+import {
+  poBadgeLeagues,
+  poBatterDetail,
+  poBatterValue,
+  poChipByKey,
+  poChipsFor,
+  poPitcherDetail,
+  poPitcherValue,
+  poSplitSuffix,
+  pickPoBoard,
+  type PoBatterKey,
+  type PoBoardType,
+  type PoPitcherKey
+} from './playoffBoards';
 
 const PO_PAGE_SIZE = 8;
 
@@ -49,26 +63,129 @@ function championChip(c: any): string {
   return fam;
 }
 
-/** 행의 기록이 실제로 나온 리그(복수면 '북원·영서'). 데이터가 없으면 출전 리그로 폴백 */
-function statLeagues(row: any, statKey: string): string[] {
-  const split = Array.isArray(row?.lgSplit) ? row.lgSplit : [];
-  const withStat = split.filter((s: any) => Number(s?.[statKey] || 0) > 0).map((s: any) => String(s.lg));
-  if (withStat.length > 0) return withStat;
-  return Array.isArray(row?.lg) ? row.lg.map(String) : [];
+export type PlayoffLeaderBoardProps = {
+  type: PoBoardType;
+  /** byLeague[리그] 블록 (리더 목록 7종이 들어 있다) */
+  leagueData: any;
+  poLeague: PlayoffLeagues;
+  /** 현재 선택한 기준 칩 */
+  active: PoBatterKey | PoPitcherKey;
+  onSelect: (key: string) => void;
+  onOpenPlayer: (playerId: string, type?: 'BATTER' | 'PITCHER') => void;
+};
+
+/**
+ * 가을야구 통산 리더 보드 — 기준 칩(타자: 안타·타점·OPS·홈런 / 투수: 탈삼진·다승·ERA) 전환형 TOP 5.
+ * 칩을 고르면 그 기준으로 정렬된 리더 목록(playoff_summary.json)에서 상위 5명을 보여 준다.
+ */
+export function PlayoffLeaderBoard({
+  type,
+  leagueData,
+  poLeague,
+  active,
+  onSelect,
+  onOpenPlayer
+}: PlayoffLeaderBoardProps) {
+  const isBatter = type === 'BATTER';
+  const chips = poChipsFor(type);
+  const chip = poChipByKey(chips, active as string);
+  const rows = pickPoBoard(leagueData, chip.field);
+  const accent = isBatter ? 'text-amber-300' : 'text-emerald-300';
+  const activeChipCls = isBatter
+    ? 'bg-amber-400/15 border-amber-400/50 text-amber-200'
+    : 'bg-emerald-400/15 border-emerald-400/50 text-emerald-200';
+  const title = isBatter ? '가을야구 통산 타자 TOP 5' : '가을야구 통산 투수 TOP 5';
+  const boardTestId = isBatter ? 'po-batter' : 'po-pitcher';
+
+  return (
+    <div data-testid={`${boardTestId}-section`}>
+      <p className="flex items-baseline gap-1.5 mb-1 whitespace-nowrap leading-tight">
+        <span className={`text-xs font-bold shrink-0 ${accent}`}>{title}</span>
+        <span className="text-[11px] font-normal text-ink-3 truncate min-w-0" data-testid={`${boardTestId}-subtitle`}>
+          {poLeague} 리그 · 배지=기록 리그
+        </span>
+      </p>
+      <div
+        role="group"
+        aria-label={isBatter ? '가을야구 통산 타격 순위 기준' : '가을야구 통산 투수 순위 기준'}
+        className="flex items-center gap-1 mb-1.5"
+        data-testid={`${boardTestId}-chips`}
+      >
+        {chips.map((c) => {
+          const selected = c.key === active;
+          return (
+            <button
+              key={c.key}
+              type="button"
+              aria-pressed={selected}
+              data-testid={`${boardTestId}-chip-${c.key}`}
+              onClick={() => onSelect(c.key)}
+              className={`min-h-[32px] px-2.5 rounded-lg border text-[11px] font-bold leading-none whitespace-nowrap transition-colors ${
+                selected ? activeChipCls : 'bg-card-2 border-line/60 text-ink-3 hover:text-white'
+              }`}
+            >
+              {c.label}
+            </button>
+          );
+        })}
+        {chip.note && (
+          <span className="ml-auto text-[10px] text-ink-3 whitespace-nowrap" data-testid={`${boardTestId}-chip-note`}>
+            {chip.note}
+          </span>
+        )}
+      </div>
+      <div className="rounded-lg border border-line/60 divide-y divide-line/40" data-testid={`${boardTestId}-board`}>
+        {rows.length === 0 && (
+          <p className="px-2.5 py-4 text-center text-[11.5px] text-ink-3">기록이 없습니다.</p>
+        )}
+        {rows.map((r: any, i: number) => {
+          const lgs = poBadgeLeagues(r, chip.splitKey);
+          const badge = lgs.join('·') || '—';
+          const detail = isBatter ? poBatterDetail(r) : poPitcherDetail(r);
+          const suffix = poSplitSuffix(r, chip.splitKey, chip.label);
+          const value = isBatter
+            ? poBatterValue(r, active as PoBatterKey)
+            : poPitcherValue(r, active as PoPitcherKey);
+          return (
+            <button
+              key={r.id}
+              type="button"
+              {...rowActivateProps(() => onOpenPlayer(r.id, type), `${r.n} 선수 프로필 열기`)}
+              data-testid={`${boardTestId}-row-${i + 1}`}
+              className="w-full px-2.5 py-1.5 text-[11.5px] hover:bg-white/[0.04] text-left"
+            >
+              <div className="flex items-center gap-1.5">
+                <span className={`${accent} font-mono font-bold w-4 text-left shrink-0`}>{i + 1}</span>
+                <span className="text-white font-bold truncate min-w-0 flex-1">{r.n}</span>
+                <span className={`shrink-0 px-1.5 rounded border text-[10px] font-bold leading-5 ${lgBadgeCls(badge)}`}>
+                  {badge}
+                </span>
+                <span className={`${accent} font-mono font-black tabular-nums shrink-0`}>{value}</span>
+              </div>
+              <div className="pl-[22px] mt-0.5 text-[10px] text-ink-3 font-mono tabular-nums leading-relaxed">
+                {detail}
+                {suffix}
+              </div>
+            </button>
+          );
+        })}
+      </div>
+    </div>
+  );
 }
 
-/** 가을야구(포스트시즌): 북원/영서 탭 · 역대 우승·준우승(최신순·페이지네이션) · 통산 홈런/탈삼진 순위 — 기본 접힘 요약 스트립 */
+/** 가을야구(포스트시즌): 북원/영서 탭 · 역대 우승·준우승(최신순·페이지네이션) · 통산 타격/투수 TOP 5(칩 전환) — 기본 접힘 요약 스트립 */
 export function RecordsPlayoffSummary({ playoffSummary, onOpenPlayer }: RecordsPlayoffSummaryProps) {
   const [poLeague, setPoLeague] = useState<PlayoffLeagues>('북원');
   const [poPage, setPoPage] = useState(1);
   const [poOpen, setPoOpen] = useState(false);
+  const [batterKey, setBatterKey] = useState<PoBatterKey>('h');
+  const [pitcherKey, setPitcherKey] = useState<PoPitcherKey>('so');
   const sectionRef = useRef<HTMLElement>(null);
   if (!playoffSummary) return null;
 
   const byLeague = playoffSummary.byLeague || {};
   const leagueData = byLeague[poLeague];
-  const battingTopHr = leagueData?.battingTopHr || [];
-  const pitchingTopSo = leagueData?.pitchingTopSo || [];
   const allChampions = (playoffSummary.champions || []) as any[];
   // 최신순 (2026 → 2025 → … → 2011). 같은 해 복수 리그(클래식·첼린저)는 라벨순 유지.
   const champions = allChampions
@@ -131,6 +248,7 @@ export function RecordsPlayoffSummary({ playoffSummary, onOpenPlayer }: RecordsP
                   type="button"
                   role="tab"
                   aria-selected={poLeague === t.key}
+                  data-testid={`po-league-tab-${t.key}`}
                   onClick={() => changePoLeague(t.key)}
                   className={`min-h-[36px] px-3 rounded-lg text-xs font-bold transition-colors ${
                     poLeague === t.key ? 'bg-slate-100 text-slate-900 shadow-sm' : 'text-ink-3 hover:text-white'
@@ -193,89 +311,23 @@ export function RecordsPlayoffSummary({ playoffSummary, onOpenPlayer }: RecordsP
           </div>
 
           <div className="space-y-3">
-            <div>
-              <p className="text-xs font-bold text-amber-300 mb-1.5">
-                가을야구 통산 홈런 TOP 5
-                <span className="ml-1.5 text-[11px] font-normal text-ink-3">
-                  {`${poLeague} 리그 경기만 · 배지 = 기록이 나온 리그`}
-                </span>
-              </p>
-              <div className="rounded-lg border border-line/60 divide-y divide-line/40">
-                {battingTopHr.slice(0, 5).map((r: any, i: number) => {
-                  const lgs = statLeagues(r, 'hr');
-                  const badge = lgs.join('·') || '—';
-                  const split = Array.isArray(r.lgSplit) ? r.lgSplit : [];
-                  return (
-                    <button
-                      key={r.id}
-                      type="button"
-                      {...rowActivateProps(() => onOpenPlayer(r.id, 'BATTER'), `${r.n} 선수 프로필 열기`)}
-                      className="w-full px-2.5 py-1.5 text-[11.5px] hover:bg-white/[0.04] text-left"
-                    >
-                      <div className="flex items-center gap-1.5">
-                        <span className="text-amber-300 font-mono font-bold w-4 text-left shrink-0">{i + 1}</span>
-                        <span className="text-white font-bold truncate min-w-0 flex-1">{r.n}</span>
-                        <span className={`shrink-0 px-1.5 rounded border text-[10px] font-bold leading-5 ${lgBadgeCls(badge)}`}>
-                          {badge}
-                        </span>
-                        <span className="text-amber-300 font-mono font-black tabular-nums shrink-0">{r.hr}홈런</span>
-                      </div>
-                      <div className="pl-[22px] mt-0.5 text-[10px] text-ink-3 font-mono tabular-nums leading-relaxed">
-                        {r.g}G · {r.h}안타 · {r.rbi}타점 · OPS {Number(r.ops).toFixed(3)}
-                        {lgs.length > 1
-                          ? ` · 홈런 ${split
-                              .filter((s: any) => Number(s.hr || 0) > 0 || lgs.includes(s.lg))
-                              .map((s: any) => `${s.lg} ${s.hr}`)
-                              .join(' / ')}`
-                          : ''}
-                      </div>
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
+            <PlayoffLeaderBoard
+              type="BATTER"
+              leagueData={leagueData}
+              poLeague={poLeague}
+              active={batterKey}
+              onSelect={(k) => setBatterKey(k as PoBatterKey)}
+              onOpenPlayer={onOpenPlayer}
+            />
 
-            <div>
-              <p className="text-xs font-bold text-emerald-300 mb-1.5">
-                가을야구 통산 탈삼진 TOP 3
-                <span className="ml-1.5 text-[11px] font-normal text-ink-3">
-                  {`${poLeague} 리그 경기만 · 배지 = 기록이 나온 리그`}
-                </span>
-              </p>
-              <div className="rounded-lg border border-line/60 divide-y divide-line/40">
-                {pitchingTopSo.slice(0, 3).map((r: any, i: number) => {
-                  const lgs = statLeagues(r, 'so');
-                  const badge = lgs.join('·') || '—';
-                  const split = Array.isArray(r.lgSplit) ? r.lgSplit : [];
-                  return (
-                    <button
-                      key={r.id}
-                      type="button"
-                      {...rowActivateProps(() => onOpenPlayer(r.id, 'PITCHER'), `${r.n} 선수 프로필 열기`)}
-                      className="w-full px-2.5 py-1.5 text-[11.5px] hover:bg-white/[0.04] text-left"
-                    >
-                      <div className="flex items-center gap-1.5">
-                        <span className="text-emerald-300 font-mono font-bold w-4 text-left shrink-0">{i + 1}</span>
-                        <span className="text-white font-bold truncate min-w-0 flex-1">{r.n}</span>
-                        <span className={`shrink-0 px-1.5 rounded border text-[10px] font-bold leading-5 ${lgBadgeCls(badge)}`}>
-                          {badge}
-                        </span>
-                        <span className="text-emerald-300 font-mono font-black tabular-nums shrink-0">{r.so}K</span>
-                      </div>
-                      <div className="pl-[22px] mt-0.5 text-[10px] text-ink-3 font-mono tabular-nums leading-relaxed">
-                        {r.g}G · {r.ip}이닝 · ERA {r.era7 == null ? '—' : Number(r.era7).toFixed(2)}
-                        {lgs.length > 1
-                          ? ` · 탈삼진 ${split
-                              .filter((s: any) => Number(s.so || 0) > 0 || lgs.includes(s.lg))
-                              .map((s: any) => `${s.lg} ${s.so}`)
-                              .join(' / ')}`
-                          : ''}
-                      </div>
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
+            <PlayoffLeaderBoard
+              type="PITCHER"
+              leagueData={leagueData}
+              poLeague={poLeague}
+              active={pitcherKey}
+              onSelect={(k) => setPitcherKey(k as PoPitcherKey)}
+              onOpenPlayer={onOpenPlayer}
+            />
 
             <p className="text-[11px] text-ink-3 leading-relaxed">
               정규리그 별도 집계 · 2021 영서 결승(5:5) 미확정

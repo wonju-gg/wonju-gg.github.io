@@ -261,6 +261,7 @@ def _playoff_rows(
                 "lg": fam,
                 "g": len(f["g"]),
                 "so": f["so"],
+                "w": f["w"],
                 "outs": f["outs"],
                 "ip": round(f["outs"] / 3, 1),
                 "era7": round(f["er"] * 21 / f["outs"], 2) if f["outs"] > 0 else None,
@@ -282,11 +283,21 @@ def _playoff_rows(
 
 
 def _playoff_tops(b_rows: list[dict[str, Any]], p_rows: list[dict[str, Any]]) -> dict[str, list[dict[str, Any]]]:
+    """포스트시즌 통산 리더 TOP 10 — 타격 4종(안타·타점·OPS·홈런) · 투구 3종(탈삼진·다승·ERA).
+
+    · 각 기준은 그 기준에 맞는 풀을 쓴다 (OPS = 30타석 이상 · ERA = 30아웃 이상).
+    · 동률은 다음 키(출전·OPS·ERA·탈삼진·아웃카운트·id)로 안정 정렬해 실행마다 순위가 흔들리지 않게 한다.
+    · jq 호환을 위해 player_id(id)까지 동률 키에 넣는다.
+    """
+    era_key = lambda x: (x["era7"] if x["era7"] is not None else 99.0, -x["outs"], x["id"])
     return {
-        "battingTopHr": sorted(b_rows, key=lambda x: (-x["hr"], -x["rbi"], -x["pa"]))[:10],
-        "battingTopOps": sorted([x for x in b_rows if x["pa"] >= 30], key=lambda x: -x["ops"])[:10],
-        "pitchingTopSo": sorted(p_rows, key=lambda x: (-x["so"], -x["outs"]))[:10],
-        "pitchingTopEra": sorted([x for x in p_rows if x["outs"] >= 30], key=lambda x: (x["era7"] if x["era7"] is not None else 99))[:10],
+        "battingTopHits": sorted(b_rows, key=lambda x: (-x["h"], -x["pa"], x["id"]))[:10],
+        "battingTopRbi": sorted(b_rows, key=lambda x: (-x["rbi"], -x["hr"], -x["pa"], x["id"]))[:10],
+        "battingTopOps": sorted([x for x in b_rows if x["pa"] >= 30], key=lambda x: (-x["ops"], -x["pa"], x["id"]))[:10],
+        "battingTopHr": sorted(b_rows, key=lambda x: (-x["hr"], -x["rbi"], -x["pa"], x["id"]))[:10],
+        "pitchingTopSo": sorted(p_rows, key=lambda x: (-x["so"], -x["outs"], x["id"]))[:10],
+        "pitchingTopWins": sorted(p_rows, key=lambda x: (-x["w"], *era_key(x)))[:10],
+        "pitchingTopEra": sorted([x for x in p_rows if x["outs"] >= 30], key=era_key)[:10],
     }
 
 

@@ -5,6 +5,7 @@ import { summarizeSpray, pctOf } from '../sprayMath';
 import { ProfileSeasonTable } from '../components/profile/ProfileSeasonTable';
 import { ProfileMilestonesCard } from '../components/profile/ProfileMilestonesCard';
 import { ProfileEligibilityCard } from '../components/profile/ProfileEligibilityCard';
+import { computePlayerMilestones } from '../milestones';
 import type { PitcherBipBucket, SprayBucket } from '../math/mathData';
 
 // ── 2026-12-31 프로필 고도화 3차(타구·스카우팅 탭 + 시즌 기록 표) 회귀 가드 ──────────
@@ -458,7 +459,7 @@ describe('⑤ 마일스톤 · 출전 자격 요약 카드', () => {
           currentDisplay: '73',
           nextTarget: 100,
           remaining: 27,
-          remainingDisplay: '27',
+          remainingDisplay: '27개',
           pct: 73,
           achievedTargets: [50],
           highestAchieved: 50
@@ -472,12 +473,43 @@ describe('⑤ 마일스톤 · 출전 자격 요약 카드', () => {
       <ProfileMilestonesCard milestones={milestones} mathForecasts={null} selectedPlayer={{ id: 'p' }} />
     );
     expect(html).toContain('data-testid="milestone-remaining"');
-    expect(html).toMatch(/data-testid="milestone-remaining"[^>]*>27</);
-    expect(html).toContain('개 남음');
+    expect(html).toMatch(/data-testid="milestone-remaining"[^>]*>27개</);
+    expect(html).toContain('남음');
+    expect(html).not.toContain('개 개');
     expect(html).toContain('role="progressbar"');
     expect(html).toContain('aria-valuenow="73"');
     expect(html).toContain('현재 73개');
     expect(html).toContain('목표 100개');
+  });
+
+  it('마일스톤 단위 중복 0: 27개 남음 · 31점 남음 (개 개 / 점 점 0건)', () => {
+    const ms = computePlayerMilestones('BATTER', [
+      { year: '2026', league: '북원리그', team: '테스트', g: 14, h: 73, hr: 4, hrOtf: 1, rbi: 69, r: 40, sb: 3 }
+    ]);
+    expect(ms.upcoming.find((m) => m.key === 'h')?.remainingDisplay).toBe('27개');
+    expect(ms.upcoming.find((m) => m.key === 'rbi')?.remainingDisplay).toBe('31점');
+    const html = renderToStaticMarkup(
+      <ProfileMilestonesCard milestones={ms} mathForecasts={null} selectedPlayer={{ id: 'p' }} />
+    );
+    expect(html).toMatch(/data-testid="milestone-remaining"[^>]*>27개</);
+    expect(html).toContain('31점');
+    expect(html).not.toContain('개 개');
+    expect(html).not.toContain('점 점');
+    expect(html).not.toContain('이닝 이닝');
+    // 단위가 사라지지 않았는지 — 큰 숫자 뒤에 '남음'이 붙어 있다
+    expect(html).toMatch(/>27개<\/span><span[^>]*>남음</);
+  });
+
+  it('투수 이닝 마일스톤: 49.1이닝 남음 (단위 중복 0)', () => {
+    const ms = computePlayerMilestones('PITCHER', [
+      { year: '2026', league: '북원리그', team: '테스트', g: 10, outs: 152, so: 20, w: 2, sv: 0 }
+    ]);
+    expect(ms.upcoming.find((m) => m.key === 'innings')?.remainingDisplay).toBe('49.1이닝');
+    const html = renderToStaticMarkup(
+      <ProfileMilestonesCard milestones={ms} mathForecasts={null} selectedPlayer={{ id: 'p' }} />
+    );
+    expect(html).toMatch(/data-testid="milestone-remaining"[^>]*>49\.1이닝</);
+    expect(html).not.toContain('이닝 이닝');
   });
 
   it('출전 자격(타자): 한 줄 요약 카드 — 항목 칩 + 충족 배지(강조)', () => {

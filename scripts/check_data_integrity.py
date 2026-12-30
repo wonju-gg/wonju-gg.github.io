@@ -932,6 +932,25 @@ def check_game_ml_fixes() -> None:
             fail("[playoff_summary] 2021 영서 needs_check 결승이 '미확정'으로 남아있지 않습니다")
         if len(champs) < 34:
             fail(f"[playoff_summary] 결승 시즌-리그가 {len(champs)}개뿐입니다 (34개 필요)")
+        # 2026-12-31: 가을야구 칩 전환형 TOP 5 — 기준별 리더 7종이 전체·리그별 모두 5명 이상 있어야 한다
+        po_top_keys = (
+            "battingTopHits",
+            "battingTopRbi",
+            "battingTopOps",
+            "battingTopHr",
+            "pitchingTopSo",
+            "pitchingTopWins",
+            "pitchingTopEra",
+        )
+        po_blocks = [("전체", ps), ("북원", (ps.get("byLeague") or {}).get("북원") or {}), ("영서", (ps.get("byLeague") or {}).get("영서") or {})]
+        for po_label, po_block in po_blocks:
+            for po_key in po_top_keys:
+                po_rows = po_block.get(po_key)
+                if not isinstance(po_rows, list) or len(po_rows) < 5:
+                    fail(f"[playoff_summary] {po_label} {po_key} 리더가 5명 미만입니다 (기준별 전체 풀 집계 필요)")
+            for po_row in (po_block.get("pitchingTopSo") or [])[:5]:
+                if not isinstance(po_row.get("outs"), int):
+                    fail(f"[playoff_summary] {po_label} 탈삼진 리더 {po_row.get('n')} 에 outs(아웃카운트)가 없습니다 (이닝 표기 69.1 계산용)")
 
     for rel in ("games/player_traits_map.json", "team_rankings_official.json"):
         if not (DATA / rel).exists():

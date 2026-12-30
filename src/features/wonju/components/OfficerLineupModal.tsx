@@ -156,7 +156,6 @@ export default function OfficerLineupModal({
   // 저장·발송·복사 피드백
   const [saving, setSaving] = useState(false);
   const [sending, setSending] = useState(false);
-  const [confirmSend, setConfirmSend] = useState(false);
   const [confirmReset, setConfirmReset] = useState(false);
   const [resetDone, setResetDone] = useState(false);
   const [statusMsg, setStatusMsg] = useState<{ kind: 'ok' | 'error'; text: string } | null>(null);
@@ -197,7 +196,6 @@ export default function OfficerLineupModal({
     setMemberFilter('all');
     setMemberQuery('');
     setShowAllMembers(false);
-    setConfirmSend(false);
     setConfirmReset(false);
     setResetDone(false);
     setConfirmRotate(false);
@@ -392,7 +390,6 @@ export default function OfficerLineupModal({
   const handleSendNow = useCallback(async () => {
     if (!officer || sending) return;
     setSending(true);
-    setConfirmSend(false);
     setResetDone(false);
     setStatusMsg(null);
     setLastOutcome(null);
@@ -1006,69 +1003,6 @@ export default function OfficerLineupModal({
                   )}
                 </button>
               </div>
-
-              {/* 발송 확인 배너 */}
-              {confirmSend && (
-                <div
-                  data-testid="officer-send-confirm"
-                  className="space-y-2.5 rounded-2xl border-2 border-gold/70 bg-gold/10 p-3.5"
-                >
-                  <p className="text-[14px] leading-snug font-black text-white">
-                    {officer.teamName} 팀원들에게 오더지를 즉시 발송할까요?
-                  </p>
-                  <p className="text-[12.5px] font-bold text-gold-soft">
-                    등록 팀원 {members.length}명 중 알림 켜진 {pushReadyCount}명에게 개인별 타순 알림이 전송돼요.
-                    {members.length - pushReadyCount > 0
-                      ? ` (미수신 ${members.length - pushReadyCount}명은 발송 후 카톡 복사 공유 권장)`
-                      : ''}
-                  </p>
-                  <div className="grid grid-cols-2 gap-2">
-                    <button
-                      type="button"
-                      onClick={() => setConfirmSend(false)}
-                      className="min-h-[44px] rounded-xl border border-line bg-card text-[14px] font-bold text-ink-2"
-                    >
-                      취소
-                    </button>
-                    <button
-                      type="button"
-                      data-testid="officer-send-confirm-yes"
-                      disabled={sending}
-                      onClick={() => void handleSendNow()}
-                      className="min-h-[44px] rounded-xl bg-gold text-[14px] font-black text-[#17120a]"
-                    >
-                      {sending ? '발송 중...' : '네, 지금 발송'}
-                    </button>
-                  </div>
-                </div>
-              )}
-
-              {/* 결과 메시지 + 발송 직후 카톡 복사 강조 */}
-              {statusMsg && (
-                <div
-                  role="status"
-                  data-testid="officer-status-msg"
-                  className={`space-y-2 rounded-xl border px-3 py-2.5 text-[13px] font-bold ${
-                    statusMsg.kind === 'ok'
-                      ? 'border-emerald-400/40 bg-emerald-950/30 text-emerald-200'
-                      : 'border-rose-400/40 bg-rose-950/30 text-rose-200'
-                  }`}
-                >
-                  <p>{statusMsg.text}</p>
-                  {lastOutcome?.ok && (
-                    <button
-                      type="button"
-                      onClick={() => void handleCopyLineup()}
-                      className="flex min-h-[42px] w-full items-center justify-center gap-1.5 rounded-lg bg-[#FEE500] px-3 text-[13.5px] font-black text-[#191919]"
-                    >
-                      <Copy className="h-4 w-4" />
-                      {copiedFlag === 'lineup'
-                        ? '단톡방에 붙여넣기 하세요! (복사됨)'
-                        : '미수신 팀원용 카톡 단톡방 오더지 복사'}
-                    </button>
-                  )}
-                </div>
-              )}
             </>
           ) : (
             /* ── 탭 2: 팀원 관리 & 전용 초대 링크 ── */
@@ -1335,29 +1269,56 @@ export default function OfficerLineupModal({
           )}
         </div>
 
-        {/* ── 하단 고정 액션바 (오더지 작성 탭) ── */}
+        {/* ── 하단 고정 액션바 (오더지 작성 탭 · 1탭 즉시발송 + 결과 바로 표시) ── */}
         {tab === 'lineup' && (
-          <div className="grid shrink-0 grid-cols-[1fr_1.5fr] gap-2 border-t border-line bg-[#0B1120] px-4 pt-3 pb-[calc(0.875rem+env(safe-area-inset-bottom))]">
-            <button
-              type="button"
-              data-testid="officer-save-draft"
-              disabled={saving || sending || loading}
-              onClick={() => void handleSave()}
-              className="inline-flex min-h-[52px] items-center justify-center gap-1.5 rounded-xl border border-line bg-card-2 text-[15px] font-black text-white disabled:opacity-40"
-            >
-              <Save className="h-4 w-4 shrink-0" />
-              {saving ? '저장 중...' : '임시저장'}
-            </button>
-            <button
-              type="button"
-              data-testid="officer-send-lineup"
-              disabled={saving || sending || loading || filledCount === 0}
-              onClick={() => setConfirmSend(true)}
-              className="inline-flex min-h-[52px] items-center justify-center gap-1.5 rounded-xl bg-gold text-[16px] font-black text-[#17120a] disabled:opacity-40"
-            >
-              <Send className="h-4 w-4 shrink-0" />
-              {sending ? '발송 중...' : '팀원에게 즉시발송'}
-            </button>
+          <div className="shrink-0 space-y-2 border-t border-line bg-[#0B1120] px-4 pt-3 pb-[calc(0.875rem+env(safe-area-inset-bottom))]">
+            {statusMsg && (
+              <div
+                role="status"
+                data-testid="officer-status-msg"
+                className={`space-y-2 rounded-xl border px-3 py-2 text-[12.5px] font-bold ${
+                  statusMsg.kind === 'ok'
+                    ? 'border-emerald-400/40 bg-emerald-950/35 text-emerald-200'
+                    : 'border-rose-400/40 bg-rose-950/35 text-rose-200'
+                }`}
+              >
+                <p>{statusMsg.text}</p>
+                {lastOutcome?.ok && (
+                  <button
+                    type="button"
+                    onClick={() => void handleCopyLineup()}
+                    className="flex min-h-[40px] w-full items-center justify-center gap-1.5 rounded-lg bg-[#FEE500] px-3 text-[13px] font-black text-[#191919]"
+                  >
+                    <Copy className="h-4 w-4" />
+                    {copiedFlag === 'lineup'
+                      ? '단톡방에 붙여넣기 하세요! (복사됨)'
+                      : '카톡 단톡방 오더지 복사'}
+                  </button>
+                )}
+              </div>
+            )}
+            <div className="grid grid-cols-[1fr_1.5fr] gap-2">
+              <button
+                type="button"
+                data-testid="officer-save-draft"
+                disabled={saving || sending || loading}
+                onClick={() => void handleSave()}
+                className="inline-flex min-h-[52px] items-center justify-center gap-1.5 rounded-xl border border-line bg-card-2 text-[15px] font-black text-white disabled:opacity-40"
+              >
+                <Save className="h-4 w-4 shrink-0" />
+                {saving ? '저장 중...' : '임시저장'}
+              </button>
+              <button
+                type="button"
+                data-testid="officer-send-lineup"
+                disabled={saving || sending || loading || filledCount === 0}
+                onClick={() => void handleSendNow()}
+                className="inline-flex min-h-[52px] items-center justify-center gap-1.5 rounded-xl bg-gold text-[16px] font-black text-[#17120a] disabled:opacity-40"
+              >
+                <Send className="h-4 w-4 shrink-0" />
+                {sending ? '발송 중...' : '팀원에게 즉시발송'}
+              </button>
+            </div>
           </div>
         )}
       </div>

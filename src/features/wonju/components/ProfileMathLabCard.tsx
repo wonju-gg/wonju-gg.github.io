@@ -1,5 +1,5 @@
-import { useEffect, useMemo, useState } from 'react';
-import { Award, Compass, Flame, ShieldCheck, Sparkles, Target, TrendingUp } from 'lucide-react';
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { Award, ChevronDown, Flame, ShieldCheck, Sparkles, Target, TrendingUp } from 'lucide-react';
 import {
   loadGameMlInsights,
   loadMathForecasts,
@@ -21,6 +21,8 @@ interface ProfileMathLabCardProps {
   isPlayerYearsComplete?: (id: string) => boolean;
   /** 디렉터리 선수 최신 정보(이름·최신팀) — 아직 다 로드되지 않은 “닮은 레전드”의 표시용 */
   playerDirectoryInfo?: (id: string) => { name?: string; team?: string; latestYear?: number } | null;
+  /** 예상 성적 바로 아래에 이어 붙일 슬롯 — 표본 보정 기대 성적·닮은꼴 선수(ProfileMlInsightsSection) */
+  afterExpected?: ReactNode;
 }
 
 function getPeakBatterSeason(seasons: any[] | undefined): { year: string; ops: number } | null {
@@ -45,6 +47,7 @@ export function ProfileMathLabCard({
   onOpenPlayer,
   isPlayerYearsComplete,
   playerDirectoryInfo,
+  afterExpected,
 }: ProfileMathLabCardProps) {
   const [priors, setPriors] = useState<MathPriorsData | null>(null);
   const [forecasts, setForecasts] = useState<MathForecastsData | null>(null);
@@ -220,7 +223,8 @@ export function ProfileMathLabCard({
     (!dtwList || dtwList.length === 0) &&
     reliabilityItems.length === 0
   ) {
-    return null;
+    // 수리통계 데이터가 없어도 뒤따르는 슬롯(닮은꼴·표본 보정 기대 성적)은 그대로 보여준다
+    return <>{afterExpected}</>;
   }
 
   // Unified next-season (2027) target & band points
@@ -256,12 +260,13 @@ export function ProfileMathLabCard({
   ];
 
   // SVG coordinates for OU-Kalman + 2027 Conformal band
+  // (3차) 점 라벨·y축 단위를 넣고 위아래 여백을 줄여 빈 공간을 없앴다
   const svgW = 460;
-  const svgH = 160;
-  const padL = 38;
-  const padR = 18;
-  const padT = 16;
-  const padB = 24;
+  const svgH = 150;
+  const padL = 34;
+  const padR = 14;
+  const padT = 26;
+  const padB = 22;
   const plotW = svgW - padL - padR;
   const plotH = svgH - padT - padB;
 
@@ -342,7 +347,10 @@ export function ProfileMathLabCard({
 
       {/* 0. 통합 2027 시즌 AI 스카우팅 예상 성적표 */}
       {useUnifiedCf && cf && (
-        <div className="bg-gradient-to-br from-brand/10 via-canvas/90 to-emerald-500/10 border border-brand/35 rounded-xl p-4 space-y-3">
+        <div
+          data-testid="mathlab-expected-card"
+          className="bg-gradient-to-br from-brand/10 via-canvas/90 to-emerald-500/10 border border-brand/35 rounded-xl p-4 space-y-3"
+        >
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex flex-wrap items-center gap-2">
               <span className="inline-flex items-center gap-1.5 text-sm font-black text-white">
@@ -429,6 +437,10 @@ export function ProfileMathLabCard({
         </div>
       )}
 
+      {/* 0-2. 예상 성적 바로 아래 슬롯 — 표본 보정 기대 성적 · 닮은꼴 선수 TOP 3
+          (2026-12-31 3차: 예상 성적·닮은꼴을 앞에 두고, 상세 진단·신뢰도는 뒤/접힘으로) */}
+      {afterExpected}
+
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
         {/* 1. 좌측: 잠재 기량 추세 + 스카우팅 진단 요약 + 박스스코어 실전 ML */}
         {(allBandPts.length >= 2 || batterS) && (
@@ -447,14 +459,29 @@ export function ProfileMathLabCard({
                   )}
                 </div>
 
-                <svg viewBox={`0 0 ${svgW} ${svgH}`} className="w-full h-36 sm:h-44 overflow-visible">
+                <svg
+                  viewBox={`0 0 ${svgW} ${svgH}`}
+                  className="w-full h-auto overflow-visible"
+                  data-testid="trend-band-chart"
+                >
+                  <text x="4" y="13" fill="#9e9eb1" fontSize="11" fontWeight="bold" fontFamily="ui-monospace, monospace">
+                    OPS
+                  </text>
                   {[0, 0.5, 1].map((t) => {
                     const v = minVal + t * (maxVal - minVal);
                     const y = mapY(v);
                     return (
                       <g key={t}>
                         <line x1={padL} y1={y} x2={svgW - padR} y2={y} stroke="#2e2e3a" strokeDasharray="2 3" />
-                        <text x={padL - 6} y={y + 3} textAnchor="end" fill="#9e9eb1" fontSize="11" fontFamily="ui-monospace, monospace">
+                        <text
+                          x={padL - 6}
+                          y={y + 3}
+                          textAnchor="end"
+                          fill="#9e9eb1"
+                          fontSize="12"
+                          fontFamily="ui-monospace, monospace"
+                          data-testid="trend-band-y-tick"
+                        >
                           {v.toFixed(2)}
                         </text>
                       </g>
@@ -504,9 +531,31 @@ export function ProfileMathLabCard({
                         >
                           <title>{`${p.year} ${p.isNext ? (beatsBaseline && cf ? 'AI 다음 시즌 예측 OPS (90% 실측 구간)' : '잠재 기량 기반 예측') : '잠재 기량 추세(기복 보정)'}: ${p.mu.toFixed(3)} (범위 ${p.lo.toFixed(3)}~${p.hi.toFixed(3)})`}</title>
                         </circle>
-                        <text x={cx} y={svgH - 6} textAnchor="middle" fill={p.isNext ? '#fbbf24' : '#9e9eb1'} fontSize="11" fontWeight={p.isNext ? 'bold' : 'normal'}>
+                        <text x={cx} y={svgH - 5} textAnchor="middle" fill={p.isNext ? '#fbbf24' : '#9e9eb1'} fontSize="12" fontWeight={p.isNext ? 'bold' : 'normal'}>
                           {p.isNext ? `${String(p.year).slice(2)}예상` : `${String(p.year).slice(2)}년`}
                         </text>
+                        {(() => {
+                          // 점 라벨 — 추세/예측값(mu). 실제 시즌 점이 더 위에 있으면 그 위에 붙인다.
+                          const anchorY = Math.min(cy, p.raw != null ? mapY(p.raw) : cy);
+                          const labelY = anchorY - 8 < 15 ? anchorY + 17 : anchorY - 8;
+                          return (
+                            <text
+                              x={cx}
+                              y={labelY}
+                              textAnchor="middle"
+                              fill={p.isNext ? '#fbbf24' : '#e2e8f0'}
+                              fontSize="12"
+                              fontWeight={p.isNext ? 'bold' : '600'}
+                              stroke="#0b1120"
+                              strokeWidth="3"
+                              paintOrder="stroke"
+                              fontFamily="ui-monospace, monospace"
+                              data-testid="trend-point-label"
+                            >
+                              {p.mu.toFixed(2)}
+                            </text>
+                          );
+                        })()}
                       </g>
                     );
                   })}
@@ -688,53 +737,80 @@ export function ProfileMathLabCard({
 
 
           {reliabilityItems.length > 0 && (
-            <div className="bg-canvas/80 border border-line/70 rounded-xl p-3.5 space-y-2.5">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="flex items-center gap-1.5">
-                  <ShieldCheck className="w-3.5 h-3.5 text-emerald-400" />
-                  <h3 className="text-xs font-extrabold text-white">표본 신뢰도 &amp; 95% 진짜 실력 구간</h3>
-                </div>
-                <span className="text-[11px] font-mono text-ink-3">
-                  표본 안정화 기준 반영
+            <details
+              data-testid="mathlab-reliability-details"
+              className="group bg-canvas/80 border border-line/70 rounded-xl text-xs"
+            >
+              <summary className="cursor-pointer select-none list-none [&::-webkit-details-marker]:hidden px-3.5 py-2.5">
+                <span className="flex items-center justify-between gap-2">
+                  <span className="inline-flex items-center gap-1.5 font-extrabold text-white min-w-0">
+                    <ShieldCheck className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+                    <span className="truncate">표본 신뢰도 · 95% 진짜 실력 구간</span>
+                  </span>
+                  <span className="inline-flex items-center gap-1 shrink-0 text-[11px] text-ink-3">
+                    상세
+                    <ChevronDown className="w-3.5 h-3.5 transition-transform group-open:rotate-180" />
+                  </span>
                 </span>
+                <span
+                  data-testid="mathlab-reliability-summary"
+                  className="mt-1 block font-mono text-[11px] text-ink-2 tabular-nums leading-snug"
+                >
+                  {reliabilityItems
+                    .map((it) => `${it.label.replace(/\s.*$/, '')} 신뢰 ${it.relPct}%`)
+                    .join(' · ')}
+                </span>
+              </summary>
+              <div className="px-3.5 pb-3.5 pt-2.5 border-t border-line/50 space-y-2.5">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="text-[11px] font-bold text-ink-2">
+                    지금 기록이 진짜 실력을 얼마나 보여주는지 (표본 안정화 기준 반영)
+                  </span>
+                  <span className="text-[11px] font-mono text-ink-3">원주 KR-21 기준</span>
+                </div>
+                <div
+                  className={`grid gap-2 ${
+                    reliabilityItems.length === 2
+                      ? 'grid-cols-1 sm:grid-cols-2'
+                      : 'grid-cols-2'
+                  }`}
+                >
+                  {reliabilityItems.map((it) => {
+                    const barCls =
+                      it.relPct >= 75
+                        ? 'bg-emerald-400 text-emerald-300'
+                        : it.relPct >= 50
+                          ? 'bg-sky-400 text-sky-300'
+                          : 'bg-amber-400 text-amber-300';
+                    return (
+                      <div key={it.label} className="bg-card-2 rounded-lg p-2.5 space-y-1.5">
+                        <div className="flex items-center justify-between gap-1 text-[11px]">
+                          <span className="text-ink-2 font-bold whitespace-nowrap">{it.label}</span>
+                          <span
+                            className={`font-mono font-black tabular-nums whitespace-nowrap shrink-0 ${barCls.split(' ')[1]}`}
+                          >
+                            신뢰 {it.relPct}%
+                          </span>
+                        </div>
+                        <div className="h-1.5 w-full rounded-full bg-canvas overflow-hidden">
+                          <div
+                            className={`h-full rounded-full ${barCls.split(' ')[0]}`}
+                            style={{ width: `${it.relPct}%` }}
+                          />
+                        </div>
+                        <div className="flex flex-wrap items-baseline justify-between gap-x-1 gap-y-0.5 font-mono tabular-nums">
+                          <span className="text-xs font-black text-white">{it.estText}</span>
+                          <span className="text-[10px] text-ink-3 whitespace-nowrap">95% {it.ciText}</span>
+                        </div>
+                        <p className="text-[10px] font-mono text-ink-3">
+                          누적 {it.n} / 기준 M={it.m}
+                        </p>
+                      </div>
+                    );
+                  })}
+                </div>
               </div>
-              <div
-                className={`grid gap-2 ${
-                  reliabilityItems.length === 2
-                    ? 'grid-cols-1 sm:grid-cols-2'
-                    : 'grid-cols-2'
-                }`}
-              >
-                {reliabilityItems.map((it) => {
-                  const barCls =
-                    it.relPct >= 75
-                      ? 'bg-emerald-400 text-emerald-300'
-                      : it.relPct >= 50
-                        ? 'bg-sky-400 text-sky-300'
-                        : 'bg-amber-400 text-amber-300';
-                  return (
-                    <div key={it.label} className="bg-card-2 rounded-lg p-2.5 space-y-1.5">
-                      <div className="flex items-center justify-between gap-1 text-[11px]">
-                        <span className="text-ink-2 font-bold whitespace-nowrap">{it.label}</span>
-                        <span className={`font-mono font-black tabular-nums whitespace-nowrap shrink-0 ${barCls.split(' ')[1]}`}>
-                          신뢰 {it.relPct}%
-                        </span>
-                      </div>
-                      <div className="h-1.5 w-full rounded-full bg-canvas overflow-hidden">
-                        <div className={`h-full rounded-full ${barCls.split(' ')[0]}`} style={{ width: `${it.relPct}%` }} />
-                      </div>
-                      <div className="flex flex-wrap items-baseline justify-between gap-x-1 gap-y-0.5 font-mono tabular-nums">
-                        <span className="text-xs font-black text-white">{it.estText}</span>
-                        <span className="text-[10px] text-ink-3 whitespace-nowrap">95% {it.ciText}</span>
-                      </div>
-                      <p className="text-[10px] font-mono text-ink-3">
-                        누적 {it.n} / 기준 M={it.m}
-                      </p>
-                    </div>
-                  );
-                })}
-              </div>
-            </div>
+            </details>
           )}
 
           {batterQ && (

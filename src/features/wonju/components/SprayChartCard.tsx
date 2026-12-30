@@ -1,22 +1,27 @@
 import { memo, useCallback, useEffect, useMemo, useState } from 'react';
-import { CustomSelectSheet } from './CustomSelectSheet';
-import { ChevronLeft, ChevronRight, Compass, ShieldAlert } from 'lucide-react';
+import { Compass, ShieldAlert } from 'lucide-react';
 import {
   loadPitcherBipSolo,
   loadSprayForPlayers,
   type PitcherBipBucket,
-  type SprayBucket,
+  type SprayBucket
 } from '../math/mathData';
 import { hashSeed } from '../hashUtils';
+import {
+  pctOf,
+  resolveSprayBips,
+  summarizeSpray,
+  SPRAY_HIT_OUTCOMES,
+  type BipOutcome
+} from '../sprayMath';
 
 interface SprayChartCardProps {
   playerId: string;
   playerName: string;
   playerType: 'BATTER' | 'PITCHER';
+  /** 세부 탭바의 조회 기간('2026' | 'ALL' …)과 동기화한다 — 스프레이 전용 연도 선택 없음 */
   period: string;
 }
-
-type BipOutcome = '1B' | '2B' | '3B' | 'HR_OTF' | 'HR_G' | 'OUT';
 
 interface FieldDot {
   id: string;
@@ -31,25 +36,30 @@ interface FieldDot {
 
 const CX = 190;
 const CY = 296;
+/** 필드 위아래 빈 여백을 잘라낸 뷰박스 (내용 좌표 범위 x 31~349 · y 22~307) */
+const FIELD_VIEWBOX = '30 20 320 292';
 
+/** MLB 공식 색 체계 — 1루 주황 · 2루 보라 · 3루 노랑 · 장외홈런 분홍 · G홈런 청록 · 아웃은 웜화이트 빈 점 */
 const OUTCOME_META: Record<
   BipOutcome,
-  { label: string; short: string; fill: string; stroke: string; radius: number; order: number }
+  { label: string; short: string; fill: string; radius: number; order: number; hollow?: boolean }
 > = {
-  OUT: { label: '아웃 타구', short: '아웃', fill: '#94a3b8', stroke: '#0f172a', radius: 3.7, order: 0 },
-  '1B': { label: '1루타', short: '1루타', fill: '#f97316', stroke: '#431407', radius: 4.5, order: 1 },
-  '2B': { label: '2루타', short: '2루타', fill: '#818cf8', stroke: '#1e1b4b', radius: 5.0, order: 2 },
-  '3B': { label: '3루타', short: '3루타', fill: '#facc15', stroke: '#422006', radius: 5.3, order: 3 },
-  HR_G: { label: 'G홈런 (그라운드)', short: 'G홈런', fill: '#14b8a6', stroke: '#f0fdfa', radius: 5.4, order: 4 },
-  HR_OTF: { label: '장외홈런 (담장넘김)', short: '장외홈런', fill: '#ec4899', stroke: '#500724', radius: 5.7, order: 5 },
+  OUT: { label: '아웃 타구', short: '아웃', fill: 'none', radius: 3.4, order: 0, hollow: true },
+  '1B': { label: '1루타', short: '1루', fill: '#f97316', radius: 4.4, order: 1 },
+  '2B': { label: '2루타', short: '2루', fill: '#a855f7', radius: 4.8, order: 2 },
+  '3B': { label: '3루타', short: '3루', fill: '#facc15', radius: 5.0, order: 3 },
+  HR_G: { label: 'G홈런 (그라운드)', short: 'G홈런', fill: '#2dd4bf', radius: 5.2, order: 4 },
+  HR_OTF: { label: '장외홈런 (담장넘김)', short: '장외', fill: '#f472b6', radius: 5.6, order: 5 }
 };
 
+const OUT_DOT_STROKE = '#F7F3E8';
+
 const OF_SECTORS = [
-  { key: 'LF', label: '좌익', deg0: -135, deg1: -117, lx: 78, ly: 138 },
-  { key: 'LC', label: '좌중', deg0: -117, deg1: -99, lx: 122, ly: 86 },
-  { key: 'CF', label: '중견', deg0: -99, deg1: -81, lx: 190, ly: 66 },
-  { key: 'RC', label: '우중', deg0: -81, deg1: -63, lx: 258, ly: 86 },
-  { key: 'RF', label: '우익', deg0: -63, deg1: -45, lx: 302, ly: 138 },
+  { key: 'LF', label: '좌익', deg0: -135, deg1: -117 },
+  { key: 'LC', label: '좌중', deg0: -117, deg1: -99 },
+  { key: 'CF', label: '중견', deg0: -99, deg1: -81 },
+  { key: 'RC', label: '우중', deg0: -81, deg1: -63 },
+  { key: 'RF', label: '우익', deg0: -63, deg1: -45 }
 ] as const;
 
 const ZONE_LABELS: Record<string, string> = {
@@ -65,7 +75,7 @@ const ZONE_LABELS: Record<string, string> = {
   '3B': '3루수 방면',
   SS: '유격수 방면',
   IF: '내야 방면',
-  UNK: '방향 미표기',
+  UNK: '방향 미표기'
 };
 
 const INFIELD_CENTERS: Record<string, { x: number; y: number; spread: number; dirKey: string }> = {
@@ -75,7 +85,7 @@ const INFIELD_CENTERS: Record<string, { x: number; y: number; spread: number; di
   '2B': { x: CX + 24, y: CY - 82, spread: 15, dirKey: 'IF' },
   SS: { x: CX - 24, y: CY - 82, spread: 15, dirKey: 'IF' },
   '3B': { x: CX - 40, y: CY - 50, spread: 14, dirKey: 'IF' },
-  IF: { x: CX, y: CY - 62, spread: 24, dirKey: 'IF' },
+  IF: { x: CX, y: CY - 62, spread: 24, dirKey: 'IF' }
 };
 
 function wallRadius(deg: number): number {
@@ -88,7 +98,7 @@ function polar(cx: number, cy: number, r: number, deg: number): [number, number]
   return [cx + r * Math.cos(rad), cy + r * Math.sin(rad)];
 }
 
-function buildStadiumPath(radiusOffset = 0, degStart = -138, degEnd = -42, steps = 48): string {
+function buildStadiumPath(radiusOffset = 0, degStart = -137, degEnd = -43, steps = 48): string {
   const pts: string[] = [];
   for (let i = 0; i <= steps; i += 1) {
     const deg = degStart + ((degEnd - degStart) * i) / steps;
@@ -102,7 +112,7 @@ function buildStadiumPath(radiusOffset = 0, degStart = -138, degEnd = -42, steps
   return pts.join(' ');
 }
 
-function buildArcBandPath(innerOff: number, outerOff: number, degStart = -136, degEnd = -44, steps = 44): string {
+function buildArcBandPath(innerOff: number, outerOff: number, degStart = -137, degEnd = -43, steps = 44): string {
   const outer: string[] = [];
   const inner: string[] = [];
   for (let i = 0; i <= steps; i += 1) {
@@ -117,6 +127,16 @@ function buildArcBandPath(innerOff: number, outerOff: number, degStart = -136, d
   return `${outer.join(' ')} ${inner.join(' ')} Z`;
 }
 
+function buildArcLine(radiusOffset = 0, degStart = -137, degEnd = -43, steps = 48): string {
+  const pts: string[] = [];
+  for (let i = 0; i <= steps; i += 1) {
+    const deg = degStart + ((degEnd - degStart) * i) / steps;
+    const [x, y] = polar(CX, CY, wallRadius(deg) + radiusOffset, deg);
+    pts.push(`${i === 0 ? 'M' : 'L'}${x.toFixed(1)},${y.toFixed(1)}`);
+  }
+  return pts.join(' ');
+}
+
 function buildSectorPath(deg0: number, deg1: number, rIn: number): string {
   const steps = 12;
   const outer: string[] = [];
@@ -129,6 +149,18 @@ function buildSectorPath(deg0: number, deg1: number, rIn: number): string {
   const [ix1, iy1] = polar(CX, CY, rIn, deg1);
   const [ix0, iy0] = polar(CX, CY, rIn, deg0);
   return `${outer.join(' ')} L${ix1.toFixed(1)},${iy1.toFixed(1)} A${rIn},${rIn} 0 0 0 ${ix0.toFixed(1)},${iy0.toFixed(1)} Z`;
+}
+
+/** 방사형 잔디 모잉 스트라이프 1조각 (홈 플레이트에서 담장 안쪽 잔디 끝까지) */
+function buildMowWedge(deg0: number, deg1: number, inset: number, steps = 6): string {
+  const pts: string[] = [];
+  for (let i = 0; i <= steps; i += 1) {
+    const deg = deg0 + ((deg1 - deg0) * i) / steps;
+    const [x, y] = polar(CX, CY, wallRadius(deg) - inset, deg);
+    pts.push(`${i === 0 ? 'M' : 'L'}${x.toFixed(1)},${y.toFixed(1)}`);
+  }
+  pts.push(`L${CX},${CY} Z`);
+  return pts.join(' ');
 }
 
 function halton(index: number, base: number): number {
@@ -228,7 +260,7 @@ function generateFieldDots(bips: Record<string, number> | undefined, pid: string
         x,
         y,
         countInCell: count,
-        label: `${zoneTxt} · ${OUTCOME_META[outcome].label} (${count}회)`,
+        label: `${zoneTxt} · ${OUTCOME_META[outcome].label} (${count}회)`
       });
     }
   }
@@ -238,82 +270,152 @@ function generateFieldDots(bips: Record<string, number> | undefined, pid: string
   return dots;
 }
 
+const CORE_DEG = -135;
+const CORE_END_DEG = -45;
+const STRIPE_COUNT = 9;
+
 const STATIC_STADIUM_PATHS = {
   outerTurf: buildStadiumPath(0, -137, -43),
   warningTrack: buildArcBandPath(-13, 0, -137, -43),
   grassTurf: buildStadiumPath(-13, -137, -43),
+  wallLine: buildArcLine(0, -137, -43),
+  stripes: Array.from({ length: STRIPE_COUNT }, (_, i) => {
+    const d0 = CORE_DEG + (90 * i) / STRIPE_COUNT;
+    const d1 = CORE_DEG + (90 * (i + 1)) / STRIPE_COUNT;
+    return { key: `mow-${i}`, d: buildMowWedge(d0, d1, 13), light: i % 2 === 0 };
+  }),
   infieldArc: `M${polar(CX, CY, 94, -135)[0].toFixed(1)},${polar(CX, CY, 94, -135)[1].toFixed(1)} A94,94 0 0 1 ${polar(CX, CY, 94, -45)[0].toFixed(1)},${polar(CX, CY, 94, -45)[1].toFixed(1)} L${CX},${CY} Z`,
-  mowedArcs: [126, 162, 198].map((r) => {
-    const [x0, y0] = polar(CX, CY, r, -135);
-    const [x1, y1] = polar(CX, CY, r, -45);
-    return { r, d: `M${x0.toFixed(1)},${y0.toFixed(1)} A${r},${r} 0 0 1 ${x1.toFixed(1)},${y1.toFixed(1)}` };
-  }),
+  basePathQuad: `${CX},${CY - 82} ${CX + 42},${CY - 40} ${CX},${CY} ${CX - 42},${CY - 40}`,
+  infieldGrassQuad: `${CX},${CY - 76} ${CX + 36},${CY - 39} ${CX},${CY - 5} ${CX - 36},${CY - 39}`,
+  foulLf: polar(CX, CY, wallRadius(-135) + 8, -135),
+  foulRf: polar(CX, CY, wallRadius(-45) + 8, -45),
   sectors: OF_SECTORS.map((sec) => {
-    const [lx, ly] = polar(CX, CY, wallRadius((sec.deg0 + sec.deg1) / 2) - 21, (sec.deg0 + sec.deg1) / 2);
-    return { ...sec, d: buildSectorPath(sec.deg0, sec.deg1, 92), lx, ly };
-  }),
-  lfEnd: polar(CX, CY, wallRadius(-135) + 26, -135),
-  rfEnd: polar(CX, CY, wallRadius(-45) + 26, -45),
+    const mid = (sec.deg0 + sec.deg1) / 2;
+    // 라벨은 타구 점이 덜 지나는 워닝트랙 띠 위(담장 바로 안쪽)에 옅게 — 점보다 먼저(뒤) 그린다
+    const [lx, ly] = polar(CX, CY, wallRadius(mid) - 6.5, mid);
+    return { ...sec, d: buildSectorPath(sec.deg0, sec.deg1, 94), lx, ly };
+  })
 };
 
 const StaticStadiumLayer = memo(function StaticStadiumLayer({ playerId }: { playerId: string }) {
   return (
-    <g>
+    <g data-testid="spray-field-bg">
       <defs>
         <radialGradient id={`turf-${playerId}`} cx="50%" cy="86%" r="72%">
-          <stop offset="0%" stopColor="#134e4a" />
+          <stop offset="0%" stopColor="#14524c" />
           <stop offset="65%" stopColor="#0f3d3e" />
           <stop offset="100%" stopColor="#0b2c2f" />
         </radialGradient>
         <radialGradient id={`dirt-${playerId}`} cx="50%" cy="72%" r="60%">
-          <stop offset="0%" stopColor="#854d27" stopOpacity="0.48" />
-          <stop offset="100%" stopColor="#713f12" stopOpacity="0.30" />
+          <stop offset="0%" stopColor="#8a5429" stopOpacity="0.62" />
+          <stop offset="100%" stopColor="#6b3d13" stopOpacity="0.5" />
         </radialGradient>
       </defs>
 
-      <path d={STATIC_STADIUM_PATHS.outerTurf} fill="#0b1322" stroke="#475569" strokeWidth="1.6" />
+      {/* 담장 밖 어두운 배경 */}
+      <path d={STATIC_STADIUM_PATHS.outerTurf} fill="#0b1322" stroke="#475569" strokeWidth="1.4" />
+      {/* 잔디 */}
       <path d={STATIC_STADIUM_PATHS.grassTurf} fill={`url(#turf-${playerId})`} />
-      <path d={STATIC_STADIUM_PATHS.warningTrack} fill="#78350f" fillOpacity="0.32" />
+      {/* 방사형 잔디 모잉 스트라이프 */}
+      {STATIC_STADIUM_PATHS.stripes.map((s) =>
+        s.light ? <path key={s.key} d={s.d} fill="#2bb3a3" fillOpacity="0.13" /> : null
+      )}
+      {STATIC_STADIUM_PATHS.stripes.map((s) =>
+        s.light ? null : <path key={s.key} d={s.d} fill="#04191b" fillOpacity="0.22" />
+      )}
+      {/* 워닝트랙 (갈색 띠) + 옅은 노란 담장선 */}
+      <path d={STATIC_STADIUM_PATHS.warningTrack} fill="#7c4a24" fillOpacity="0.88" />
+      <path
+        d={STATIC_STADIUM_PATHS.wallLine}
+        fill="none"
+        stroke="#facc15"
+        strokeOpacity="0.42"
+        strokeWidth="1.3"
+      />
 
-      {STATIC_STADIUM_PATHS.mowedArcs.map((arc) => (
-        <path
-          key={arc.r}
-          d={arc.d}
-          fill="none"
-          stroke="#2dd4bf"
-          strokeOpacity="0.10"
-          strokeWidth="1"
-        />
-      ))}
-
+      {/* 내야 흙 (홈에서 94 반경 부채꼴) */}
       <path
         d={STATIC_STADIUM_PATHS.infieldArc}
         fill={`url(#dirt-${playerId})`}
         stroke="#d97706"
-        strokeOpacity="0.32"
+        strokeOpacity="0.3"
         strokeWidth="1"
       />
-
+      {/* 베이스 패스 흙 길 */}
       <polygon
-        points={`${CX},${CY - 82} ${CX + 42},${CY - 40} ${CX},${CY + 2} ${CX - 42},${CY - 40}`}
-        fill="#0f4746"
+        points={STATIC_STADIUM_PATHS.basePathQuad}
+        fill="none"
+        stroke="#c98b4b"
+        strokeOpacity="0.9"
+        strokeWidth="6"
+        strokeLinejoin="round"
+      />
+      {/* 내야 잔디 (다이아몬드 안쪽) */}
+      <polygon
+        points={STATIC_STADIUM_PATHS.infieldGrassQuad}
+        fill="#0f4a46"
         stroke="#e2e8f0"
-        strokeOpacity="0.32"
-        strokeWidth="1"
+        strokeOpacity="0.14"
+        strokeWidth="0.8"
       />
 
-      <circle cx={CX} cy={CY - 42} r="7.5" fill="#92400e" fillOpacity="0.55" stroke="#d97706" strokeOpacity="0.45" strokeWidth="0.9" />
-      <rect x={CX - 2.5} y={CY - 42.8} width="5" height="1.6" fill="#e2e8f0" rx="0.5" />
-      <circle cx={CX} cy={CY} r="13" fill="#92400e" fillOpacity="0.45" stroke="#d97706" strokeOpacity="0.35" strokeWidth="0.9" />
+      {/* 마운드 */}
+      <circle
+        cx={CX}
+        cy={CY - 43}
+        r="9"
+        fill="#a16207"
+        fillOpacity="0.9"
+        stroke="#d97706"
+        strokeOpacity="0.5"
+        strokeWidth="0.9"
+      />
+      <rect x={CX - 3} y={CY - 45} width="6" height="2" fill="#f8fafc" rx="0.5" />
 
-      <line x1={CX} y1={CY} x2={STATIC_STADIUM_PATHS.lfEnd[0]} y2={STATIC_STADIUM_PATHS.lfEnd[1]} stroke="#cbd5e1" strokeOpacity="0.48" strokeWidth="1.2" />
-      <line x1={CX} y1={CY} x2={STATIC_STADIUM_PATHS.rfEnd[0]} y2={STATIC_STADIUM_PATHS.rfEnd[1]} stroke="#cbd5e1" strokeOpacity="0.48" strokeWidth="1.2" />
+      {/* 홈 플레이트 흙 원 + 홈 베이스 */}
+      <circle
+        cx={CX}
+        cy={CY}
+        r="10.5"
+        fill="#a16207"
+        fillOpacity="0.72"
+        stroke="#d97706"
+        strokeOpacity="0.35"
+        strokeWidth="0.8"
+      />
+      <polygon
+        points={`${CX},${CY + 3.5} ${CX - 3.5},${CY + 0.5} ${CX - 3.5},${CY - 3} ${CX + 3.5},${CY - 3} ${CX + 3.5},${CY + 0.5}`}
+        fill="#f8fafc"
+      />
 
+      {/* 1·2·3루 베이스 */}
       <rect x={CX - 3} y={CY - 85} width="6" height="6" transform={`rotate(45 ${CX} ${CY - 82})`} fill="#f8fafc" />
       <rect x={CX + 39} y={CY - 43} width="6" height="6" transform={`rotate(45 ${CX + 42} ${CY - 40})`} fill="#f8fafc" />
       <rect x={CX - 45} y={CY - 43} width="6" height="6" transform={`rotate(45 ${CX - 42} ${CY - 40})`} fill="#f8fafc" />
-      <polygon points={`${CX},${CY + 3} ${CX - 3.5},${CY} ${CX - 3.5},${CY - 3.5} ${CX + 3.5},${CY - 3.5} ${CX + 3.5},${CY}`} fill="#f8fafc" />
 
+      {/* 파울 라인 실선 */}
+      <line
+        x1={CX}
+        y1={CY}
+        x2={STATIC_STADIUM_PATHS.foulLf[0]}
+        y2={STATIC_STADIUM_PATHS.foulLf[1]}
+        stroke="#f8fafc"
+        strokeOpacity="0.72"
+        strokeWidth="1.3"
+        strokeLinecap="round"
+      />
+      <line
+        x1={CX}
+        y1={CY}
+        x2={STATIC_STADIUM_PATHS.foulRf[0]}
+        y2={STATIC_STADIUM_PATHS.foulRf[1]}
+        stroke="#f8fafc"
+        strokeOpacity="0.72"
+        strokeWidth="1.3"
+        strokeLinecap="round"
+      />
+
+      {/* 외야 방향 라벨 — 옅게, 타구 점보다 뒤(먼저) 그려 절대 겹치지 않는다 */}
       {STATIC_STADIUM_PATHS.sectors.map((sec) => (
         <text
           key={`lbl-${sec.key}`}
@@ -321,9 +423,9 @@ const StaticStadiumLayer = memo(function StaticStadiumLayer({ playerId }: { play
           y={sec.ly}
           textAnchor="middle"
           dominantBaseline="central"
-          fill="#94a3b8"
-          fillOpacity="0.72"
-          fontSize="11"
+          fill="#f1f5f9"
+          fillOpacity="0.58"
+          fontSize="10"
           fontWeight="700"
           className="pointer-events-none"
         >
@@ -337,26 +439,29 @@ const StaticStadiumLayer = memo(function StaticStadiumLayer({ playerId }: { play
 const StaticDotsLayer = memo(function StaticDotsLayer({
   dots,
   onHoverDot,
-  onToggleDot,
+  onToggleDot
 }: {
   dots: FieldDot[];
   onHoverDot: (dot: FieldDot | null) => void;
   onToggleDot: (dot: FieldDot) => void;
 }) {
   return (
-    <g>
+    <g data-testid="spray-dots">
       {dots.map((dot) => {
         const meta = OUTCOME_META[dot.outcome];
+        const hollow = Boolean(meta.hollow);
         return (
           <circle
             key={dot.id}
+            data-outcome={dot.outcome}
             cx={dot.x}
             cy={dot.y}
             r={meta.radius}
-            fill={meta.fill}
-            fillOpacity={dot.outcome === 'OUT' ? 0.65 : 0.94}
-            stroke={meta.stroke}
-            strokeWidth={dot.outcome === 'HR_G' ? 1.4 : 1.1}
+            fill={hollow ? 'none' : meta.fill}
+            fillOpacity={hollow ? 1 : 0.96}
+            stroke={hollow ? OUT_DOT_STROKE : '#ffffff'}
+            strokeOpacity={hollow ? 0.88 : 0.9}
+            strokeWidth={hollow ? 1.15 : 0.85}
             className="cursor-pointer"
             onMouseEnter={() => onHoverDot(dot)}
             onMouseLeave={() => onHoverDot(null)}
@@ -370,10 +475,15 @@ const StaticDotsLayer = memo(function StaticDotsLayer({
   );
 });
 
-export const SprayChartCard = memo(function SprayChartCard({ playerId, playerName, playerType, period }: SprayChartCardProps) {
+export const SprayChartCard = memo(function SprayChartCard({
+  playerId,
+  playerName,
+  playerType,
+  period
+}: SprayChartCardProps) {
+  const isBatter = playerType === 'BATTER';
   const [sprayAll, setSprayAll] = useState<Record<string, Record<string, SprayBucket>> | null>(null);
   const [pitBipAll, setPitBipAll] = useState<Record<string, Record<string, PitcherBipBucket>> | null>(null);
-  const [selectedScope, setSelectedScope] = useState<string>('career');
   const [dotMode, setDotMode] = useState<'hits' | 'all'>('hits');
   const [outcomeFilter, setOutcomeFilter] = useState<BipOutcome | null>(null);
   const [hoverZone, setHoverZone] = useState<string | null>(null);
@@ -381,7 +491,7 @@ export const SprayChartCard = memo(function SprayChartCard({ playerId, playerNam
 
   useEffect(() => {
     let alive = true;
-    if (playerType === 'BATTER') {
+    if (isBatter) {
       // 전체 8.5MB 대신 이 선수의 ID 샤드(수십 KB)만 받아 합쳐 둔다
       loadSprayForPlayers([playerId]).then((d) => {
         if (!alive || !d) return;
@@ -393,10 +503,16 @@ export const SprayChartCard = memo(function SprayChartCard({ playerId, playerNam
     return () => {
       alive = false;
     };
-  }, [playerId, playerType]);
+  }, [playerId, isBatter]);
+
+  useEffect(() => {
+    setOutcomeFilter(null);
+    setHoverDot(null);
+    setHoverZone(null);
+  }, [playerId, isBatter]);
 
   const scopes = useMemo(() => {
-    const map = playerType === 'BATTER' ? sprayAll?.[playerId] : pitBipAll?.[playerId];
+    const map = isBatter ? sprayAll?.[playerId] : pitBipAll?.[playerId];
     if (!map) return [];
     return Object.keys(map)
       .filter((k) => {
@@ -404,168 +520,92 @@ export const SprayChartCard = memo(function SprayChartCard({ playerId, playerNam
         return Object.values(dirMap).reduce<number>((a, b) => a + (Number(b) || 0), 0) > 0;
       })
       .sort((a, b) => (a === 'career' ? -1 : b === 'career' ? 1 : Number(b) - Number(a)));
-  }, [pitBipAll, playerId, playerType, sprayAll]);
-
-  const scopeCounts = useMemo(() => {
-    const map = playerType === 'BATTER' ? sprayAll?.[playerId] : pitBipAll?.[playerId];
-    const counts: Record<string, number> = {};
-    if (!map) return counts;
-    for (const k of scopes) {
-      const dirMap = map[k]?.dir || {};
-      counts[k] = Object.values(dirMap).reduce<number>((a, b) => a + (Number(b) || 0), 0);
-    }
-    return counts;
-  }, [pitBipAll, playerId, playerType, scopes, sprayAll]);
+  }, [pitBipAll, playerId, isBatter, sprayAll]);
 
   const yearScopes = useMemo(() => scopes.filter((s) => s !== 'career'), [scopes]);
 
-  useEffect(() => {
-    if (scopes.length === 0) return;
-    if (period !== 'ALL' && scopes.includes(period)) {
-      setSelectedScope(period);
-    } else {
-      setSelectedScope(scopes[0]);
-    }
-  }, [period, playerId, playerType, scopes]);
+  // 탭바 조회 기간과 동기화 — 그 시즌 스프레이 표본이 없으면 통산으로 폴백하고 범위 줄에 명시한다.
+  const syncedScope = useMemo(() => {
+    if (scopes.length === 0) return null;
+    const career = scopes.includes('career') ? 'career' : scopes[0];
+    if (period === 'ALL') return career;
+    if (scopes.includes(String(period))) return String(period);
+    return career;
+  }, [period, scopes]);
+
+  const scopeMissing =
+    period !== 'ALL' && scopes.length > 0 && !scopes.includes(String(period));
+
+  const yearSpan = yearScopes.length
+    ? yearScopes.length > 1
+      ? `${yearScopes[yearScopes.length - 1]}~${yearScopes[0]}`
+      : yearScopes[0]
+    : '';
+  const scopeText =
+    syncedScope === 'career' ? `통산${yearSpan ? ` ${yearSpan}` : ''}` : `${syncedScope} 시즌`;
 
   const activeData = useMemo(() => {
-    const map = playerType === 'BATTER' ? sprayAll?.[playerId] : pitBipAll?.[playerId];
-    if (!map) return null;
+    const map = isBatter ? sprayAll?.[playerId] : pitBipAll?.[playerId];
+    if (!map || !syncedScope) return null;
     const careerDir = (map.career || Object.values(map)[0])?.dir || {};
     const careerTotalDir = Object.values(careerDir).reduce<number>((a, b) => a + (Number(b) || 0), 0);
     if (careerTotalDir < 3) return null;
-    const sc = (map[selectedScope] || map.career || Object.values(map)[0]) as SprayBucket | PitcherBipBucket | undefined;
+    const sc = (map[syncedScope] || map.career || Object.values(map)[0]) as
+      | SprayBucket
+      | PitcherBipBucket
+      | undefined;
     if (!sc) return null;
 
     const dir: Record<string, number> = sc.dir || {};
-    const totalDir = Object.values(dir).reduce<number>((a, b) => a + (Number(b) || 0), 0);
-    if (totalDir < 1) return null;
+    const dirTotal = Object.values(dir).reduce<number>((a, b) => a + (Number(b) || 0), 0);
+    if (dirTotal < 1) return null;
 
-    const bb = sc.bb_type || {};
-    const gb = bb.GB || 0;
-    const ld = bb.LD || 0;
-    const fb = bb.FB || 0;
-    const pu = bb.PU || 0;
-    const bbTotal = gb + ld + fb + pu;
+    const summary = summarizeSpray(sc, isBatter);
+    const effBips = resolveSprayBips(sc, isBatter);
+    const dots = generateFieldDots(effBips, `${playerId}-${syncedScope}`);
 
-    const leftOf = (dir.LF || 0) + (dir.LC || 0);
-    const centerOf = dir.CF || 0;
-    const rightOf = (dir.RC || 0) + (dir.RF || 0);
-    const ofTotal = leftOf + centerOf + rightOf;
+    const { left, center, right, outfield } = summary.directionBalls;
+    const { gb, ld, fb, pu } = summary.bb;
+    const bbTotal = summary.bb.total;
 
     let shiftTitle = '균형 스프레이 히터';
     let shiftDesc = '외야 전 방향에 고르게 타구를 보내는 유형입니다. 표준 수비 배치를 권장합니다.';
     let shiftTone = 'text-emerald-300 border-emerald-400/35 bg-emerald-500/10';
 
-    if (playerType === 'BATTER') {
-      if (ofTotal >= 3 && leftOf / ofTotal >= 0.52) {
-        shiftTitle = '좌측 집중 타구형 (당겨치기/좌측 비중↑)';
-        shiftDesc = `외야 타구의 ${Math.round((leftOf / ofTotal) * 100)}%가 좌익·좌중간 방향입니다. 3루·유격 라인 및 좌중간 깊은 수비를 권장합니다.`;
+    if (isBatter) {
+      if (outfield >= 3 && left / outfield >= 0.52) {
+        shiftTitle = '좌측 집중 타구형 (좌익·좌중 비중↑)';
+        shiftDesc = `외야 타구의 ${pctOf(left, outfield)}%가 좌익·좌중간 방향입니다. 3루·유격 라인 및 좌중간 깊은 수비를 권장합니다.`;
         shiftTone = 'text-amber-200 border-amber-400/35 bg-amber-500/10';
-      } else if (ofTotal >= 3 && rightOf / ofTotal >= 0.46) {
-        shiftTitle = '우측 집중 타구형 (밀어치기/우측 비중↑)';
-        shiftDesc = `외야 타구의 ${Math.round((rightOf / ofTotal) * 100)}%가 우중·우익 방향입니다. 1·2루 간 및 우익수 라인 수비 대비가 필요합니다.`;
+      } else if (outfield >= 3 && right / outfield >= 0.46) {
+        shiftTitle = '우측 집중 타구형 (우중·우익 비중↑)';
+        shiftDesc = `외야 타구의 ${pctOf(right, outfield)}%가 우중·우익 방향입니다. 1·2루 간 및 우익수 라인 수비 대비가 필요합니다.`;
         shiftTone = 'text-sky-200 border-sky-400/35 bg-sky-500/10';
       }
     } else {
-      const gbPct = bbTotal > 0 ? Math.round((gb / bbTotal) * 100) : 0;
+      const gbPct = pctOf(gb, bbTotal);
       if (gbPct >= 50) {
         shiftTitle = `땅볼 유도형 투수 (아웃 타구 중 땅볼 ${gbPct}%)`;
         shiftDesc = '내야 땅볼 비중이 높아 유격·2루수 수비와 병살 처리가 실점 억제에 직결됩니다.';
         shiftTone = 'text-emerald-300 border-emerald-400/35 bg-emerald-500/10';
       } else {
         shiftTitle = '뜬공/외야 피타구형 투수';
-        shiftDesc = `외야 비중(${totalDir > 0 ? Math.round((ofTotal / totalDir) * 100) : 0}%)이 높아 바람이 부는 구장에서 외야 수비 위치가 중요합니다.`;
+        shiftDesc = `외야 비중(${pctOf(outfield, dirTotal)}%)이 높아 바람이 부는 구장에서 외야 수비 위치가 중요합니다.`;
         shiftTone = 'text-amber-200 border-amber-400/35 bg-amber-500/10';
       }
     }
 
-    const batterExtra = playerType === 'BATTER' ? (sc as SprayBucket) : null;
-    let effectiveBips = sc.bips;
-    if (!effectiveBips || Object.keys(effectiveBips).length === 0) {
-      const fbBips: Record<string, number> = {};
-      const outMap = sc.out || {};
-      const hitDir = batterExtra?.hit_dir || dir;
-      const outDir = batterExtra?.out_dir || dir;
-      const xbhDir = batterExtra?.xbh_dir || hitDir;
-      const hrDir = batterExtra?.hr_dir || xbhDir;
-
-      const distribute = (ocKey: string, total: number, prefDir: Record<string, number>, fallbackZone: string) => {
-        if (total <= 0) return;
-        const keys = Object.keys(prefDir).filter((k) => (prefDir[k] || 0) > 0);
-        if (keys.length === 0) {
-          fbBips[`${ocKey}:${fallbackZone}`] = (fbBips[`${ocKey}:${fallbackZone}`] || 0) + total;
-          return;
-        }
-        const sumW = keys.reduce((s, k) => s + (prefDir[k] || 0), 0);
-        let rem = total;
-        keys.forEach((k, idx) => {
-          const share = idx === keys.length - 1 ? rem : Math.round((total * (prefDir[k] || 0)) / Math.max(1, sumW));
-          const take = Math.max(0, Math.min(rem, share));
-          if (take > 0) fbBips[`${ocKey}:${k}`] = (fbBips[`${ocKey}:${k}`] || 0) + take;
-          rem -= take;
-        });
-      };
-
-      const hrTot = outMap.HR || 0;
-      const hrOtf = batterExtra?.hr_otf ?? 0;
-      const hrG = batterExtra?.hr_g ?? Math.max(0, hrTot - hrOtf);
-      distribute('HR_OTF', hrOtf, hrDir, 'CF');
-      distribute('HR_G', hrG, hrDir, 'CF');
-      distribute('3B', outMap['3B'] || 0, xbhDir, 'RC');
-      distribute('2B', outMap['2B'] || 0, xbhDir, 'LC');
-      distribute('1B', outMap['1B'] || 0, hitDir, 'IF');
-      const outTot =
-        (outMap.GB || 0) +
-        (outMap.LD || 0) +
-        (outMap.FB || 0) +
-        (outMap.PU || 0) +
-        (outMap.SF || 0) +
-        (outMap.ROE || 0) +
-        (outMap.FC || 0) +
-        (outMap.DP || 0);
-      distribute('OUT', outTot, outDir, 'IF');
-      effectiveBips = fbBips;
-    }
-
-    const dots = generateFieldDots(effectiveBips, `${playerId}-${selectedScope}`);
-    const countsByOutcome: Record<BipOutcome, number> = {
-      '1B': 0,
-      '2B': 0,
-      '3B': 0,
-      HR_OTF: 0,
-      HR_G: 0,
-      OUT: 0,
-    };
-    for (const [k, cnt] of Object.entries(effectiveBips)) {
-      const oc = k.split(':')[0] as BipOutcome;
-      if (oc in countsByOutcome) countsByOutcome[oc] += cnt;
-    }
-    const totalHits =
-      countsByOutcome['1B'] +
-      countsByOutcome['2B'] +
-      countsByOutcome['3B'] +
-      countsByOutcome.HR_OTF +
-      countsByOutcome.HR_G;
-
     return {
       sc,
       dir,
-      totalDir,
-      bbTotal,
-      gb,
-      ld,
-      fb,
-      pu,
+      dirTotal,
+      summary,
       shiftTitle,
       shiftDesc,
       shiftTone,
-      batterExtra,
-      dots,
-      countsByOutcome,
-      totalHits,
+      dots
     };
-  }, [pitBipAll, playerId, playerType, selectedScope, sprayAll]);
+  }, [pitBipAll, playerId, isBatter, syncedScope, sprayAll]);
 
   const handleHoverDot = useCallback((dot: FieldDot | null) => {
     setHoverDot(dot);
@@ -586,280 +626,231 @@ export const SprayChartCard = memo(function SprayChartCard({ playerId, playerNam
 
   if (!activeData) return null;
 
-  const {
-    dir,
-    totalDir,
-    bbTotal,
-    gb,
-    ld,
-    fb,
-    pu,
-    shiftTitle,
-    shiftDesc,
-    shiftTone,
-    batterExtra,
-    countsByOutcome,
-    totalHits,
-  } = activeData;
+  const { dir, dirTotal, summary, shiftTitle, shiftDesc, shiftTone } = activeData;
 
   const legendItems: BipOutcome[] =
-    dotMode === 'hits'
-      ? ['1B', '2B', '3B', 'HR_OTF', 'HR_G']
-      : ['1B', '2B', '3B', 'HR_OTF', 'HR_G', 'OUT'];
+    dotMode === 'hits' ? [...SPRAY_HIT_OUTCOMES] : [...SPRAY_HIT_OUTCOMES, 'OUT'];
+
+  const hitLabel = isBatter ? '안타' : '피안타';
+  const hitsSplit = summary.directionHits;
+  const ballsSplit = summary.directionBalls;
+
+  // 방향별 바: 타자는 방향별 '안타'(분모 = 외야 안타 합계), 투수는 방향별 '피타구'(분모 = 외야 피타구 합계)
+  const dirRows = isBatter
+    ? hitsSplit
+      ? [
+          { key: 'left', label: '좌익', sub: '좌익·좌중', n: hitsSplit.left, denom: hitsSplit.outfield, bar: 'bg-sky-400' },
+          { key: 'center', label: '중앙', sub: '중견', n: hitsSplit.center, denom: hitsSplit.outfield, bar: 'bg-emerald-400' },
+          { key: 'right', label: '우익', sub: '우중·우익', n: hitsSplit.right, denom: hitsSplit.outfield, bar: 'bg-amber-400' }
+        ]
+      : []
+    : [
+        { key: 'left', label: '좌익', sub: '좌익·좌중', n: ballsSplit.left, denom: ballsSplit.outfield, bar: 'bg-sky-400' },
+        { key: 'center', label: '중앙', sub: '중견', n: ballsSplit.center, denom: ballsSplit.outfield, bar: 'bg-emerald-400' },
+        { key: 'right', label: '우익', sub: '우중·우익', n: ballsSplit.right, denom: ballsSplit.outfield, bar: 'bg-amber-400' }
+      ];
+
+  const dirScopeLine = isBatter
+    ? hitsSplit
+      ? `${scopeText} · ${hitLabel} ${summary.hits}개 중 외야 ${hitLabel} ${hitsSplit.outfield}개 기준${
+          hitsSplit.infield > 0 ? ` (내야 ${hitLabel} ${hitsSplit.infield}개 별도)` : ''
+        }`
+      : `${scopeText} · 방향이 기록된 ${hitLabel} 표본이 없습니다`
+    : `${scopeText} · 판정 가능 타구 ${summary.total}개 중 외야 ${ballsSplit.outfield}개 기준${
+        ballsSplit.infield > 0 ? ` (내야 ${ballsSplit.infield}개 별도)` : ''
+      }`;
+
+  const bb = summary.bb;
+  const bbTotal = bb.total;
 
   return (
-    <section className="bg-card border border-line/70 rounded-2xl p-4 sm:p-5 space-y-4">
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line/70 pb-3">
-        <div className="flex items-center gap-2">
+    <section
+      data-testid="spray-card"
+      className="bg-card border border-line/70 rounded-2xl p-4 sm:p-5 space-y-3.5"
+    >
+      <div className="flex flex-wrap items-start justify-between gap-2 border-b border-line/70 pb-3">
+        <div className="flex items-start gap-2 min-w-0">
           <div className="w-8 h-8 rounded-lg bg-teal-500/15 border border-teal-400/35 flex items-center justify-center shrink-0">
             <Compass className="w-4 h-4 text-teal-300" />
           </div>
-          <div>
+          <div className="min-w-0">
             <h2 className="text-sm sm:text-base font-black text-white">
-              {playerType === 'BATTER' ? `${playerName} 타구 스프레이 차트` : `${playerName} 완투 피타구 스프레이 차트`}
+              {isBatter ? `${playerName} 타구 스프레이 차트` : `${playerName} 완투 피타구 스프레이 차트`}
             </h2>
-            <p className="text-[11px] text-ink-3">
-              박스스코어 실측 {totalDir}타구 · {playerType === 'BATTER' ? `안타 ${totalHits}개` : `피안타 ${totalHits}개`} 구장 착탄 분포
+            <p data-testid="spray-title-sub" className="text-[11px] text-ink-3 leading-snug">
+              {hitLabel}{' '}
+              <strong data-testid="spray-hits-count" className="font-mono font-black text-white tabular-nums">
+                {summary.hits}
+              </strong>{' '}
+              / 판정 가능 타구{' '}
+              <strong data-testid="spray-total-count" className="font-mono font-black text-white tabular-nums">
+                {summary.total}
+              </strong>
+              <span className="mx-1 text-ink-3/60">·</span>
+              <span data-testid="spray-scope-label">{scopeText}</span>
+              {scopeMissing && (
+                <span data-testid="spray-scope-fallback" className="text-amber-300">
+                  {' '}
+                  ({period}년 표본 없음 → {syncedScope === 'career' ? '통산' : `${syncedScope} 시즌`} 기준)
+                </span>
+              )}
             </p>
           </div>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
-          <div className="inline-flex items-center bg-card-2/70 p-1 rounded-xl border border-line/70">
+        <div className="flex flex-wrap items-center gap-1.5">
+          <div
+            role="group"
+            aria-label="타구 결과 필터"
+            className="inline-flex items-center bg-card-2/70 p-1 rounded-xl border border-line/70"
+          >
             <button
               type="button"
+              data-testid="spray-filter-hits"
+              aria-pressed={dotMode === 'hits'}
               onClick={() => {
                 setDotMode('hits');
                 if (outcomeFilter === 'OUT') setOutcomeFilter(null);
               }}
-              className={`px-2.5 py-1 rounded-md text-xs font-bold whitespace-nowrap transition-colors ${
+              className={`px-2 py-1 rounded-md text-[11px] sm:text-xs font-bold whitespace-nowrap transition-colors tabular-nums ${
                 dotMode === 'hits' ? 'bg-slate-100 text-slate-900 shadow-sm' : 'text-ink-2 hover:text-white'
               }`}
             >
-              {playerType === 'BATTER' ? '안타만 보기' : '피안타만 보기'}
+              {isBatter ? '안타만' : '피안타만'} {summary.hits}
             </button>
             <button
               type="button"
+              data-testid="spray-filter-all"
+              aria-pressed={dotMode === 'all'}
               onClick={() => setDotMode('all')}
-              className={`px-2.5 py-1 rounded-md text-xs font-bold whitespace-nowrap transition-colors ${
+              className={`px-2 py-1 rounded-md text-[11px] sm:text-xs font-bold whitespace-nowrap transition-colors tabular-nums ${
                 dotMode === 'all' ? 'bg-slate-100 text-slate-900 shadow-sm' : 'text-ink-2 hover:text-white'
               }`}
             >
-              전체 타구
+              전체 {summary.total}
             </button>
           </div>
-
-          {scopes.length > 1 && (
-            yearScopes.length <= 3 ? (
-              <div className="flex flex-wrap items-center gap-1 bg-card-2/70 p-1 rounded-xl border border-line/70 max-w-full">
-                {scopes.map((scKey) => (
-                  <button
-                    key={scKey}
-                    type="button"
-                    onClick={() => {
-                      setSelectedScope(scKey);
-                      setHoverDot(null);
-                    }}
-                    className={`px-2.5 py-1 rounded-md text-xs font-bold whitespace-nowrap transition-colors ${
-                      selectedScope === scKey ? 'bg-slate-100 text-slate-900 shadow-sm' : 'text-ink-2 hover:text-white'
-                    }`}
-                  >
-                    {scKey === 'career' ? '전체' : `${scKey}년`}
-                  </button>
-                ))}
-              </div>
-            ) : (
-              <div className="inline-flex items-center gap-1 bg-card-2/70 p-1 rounded-xl border border-line/70">
-                {scopes.includes('career') && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setSelectedScope('career');
-                      setHoverDot(null);
-                    }}
-                    className={`px-2.5 py-1 rounded-md text-xs font-bold whitespace-nowrap transition-colors ${
-                      selectedScope === 'career' ? 'bg-slate-100 text-slate-900 shadow-sm' : 'text-ink-2 hover:text-white'
-                    }`}
-                  >
-                    통산 전체
-                  </button>
-                )}
-
-                {(() => {
-                  const curIdx = yearScopes.indexOf(selectedScope);
-                  const olderTarget =
-                    selectedScope === 'career'
-                      ? yearScopes[0]
-                      : curIdx >= 0 && curIdx < yearScopes.length - 1
-                        ? yearScopes[curIdx + 1]
-                        : null;
-                  const newerTarget =
-                    selectedScope !== 'career' && curIdx > 0 ? yearScopes[curIdx - 1] : null;
-                  const isYearActive = selectedScope !== 'career';
-                  return (
-                    <div className="inline-flex items-center gap-0.5">
-                      <button
-                        type="button"
-                        disabled={!olderTarget}
-                        onClick={() => {
-                          if (olderTarget) {
-                            setSelectedScope(olderTarget);
-                            setHoverDot(null);
-                          }
-                        }}
-                        aria-label="이전 시즌"
-                        title={olderTarget ? `${olderTarget}년 보기` : '가장 오래된 시즌입니다'}
-                        className={`p-1 rounded-md transition-colors ${
-                          olderTarget
-                            ? 'text-ink-2 hover:text-white hover:bg-card-2'
-                            : 'text-ink-3/35 cursor-not-allowed'
-                        }`}
-                      >
-                        <ChevronLeft className="w-3.5 h-3.5" />
-                      </button>
-
-                      <CustomSelectSheet
-                        ariaLabel="타구 스프레이 차트 연도 선택"
-                        sheetTitle="연도 선택"
-                        value={isYearActive ? selectedScope : 'career'}
-                        onChange={(v) => {
-                          setSelectedScope(v);
-                          setHoverDot(null);
-                        }}
-                        options={[
-                          ...(scopes.includes('career')
-                            ? [{ value: 'career', label: `연도별 (${yearScopes.length}시즌)` }]
-                            : []),
-                          ...yearScopes.map((yr) => ({
-                            value: yr,
-                            label: `${yr}년 · ${scopeCounts[yr] ?? 0}타구`
-                          }))
-                        ]}
-                        className={`rounded-md px-2.5 py-1 text-xs font-bold cursor-pointer transition-colors ${
-                          isYearActive
-                            ? 'bg-slate-100 text-slate-900 shadow-sm'
-                            : 'bg-card-2 text-slate-200 hover:text-white'
-                        }`}
-                      />
-
-                      <button
-                        type="button"
-                        disabled={!newerTarget}
-                        onClick={() => {
-                          if (newerTarget) {
-                            setSelectedScope(newerTarget);
-                            setHoverDot(null);
-                          }
-                        }}
-                        aria-label="다음 시즌"
-                        title={newerTarget ? `${newerTarget}년 보기` : '최신 시즌입니다'}
-                        className={`p-1 rounded-md transition-colors ${
-                          newerTarget
-                            ? 'text-ink-2 hover:text-white hover:bg-card-2'
-                            : 'text-ink-3/35 cursor-not-allowed'
-                        }`}
-                      >
-                        <ChevronRight className="w-3.5 h-3.5" />
-                      </button>
-                    </div>
-                  );
-                })()}
-              </div>
-            )
-          )}
+          <span
+            data-testid="spray-visible-count"
+            className="text-[11px] font-mono text-ink-3 tabular-nums whitespace-nowrap"
+          >
+            표시 점 {visibleDots.length}개
+          </span>
         </div>
       </div>
 
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
-        {/* 좌측: Savant 스타일 구장 & 타구 도트 차트 */}
-        <div className="lg:col-span-6 bg-canvas/90 border border-line/70 rounded-xl p-3 sm:p-4 space-y-2.5">
-          <div className="flex flex-col sm:flex-row items-center gap-3">
-            <svg viewBox="0 0 380 340" className="w-full max-w-[360px] h-auto select-none">
-              <StaticStadiumLayer playerId={playerId} />
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
+        {/* 좌측: 구장 & 타구 도트 차트 + 1줄 범례 */}
+        <div className="lg:col-span-6 space-y-2">
+          <div className="bg-canvas/90 border border-line/70 rounded-xl p-3 sm:p-4 space-y-2">
+            <svg
+            data-testid="spray-field-svg"
+            viewBox={FIELD_VIEWBOX}
+            className="w-full max-w-[400px] mx-auto h-auto select-none"
+            role="img"
+            aria-label={`${playerName} 타구 방향 스프레이 차트`}
+          >
+            <StaticStadiumLayer playerId={playerId} />
 
-              {/* Subtle outfield zone wedges (interactive highlight on hover) */}
-              {STATIC_STADIUM_PATHS.sectors.map((sec) => {
-                const isHot = hoverZone === sec.key;
-                return (
-                  <path
-                    key={sec.key}
-                    d={sec.d}
-                    fill={isHot ? '#38bdf8' : 'transparent'}
-                    fillOpacity={isHot ? 0.14 : 0}
-                    stroke="#94a3b8"
-                    strokeOpacity={isHot ? 0.45 : 0.14}
-                    strokeWidth={isHot ? 1.2 : 0.8}
-                    onMouseEnter={() => setHoverZone(sec.key)}
-                    onMouseLeave={() => setHoverZone(null)}
-                  />
-                );
-              })}
-
-              <g opacity={hoverZone || hoverDot ? 0.35 : 1} className="transition-opacity duration-150">
-                <StaticDotsLayer
-                  dots={visibleDots}
-                  onHoverDot={handleHoverDot}
-                  onToggleDot={handleToggleDot}
+            {/* 외야 구역 강조 (hover 시) — 타구 점보다 아래 레이어 */}
+            {STATIC_STADIUM_PATHS.sectors.map((sec) => {
+              const isHot = hoverZone === sec.key;
+              return (
+                <path
+                  key={sec.key}
+                  d={sec.d}
+                  fill={isHot ? '#38bdf8' : 'transparent'}
+                  fillOpacity={isHot ? 0.14 : 0}
+                  stroke="#94a3b8"
+                  strokeOpacity={isHot ? 0.45 : 0.1}
+                  strokeWidth={isHot ? 1.2 : 0.7}
+                  onMouseEnter={() => setHoverZone(sec.key)}
+                  onMouseLeave={() => setHoverZone(null)}
                 />
-              </g>
+              );
+            })}
 
-              {hoverDot && (
-                <circle
-                  cx={hoverDot.x}
-                  cy={hoverDot.y}
-                  r={OUTCOME_META[hoverDot.outcome].radius + 2.2}
-                  fill={OUTCOME_META[hoverDot.outcome].fill}
-                  stroke="#ffffff"
-                  strokeWidth={2}
-                  className="pointer-events-none"
-                />
-              )}
-            </svg>
+            <g opacity={hoverZone || hoverDot ? 0.35 : 1} className="transition-opacity duration-150">
+              <StaticDotsLayer
+                dots={visibleDots}
+                onHoverDot={handleHoverDot}
+                onToggleDot={handleToggleDot}
+              />
+            </g>
 
-            {/* Right legend inside field card (Savant style) */}
-            <div className="w-full sm:w-40 shrink-0 grid grid-cols-2 sm:flex sm:flex-col gap-1.5">
-              {legendItems.map((ocKey) => {
-                const meta = OUTCOME_META[ocKey];
-                const cnt = countsByOutcome[ocKey];
-                const active = outcomeFilter === ocKey;
-                return (
-                  <button
-                    key={ocKey}
-                    type="button"
-                    onClick={() => setOutcomeFilter(active ? null : ocKey)}
-                    className={`flex items-center justify-between gap-2 px-2.5 py-2 sm:py-1.5 rounded-lg border text-left text-xs transition-colors ${
-                      active
-                        ? 'bg-card-2 border-white/60 text-white'
-                        : cnt > 0
-                          ? 'bg-card/80 border-line/70 text-slate-200 hover:bg-card-2'
-                          : 'bg-card/40 border-line/40 text-ink-3'
-                    }`}
-                  >
-                    <span className="inline-flex items-center gap-2 min-w-0">
-                      <span
-                        className="w-3 h-3 rounded-full shrink-0 border"
-                        style={{ backgroundColor: meta.fill, borderColor: meta.stroke }}
-                      />
-                      <span className="font-bold whitespace-nowrap">{meta.short}</span>
-                    </span>
-                    <span className="font-mono font-bold tabular-nums text-[11px]">{cnt}</span>
-                  </button>
-                );
-              })}
-            </div>
+            {hoverDot && (
+              <circle
+                cx={hoverDot.x}
+                cy={hoverDot.y}
+                r={OUTCOME_META[hoverDot.outcome].radius + 2.2}
+                fill={OUTCOME_META[hoverDot.outcome].hollow ? 'none' : OUTCOME_META[hoverDot.outcome].fill}
+                stroke="#ffffff"
+                strokeWidth={2}
+                className="pointer-events-none"
+              />
+            )}
+          </svg>
           </div>
 
-          {/* Interactive status / tooltip bar */}
-          <div className="flex flex-wrap items-center justify-between gap-2 bg-card-2/70 border border-line/60 rounded-lg px-3 py-1.5 text-[11px]">
-            <span className="text-ink-2">
+          {/* 범례 — 칩 1줄 (탭하면 그 결과만 필터링). 좁은 화면에서도 한 줄에 들어가게 필드 카드 밖 전폭 사용 */}
+          <div
+            data-testid="spray-legend"
+            className="flex items-center gap-0 overflow-x-auto [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+          >
+            {legendItems.map((ocKey) => {
+              const meta = OUTCOME_META[ocKey];
+              const cnt = summary.counts[ocKey];
+              const active = outcomeFilter === ocKey;
+              return (
+                <button
+                  key={ocKey}
+                  type="button"
+                  data-testid={`spray-legend-${ocKey}`}
+                  aria-pressed={active}
+                  title={`${meta.label} ${cnt}개 — 눌러서 이 결과만 보기`}
+                  onClick={() => setOutcomeFilter(active ? null : ocKey)}
+                  className={`shrink-0 inline-flex items-center gap-0.5 pl-0.5 pr-0.5 py-1 rounded-md border text-[10px] sm:text-[11px] font-bold whitespace-nowrap transition-colors ${
+                    active
+                      ? 'bg-card-2 border-white/70 text-white'
+                      : cnt > 0
+                        ? 'bg-card/80 border-line/70 text-slate-200 hover:bg-card-2'
+                        : 'bg-card/40 border-line/40 text-ink-3'
+                  }`}
+                >
+                  <span
+                    className="w-2 h-2 rounded-full shrink-0"
+                    style={
+                      meta.hollow
+                        ? { border: `1.5px solid ${OUT_DOT_STROKE}`, backgroundColor: 'transparent' }
+                        : { backgroundColor: meta.fill, border: '1px solid rgba(255,255,255,0.9)' }
+                    }
+                  />
+                  <span>{meta.short}</span>
+                  <span className="font-mono tabular-nums">{cnt}</span>
+                </button>
+              );
+            })}
+          </div>
+
+          {/* 상태 / 툴팁 바 */}
+          <div
+            data-testid="spray-status"
+            className="flex flex-wrap items-center justify-between gap-2 bg-card-2/70 border border-line/60 rounded-lg px-2.5 py-1.5 text-[11px]"
+          >
+            <span className="text-ink-2 min-w-0">
               {hoverDot ? (
                 <span className="text-white font-bold">{hoverDot.label}</span>
               ) : hoverZone ? (
                 <span className="text-sky-300 font-bold">
-                  {ZONE_LABELS[hoverZone] || hoverZone}: 총 {dir[hoverZone] || 0}타구 ({Math.round(((dir[hoverZone] || 0) / totalDir) * 100)}%)
+                  {ZONE_LABELS[hoverZone] || hoverZone}: {dir[hoverZone] || 0}타구 (
+                  {pctOf(dir[hoverZone] || 0, dirTotal)}%)
+                </span>
+              ) : outcomeFilter ? (
+                <span className="text-sky-200 font-bold">
+                  {OUTCOME_META[outcomeFilter].label}만 표시 중 · {summary.counts[outcomeFilter]}개
                 </span>
               ) : (
-                '점이나 범례를 클릭/가리키면 타구 결과를 필터링·확인할 수 있습니다. (담장 밖 = 장외홈런)'
+                '점·범례를 누르면 결과별로 필터링됩니다. (담장 밖 = 장외홈런)'
               )}
             </span>
             {outcomeFilter && (
@@ -874,9 +865,8 @@ export const SprayChartCard = memo(function SprayChartCard({ playerId, playerNam
           </div>
         </div>
 
-        {/* 우측: 시프트 분석 + 6방향 분포 + 타구 유형 */}
-        <div className="lg:col-span-6 space-y-3.5">
-          {/* 수비 시프트 & 성향 */}
+        {/* 우측: 시프트 성향 + 방향별 안타 바 + 타구 유형 */}
+        <div className="lg:col-span-6 space-y-3">
           <div className={`border rounded-xl p-3 space-y-1 ${shiftTone}`}>
             <div className="flex items-center gap-1.5 text-xs font-extrabold">
               <ShieldAlert className="w-3.5 h-3.5 shrink-0" />
@@ -885,46 +875,46 @@ export const SprayChartCard = memo(function SprayChartCard({ playerId, playerNam
             <p className="text-[11px] opacity-90 leading-relaxed">{shiftDesc}</p>
           </div>
 
-          {/* 6방향 막대 (hover 시 구장 영역 강조) */}
-          <div className="space-y-1.5">
-            <h3 className="text-xs font-extrabold text-ink-2">
-              {playerType === 'BATTER' ? '방향별 분포 & 안타/장타' : '방향별 피타구 분포'}
-            </h3>
-            <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
-              {[
-                ...OF_SECTORS.map((s) => ({ key: s.key, label: `${s.label} (${s.key})` })),
-                { key: 'IF', label: '내야 (IF)' },
-              ].map((item) => {
-                const cnt = dir[item.key] || 0;
-                const pct = Math.round((cnt / totalDir) * 100);
-                const hit = batterExtra?.hit_dir?.[item.key] || 0;
-                const xbh = batterExtra?.xbh_dir?.[item.key] || 0;
-                const isHot = hoverZone === item.key;
-                return (
-                  <div
-                    key={item.key}
-                    onMouseEnter={() => setHoverZone(item.key)}
-                    onMouseLeave={() => setHoverZone(null)}
-                    className={`rounded-lg px-2.5 py-2 space-y-1 border transition-colors cursor-default ${
-                      isHot
-                        ? 'bg-sky-500/15 border-sky-400/50'
-                        : 'bg-canvas/80 border-line/60 hover:border-line'
-                    }`}
-                  >
-                    <div className="flex items-center justify-between text-[11px]">
-                      <span className="font-bold text-slate-200">{item.label}</span>
-                      <span className="font-mono font-black text-white tabular-nums">{pct}%</span>
-                    </div>
-                    <div className="h-1.5 rounded-full bg-card-2 overflow-hidden">
-                      <div className="h-full bg-sky-400 rounded-full" style={{ width: `${Math.max(cnt > 0 ? 6 : 0, pct)}%` }} />
-                    </div>
-                    <p className="text-[11px] font-mono text-ink-3 tabular-nums">
-                      {cnt}타구{batterExtra ? ` · ${hit}안타${xbh > 0 ? ` (${xbh}장타)` : ''}` : ''}
-                    </p>
-                  </div>
-                );
-              })}
+          {/* 방향별 안타 바 — 개수/분모 · 비율 병기 */}
+          <div
+            data-testid="spray-direction-bars"
+            className="bg-canvas/80 border border-line/60 rounded-xl p-3 space-y-2"
+          >
+            <div className="space-y-0.5">
+              <h3 className="text-xs font-extrabold text-ink-2">
+                {isBatter ? '방향별 안타 분포' : '방향별 피타구 분포'}
+              </h3>
+              <p data-testid="spray-direction-scope" className="text-[11px] text-ink-3 leading-snug">
+                {dirScopeLine}
+              </p>
             </div>
+            {dirRows.length > 0 ? (
+              <div className="space-y-2">
+                {dirRows.map((row) => {
+                  const pct = pctOf(row.n, row.denom);
+                  return (
+                    <div key={row.key} data-testid={`spray-dir-${row.key}`} className="space-y-1">
+                      <div className="flex items-baseline justify-between gap-2 text-[11px]">
+                        <span className="font-bold text-slate-200 whitespace-nowrap">
+                          {row.label}{' '}
+                          <span className="font-normal text-ink-3">{row.sub}</span>
+                        </span>
+                        <span className="font-mono font-black text-white tabular-nums whitespace-nowrap">
+                          {row.n}/{row.denom} · {pct}%
+                        </span>
+                      </div>
+                      <div className="h-2 rounded-full bg-card-2 overflow-hidden">
+                        <div className={`h-full rounded-full ${row.bar}`} style={{ width: `${pct}%` }} />
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            ) : (
+              <p className="text-[11px] text-ink-3 py-1">
+                이 선수는 방향별 안타 기록이 없어 비율을 표시할 수 없습니다.
+              </p>
+            )}
           </div>
 
           {/* 타구 유형 (GB / LD / FB / PU) */}
@@ -933,48 +923,74 @@ export const SprayChartCard = memo(function SprayChartCard({ playerId, playerNam
               <span className="font-extrabold text-ink-2">
                 타구 유형 {bbTotal > 0 ? `(판정 타구 ${bbTotal}개)` : '(구질 표본 대기)'}
               </span>
-              {batterExtra && (
-                <div className="flex flex-wrap gap-1.5 text-[11px] font-mono">
-                  {(batterExtra.hr_otf ?? 0) > 0 && (
-                    <span className="px-2 py-0.5 rounded bg-rose-500/15 border border-rose-400/30 text-rose-300 font-bold">
-                      장외홈런 {batterExtra.hr_otf}
-                    </span>
-                  )}
-                  {(batterExtra.hr_g ?? 0) > 0 && (
-                    <span className="px-2 py-0.5 rounded bg-teal-500/15 border border-teal-400/30 text-teal-300 font-bold">
-                      G홈런 {batterExtra.hr_g}
-                    </span>
-                  )}
-                  {batterExtra.ifh > 0 && <span className="px-2 py-0.5 rounded bg-card-2 text-emerald-300">내야안타 {batterExtra.ifh}</span>}
-                  {batterExtra.lh > 0 && <span className="px-2 py-0.5 rounded bg-card-2 text-sky-300">선상타구 {batterExtra.lh}</span>}
-                  {batterExtra.ow > 0 && <span className="px-2 py-0.5 rounded bg-card-2 text-amber-300">외야넘김 {batterExtra.ow}</span>}
-                </div>
-              )}
+              {isBatter &&
+                (() => {
+                  const extra = activeData.sc as SprayBucket;
+                  return (
+                    <div className="flex flex-wrap gap-1.5 text-[11px] font-mono">
+                      {(extra.hr_otf ?? 0) > 0 && (
+                        <span className="px-2 py-0.5 rounded bg-rose-500/15 border border-rose-400/30 text-rose-300 font-bold">
+                          장외홈런 {extra.hr_otf}
+                        </span>
+                      )}
+                      {(extra.hr_g ?? 0) > 0 && (
+                        <span className="px-2 py-0.5 rounded bg-teal-500/15 border border-teal-400/30 text-teal-300 font-bold">
+                          G홈런 {extra.hr_g}
+                        </span>
+                      )}
+                      {(extra.ifh ?? 0) > 0 && (
+                        <span className="px-2 py-0.5 rounded bg-card-2 text-emerald-300">내야안타 {extra.ifh}</span>
+                      )}
+                      {(extra.lh ?? 0) > 0 && (
+                        <span className="px-2 py-0.5 rounded bg-card-2 text-sky-300">선상타구 {extra.lh}</span>
+                      )}
+                      {(extra.ow ?? 0) > 0 && (
+                        <span className="px-2 py-0.5 rounded bg-card-2 text-amber-300">외야넘김 {extra.ow}</span>
+                      )}
+                    </div>
+                  );
+                })()}
             </div>
             {bbTotal > 0 ? (
               <>
                 <div className="h-3 w-full rounded-full overflow-hidden flex bg-card-2 border border-line/60">
                   {[
-                    { val: gb, color: 'bg-emerald-400' },
-                    { val: ld, color: 'bg-sky-400' },
-                    { val: fb, color: 'bg-amber-400' },
-                    { val: pu, color: 'bg-rose-400' },
+                    { val: bb.gb, color: 'bg-emerald-400' },
+                    { val: bb.ld, color: 'bg-sky-400' },
+                    { val: bb.fb, color: 'bg-amber-400' },
+                    { val: bb.pu, color: 'bg-rose-400' }
                   ].map((seg, i) =>
                     seg.val > 0 ? (
-                      <div key={i} className={`h-full ${seg.color}`} style={{ width: `${(seg.val / bbTotal) * 100}%` }} />
-                    ) : null,
+                      <div
+                        key={i}
+                        className={`h-full ${seg.color}`}
+                        style={{ width: `${(seg.val / bbTotal) * 100}%` }}
+                      />
+                    ) : null
                   )}
                 </div>
                 <div className="flex flex-wrap gap-x-4 gap-y-1 text-[11px] font-mono text-ink-2">
-                  <span><span className="inline-block w-2 h-2 rounded-full bg-emerald-400 mr-1" />땅볼(GB) {Math.round((gb / bbTotal) * 100)}%</span>
-                  <span><span className="inline-block w-2 h-2 rounded-full bg-sky-400 mr-1" />직선(LD) {Math.round((ld / bbTotal) * 100)}%</span>
-                  <span><span className="inline-block w-2 h-2 rounded-full bg-amber-400 mr-1" />뜬공(FB) {Math.round((fb / bbTotal) * 100)}%</span>
-                  <span><span className="inline-block w-2 h-2 rounded-full bg-rose-400 mr-1" />내야뜬공(PU) {Math.round((pu / bbTotal) * 100)}%</span>
+                  <span>
+                    <span className="inline-block w-2 h-2 rounded-full bg-emerald-400 mr-1" />
+                    땅볼(GB) {pctOf(bb.gb, bbTotal)}%
+                  </span>
+                  <span>
+                    <span className="inline-block w-2 h-2 rounded-full bg-sky-400 mr-1" />
+                    직선(LD) {pctOf(bb.ld, bbTotal)}%
+                  </span>
+                  <span>
+                    <span className="inline-block w-2 h-2 rounded-full bg-amber-400 mr-1" />
+                    뜬공(FB) {pctOf(bb.fb, bbTotal)}%
+                  </span>
+                  <span>
+                    <span className="inline-block w-2 h-2 rounded-full bg-rose-400 mr-1" />
+                    내야뜬공(PU) {pctOf(bb.pu, bbTotal)}%
+                  </span>
                 </div>
               </>
             ) : (
               <p className="text-[11px] text-ink-3 py-1">
-                이 시즌에는 세부 구질(땅볼·직선·뜬공) 판정 표본이 적습니다. 위 연도 선택에서 전체 또는 다른 시즌을 확인해 주세요.
+                이 시즌에는 세부 구질(땅볼·직선·뜬공) 판정 표본이 적습니다. 조회 기간을 전체 시즌으로 바꿔 확인해 보세요.
               </p>
             )}
           </div>

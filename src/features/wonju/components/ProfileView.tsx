@@ -726,7 +726,7 @@ export default function ProfileView({
                   period={profilePeriod}
                 />
 
-                {/* Math Lab 고급 카드: Kalman 추세 밴드 · GMM 성향 · BH-FDR MIP · DTW 레전드 */}
+                {/* Math Lab 고급 카드: 예상 성적 → 표본 보정 기대·닮은꼴(슬롯) → 추세·진단 → 신뢰도·방법론(접힘) */}
                 <ProfileMathLabCard
                   playerId={selectedPlayer.id}
                   playerType={selectedPlayer.type}
@@ -735,8 +735,7 @@ export default function ProfileView({
                   onOpenPlayer={openPlayerProfile}
                   isPlayerYearsComplete={isPlayerYearsComplete}
                   playerDirectoryInfo={playerDirectoryInfo}
-                />
-
+                  afterExpected={
                     <ProfileMlInsightsSection
                       selectedPlayer={selectedPlayer}
                       mlInsights={mlInsights}
@@ -745,16 +744,19 @@ export default function ProfileView({
                       profileData={profileData}
                       openPlayerProfile={openPlayerProfile}
                     />
+                  }
+                />
                   </>
                 )}
 
                 {profileTab === 'records' && (
                   <>
-                    <ProfileEligibilityCard selectedPlayer={selectedPlayer} profileData={profileData} profilePeriod={profilePeriod} />
+                    {/* 3차 재배치: 연도별 표 → 마일스톤 → 출전 자격 */}
+                    <ProfileSeasonTable selectedPlayer={selectedPlayer} profileData={profileData} eraBasis={eraBasis} />
 
                     <ProfileMilestonesCard milestones={milestones} mathForecasts={mathForecasts} selectedPlayer={selectedPlayer} />
 
-                    <ProfileSeasonTable selectedPlayer={selectedPlayer} profileData={profileData} eraBasis={eraBasis} />
+                    <ProfileEligibilityCard selectedPlayer={selectedPlayer} profileData={profileData} profilePeriod={profilePeriod} />
                   </>
                 )}
               </div>

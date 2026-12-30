@@ -1,7 +1,7 @@
 # WONJU.GG — ★ 내 팀 경기 알림(Web Push) 설정 가이드
 
 > 로그인 없음 · 개인정보 0 — 브라우저가 발급한 푸시 구독 주소(`endpoint`)와 암호화 키 2개(`p256dh`·`auth`),
-> 선택한 팀 ID(`team_ids`, 리그당 1팀 · 최대 2팀)만 Supabase에 저장합니다.
+> 선택한 팀 ID(`team_ids` = 알림 ON 팀 · `all_team_ids` = ★ 내 팀 전체 ON+OFF, 리그당 1팀 · 최대 2팀)만 Supabase에 저장합니다.
 > **비밀키(VAPID_PRIVATE_KEY · service_role 키)는 절대 프런트 코드·문서·깃에 넣지 않습니다.**
 
 ---
@@ -125,6 +125,104 @@ grant execute on function public.push_sub_delete(text) to anon, authenticated, s
 > 실행 후 확인: `select count(*) from public.push_subscriptions;` → `0` 이면 정상.
 > 앱에서 `★ 내 팀` → `🔔 선택한 팀 경기 알림 받기` → `저장` 을 켜면 행이 1개 생깁니다.
 > (프런트가 보내는 요청: `POST /rest/v1/rpc/push_sub_upsert`, 해제 시 `POST /rest/v1/rpc/push_sub_delete`)
+
+---
+
+## 1-2단계 — `all_team_ids`(★ 내 팀 전체 ON/OFF) 컬럼 · `push_sub_upsert` 확장
+
+> **왜 필요하나**: 클라이언트 푸시 발송은 여전히 `team_ids`(**알림 ON 팀만** — OFF 팀에는 푸시 안 감!)만 쓰고,
+> 관리자 텔레그램 알림(`notify-push-sub` Database Webhook)이 **ON/OFF 전체 등록 팀**을 `WOLVES(ON), 라인업(LINE-UP)(OFF)` 처럼 보여 주려면
+> `push_subscriptions.all_team_ids`(**ON+OFF 전체**, 최대 2개 · 중복 제거)가 필요합니다.
+>
+> - 프런트(`webPush.ts`)는 `push_sub_upsert` 호출 시 `p_team_ids`(ON만) + `p_all_team_ids`(ON+OFF 전체)를 함께 보냅니다.
+> - `p_all_team_ids` 는 **선택 인자**(기본 `null` → 서버가 `p_team_ids` 로 대체)라 기존 4인자 호출과도 호환됩니다.
+> - **아직 이 SQL 을 실행하지 않은 환경에서도 깨지지 않음**: 프런트가 `p_all_team_ids` 포함 호출이 `PGRST202`(함수 없음 · 404)를 받으면 `p_all_team_ids` 없이 기존 4인자 호출로 1회 자동 폴백합니다.
+
+Supabase SQL Editor 에 붙여넣고 **Run**:
+
+```sql
+-- 1) 전체 등록 팀(ON+OFF) 저장 컬럼 추가
+alter table public.push_subscriptions
+  add column if not exists all_team_ids text[] not null default '{}';
+
+-- 2) push_sub_upsert 확장 (p_all_team_ids 선택 인자 · 기존 4인자 호출 호환)
+drop function if exists public.push_sub_upsert(text, text, text, text[]);
+
+create or replace function public.push_sub_upsert(
+  p_endpoint text,
+  p_p256dh text,
+  p_auth text,
+  p_team_ids text[],
+  p_all_team_ids text[] default null
+)
+returns void
+language plpgsql
+security definer
+set search_path = public, pg_temp
+as $$
+declare
+  v_endpoint text := btrim(coalesce(p_endpoint, ''));
+  v_p256dh text := btrim(coalesce(p_p256dh, ''));
+  v_auth text := btrim(coalesce(p_auth, ''));
+  v_sub jsonb;
+  v_teams text[];
+  v_all_teams text[];
+  v_count bigint;
+begin
+  v_sub := jsonb_build_object(
+    'endpoint', v_endpoint,
+    'keys', jsonb_build_object('p256dh', v_p256dh, 'auth', v_auth)
+  );
+  if not public.is_valid_push_subscription(v_sub) then
+    raise exception 'INVALID_SUBSCRIPTION';
+  end if;
+
+  select coalesce(array_agg(distinct btrim(x)), '{}')
+    into v_teams
+    from unnest(coalesce(p_team_ids, '{}')) as x
+   where btrim(coalesce(x, '')) <> '';
+  if coalesce(array_length(v_teams, 1), 0) > 2 then
+    raise exception 'TOO_MANY_TEAMS';
+  end if;
+
+  if p_all_team_ids is null then
+    v_all_teams := v_teams;
+  else
+    select coalesce(array_agg(distinct btrim(x)), '{}')
+      into v_all_teams
+      from unnest(p_all_team_ids) as x
+     where btrim(coalesce(x, '')) <> '';
+    if coalesce(array_length(v_all_teams, 1), 0) > 2 then
+      raise exception 'TOO_MANY_TEAMS';
+    end if;
+  end if;
+
+  if not exists (select 1 from public.push_subscriptions where endpoint = v_endpoint) then
+    select count(*) into v_count from public.push_subscriptions;
+    if v_count >= 5000 then
+      raise exception 'SUBSCRIPTION_LIMIT';
+    end if;
+  end if;
+
+  insert into public.push_subscriptions (endpoint, p256dh, auth, team_ids, all_team_ids, updated_at)
+  values (v_endpoint, v_p256dh, v_auth, v_teams, v_all_teams, now())
+  on conflict (endpoint) do update
+    set p256dh = excluded.p256dh,
+        auth = excluded.auth,
+        team_ids = excluded.team_ids,
+        all_team_ids = excluded.all_team_ids,
+        updated_at = now();
+end;
+$$;
+
+revoke all on function public.push_sub_upsert(text, text, text, text[], text[]) from public;
+grant execute on function public.push_sub_upsert(text, text, text, text[], text[]) to anon, authenticated, service_role;
+```
+
+> 확인: `select column_name from information_schema.columns where table_name='push_subscriptions' and column_name='all_team_ids';` → 1행.
+> `★ 내 팀`에서 북원 ON + 영서 OFF 로 저장하면 `team_ids = {북원ID}`, `all_team_ids = {북원ID, 영서ID}`.
+> **모든 팀을 OFF 로 끄면** 기존처럼 구독 해제(`push_sub_delete`)만 진행되고, 텔레그램에는 삭제 알림이 옵니다.
+> 발송 스크립트(`scripts/send_web_push.py`)는 **여전히 `team_ids` 만 읽어 발송**합니다(`all_team_ids` 는 발송에 쓰지 않음).
 
 ---
 
@@ -316,7 +414,7 @@ python3 scripts/send_web_push.py
 | 단계 | 어디서 | 무엇을 |
 |---|---|---|
 | 선택 | 앱 `★ 내 팀` 모달 | 북원 1팀 · 영서 1팀까지(리그당 1팀) 선택 → `localStorage wgg_my_teams_v1` |
-| 알림 켜기 | 같은 모달 하단 스위치 → 저장 | 브라우저 권한 → `/sw.js` 등록 → 푸시 구독 → `push_sub_upsert` 로 endpoint·키·team_ids 저장 |
+| 알림 켜기 | 같은 모달 하단 스위치 → 저장 | 브라우저 권한 → `/sw.js` 등록 → 푸시 구독 → `push_sub_upsert` 로 endpoint·키·`team_ids`(알림 ON 팀)·`all_team_ids`(★ 내 팀 전체 ON+OFF) 저장 |
 | 발송 | `scripts/send_web_push.py` (**매주 화·금 09:00**) | `push_subscriptions` 전부 읽기(service_role) → 그 주 토(영서)·일(북원) 내 팀 경기 **일정 안내**만 Web Push 로 전송(결과 알림 없음 · `1루(홈)`/`3루(원정)` 표기) · 시즌 중(3~12월) 휴식 주는 `이번 주 경기 없음` 안내 · 비시즌(1~2월) 미발송 |
 | 끄기 | 스위치 끄고 저장 | `push_sub_delete` + 브라우저 구독 해제 |
 | 구독 현황 | 앱 `🔒 관리자` → `방문 통계` 탭 | 액세스 토큰으로 `get_push_team_counts` 호출 → **팀별 구독 기기 수 · 총 구독 기기 수**(개수만 · endpoint/키/개인정보 0) |

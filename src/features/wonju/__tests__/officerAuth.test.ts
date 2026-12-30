@@ -1878,7 +1878,7 @@ describe('신청자 푸시 구독 저장 — 소스 가드', () => {
     const src = readFileSync('src/features/wonju/webPush.ts', 'utf8');
     expect(src).toContain('export async function ensurePushSubscription(');
     expect(src).toContain('const ensured = await ensurePushSubscription(vapidPublicKey);');
-    expect(src).toContain('const saved = await saveSubscription(ensured.subscription, teamIds);');
+    expect(src).toContain('const saved = await saveSubscription(ensured.subscription, teamIds, allTeamIds);');
   });
 });
 

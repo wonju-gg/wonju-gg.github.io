@@ -51,6 +51,7 @@ import { syncMemberPushWithMyTeams } from '../teamLineup';
 //   · 선택된 카드를 다시 눌러도 해제하지 않는다 — 해제는 하단 각 팀 행의 '× 삭제' 버튼으로만(저장 시 반영)
 //   · 팀별 독립 알림 ON/OFF — 선택한 각 팀 행의 🔔 알림 ON/OFF 토글(wgg_my_teams_notify_v1)
 //     · 알림 ON 팀 ID 만 push_subscriptions.team_ids 로 전달(둘 다 ON = 1건 묶어 발송 · 모두 OFF = 구독 해제)
+//     · ★ 내 팀 전체(ON+OFF)는 push_subscriptions.all_team_ids 로 함께 전달 — 관리자 텔레그램 표시용(푸시 발송 X)
 //     · Web Push 미설정·미지원·iOS 미설치·카톡 인앱 안내 폴백 유지
 // ============================================================================
 
@@ -216,8 +217,8 @@ export default function MyTeamsModal({
     let shouldClose = true;
     try {
       const res = await applyPushSync(plan, {
-        subscribe: (ids) => subscribeTeamPush(ids),
-        update: (ids) => updatePushTeams(ids),
+        subscribe: (ids, all) => subscribeTeamPush(ids, all),
+        update: (ids, all) => updatePushTeams(ids, all),
         unsubscribe: () => unsubscribePush(),
         writeMap: (map) => setTeamNotifyMap(map)
       });

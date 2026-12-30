@@ -7,7 +7,9 @@
 //   · push_subscriptions.team_ids 에는 알림 ON 인 팀 ID(club_id 우선 · 없으면 팀명)만 넘긴다.
 //       · 2팀 모두 ON → team_id 2개를 그대로 넘겨 send_web_push.py 가 1건으로 묶어 발송
 //       · 모두 OFF   → 구독 해제(unsubscribePush) 흐름
-//   · DB 스키마 변경 0 · send_web_push.py 수정 0 — 기존 team_ids 구조를 그대로 쓴다.
+//   · push_subscriptions.all_team_ids 에는 ★ 내 팀 전체(ON+OFF · 최대 2팀)를 함께 넘긴다 —
+//       관리자 텔레그램(notify-push-sub)에 ON/OFF 등록 팀을 모두 표시하기 위해서(푸시 발송 대상은 team_ids 뿐).
+//   · send_web_push.py 수정 0 — 발송은 기존 team_ids 구조를 그대로 쓴다.
 //   · 저장소가 막힌 환경에서도 예외 없이 기본값으로 안전 동작한다.
 // ============================================================================
 
@@ -144,6 +146,19 @@ export function getAlertTeamIds(
   return ids.slice(0, 2);
 }
 
+/**
+ * ★ 내 팀 전체(ON+OFF)의 team_id 배열(push_subscriptions.all_team_ids 로 전달 · 최대 2 · 중복 제거).
+ * 알림 ON/OFF 와 무관하게 현재 등록된 팀 전부 — 푸시 발송에는 쓰이지 않는다(관리자 텔레그램 표시용).
+ */
+export function getAllTeamIds(teams: MyTeam[]): string[] {
+  const ids: string[] = [];
+  for (const t of teams || []) {
+    const id = teamAlertId(t);
+    if (id && !ids.includes(id)) ids.push(id);
+  }
+  return ids.slice(0, 2);
+}
+
 export interface AlertSummary {
   count: number;
   ids: string[];
@@ -182,8 +197,10 @@ export type PushSyncAction = 'unsubscribe' | 'update' | 'subscribe' | 'none';
 
 export interface PushSyncPlan {
   action: PushSyncAction;
-  /** subscribe/update 시 push_subscriptions.team_ids 로 넘길 팀 ID(알림 ON 만) */
+  /** subscribe/update 시 push_subscriptions.team_ids 로 넘길 팀 ID(알림 ON 만 — 푸시 발송 대상) */
   teamIds: string[];
+  /** subscribe/update 시 push_subscriptions.all_team_ids 로 넘길 ★ 내 팀 전체(ON+OFF) · 구독 해제/none 이면 생략 */
+  allTeamIds?: string[];
   /** 저장할 팀별 알림 맵(켤 수 없는 환경에서 ON 요청이 있으면 모두 OFF 로 정리) */
   notifyMap: TeamNotifyMap;
 }
@@ -223,13 +240,16 @@ export function planPushSync(
   return {
     action: pushState.enabled ? 'update' : 'subscribe',
     teamIds: ids,
+    // ON+OFF 전체 등록 팀 — 관리자 텔레그램(notify-push-sub)이 ON/OFF 를 함께 표시한다
+    allTeamIds: getAllTeamIds(teams),
     notifyMap: map
   };
 }
 
 export interface PushSyncDeps {
-  subscribe(teamIds: string[]): Promise<{ ok: boolean; notice?: string }>;
-  update(teamIds: string[]): Promise<boolean>;
+  /** teamIds = 알림 ON 만(푸시 발송) · allTeamIds = ★ 내 팀 전체(ON+OFF · 관리자 텔레그램 표시용) */
+  subscribe(teamIds: string[], allTeamIds?: string[]): Promise<{ ok: boolean; notice?: string }>;
+  update(teamIds: string[], allTeamIds?: string[]): Promise<boolean>;
   unsubscribe(): Promise<boolean>;
   writeMap(map: TeamNotifyMap): void;
 }
@@ -252,20 +272,27 @@ export async function applyPushSync(plan: PushSyncPlan, deps: PushSyncDeps): Pro
     deps.writeMap(plan.notifyMap);
     return { ok };
   }
+  // allTeamIds(ON+OFF 전체)는 있을 때만 두 번째 인자로 넘긴다(구 호출부 · 테스트 호환)
+  const allTeamIds =
+    plan.allTeamIds && plan.allTeamIds.length > 0 ? plan.allTeamIds : undefined;
   if (plan.action === 'update') {
-    const ok = await deps.update(plan.teamIds);
+    const ok = allTeamIds ? await deps.update(plan.teamIds, allTeamIds) : await deps.update(plan.teamIds);
     if (ok) {
       deps.writeMap(plan.notifyMap);
       return { ok: true };
     }
-    const res = await deps.subscribe(plan.teamIds);
+    const res = allTeamIds
+      ? await deps.subscribe(plan.teamIds, allTeamIds)
+      : await deps.subscribe(plan.teamIds);
     if (res.ok) {
       deps.writeMap(plan.notifyMap);
       return { ok: true, notice: res.notice };
     }
     return { ok: false, notice: res.notice };
   }
-  const res = await deps.subscribe(plan.teamIds);
+  const res = allTeamIds
+    ? await deps.subscribe(plan.teamIds, allTeamIds)
+    : await deps.subscribe(plan.teamIds);
   if (res.ok) {
     deps.writeMap(plan.notifyMap);
     return { ok: true, notice: res.notice };

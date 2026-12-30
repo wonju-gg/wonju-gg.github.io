@@ -5,6 +5,7 @@ import {
   buildEffectiveNotifyMap,
   describeAlertSummary,
   getAlertTeamIds,
+  getAllTeamIds,
   getStoredNotifyMap,
   planPushSync,
   resolveTeamNotifyOn,
@@ -357,5 +358,114 @@ describe('★ 내 팀 팀별 알림 — 소스 가드(모달 · 홈 카드 연�
     // 서버는 여전히 push_subscriptions.team_ids 배열만 읽는다
     expect(push).toContain('select\": \"endpoint,p256dh,auth,team_ids\"');
     expect(push).toContain('tids = [str(t).strip() for t in team_ids if str(t or \"\").strip()]');
+  });
+});
+
+// ── all_team_ids(★ 내 팀 전체 ON+OFF) — 관리자 텔레그램 표시용 ───────────────
+describe('★ 내 팀 전체(ON+OFF) all_team_ids — team_ids 엔 ON 만 · all_team_ids 엔 ON+OFF 모두', () => {
+  it('getAllTeamIds — 알림 ON/OFF 와 무관하게 등록된 팀 전부(club_id 우선 · 중복 제거 · 최대 2팀)', () => {
+    expect(getAllTeamIds(BOTH)).toEqual(['3085', '37461']);
+    expect(getAllTeamIds([WOLVES])).toEqual(['3085']);
+    expect(getAllTeamIds([])).toEqual([]);
+    expect(getAllTeamIds([WOLVES, { ...WOLVES }, DODGERS, { clubId: '9', name: '셋째팀', league: '북원' } as MyTeam])).toEqual([
+      '3085',
+      '37461'
+    ]);
+    expect(getAllTeamIds([{ clubId: '', name: ' WOLVES ', league: '북원' } as MyTeam])).toEqual(['WOLVES']);
+    expect(getAllTeamIds([{ clubId: '', name: '', league: '북원' } as MyTeam])).toEqual([]);
+  });
+
+  it('planPushSync — 북원 ON + 영서 OFF → teamIds=[북원] · allTeamIds=[북원, 영서] (subscribe·update 모두)', () => {
+    const map = effective(BOTH, { wolves: true, 원주다저스: false });
+    const updatePlan = planPushSync(BOTH, map, { enabled: true, canEnable: true });
+    expect(updatePlan.action).toBe('update');
+    expect(updatePlan.teamIds).toEqual(['3085']);
+    expect(updatePlan.allTeamIds).toEqual(['3085', '37461']);
+
+    const subPlan = planPushSync(BOTH, map, { enabled: false, canEnable: true });
+    expect(subPlan.action).toBe('subscribe');
+    expect(subPlan.teamIds).toEqual(['3085']);
+    expect(subPlan.allTeamIds).toEqual(['3085', '37461']);
+  });
+
+  it('planPushSync — 둘 다 ON → teamIds·allTeamIds 모두 2팀 · 한 팀만 등록 → allTeamIds 도 같은 1팀', () => {
+    const bothOn = planPushSync(BOTH, effective(BOTH, { wolves: true, 원주다저스: true }), {
+      enabled: true,
+      canEnable: true
+    });
+    expect(bothOn.teamIds).toEqual(['3085', '37461']);
+    expect(bothOn.allTeamIds).toEqual(['3085', '37461']);
+
+    const oneTeam = planPushSync([WOLVES], effective([WOLVES], { wolves: true }), {
+      enabled: false,
+      canEnable: true
+    });
+    expect(oneTeam.action).toBe('subscribe');
+    expect(oneTeam.teamIds).toEqual(['3085']);
+    expect(oneTeam.allTeamIds).toEqual(['3085']);
+  });
+
+  it('planPushSync — 둘 다 OFF → 구독 해제(unsubscribe) · allTeamIds 없음(업서트 자체를 안 함)', () => {
+    const map = effective(BOTH, { wolves: false, 원주다저스: false });
+    const plan = planPushSync(BOTH, map, { enabled: true, canEnable: true });
+    expect(plan.action).toBe('unsubscribe');
+    expect(plan.teamIds).toEqual([]);
+    expect(plan.allTeamIds).toBeUndefined();
+  });
+
+  it('applyPushSync — allTeamIds 가 있으면 subscribe·update 두 번째 인자로 넘긴다(ON만 / ON+OFF 분리)', async () => {
+    const calls: string[] = [];
+    const deps = {
+      subscribe: vi.fn(async (ids: string[], all?: string[]) => {
+        calls.push(`subscribe:${ids.join(',')}|${(all ?? []).join(',')}`);
+        return { ok: true };
+      }),
+      update: vi.fn(async (ids: string[], all?: string[]) => {
+        calls.push(`update:${ids.join(',')}|${(all ?? []).join(',')}`);
+        return true;
+      }),
+      unsubscribe: vi.fn(async () => true),
+      writeMap: vi.fn()
+    };
+
+    const map = effective(BOTH, { wolves: true, 원주다저스: false });
+    const plan = planPushSync(BOTH, map, { enabled: true, canEnable: true });
+    expect(await applyPushSync(plan, deps)).toEqual({ ok: true });
+    expect(deps.update).toHaveBeenCalledWith(['3085'], ['3085', '37461']);
+
+    // update 실패 → subscribe 폴백도 allTeamIds 를 그대로 넘긴다
+    deps.update.mockResolvedValueOnce(false);
+    expect(await applyPushSync(plan, deps)).toEqual({ ok: true });
+    expect(deps.subscribe).toHaveBeenCalledWith(['3085'], ['3085', '37461']);
+
+    // 미구독 상태(subscribe) → allTeamIds 두 번째 인자
+    const subPlan = planPushSync(BOTH, map, { enabled: false, canEnable: true });
+    expect(await applyPushSync(subPlan, deps)).toEqual({ ok: true });
+    expect(deps.subscribe).toHaveBeenLastCalledWith(['3085'], ['3085', '37461']);
+
+    // 모두 OFF → unsubscribe 만 · subscribe/update 0회
+    deps.subscribe.mockClear();
+    deps.update.mockClear();
+    const offPlan = planPushSync(BOTH, effective(BOTH, { wolves: false, 원주다저스: false }), {
+      enabled: true,
+      canEnable: true
+    });
+    expect(await applyPushSync(offPlan, deps)).toEqual({ ok: true });
+    expect(deps.unsubscribe).toHaveBeenCalledTimes(1);
+    expect(deps.subscribe).not.toHaveBeenCalled();
+    expect(deps.update).not.toHaveBeenCalled();
+  });
+
+  it('소스 가드 — MyTeamsModal 이 allTeamIds 를 subscribeTeamPush·updatePushTeams 로 전달한다', async () => {
+    const { readFileSync } = await import('node:fs');
+    const src = readFileSync('src/features/wonju/components/MyTeamsModal.tsx', 'utf8');
+    expect(src).toContain('subscribe: (ids, all) => subscribeTeamPush(ids, all)');
+    expect(src).toContain('update: (ids, all) => updatePushTeams(ids, all)');
+    const webPush = readFileSync('src/features/wonju/webPush.ts', 'utf8');
+    expect(webPush).toContain('p_all_team_ids');
+    expect(webPush).toContain('PGRST202');
+    // 발송 스크립트는 여전히 team_ids 만 읽는다(all_team_ids 를 읽지 않는다)
+    const push = readFileSync('scripts/send_web_push.py', 'utf8');
+    expect(push).not.toContain('all_team_ids');
   });
 });

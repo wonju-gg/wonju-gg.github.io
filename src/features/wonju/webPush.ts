@@ -282,7 +282,38 @@ function writeFlag(on: boolean, storage: StorageLike = getDefaultStorage()): voi
 
 // ── Supabase 저장(anon 키 · RLS 로 insert/update/delete 만 허용) ──────────────
 
-function subscriptionPayload(sub: PushSubscription, teamIds: string[]) {
+export interface PushUpsertPayload {
+  p_endpoint: string;
+  p_p256dh: string;
+  p_auth: string;
+  /** 알림 ON 팀 ID만 (푸시 발송 대상 — OFF 팀에 푸시 절대 안 감!) */
+  p_team_ids: string[];
+  /** ★ 내 팀 전체(ON+OFF) 팀 ID — 관리자 텔레그램(notify-push-sub) 표시용 · 최대 2개 · 중복 제거 */
+  p_all_team_ids: string[];
+}
+
+/** 팀 ID 배열 정리 — 앞뒤 공백 제거 · 빈 값 버림 · 중복 제거 · 최대 2개(리그당 1팀) */
+export function normalizePushTeamIds(teamIds: string[] | null | undefined): string[] {
+  return [
+    ...new Set(
+      (teamIds || [])
+        .map((t) => String(t || '').trim())
+        .filter(Boolean)
+    )
+  ].slice(0, 2);
+}
+
+/**
+ * push_sub_upsert 요청 본문(순수).
+ *   · `p_team_ids`     = 알림 ON 팀만(푸시 발송용 — send_web_push.py 가 읽는 컬럼)
+ *   · `p_all_team_ids` = ★ 내 팀 전체(ON+OFF) — 관리자 텔레그램(notify-push-sub) 표시용
+ *   · `allTeamIds` 를 안 넘기면(구 호출부) ON 팀을 그대로 전체로 본다 · ON 팀은 항상 all 에 포함된다.
+ */
+export function buildPushUpsertPayload(
+  sub: PushSubscription,
+  teamIds: string[],
+  allTeamIds?: string[]
+): PushUpsertPayload {
   let json: { endpoint?: string; keys?: Record<string, string> } = {};
   try {
     json = (sub.toJSON ? sub.toJSON() : {}) as { endpoint?: string; keys?: Record<string, string> };
@@ -290,35 +321,72 @@ function subscriptionPayload(sub: PushSubscription, teamIds: string[]) {
     json = {};
   }
   const endpoint = json.endpoint || sub.endpoint || '';
+  const p_team_ids = normalizePushTeamIds(teamIds);
+  // ON 팀이 먼저 · 전체(ON+OFF) 팀을 합쳐 중복 제거 · 최대 2개 (ON 팀은 어떤 경우에도 all 에 들어간다)
+  const p_all_team_ids = normalizePushTeamIds([...p_team_ids, ...(allTeamIds || [])]);
   return {
     p_endpoint: endpoint,
     p_p256dh: json.keys?.p256dh ?? '',
     p_auth: json.keys?.auth ?? '',
-    // 리그당 1팀 · 최대 2팀
-    p_team_ids: [...new Set(teamIds.map((t) => String(t || '').trim()).filter(Boolean))].slice(0, 2)
+    p_team_ids,
+    p_all_team_ids
   };
+}
+
+/**
+ * 구 SQL(4인자 `push_sub_upsert(p_endpoint, p_p256dh, p_auth, p_team_ids)`)만 있는 환경 판별 —
+ * p_all_team_ids 를 함께 보내면 PostgREST 가 PGRST202(함수 오버로드 없음 · 보통 404)를 돌려준다.
+ * 이때만 기존 4인자 호출로 1회 안전 폴백한다.
+ */
+export function isMissingUpsertOverload(status: number, bodyText: string): boolean {
+  if (status === 404) return true;
+  return /PGRST202/.test(String(bodyText || ''));
+}
+
+async function postUpsertRpc(
+  cfg: { url: string; anonKey: string },
+  payload: Record<string, unknown>
+): Promise<Response> {
+  return fetch(`${cfg.url}/rest/v1/rpc/${PUSH_RPC_UPSERT}`, {
+    method: 'POST',
+    headers: {
+      apikey: cfg.anonKey,
+      Authorization: `Bearer ${cfg.anonKey}`,
+      'Content-Type': 'application/json'
+    },
+    body: JSON.stringify(payload),
+    cache: 'no-store'
+  });
 }
 
 /**
  * 구독 저장(익명 upsert) — 테이블에 대한 SELECT 권한 없이도 안전하게 동작하도록
  * Supabase SECURITY DEFINER RPC(push_sub_upsert)를 호출한다. (docs/web-push-supabase-setup.md)
+ * p_all_team_ids 포함 호출이 PGRST202/404 를 돌려주면 p_all_team_ids 없이 1회 재시도(구 SQL 호환).
  */
-async function saveSubscription(sub: PushSubscription, teamIds: string[]): Promise<boolean> {
+async function saveSubscription(
+  sub: PushSubscription,
+  teamIds: string[],
+  allTeamIds?: string[]
+): Promise<boolean> {
   const cfg = getSupabaseRestConfig();
   if (!cfg) return false;
   try {
-    const payload = subscriptionPayload(sub, teamIds);
+    const payload = buildPushUpsertPayload(sub, teamIds, allTeamIds);
     if (!payload.p_endpoint || !payload.p_p256dh || !payload.p_auth) return false;
-    const res = await fetch(`${cfg.url}/rest/v1/rpc/${PUSH_RPC_UPSERT}`, {
-      method: 'POST',
-      headers: {
-        apikey: cfg.anonKey,
-        Authorization: `Bearer ${cfg.anonKey}`,
-        'Content-Type': 'application/json'
-      },
-      body: JSON.stringify(payload),
-      cache: 'no-store'
-    });
+    let res = await postUpsertRpc(cfg, payload as unknown as Record<string, unknown>);
+    if (!res.ok && payload.p_all_team_ids.length > 0) {
+      let bodyText = '';
+      try {
+        bodyText = await res.text();
+      } catch {
+        bodyText = '';
+      }
+      if (isMissingUpsertOverload(res.status, bodyText)) {
+        const { p_all_team_ids: _legacyOmit, ...legacyPayload } = payload;
+        res = await postUpsertRpc(cfg, legacyPayload as unknown as Record<string, unknown>);
+      }
+    }
     return res.ok;
   } catch {
     return false;
@@ -406,6 +474,7 @@ export async function ensurePushSubscription(
  */
 export async function subscribeTeamPush(
   teamIds: string[],
+  allTeamIds?: string[],
   vapidPublicKey: string = getVapidPublicKey()
 ): Promise<PushActionResult> {
   const env = detectPushEnv();
@@ -424,7 +493,7 @@ export async function subscribeTeamPush(
     return { ok: false, reason: ensured.reason, notice: ensured.notice };
   }
   try {
-    const saved = await saveSubscription(ensured.subscription, teamIds);
+    const saved = await saveSubscription(ensured.subscription, teamIds, allTeamIds);
     if (!saved) {
       return {
         ok: false,
@@ -468,14 +537,17 @@ export async function unsubscribePush(): Promise<boolean> {
   }
 }
 
-/** 이미 구독돼 있으면 team_ids 만 새로 저장한다(구독이 없으면 false). */
-export async function updatePushTeams(teamIds: string[]): Promise<boolean> {
+/**
+ * 이미 구독돼 있으면 team_ids(알림 ON) · all_team_ids(★ 내 팀 전체 ON+OFF) 를 새로 저장한다(구독이 없으면 false).
+ * allTeamIds 를 안 넘기면 ON 팀을 그대로 전체로 본다.
+ */
+export async function updatePushTeams(teamIds: string[], allTeamIds?: string[]): Promise<boolean> {
   try {
     if (typeof navigator === 'undefined' || !('serviceWorker' in navigator)) return false;
     const registration = await navigator.serviceWorker.getRegistration();
     const subscription = await registration?.pushManager.getSubscription();
     if (!subscription) return false;
-    return await saveSubscription(subscription, teamIds);
+    return await saveSubscription(subscription, teamIds, allTeamIds);
   } catch {
     return false;
   }

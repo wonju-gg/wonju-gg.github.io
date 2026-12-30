@@ -1,17 +1,21 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   DUGOUT_LABEL,
   PUSH_NOTICE,
   PUSH_SCHEDULE_LABEL,
   PUSH_SEND_WEEKDAYS,
+  buildPushUpsertPayload,
   buildScheduleNotification,
   dugoutLabel,
   formatNoticeDate,
   getPushSetupState,
   isAndroidDevice,
+  isMissingUpsertOverload,
+  normalizePushTeamIds,
   resolvePushSetup,
   sendLocalTestPushNotification,
   subscribeTeamPush,
+  updatePushTeams,
   urlBase64ToUint8Array,
   type PushEnvSnapshot
 } from '../webPush';
@@ -152,6 +156,133 @@ describe('webPush — 더그아웃 기준(홈 1루 · 원정 3루) 일정 알림
     const res = await sendLocalTestPushNotification();
     expect(res.ok).toBe(false);
     expect(res.message.length).toBeGreaterThan(0);
+  });
+});
+
+// ── all_team_ids(★ 내 팀 전체 ON+OFF) 전송 · 구 SQL(4인자) 404 폴백 ──────────
+describe('webPush — p_team_ids(알림 ON만) vs p_all_team_ids(ON+OFF 전체) · 구 SQL 404 폴백', () => {
+  const FAKE_SUB = {
+    endpoint: 'https://fcm.googleapis.com/fcm/send/abc123',
+    toJSON: () => ({
+      endpoint: 'https://fcm.googleapis.com/fcm/send/abc123',
+      keys: { p256dh: 'p256dh-key', auth: 'auth-key' }
+    })
+  } as unknown as PushSubscription;
+
+  function fakeResponse(status: number, bodyText = ''): Response {
+    return {
+      ok: status >= 200 && status < 300,
+      status,
+      text: async () => bodyText,
+      json: async () => {
+        try {
+          return JSON.parse(bodyText);
+        } catch {
+          return null;
+        }
+      }
+    } as unknown as Response;
+  }
+
+  function stubExistingSubscription(): void {
+    vi.stubGlobal('navigator', {
+      serviceWorker: {
+        getRegistration: async () => ({ pushManager: { getSubscription: async () => FAKE_SUB } })
+      }
+    });
+    vi.stubEnv('VITE_SUPABASE_URL', 'https://abc.supabase.co');
+    vi.stubEnv('VITE_SUPABASE_ANON_KEY', 'anon-key');
+  }
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.unstubAllEnvs();
+  });
+
+  it('buildPushUpsertPayload — p_team_ids 엔 알림 ON 팀만 · p_all_team_ids 엔 ON+OFF 전체(최대 2 · 중복 제거)', () => {
+    // 북원(WOLVES 3085) ON + 영서(원주다저스 37461) OFF
+    const payload = buildPushUpsertPayload(FAKE_SUB, [' 3085 ', '3085'], ['3085', '37461', '37461', '99999']);
+    expect(payload.p_endpoint).toBe('https://fcm.googleapis.com/fcm/send/abc123');
+    expect(payload.p_p256dh).toBe('p256dh-key');
+    expect(payload.p_auth).toBe('auth-key');
+    expect(payload.p_team_ids).toEqual(['3085']);
+    expect(payload.p_all_team_ids).toEqual(['3085', '37461']);
+
+    // 둘 다 ON → team_ids = all_team_ids = 2팀
+    const both = buildPushUpsertPayload(FAKE_SUB, ['3085', '37461'], ['37461', '3085']);
+    expect(both.p_team_ids).toEqual(['3085', '37461']);
+    expect(both.p_all_team_ids).toEqual(['3085', '37461']);
+  });
+
+  it('allTeamIds 생략(구 호출부) → ON 팀을 그대로 전체로 본다 · ON 팀은 어떤 경우에도 all 에 포함', () => {
+    expect(buildPushUpsertPayload(FAKE_SUB, ['3085']).p_all_team_ids).toEqual(['3085']);
+    expect(buildPushUpsertPayload(FAKE_SUB, ['3085'], []).p_all_team_ids).toEqual(['3085']);
+    // ON 팀이 allTeamIds 에 빠져 있어도 합쳐서 들어간다
+    expect(buildPushUpsertPayload(FAKE_SUB, ['3085'], ['37461']).p_all_team_ids).toEqual(['3085', '37461']);
+  });
+
+  it('normalizePushTeamIds — 공백·빈 값·중복 제거 · 최대 2개', () => {
+    expect(normalizePushTeamIds([' 3085 ', '', '  ', '3085', '37461', '99999'])).toEqual(['3085', '37461']);
+    expect(normalizePushTeamIds(null)).toEqual([]);
+    expect(normalizePushTeamIds(undefined)).toEqual([]);
+  });
+
+  it('isMissingUpsertOverload — 404 · PGRST202 만 true (500·다른 400 은 false)', () => {
+    expect(isMissingUpsertOverload(404, '')).toBe(true);
+    expect(isMissingUpsertOverload(400, '{"code":"PGRST202","message":"Could not find the function"}')).toBe(true);
+    expect(isMissingUpsertOverload(500, 'oops')).toBe(false);
+    expect(isMissingUpsertOverload(400, '{"code":"TOO_MANY_TEAMS"}')).toBe(false);
+    expect(isMissingUpsertOverload(200, '')).toBe(false);
+  });
+
+  it('updatePushTeams — 새 SQL: p_team_ids(ON만) + p_all_team_ids(ON+OFF 전체)를 함께 보낸다', async () => {
+    stubExistingSubscription();
+    const calls: Array<{ url: string; body: Record<string, unknown> }> = [];
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string, init: RequestInit) => {
+        calls.push({ url: String(url), body: JSON.parse(String(init.body)) });
+        return fakeResponse(204);
+      })
+    );
+    const ok = await updatePushTeams(['3085'], ['3085', '37461']);
+    expect(ok).toBe(true);
+    expect(calls).toHaveLength(1);
+    expect(calls[0].url).toBe('https://abc.supabase.co/rest/v1/rpc/push_sub_upsert');
+    expect(calls[0].body.p_team_ids).toEqual(['3085']);
+    expect(calls[0].body.p_all_team_ids).toEqual(['3085', '37461']);
+  });
+
+  it('updatePushTeams — 구 SQL(4인자) 환경: PGRST202/404 → p_all_team_ids 없이 1회 안전 폴백', async () => {
+    stubExistingSubscription();
+    const bodies: Array<Record<string, unknown>> = [];
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (_url: string, init: RequestInit) => {
+        const body = JSON.parse(String(init.body)) as Record<string, unknown>;
+        bodies.push(body);
+        if ('p_all_team_ids' in body) {
+          return fakeResponse(404, '{"code":"PGRST202","message":"Could not find the function public.push_sub_upsert(p_all_team_ids, p_auth, p_endpoint, p_p256dh, p_team_ids)"}');
+        }
+        return fakeResponse(204);
+      })
+    );
+    const ok = await updatePushTeams(['3085'], ['3085', '37461']);
+    expect(ok).toBe(true);
+    expect(bodies).toHaveLength(2);
+    expect(bodies[0].p_team_ids).toEqual(['3085']);
+    expect(bodies[0].p_all_team_ids).toEqual(['3085', '37461']);
+    expect('p_all_team_ids' in bodies[1]).toBe(false);
+    expect(bodies[1].p_team_ids).toEqual(['3085']);
+  });
+
+  it('updatePushTeams — 404 가 아닌 오류(500 등)는 재시도 없이 실패(false)', async () => {
+    stubExistingSubscription();
+    const fetchSpy = vi.fn(async () => fakeResponse(500, 'oops'));
+    vi.stubGlobal('fetch', fetchSpy);
+    const ok = await updatePushTeams(['3085'], ['3085', '37461']);
+    expect(ok).toBe(false);
+    expect(fetchSpy).toHaveBeenCalledTimes(1);
   });
 });
 

@@ -1,4 +1,5 @@
 import { Sparkles } from 'lucide-react';
+import { getDexBarColor, getDexValueColor } from '../../domain';
 import { HelpTip } from '../Shared';
 
 export type ProfileStatBarsProps = {
@@ -16,7 +17,7 @@ export function ProfileStatBars({ profileData, profileBasisLabel, type = 'BATTER
             <section className="bg-card rounded-xl p-5">
               <div className="flex items-center justify-between gap-2 mb-4">
                 <h2 className="text-sm font-extrabold text-white flex flex-wrap items-center gap-x-2 gap-y-1 min-w-0">
-                  <Sparkles className="w-4 h-4 text-gold" />
+                  <Sparkles className="w-4 h-4 text-brand" />
                   능력치 종합 분석 ({profileBasisLabel})
                   <HelpTip
                     text={
@@ -30,7 +31,7 @@ export function ProfileStatBars({ profileData, profileBasisLabel, type = 'BATTER
                 </h2>
                 <div className="shrink-0 whitespace-nowrap inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-canvas border border-line text-xs">
                   <span className="text-ink-2 font-semibold">종합 스탯</span>
-                  <span className="font-mono font-black text-gold-soft tabular-nums">{profileData.totalPower}</span>
+                  <span className="font-mono font-black text-cyan-300 tabular-nums">{profileData.totalPower}</span>
                   <HelpTip
                     text="여섯 개 능력치 점수를 모두 더한 종합 점수입니다. 높을수록 여러 능력이 고루 뛰어납니다."
                     label="종합 스탯 설명"
@@ -39,7 +40,6 @@ export function ProfileStatBars({ profileData, profileBasisLabel, type = 'BATTER
                 </div>
               </div>
 
-              <p className="text-[11px] text-ink-3 -mt-2 mb-3">리그 기준 0~100점 · 세로선 = 중앙값(50) · {profileBasisLabel} 기준</p>
               <div className="grid grid-cols-1 md:grid-cols-2 gap-x-6 gap-y-3">
                 {profileData.statBars.map((bar: { code: string; label: string; value: number }) => (
                   <div key={bar.code} className="grid grid-cols-12 items-center gap-2.5">
@@ -51,15 +51,14 @@ export function ProfileStatBars({ profileData, profileBasisLabel, type = 'BATTER
                         {bar.label.split(' ')[0]}
                       </span>
                     </div>
-                    <div className="relative col-span-6 h-2.5 bg-canvas rounded-full border border-line/80">
-                      <span className="absolute inset-y-[-3px] left-1/2 w-px bg-ink-3/80 z-10" aria-hidden="true" />
+                    <div className="col-span-6 h-2.5 bg-canvas rounded-full overflow-hidden border border-line/80">
                       <div
-                        className="relative h-full rounded-full bg-gradient-to-r from-gold-deep to-gold transition-all duration-500"
+                        className={`h-full rounded-full bg-gradient-to-r transition-all duration-500 ${getDexBarColor(bar.value)}`}
                         style={{ width: `${bar.value}%` }}
                       />
                     </div>
                     <div className="col-span-2 flex items-center justify-end">
-                      <span className="font-mono text-sm font-black w-7 text-right tabular-nums text-white">
+                      <span className={`font-mono text-sm font-black w-7 text-right tabular-nums ${getDexValueColor(bar.value)}`}>
                         {bar.value}
                       </span>
                     </div>

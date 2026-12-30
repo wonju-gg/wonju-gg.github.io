@@ -8,7 +8,7 @@ import type { SearchChipItem } from '../searchSuggestions';
 
 // 2026-12-30 — 뮤즈 UI/UX 4건 회귀 가드
 //   ① 팀명 검색에 타 팀 선수 섞임 (최신 시즌 소속팀만 매칭 · 이중등록 유지 · 선수명 검색 유지)
-//   ② 프로필 스크롤 (선수·타자/투수 변경 시 맨 위, 탭 전환은 탭바 위치 유지 — 1차 재배치)
+//   ② 프로필 탭 전환 후 스크롤 위치 잔존 (탭·타자/투수·선수 변경 시 맨 위로 리셋)
 //   ③ 인기 칩 오른쪽 잘림 (끝 페이드 + 끝 여백 스페이서)
 //   ④ 1:1 비교 후보 드롭다운 Esc 닫기 (PlayerSearchSelect)
 
@@ -91,16 +91,14 @@ describe('① 팀명 검색 — 최신 시즌 소속팀만 매칭 (타 팀 선�
   });
 });
 
-describe('② 프로필 스크롤 — 선수/타입 전환만 맨 위, 탭 전환은 탭바 위치 유지', () => {
+describe('② 프로필 탭 전환·다른 선수 진입 시 스크롤 맨 위로 리셋', () => {
   const profile = () => readFileSync('src/features/wonju/components/ProfileView.tsx', 'utf8');
 
-  it('선수·타자/투수 전환 시에만 window.scrollTo(top 0), 탭 전환은 탭바까지만 scrollBy', () => {
+  it('profileTab · profileType · selectedPlayer.id 변경 감지 시 window.scrollTo(top 0, smooth)', () => {
     const src = profile();
-    expect(src).toContain("const profileIdentityKeyRef = useRef(`${selectedPlayer?.id ?? ''}:${profileType}`);");
+    expect(src).toContain('const profileScrollKeyRef = useRef(`${selectedPlayer?.id ?? \'\'}:${profileType}:${profileTab}`);');
+    expect(src).toContain("if (profileScrollKeyRef.current === key) return;");
     expect(src).toContain("window.scrollTo({ top: 0, behavior: 'smooth' });");
-    expect(src).toContain('document.querySelector(\'[data-testid="profile-tab-bar"]\')');
-    expect(src).toContain("window.scrollBy({ top: rectTop - stickyTop, behavior: 'smooth' });");
-    expect(src).not.toContain('profileScrollKeyRef');
     expect(src).toContain('}, [selectedPlayer?.id, profileType, profileTab]);');
   });
 });

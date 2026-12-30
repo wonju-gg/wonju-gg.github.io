@@ -8,8 +8,6 @@ import {
   pitcherGameChip,
   recentFormDetailText,
   recentFormSummaryText,
-  summarizeBatterGames,
-  summarizePitcherGames,
   type RecentFormBatterRow,
   type RecentFormPitcherRow,
   type RecentFormRole,
@@ -27,8 +25,8 @@ export type ProfileRecentFormCardProps = {
 };
 
 function resultTone(res: string): string {
-  if (res === '승') return 'border-gold/45 bg-gold/15 text-gold-soft';
-  if (res === '패') return 'border-line bg-canvas text-ink-3';
+  if (res === '승') return 'border-emerald-400/40 bg-emerald-500/15 text-emerald-300';
+  if (res === '패') return 'border-rose-400/40 bg-rose-500/15 text-rose-300';
   return 'border-line/80 bg-card-2/80 text-ink-2';
 }
 
@@ -94,9 +92,9 @@ export function ProfileRecentFormCard({
       <div className="flex flex-wrap items-start justify-between gap-x-3 gap-y-1">
         <div className="min-w-0">
           <h2 className="text-sm sm:text-base font-black text-white flex flex-wrap items-center gap-x-2 gap-y-0.5">
-            <Flame className="w-4 h-4 text-gold shrink-0" aria-hidden="true" />
+            <Flame className="w-4 h-4 text-coral shrink-0" aria-hidden="true" />
             <span>최근 {games.length}경기 폼</span>
-            <span className="text-[11px] font-bold text-gold-soft">
+            <span className="text-[11px] font-bold text-brand-soft">
               {season} {league} · {team}
             </span>
           </h2>
@@ -108,37 +106,7 @@ export function ProfileRecentFormCard({
               {detailText}
             </span>
           </p>
-          <p className="mt-1 text-[11px] text-ink-3 leading-relaxed">
-            {season} {league} 정규리그 주 소속 기준 · 최근 {games.length}경기 · 막대 = 경기별 {role === 'b' ? 'OPS' : 'ERA7(낮을수록 우수)'}
-          </p>
         </div>
-      </div>
-
-      {/* 경기별 막대 — 오래된 경기부터, 값 라벨 병기 */}
-      <div className="flex items-end gap-2 px-1" data-testid="recent-form-bars" aria-hidden="true">
-        {[...games].reverse().map((row, idx) => {
-          const value =
-            role === 'b'
-              ? summarizeBatterGames([row as RecentFormBatterRow]).ops
-              : summarizePitcherGames([row as RecentFormPitcherRow]).era7;
-          const cap = role === 'b' ? 3 : 14;
-          const pct = value == null ? 0 : Math.min(100, (value / cap) * 100);
-          const isLatest = idx === games.length - 1;
-          return (
-            <div key={`${row[0]}-${idx}`} className="flex flex-1 flex-col items-center justify-end gap-1 min-w-0">
-              <span className={`text-[10px] font-mono font-bold tabular-nums whitespace-nowrap ${isLatest ? 'text-gold-soft' : 'text-ink-2'}`}>
-                {value == null ? '—' : role === 'b' ? value.toFixed(2) : value.toFixed(1)}
-              </span>
-              <div className="flex h-16 w-full max-w-[44px] items-end rounded-t-md bg-canvas/70 border border-line/50 overflow-hidden">
-                <div
-                  className={`w-full rounded-t-md ${isLatest ? 'bg-gradient-to-t from-gold-deep to-gold' : 'bg-slate-500/70'}`}
-                  style={{ height: `${Math.max(3, pct)}%` }}
-                />
-              </div>
-              <span className="text-[10px] font-mono text-ink-3 tabular-nums whitespace-nowrap">{row[0]}</span>
-            </div>
-          );
-        })}
       </div>
 
       <ul className="divide-y divide-line/50">

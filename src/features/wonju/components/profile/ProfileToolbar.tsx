@@ -1,9 +1,8 @@
 import { useEffect, useState } from 'react';
-import { ArrowLeft, Camera, Check, Link2, MoreHorizontal, Search, Swords } from 'lucide-react';
+import { ArrowLeft, Camera, Check, ChevronDown, Link2, Search, Swords } from 'lucide-react';
 import type { GeneratedShareCard } from '../../shareCard';
 import { computeArchetype, formatRate } from '../../domain';
-import { PlayerSearchSelect, TeamBadge } from '../Shared';
-import type { ProfileRivalInfo } from './ProfileHeroCard';
+import { PlayerSearchSelect } from '../Shared';
 
 export type ProfileToolbarProps = {
   allPlayers: any[];
@@ -27,12 +26,6 @@ export type ProfileToolbarProps = {
   setActiveView: (v: 'leaderboard' | 'records' | 'team' | 'profile' | 'compare') => void;
   setSelectedPlayerId: (id: string, type?: 'BATTER' | 'PITCHER') => void;
   openCompareWithPlayer: (p: any) => void;
-  /** 라이벌 자동 추천 — 있으면 1:1 비교 버튼이 라이벌 비교를 겸한다 */
-  rivalInfo?: ProfileRivalInfo | null;
-  onOpenRival?: (rivalId: string) => void;
-  /** 이전 소속 팀 — 히어로 업적 줄에서 더보기 메뉴로 이동 */
-  otherTeams?: string[];
-  openTeamView?: (team: string, year?: string) => void;
 };
 
 /**
@@ -61,11 +54,7 @@ export function ProfileToolbar({
   onPreviewCard,
   setActiveView,
   setSelectedPlayerId,
-  openCompareWithPlayer,
-  rivalInfo = null,
-  onOpenRival,
-  otherTeams = [],
-  openTeamView
+  openCompareWithPlayer
 }: ProfileToolbarProps) {
   const [moreOpen, setMoreOpen] = useState(false);
   // 다른 선수로 이동하면 접힌 상태로 시작
@@ -83,23 +72,11 @@ export function ProfileToolbar({
       <div className="flex items-center gap-2">
         <button
           type="button"
-          data-testid={rivalInfo?.rival && onOpenRival ? 'profile-rival-button' : undefined}
-          aria-label={
-            rivalInfo?.rival && onOpenRival
-              ? `라이벌 비교: ${rivalInfo.rival.name} 선수와 1:1 비교 열기`
-              : undefined
-          }
-          onClick={() =>
-            rivalInfo?.rival && onOpenRival
-              ? onOpenRival(rivalInfo.rival.id)
-              : openCompareWithPlayer(selectedPlayer)
-          }
-          className="inline-flex flex-1 items-center justify-center gap-1.5 h-12 min-w-0 px-3 sm:px-5 rounded-xl bg-transparent hover:bg-gold/10 border border-gold/60 text-sm font-bold text-gold-soft transition-colors whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gold/70"
+          onClick={() => openCompareWithPlayer(selectedPlayer)}
+          className="inline-flex flex-1 sm:flex-none items-center justify-center gap-1.5 h-11 min-w-0 px-3 sm:px-5 rounded-xl bg-white/[0.05] hover:bg-white/[0.1] border border-line text-sm font-semibold text-slate-100 transition-colors whitespace-nowrap"
         >
-          <Swords className="w-4 h-4 shrink-0" aria-hidden="true" />
-          {rivalInfo?.rival && onOpenRival
-            ? `라이벌 비교: ${rivalInfo.rival.name} →`
-            : '1:1 비교'}
+          <Swords className="w-3.5 h-3.5 shrink-0" />
+          1:1 비교
         </button>
         <button
           type="button"
@@ -138,9 +115,9 @@ export function ProfileToolbar({
             });
             if (card) onPreviewCard(card);
           }}
-          className="inline-flex flex-1 items-center justify-center gap-1.5 h-12 min-w-0 px-3 sm:px-5 rounded-xl bg-gold hover:bg-gold-soft border border-gold text-sm font-extrabold text-slate-950 transition-colors whitespace-nowrap"
+          className="inline-flex flex-1 sm:flex-none items-center justify-center gap-1.5 h-11 min-w-0 px-3 sm:px-5 rounded-xl bg-gold/10 hover:bg-gold/20 border border-gold/30 text-sm font-semibold text-gold-soft transition-colors whitespace-nowrap"
         >
-          <Camera className="w-4 h-4 shrink-0" aria-hidden="true" />
+          <Camera className="w-4 h-4 text-gold shrink-0" />
           내 카드 저장
         </button>
         <button
@@ -148,12 +125,14 @@ export function ProfileToolbar({
           data-testid="profile-toolbar-more-toggle"
           aria-expanded={moreOpen}
           aria-controls={moreId}
-          aria-label="더보기"
-          title="더보기"
           onClick={() => setMoreOpen((v) => !v)}
-          className="inline-flex shrink-0 items-center justify-center w-12 h-12 rounded-xl bg-white/[0.04] hover:bg-white/[0.09] border border-line text-ink-2 hover:text-white transition-colors"
+          className="inline-flex shrink-0 items-center justify-center gap-1 h-11 px-3 rounded-xl bg-white/[0.04] hover:bg-white/[0.09] border border-line text-sm font-semibold text-ink-2 hover:text-white transition-colors whitespace-nowrap"
         >
-          <MoreHorizontal className="w-5 h-5" aria-hidden="true" />
+          {moreOpen ? '접기' : '더보기'}
+          <ChevronDown
+            className={`w-4 h-4 shrink-0 transition-transform duration-200 ${moreOpen ? 'rotate-180' : ''}`}
+            aria-hidden="true"
+          />
         </button>
       </div>
 
@@ -216,22 +195,6 @@ export function ProfileToolbar({
             {copied ? <Check className="w-3.5 h-3.5 text-emerald-400" /> : <Link2 className="w-3.5 h-3.5 text-brand-soft" />}
             {copied ? '복사됨!' : '링크 복사'}
           </button>
-          {otherTeams.length > 0 && openTeamView && (
-            <span className="inline-flex flex-wrap items-center gap-1.5">
-              <span className="text-xs font-bold text-ink-3">이전 {otherTeams.length}팀</span>
-              {otherTeams.map((t) => (
-                <button
-                  key={t}
-                  type="button"
-                  onClick={() => openTeamView(t)}
-                  className="inline-flex items-center hover:opacity-85 transition-opacity"
-                  title={`${t} 팀 전력·로스터 보기`}
-                >
-                  <TeamBadge team={t} />
-                </button>
-              ))}
-            </span>
-          )}
           <div className="w-full sm:ml-auto sm:w-72">
             <PlayerSearchSelect
               players={allPlayers}

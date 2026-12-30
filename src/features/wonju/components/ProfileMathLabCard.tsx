@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Award, Compass, Flame, ShieldCheck, Sparkles, Target, TrendingUp } from 'lucide-react';
+import { Award, Compass, Flame, MapPin, ShieldCheck, Sparkles, Target, TrendingUp } from 'lucide-react';
 import {
   loadGameMlInsights,
   loadMathForecasts,
@@ -612,13 +612,31 @@ export function ProfileMathLabCard({
                   </div>
                 </div>
 
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
                   {batterS.clutchTag && batterS.earlyWoba != null && batterS.lateWoba != null && (
                     <div className="bg-card-2 rounded-lg p-2.5 space-y-0.5">
                       <p className="text-[11px] text-ink-3">이닝별 집중력</p>
                       <p className="text-xs font-extrabold text-amber-200">{batterS.clutchTag}</p>
                       <p className="text-[11px] font-mono text-ink-2 tabular-nums">
                         초반(1~3이닝) {formatRate(batterS.earlyWoba)} · 후반(4~7이닝) {formatRate(batterS.lateWoba)}
+                      </p>
+                    </div>
+                  )}
+
+                  {(batterS.bestPark || batterS.bestTime) && (
+                    <div className="bg-card-2 rounded-lg p-2.5 space-y-0.5">
+                      <p className="text-[11px] text-ink-3 inline-flex items-center gap-1">
+                        <MapPin className="w-3 h-3 text-sky-400" /> 잘 맞는 구장 · 시간대
+                      </p>
+                      <p className="text-xs font-extrabold text-sky-200">
+                        {batterS.bestPark ? `${batterS.bestPark.name} (${batterS.bestPark.delta >= 0 ? '+' : ''}${batterS.bestPark.delta.toFixed(3)})` : '구장 표본 수집중'}
+                      </p>
+                      <p className="text-[11px] font-mono text-ink-2 tabular-nums">
+                        {batterS.bestTime
+                          ? `${batterS.bestTime.name} 경기 (${batterS.bestTime.delta >= 0 ? '+' : ''}${batterS.bestTime.delta.toFixed(3)} 출루생산)`
+                          : batterS.bestPark
+                            ? `${batterS.bestPark.pa}타석 실측`
+                            : '—'}
                       </p>
                     </div>
                   )}

@@ -10,6 +10,12 @@ import {
   type BatterBaselines,
   type PitcherBaselines
 } from './domain';
+import {
+  isSmallSampleBatter,
+  isSmallSamplePitcher,
+  pickRepresentativeBatter,
+  pickRepresentativePitcher
+} from './teamAnalysis';
 
 export function getTeamYears(batters: any[], pitchers: any[]): string[] {
   const years = new Set<string>();
@@ -117,13 +123,20 @@ export function buildTeamSummary(params: {
     UNRANKED: 1
   };
 
-  batterRoster.sort(
-    (a, b) =>
+  // 티어순: 소표본(10타석 미만)은 티어·점수와 무관하게 뒤로 — 대표 선정 전에 같은 가드를 적용한다.
+  // · 소표본끼리는 타석 많은 순 → OPS → 점수 순.
+  batterRoster.sort((a, b) => {
+    const sa = isSmallSampleBatter(a) ? 1 : 0;
+    const sb = isSmallSampleBatter(b) ? 1 : 0;
+    if (sa !== sb) return sa - sb;
+    if (sa === 1) return b.stats.pa - a.stats.pa || b.stats.ops - a.stats.ops || b.tierScore - a.tierScore;
+    return (
       (tierRank[b.tier] || 0) - (tierRank[a.tier] || 0) ||
       b.tierScore - a.tierScore ||
       b.stats.ops - a.stats.ops ||
       b.stats.pa - a.stats.pa
-  );
+    );
+  });
 
   const allPitcherRecords: any[] = [];
   const pitcherRoster: any[] = [];
@@ -144,13 +157,26 @@ export function buildTeamSummary(params: {
       scout2080: comp.scout2080
     });
   }
-  pitcherRoster.sort(
-    (a, b) =>
+  // 티어순: 소표본(3.0이닝 = 9아웃 미만)은 뒤로 — 0.1이닝 ERA 210 투수가 신뢰도 보정 수렴으로 1위가 되지 않게.
+  // · 소표본끼리는 아웃 많은 순 → ERA → 점수 순.
+  pitcherRoster.sort((a, b) => {
+    const sa = isSmallSamplePitcher(a) ? 1 : 0;
+    const sb = isSmallSamplePitcher(b) ? 1 : 0;
+    if (sa !== sb) return sa - sb;
+    if (sa === 1) {
+      return (
+        b.stats.outs - a.stats.outs ||
+        (a.stats.eraSafe ?? 999) - (b.stats.eraSafe ?? 999) ||
+        b.tierScore - a.tierScore
+      );
+    }
+    return (
       (tierRank[b.tier] || 0) - (tierRank[a.tier] || 0) ||
       b.tierScore - a.tierScore ||
       (a.stats.eraSafe ?? 999) - (b.stats.eraSafe ?? 999) ||
       b.stats.outs - a.stats.outs
-  );
+    );
+  });
 
   const teamBatting = computeBatterStats(allBatterRecords, batterBaselines);
   const teamPitching = computePitcherStats(allPitcherRecords, eraBasis, pitcherBaselines);
@@ -165,12 +191,9 @@ export function buildTeamSummary(params: {
   );
 
   const sampleRec = allBatterRecords[0] || allPitcherRecords[0];
-  const topBatter =
-    batterRoster.find((r) => r.tier !== 'UNRANKED') || batterRoster[0] || null;
-  const topPitcher =
-    pitcherRoster.find((r) => r.tier !== 'UNRANKED' && r.stats.outs > 0) ||
-    pitcherRoster.find((r) => r.stats.outs > 0) ||
-    null;
+  // 대표 타자·투수 — 소표본(타자 10타석 미만 / 투수 9아웃 미만)은 후순위, 그 안에서 규정 → 티어순.
+  const topBatter = pickRepresentativeBatter(batterRoster);
+  const topPitcher = pickRepresentativePitcher(pitcherRoster);
 
   return {
     team,

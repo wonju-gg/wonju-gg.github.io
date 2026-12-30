@@ -755,7 +755,7 @@ function LeaderboardView({
                 <>
                   <TopListCard
                     title={batterTopTitle}
-                    badge="W-Score · 공식규정"
+                    badge="W-Score · 자체규정"
                     badgeTip={batterBadgeTip}
                     valueLabel="티어 · W-Score"
                     tabs={topTabs}
@@ -769,7 +769,7 @@ function LeaderboardView({
                   {pitchers.length > 0 && (
                     <TopListCard
                       title={pitcherTopTitle}
-                      badge="W-Score · 공식규정"
+                      badge="W-Score · 자체규정"
                       badgeTip={pitcherBadgeTip}
                       valueLabel="티어 · W-Score"
                       tabs={topTabs}
@@ -786,7 +786,7 @@ function LeaderboardView({
                   title={
                     topKind === 'BATTER' || pitchers.length === 0 ? batterTopTitle : pitcherTopTitle
                   }
-                  badge="W-Score · 공식규정"
+                  badge="W-Score · 자체규정"
                   badgeTip={topKind === 'BATTER' || pitchers.length === 0 ? batterBadgeTip : pitcherBadgeTip}
                   valueLabel="티어 · W-Score"
                   note={top4CareerNote}

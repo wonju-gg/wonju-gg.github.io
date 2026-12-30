@@ -294,7 +294,10 @@ export type TeamEdgeReport = {
   weaknesses: TeamEdge[];
   /** 리그 평균 대비 최고 강점 지표(강점 임계 미달이어도 상대 최고를 준다) */
   weapon: TeamEdge | null;
-  /** 리그 평균 대비 가장 취약한 지표 */
+  /**
+   * 리그 평균을 유의하게 밑도는(z ≤ −minZ) 지표. 없으면 null.
+   * · 평균 미만 지표가 하나도 없으면 null — 강점 팀의 가장 덜 좋은 지표를 억지로 '약점'이라 부르지 않는다.
+   */
   weakness: TeamEdge | null;
   all: TeamEdge[];
 };
@@ -303,7 +306,7 @@ export type TeamEdgeReport = {
  * 리그(같은 디비전) 평균·표준편차 대비 z-score 로 강점·약점 지표를 고른다.
  * · z 는 「좋은 쪽이 양수」가 되도록 지표 방향(ERA 등 낮을수록 좋음)을 반영한다.
  * · |z| ≥ minZ(기본 0.35) 만 강점/약점 목록에 넣는다.
- * · weapon/weakness 는 목록이 비어도 가장 좋은/나쁜 지표로 폴백한다.
+ * · weapon 은 목록이 비어도 상대 최고 지표로 폴백하지만, weakness 는 약점 임계를 넘는 지표가 없으면 null.
  */
 export function buildTeamEdgeReport(
   team: TeamMetricValues,
@@ -341,7 +344,7 @@ export function buildTeamEdgeReport(
   const strengths = all.filter((e) => e.z >= minZ);
   const weaknesses = all.filter((e) => e.z <= -minZ).sort((a, b) => a.z - b.z);
   const weapon = strengths[0] ?? (all.length > 0 ? all[0] : null);
-  let weakness: TeamEdge | null = weaknesses[0] ?? (all.length > 0 ? all[all.length - 1] : null);
+  let weakness: TeamEdge | null = weaknesses[0] ?? null;
   if (weapon && weakness && weapon.key === weakness.key) weakness = null;
   return { strengths, weaknesses, weapon, weakness, all };
 }
@@ -483,6 +486,53 @@ const TIER_RANK: Record<string, number> = {
 
 const tierRankOf = (r: any) => TIER_RANK[r?.tier] ?? 0;
 const tierScoreOf = (r: any) => Number(r?.tierScore) || 0;
+
+/**
+ * 대표 선정·티어순 정렬용 최소 표본 — 이 아래는 '표본 부족'으로 후순위에 둔다.
+ * · 타자 10타석 · 투수 3.0이닝(9아웃).
+ * · W-Score·isQualified 공식 수식은 건드리지 않고, 순서와 대표 선택에만 적용한다.
+ */
+export const MIN_BATTER_SAMPLE_PA = 10;
+export const MIN_PITCHER_SAMPLE_OUTS = 9;
+
+export function isSmallSampleBatter(r: any): boolean {
+  return (Number(r?.stats?.pa) || 0) < MIN_BATTER_SAMPLE_PA;
+}
+
+export function isSmallSamplePitcher(r: any): boolean {
+  return (Number(r?.stats?.outs) || 0) < MIN_PITCHER_SAMPLE_OUTS;
+}
+
+/**
+ * 3줄 스카우팅 대표 타자 — 규정(UNRANKED 아님) 우선, 소표본(10타석 미만)은 후순위.
+ * · 입력 배열 순서(티어순 등)를 기준으로 찾는다.
+ */
+export function pickRepresentativeBatter(roster: any[]): any | null {
+  const list = roster || [];
+  const enough = list.filter((r) => !isSmallSampleBatter(r));
+  return (
+    enough.find((r) => r.tier !== 'UNRANKED') ||
+    list.find((r) => r.tier !== 'UNRANKED') ||
+    enough[0] ||
+    list[0] ||
+    null
+  );
+}
+
+/**
+ * 3줄 스카우팅 대표 투수 — 등판(0아웃 초과)·규정 우선, 소표본(3.0이닝 미만 = 9아웃 미만)은 후순위.
+ */
+export function pickRepresentativePitcher(roster: any[]): any | null {
+  const list = (roster || []).filter((r) => (Number(r?.stats?.outs) || 0) > 0);
+  const enough = list.filter((r) => !isSmallSamplePitcher(r));
+  return (
+    enough.find((r) => r.tier !== 'UNRANKED') ||
+    list.find((r) => r.tier !== 'UNRANKED') ||
+    enough[0] ||
+    list[0] ||
+    null
+  );
+}
 const eraKey = (r: any) => {
   const v = r?.stats?.eraSafe;
   return v == null || !Number.isFinite(Number(v)) ? Number.POSITIVE_INFINITY : Number(v);
@@ -509,13 +559,26 @@ export function sortBatterRoster(roster: any[], mode: BatterSortMode): any[] {
     );
     return list;
   }
-  list.sort(
-    (a, b) =>
+  // 티어순: 소표본(10타석 미만)은 티어와 무관하게 뒤로 — 소표본 W-Score 수렴이 규정 투수·타자를 앞지르지 않게.
+  // · 소표본끼리는 타석 많은 순 → OPS → 점수 순.
+  list.sort((a, b) => {
+    const sa = isSmallSampleBatter(a) ? 1 : 0;
+    const sb = isSmallSampleBatter(b) ? 1 : 0;
+    if (sa !== sb) return sa - sb;
+    if (sa === 1) {
+      return (
+        (Number(b.stats?.pa) || 0) - (Number(a.stats?.pa) || 0) ||
+        (Number(b.stats?.ops) || 0) - (Number(a.stats?.ops) || 0) ||
+        tierScoreOf(b) - tierScoreOf(a)
+      );
+    }
+    return (
       tierRankOf(b) - tierRankOf(a) ||
       tierScoreOf(b) - tierScoreOf(a) ||
       (Number(b.stats?.ops) || 0) - (Number(a.stats?.ops) || 0) ||
       (Number(b.stats?.pa) || 0) - (Number(a.stats?.pa) || 0)
-  );
+    );
+  });
   return list;
 }
 
@@ -537,7 +600,7 @@ export const SMALL_SAMPLE_OUTS = 9;
  * 투수 로스터 정렬 — tier(기본) · ip(이닝순) · era(ERA순).
  * · era: 3.0이닝 초과(10 outs 이상) 표본 투수를 먼저 ERA 오름차순 → outs 내림차순으로 보여 주고,
  *   소표본(1~3이닝 = 9 outs 이하)은 outs 내림차순 → ERA 오름차순으로 뒤에 둔다(1~3이닝 ERA 0.00 이 맨 위로 뜨지 않게).
- * · tier: 같은 티어·미달(UNRANKED) 안에서는 outs 내림차순을 2차 기준으로 쓴다(ERA 0.00 소표본이 위로 뜨지 않게).
+ * · tier: 소표본(3.0이닝 = 9아웃 미만)은 티어·점수와 무관하게 맨 뒤로 보내고, 그 안에서 티어 → 점수 → outs 내림차순.
  * · 동률은 항상 outs 내림차순을 2차 기준으로 둔다.
  */
 export function sortPitcherRoster(
@@ -564,13 +627,20 @@ export function sortPitcherRoster(
     });
     return list;
   }
-  list.sort(
-    (a, b) =>
+  // 티어순: 소표본(3.0이닝 = 9아웃 미만)은 뒤로 — 0.1이닝·ERA 210 투수가 신뢰도 보정으로 ~50점에 수렴해 1위가 되지 않게.
+  // · 소표본끼리는 이닝(아웃) 많은 순 → ERA → 점수 순이라 1아웃 ERA 210 이 맨 아래.
+  list.sort((a, b) => {
+    const sa = isSmallSamplePitcher(a) ? 1 : 0;
+    const sb = isSmallSamplePitcher(b) ? 1 : 0;
+    if (sa !== sb) return sa - sb;
+    if (sa === 1) return byOuts(a, b) || byEra(a, b) || tierScoreOf(b) - tierScoreOf(a);
+    return (
       tierRankOf(b) - tierRankOf(a) ||
       tierScoreOf(b) - tierScoreOf(a) ||
       byOuts(a, b) ||
       byEra(a, b)
-  );
+    );
+  });
   return list;
 }
 

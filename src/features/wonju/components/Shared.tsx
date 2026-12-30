@@ -1066,7 +1066,7 @@ export function TierGuideModal({
             <div className="flex flex-wrap items-center justify-between gap-2">
               <h3 className="text-sm font-extrabold text-white">2. 티어 등급 기준표</h3>
               <span className="text-[11px] text-ink-3">
-                시즌 = 정식경기×2·투수 1/2 이상 등판 (기본 최소 {TIER_RULE_SUMMARY.batter.minPaSeason}타석 / {formatInnings(TIER_RULE_SUMMARY.pitcher.minOutsSeason)}이닝) · 통산 = {TIER_RULE_SUMMARY.batter.minPaCareer}
+                시즌 = 팀 경기 수(몰수 제외) × 2타석 · 투수 팀 경기 수 × 2이닝 + 팀 경기의 1/2 이상 등판 · 통산 = {TIER_RULE_SUMMARY.batter.minPaCareer}
                 타석/{formatInnings(TIER_RULE_SUMMARY.pitcher.minOutsCareer)}이닝
               </span>
             </div>

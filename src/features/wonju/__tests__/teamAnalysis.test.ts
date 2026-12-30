@@ -20,9 +20,16 @@ import {
   formatTeamRecord,
   formatWinPct,
   isQualifiedPitcher,
+  isSmallSampleBatter,
+  isSmallSamplePitcher,
+  MIN_BATTER_SAMPLE_PA,
+  MIN_PITCHER_SAMPLE_OUTS,
+  pickRepresentativeBatter,
+  pickRepresentativePitcher,
   sortBatterRoster,
   sortPitcherRoster
 } from '../teamAnalysis';
+import { formatInnings, formatRate } from '../domain';
 
 const TEAM_VIEW = readFileSync('src/features/wonju/components/TeamView.tsx', 'utf8');
 
@@ -198,7 +205,7 @@ describe('teamAnalysis — 리그 평균 대비 강점·약점(z-score)', () => 
     expect(report.weakness?.detail).toBe('팀 삼진율 16.2% · 리그 평균 12.4% 대비 +3.8%p');
   });
 
-  it('강점·약점 임계(0.35σ)를 안 넘는 지표는 목록에서 빠지고 weapon/weakness 로만 폴백한다', () => {
+  it('강점·약점 임계(0.35σ)를 안 넘는 지표는 목록에서 빠지고 weapon 만 최고 지표로 폴백한다 — weakness 는 null', () => {
     const stats = {
       era: { mean: 8.0, sd: 10.0 },
       ops: { mean: 0.9, sd: 10.0 }
@@ -207,6 +214,27 @@ describe('teamAnalysis — 리그 평균 대비 강점·약점(z-score)', () => 
     expect(report.strengths).toEqual([]);
     expect(report.weaknesses).toEqual([]);
     expect(report.weapon?.key).toBe('ops');
+    // 평균 미만 지표가 없으면 약점은 없다 — 강점 팀의 상대 최하 지표를 '약점'이라 부르지 않는다
+    expect(report.weakness).toBeNull();
+    expect(report.all.length).toBe(2);
+  });
+
+  it('모든 지표가 리그 평균 이상인 팀(노블레스형)은 weaknesses 빈 배열 · weakness === null', () => {
+    const stats = {
+      ops: { mean: 0.80, sd: 0.05 },
+      kRate: { mean: 0.158, sd: 0.02 },
+      era: { mean: 9.0, sd: 1.5 }
+    };
+    // OPS 1.162(높음 좋음) · 삼진율 14.8%(낮음 좋음) · ERA 8.42(낮음 좋음) — 모둠 평균보다 좋은 쪽
+    const report = buildTeamEdgeReport({ ops: 1.162, kRate: 0.148, era: 8.42 }, stats);
+    expect(report.weaknesses).toEqual([]);
+    expect(report.weakness).toBeNull();
+    expect(report.strengths.length).toBeGreaterThan(0);
+  });
+
+  it('평균을 밑도는 지표가 있으면 그중 가장 나쁜 지표가 weakness', () => {
+    const stats = { era: { mean: 9.0, sd: 1.5 }, ops: { mean: 0.8, sd: 0.05 } };
+    const report = buildTeamEdgeReport({ era: 14.0, ops: 0.82 }, stats);
     expect(report.weakness?.key).toBe('era');
   });
 
@@ -216,6 +244,7 @@ describe('teamAnalysis — 리그 평균 대비 강점·약점(z-score)', () => 
     expect(report.weakness).toBeNull();
     expect(report.strengths).toEqual([]);
     expect(report.weaknesses).toEqual([]);
+    expect(report.all).toEqual([]);
   });
 
   it('summary 에서 지표를 뽑는다 — 경기당 득점·실점 · K/BB · 7이닝당 볼넷 포함', () => {
@@ -375,6 +404,68 @@ describe('teamAnalysis — 로스터 정렬', () => {
   it('동등급·미달(티어 정렬)에서는 outs 내림차순을 2차 기준으로 써 소표본 ERA 0.00 이 위로 뜨지 않는다', () => {
     const roster = [p('smallZero', 'UNRANKED', 25, 3, 0, false), p('longer', 'UNRANKED', 25, 60, 4.0, false)];
     expect(sortPitcherRoster(roster, 'tier').map((r) => r.player.id)).toEqual(['longer', 'smallZero']);
+  });
+
+  it('티어순 소표본 가드 — 0.1이닝(1아웃) ERA 210 투수는 점수가 높아도 3.0이닝(9아웃) 이상 투수 뒤로', () => {
+    // 태풍 2026 실제 상황: 지영학 1아웃은 신뢰도 보정으로 W-Score 가 ~50 근처로 수렴해
+    // 규정 미달 동료(안해균 29아웃·ERA 13.04 등)보다 점수가 높게 나온다.
+    const roster = [
+      p('jiyoung', 'UNRANKED', 49, 1, 210.0, false),
+      p('anhae', 'UNRANKED', 44, 29, 13.04, false),
+      p('namtaek', 'UNRANKED', 38, 27, 20.22, false),
+      p('leejong', 'UNRANKED', 30, 9, 21.0, false),
+      p('jungeon', 'UNRANKED', 20, 3, 35.0, false)
+    ];
+    const order = sortPitcherRoster(roster, 'tier').map((r) => r.player.id);
+    expect(order[0]).toBe('anhae');
+    expect(order.slice(0, 3)).toEqual(['anhae', 'namtaek', 'leejong']);
+    // 9아웃 미만 소표본(3·1아웃)은 맨 뒤 — 그 안에서는 아웃 많은 순이라 1아웃 지영학이 맨 아래
+    expect(order.slice(3)).toEqual(['jungeon', 'jiyoung']);
+  });
+
+  it('티어순 소표본 가드 — 타자 10타석 미만은 점수가 높아도 뒤로', () => {
+    const roster = [
+      b('smallHot', 'UNRANKED', 52, 4, 1.5),
+      b('enough', 'UNRANKED', 41, 30, 0.7),
+      b('enough2', 'UNRANKED', 35, 22, 0.62)
+    ];
+    const order = sortBatterRoster(roster, 'tier').map((r) => r.player.id);
+    expect(order).toEqual(['enough', 'enough2', 'smallHot']);
+  });
+
+  it('대표 선정 — 소표본은 후순위, 규정자가 있으면 규정자 우선', () => {
+    const pitchers = [
+      p('jiyoung', 'UNRANKED', 49, 1, 210.0, false),
+      p('anhae', 'UNRANKED', 44, 29, 13.04, false)
+    ];
+    expect(pickRepresentativePitcher(pitchers)?.player.id).toBe('anhae');
+    // 규정 투수가 있으면 소표본이 먼저 와도 규정 투수를 고른다
+    const withAce = [p('jiyoung', 'UNRANKED', 49, 1, 210.0, false), p('ace', 'S', 80, 76, 2.5, true)];
+    expect(pickRepresentativePitcher(withAce)?.player.id).toBe('ace');
+    // 모두 소표본이면 그중에서라도 등판 투수를 고른다(0아웃 제외)
+    expect(pickRepresentativePitcher([p('zero', 'UNRANKED', 50, 0, null, false), p('jiyoung', 'UNRANKED', 49, 1, 210.0, false)])?.player.id).toBe('jiyoung');
+    expect(pickRepresentativePitcher([])).toBeNull();
+
+    const batters = [b('smallHot', 'UNRANKED', 52, 4, 1.5), b('enough', 'UNRANKED', 41, 30, 0.7)];
+    expect(pickRepresentativeBatter(batters)?.player.id).toBe('enough');
+    expect(pickRepresentativeBatter([b('ace', 'S+', 92, 44, 1.1), b('smallHot', 'UNRANKED', 52, 4, 1.5)])?.player.id).toBe('ace');
+    expect(pickRepresentativeBatter([])).toBeNull();
+  });
+
+  it('소표본 기준 — 투수 9아웃(3.0이닝) 미만 · 타자 10타석 미만', () => {
+    expect(MIN_PITCHER_SAMPLE_OUTS).toBe(9);
+    expect(MIN_BATTER_SAMPLE_PA).toBe(10);
+    expect(isSmallSamplePitcher({ stats: { outs: 8 } })).toBe(true);
+    expect(isSmallSamplePitcher({ stats: { outs: 9 } })).toBe(false);
+    expect(isSmallSampleBatter({ stats: { pa: 9 } })).toBe(true);
+    expect(isSmallSampleBatter({ stats: { pa: 10 } })).toBe(false);
+  });
+
+  it('표기 통일 — OPS 는 .764·1.162, 이닝은 야구식 58.1', () => {
+    expect(formatRate(0.764)).toBe('.764');
+    expect(formatRate(1.162)).toBe('1.162');
+    expect(formatInnings(175)).toBe('58.1');
+    expect(formatInnings(3)).toBe('1.0');
   });
 
   it('isQualifiedPitcher — 공식 플래그 우선, 없으면 requiredOuts(또는 팀 경기 × 6아웃)', () => {

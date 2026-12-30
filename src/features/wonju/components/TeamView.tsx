@@ -22,6 +22,10 @@ import {
   formatRegulationPitcherChip,
   formatTeamRecord,
   formatWinPct,
+  isSmallSampleBatter,
+  isSmallSamplePitcher,
+  MIN_BATTER_SAMPLE_PA,
+  MIN_PITCHER_SAMPLE_OUTS,
   sortBatterRoster,
   sortPitcherRoster,
   type BatterSortMode,
@@ -772,7 +776,7 @@ export default function TeamView({
               )}
             </section>
 
-            {/* 3줄 스카우팅 카드 — 무기 1 · 약점 1 · 경계 대상 TOP 2 */}
+            {/* 3줄 스카우팅 카드 — 무기 1 · 약점 1 · 핵심 선수 TOP 2 */}
             <section
               data-testid="team-scouting-card"
               className="bg-card border border-line rounded-2xl p-3 sm:p-4 space-y-2"
@@ -804,26 +808,42 @@ export default function TeamView({
                   )}
                 </li>
                 <li className="flex items-start gap-2 text-xs" data-testid="scout-weakness">
-                  <span className="shrink-0 inline-flex items-center h-5 px-1.5 rounded bg-rose-500/15 border border-rose-500/35 text-[10.5px] font-bold text-rose-300 leading-none">
-                    약점
-                  </span>
                   {edgeReport.weakness ? (
-                    <span className="text-ink-2 leading-relaxed tabular-nums">
-                      <strong className="text-white">
-                        {edgeReport.weakness.label} {edgeReport.weakness.valueText}
-                      </strong>{' '}
-                      · 리그 평균 {edgeReport.weakness.avgText} 대비{' '}
-                      <strong className={edgeReport.weakness.z <= 0 ? 'text-rose-300' : 'text-emerald-300'}>
-                        {edgeReport.weakness.gapText}
-                      </strong>
-                    </span>
+                    <>
+                      <span className="shrink-0 inline-flex items-center h-5 px-1.5 rounded bg-rose-500/15 border border-rose-500/35 text-[10.5px] font-bold text-rose-300 leading-none">
+                        약점
+                      </span>
+                      <span className="text-ink-2 leading-relaxed tabular-nums">
+                        <strong className="text-white">
+                          {edgeReport.weakness.label} {edgeReport.weakness.valueText}
+                        </strong>{' '}
+                        · 리그 평균 {edgeReport.weakness.avgText} 대비{' '}
+                        <strong className={edgeReport.weakness.z <= 0 ? 'text-rose-300' : 'text-emerald-300'}>
+                          {edgeReport.weakness.gapText}
+                        </strong>
+                      </span>
+                    </>
+                  ) : edgeReport.all.length > 0 ? (
+                    <>
+                      <span className="shrink-0 inline-flex items-center h-5 px-1.5 rounded bg-emerald-500/10 border border-emerald-500/25 text-[10.5px] font-bold text-emerald-200/80 leading-none">
+                        안정
+                      </span>
+                      <span className="text-ink-2 leading-relaxed" data-testid="scout-no-weakness">
+                        뚜렷한 약점 없음 · 리그 평균을 밑도는 지표가 없습니다
+                      </span>
+                    </>
                   ) : (
-                    <span className="text-ink-3">비교할 지표 데이터가 없습니다</span>
+                    <>
+                      <span className="shrink-0 inline-flex items-center h-5 px-1.5 rounded bg-rose-500/15 border border-rose-500/35 text-[10.5px] font-bold text-rose-300 leading-none">
+                        약점
+                      </span>
+                      <span className="text-ink-3">비교할 지표 데이터가 없습니다</span>
+                    </>
                   )}
                 </li>
                 <li className="flex items-start gap-2 text-xs" data-testid="scout-targets">
                   <span className="shrink-0 inline-flex items-center h-5 px-1.5 rounded bg-amber-500/15 border border-amber-400/35 text-[10.5px] font-bold text-amber-300 leading-none">
-                    경계
+                    핵심
                   </span>
                   <span className="flex flex-wrap items-center gap-x-2 gap-y-1 min-w-0 tabular-nums">
                     {summary.topBatter ? (
@@ -1543,13 +1563,23 @@ export default function TeamView({
                           <td className="sticky-col sticky-col-edge left-0 py-2.5 px-2.5 sm:px-3 font-semibold text-white">
                             <span className="flex flex-col items-start gap-0.5">
                               <span className="block whitespace-nowrap" title={r.player.name}>{r.player.name}</span>
-                              {regulationNear.batter[r.player.id] != null && (
+                              {regulationNear.batter[r.player.id] != null ? (
                                 <span
                                   data-testid="regulation-near-batter"
                                   className="inline-flex items-center h-4 px-1 rounded bg-amber-500/15 border border-amber-400/40 text-[10px] font-bold text-amber-300 leading-none whitespace-nowrap tabular-nums"
                                 >
                                   {formatRegulationBatterChip(regulationNear.batter[r.player.id])}
                                 </span>
+                              ) : (
+                                isSmallSampleBatter(r) && (
+                                  <span
+                                    data-testid="small-sample-batter"
+                                    title={`표본 부족 — 타자 ${MIN_BATTER_SAMPLE_PA}타석 미만은 대표·티어순 정렬에서 후순위로 둡니다.`}
+                                    className="inline-flex items-center h-4 px-1 rounded bg-slate-700/40 border border-slate-600/70 text-[10px] font-semibold text-slate-300 leading-none whitespace-nowrap"
+                                  >
+                                    표본 부족
+                                  </span>
+                                )
                               )}
                             </span>
                           </td>
@@ -1641,13 +1671,23 @@ export default function TeamView({
                             <td className="sticky-col sticky-col-edge left-0 py-2.5 px-2.5 sm:px-3 font-semibold text-white">
                               <span className="flex flex-col items-start gap-0.5">
                                 <span className="block whitespace-nowrap" title={r.player.name}>{r.player.name}</span>
-                                {regulationNear.pitcher[r.player.id] != null && (
+                                {regulationNear.pitcher[r.player.id] != null ? (
                                   <span
                                     data-testid="regulation-near-pitcher"
                                     className="inline-flex items-center h-4 px-1 rounded bg-amber-500/15 border border-amber-400/40 text-[10px] font-bold text-amber-300 leading-none whitespace-nowrap tabular-nums"
                                   >
                                     {formatRegulationPitcherChip(regulationNear.pitcher[r.player.id])}
                                   </span>
+                                ) : (
+                                  isSmallSamplePitcher(r) && (
+                                    <span
+                                      data-testid="small-sample-pitcher"
+                                      title={`표본 부족 — 투수 ${formatInnings(MIN_PITCHER_SAMPLE_OUTS)}이닝 미만은 대표·티어순 정렬에서 후순위로 둡니다.`}
+                                      className="inline-flex items-center h-4 px-1 rounded bg-slate-700/40 border border-slate-600/70 text-[10px] font-semibold text-slate-300 leading-none whitespace-nowrap"
+                                    >
+                                      표본 부족
+                                    </span>
+                                  )
                                 )}
                               </span>
                             </td>

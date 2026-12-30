@@ -23,7 +23,7 @@ import {
   type MathForecastsData,
   type MathPriorsData,
 } from '../math/mathData';
-import { computeBatterStats, computePitcherStats, formatRate } from '../domain';
+import { computeBatterStats, computePitcherStats, formatInnings, formatRate } from '../domain';
 import type { GeneratedShareCard } from '../shareCard';
 import { ShareCardPreviewModal } from './ShareCardPreviewModal';
 import { HelpTip, MethodologyDetails } from './Shared';
@@ -1143,7 +1143,7 @@ export function CrossMatchupPanel({ batter, pitcher, period, mlInsights, onOpenP
       diffStrata,
       deltaEff,
       bPa: bStats.pa || 0,
-      pIp: Math.round(((pStats.outs || 0) / 3) * 10) / 10,
+      pIp: formatInnings(pStats.outs || 0),
       mc,
       proj100: {
         avg,

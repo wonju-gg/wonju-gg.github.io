@@ -130,7 +130,7 @@ function statLineFor(pos: string, c: GoldGloveCandidate): string {
   if (isPitcherPosition(pos)) {
     return `ERA ${(c.era ?? 0).toFixed(2)} · W ${c.w ?? 0} · SO ${c.so ?? 0} · IP ${c.ip ?? '0.0'} · K−BB ${(c.kbb ?? 0).toFixed(1)}%`;
   }
-  return `AVG ${formatRate(c.avg ?? 0)} · OPS ${(c.ops ?? 0).toFixed(3)} · HR ${c.hr ?? 0} · RBI ${c.rbi ?? 0} · PA ${c.pa ?? 0}`;
+  return `AVG ${formatRate(c.avg ?? 0)} · OPS ${formatRate(c.ops ?? 0)} · HR ${c.hr ?? 0} · RBI ${c.rbi ?? 0} · PA ${c.pa ?? 0}`;
 }
 
 // ── 본 뷰 ─────────────────────────────────────────────────────────────────────
@@ -611,7 +611,7 @@ export default function GoldGloveView({ onOpenPlayer }: Props) {
                                 ) : (
                                   <>
                                     <StatBox label="타율" value={formatRate(w.avg ?? 0)} accent />
-                                    <StatBox label="OPS" value={(w.ops ?? 0).toFixed(3)} accent />
+                                    <StatBox label="OPS" value={formatRate(w.ops ?? 0)} accent />
                                     <StatBox label="홈런" value={String(w.hr ?? 0)} />
                                     <StatBox label="타점" value={String(w.rbi ?? 0)} />
                                   </>

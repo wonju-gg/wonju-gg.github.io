@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Flame, Shield, Sparkles, TrendingUp, Users, Zap } from 'lucide-react';
+import { ChevronDown, Flame, Shield, Sparkles, TrendingUp, Users, Zap } from 'lucide-react';
 import {
-  TIER_LIST,
   formatInnings,
   formatRate,
   type BatterBaselines,
@@ -117,6 +116,10 @@ export default function TeamView({
   // 로스터 정렬 토글 — 타자 [티어순|타석순|OPS순] · 투수 [티어순|이닝순|ERA순]
   const [batterSort, setBatterSort] = useState<BatterSortMode>('tier');
   const [pitcherSort, setPitcherSort] = useState<PitcherSortMode>('tier');
+  // 팀 전력 v2 — 팀 진단 리포트 기본 접기(헤더 1줄 요약만, 탭하면 상세 리포트 펼침)
+  const [diagnosisOpen, setDiagnosisOpen] = useState(false);
+  // 팀 전력 v2 — 모바일 로스터 [타자 N명 | 투수 M명] 1카드 탭 전환(데스크톱 lg 이상은 좌우 2열 그대로)
+  const [rosterTab, setRosterTab] = useState<'batter' | 'pitcher'>('batter');
   const [gameMl, setGameMl] = useState<GameMlInsightsData | null>(null);
   const [lineage, setLineage] = useState<any | null>(null);
   const [officialRanks, setOfficialRanks] = useState<any | null>(null);
@@ -286,12 +289,14 @@ export default function TeamView({
     trackTeamView(activeTeam, activeTeamLeague || undefined);
   }, [activeTeam, activeTeamLeague]);
 
-  // 팀·연도를 바꾸면 로스터 「더보기」 상태와 정렬 토글을 초기화한다
+  // 팀·연도를 바꾸면 로스터 「더보기」 상태와 정렬 토글, 진단 접기·로스터 탭을 초기화한다
   useEffect(() => {
     setShowAllBatters(false);
     setShowAllPitchers(false);
     setBatterSort('tier');
     setPitcherSort('tier');
+    setDiagnosisOpen(false);
+    setRosterTab('batter');
   }, [activeTeam, activeYear]);
 
   const resolveTeamPower = (teamName: string) => {
@@ -514,20 +519,6 @@ export default function TeamView({
   useEffect(() => {
     if (summary) requestHeavyData();
   }, [requestHeavyData, summary, activeYear, yearReady]);
-
-  // 인원 수 보조 라벨(2026-12-27): 노블레스 2026 = 고유 24명 · 역할별 29개(타자 22 + 투수 7, 겸업 5) · 티어 산정(규정 충족) 9명.
-  // "타자 22 · 투수 7"과 티어 칩 합계 9명이 서로 다른 수처럼 보이지 않도록 의미를 한 줄로 붙인다.
-  const rosterMeta = useMemo(() => {
-    const batterIds = new Set((summary?.batterRoster || []).map((r: any) => r.player.id));
-    const pitcherIds = new Set((summary?.pitcherRoster || []).map((r: any) => r.player.id));
-    let overlap = 0;
-    for (const id of pitcherIds) if (batterIds.has(id)) overlap += 1;
-    const tiered = TIER_LIST.reduce(
-      (s, t) => s + (Number(summary?.tierDistribution?.counts?.[t]) || 0),
-      0
-    );
-    return { overlap, tiered, unique: batterIds.size + pitcherIds.size - overlap };
-  }, [summary]);
 
   // ── 현역 전력분석 파생값 (2026-12-29) ──────────────────────────────────
   const activeDefense = summary ? resolveTeamDefense(summary.team) : null;
@@ -911,10 +902,10 @@ export default function TeamView({
               </ul>
             </section>
 
-            {/* 팀 헤더 & 3단 요약 */}
-            <section className="grid grid-cols-1 lg:grid-cols-3 gap-4">
+            {/* 팀 헤더 & 2열 대칭 요약 — 공격력 | 팀 마운드 (v2) */}
+            <section data-testid="team-power-duo" className="grid grid-cols-1 lg:grid-cols-2 gap-4 items-stretch">
               {/* 공격력 */}
-              <div className="bg-card rounded-2xl p-4 sm:p-5 space-y-3 min-w-0">
+              <div className="bg-card rounded-2xl p-3 sm:p-5 space-y-2.5 sm:space-y-3 min-w-0">
                 <div className="flex items-start sm:items-center justify-between gap-2">
                   <div className="flex items-center gap-2 min-w-0">
                     <Flame className="w-4 h-4 text-amber-400 shrink-0" />
@@ -927,13 +918,13 @@ export default function TeamView({
                   </div>
                 </div>
                 <div className="grid grid-cols-3 gap-2 text-center">
-                  <div className="bg-card-2 rounded-lg p-2.5">
+                  <div className="bg-card-2 rounded-lg p-2 sm:p-2.5">
                     <p className="text-[11px] text-ink-3">팀 타율</p>
                     <p className="text-base font-black font-mono text-white tabular-nums">
                       {formatRate(summary.teamBatting.avg)}
                     </p>
                   </div>
-                  <div className="bg-card-2 rounded-lg p-2.5">
+                  <div className="bg-card-2 rounded-lg p-2 sm:p-2.5">
                     <p className="text-[11px] text-ink-3 inline-flex items-center justify-center gap-1">
                       팀 OPS
                       <HelpTip text="팀 타자들의 출루율 + 장타율을 합친 종합 공격력입니다. 높을수록 점수를 많이 냅니다." label="팀 OPS 설명" />
@@ -942,7 +933,7 @@ export default function TeamView({
                       {summary.teamBatting.ops.toFixed(3)}
                     </p>
                   </div>
-                  <div className="bg-card-2 rounded-lg p-2.5">
+                  <div className="bg-card-2 rounded-lg p-2 sm:p-2.5">
                     <p className="text-[11px] text-ink-3 inline-flex items-center justify-center gap-1">
                       wRC+<span className="hidden sm:inline">(추정)</span>
                       <HelpTip text="연도·리그 평균을 100으로 놓고 팀 타선의 득점 생산력을 비교한 추정치입니다. 121이면 리그 평균보다 21% 더 많이 생산했습니다." label="wRC+ 설명" />
@@ -1023,16 +1014,18 @@ export default function TeamView({
               </div>
 
               {/* 마운드 */}
-              <div className="bg-card rounded-2xl p-4 sm:p-5 space-y-3">
-                <div className="flex items-center justify-between">
-                  <div className="flex items-center gap-2">
-                    <Shield className="w-4 h-4 text-emerald-400" />
-                    <h2 className="text-base font-bold text-white">팀 마운드</h2>
+              <div className="bg-card rounded-2xl p-3 sm:p-5 space-y-2.5 sm:space-y-3 min-w-0">
+                <div className="flex items-start sm:items-center justify-between gap-2">
+                  <div className="flex items-center gap-2 min-w-0">
+                    <Shield className="w-4 h-4 text-emerald-400 shrink-0" />
+                    <h2 className="text-base font-bold text-white leading-snug whitespace-nowrap">팀 마운드</h2>
                   </div>
-                  <Pill>{summary.pitcherRoster.length}명 등판</Pill>
+                  <div className="shrink-0">
+                    <Pill>{summary.pitcherRoster.length}명 등판</Pill>
+                  </div>
                 </div>
                 <div className="grid grid-cols-3 gap-2 text-center">
-                  <div className="bg-card-2 rounded-lg p-2.5">
+                  <div className="bg-card-2 rounded-lg p-2 sm:p-2.5">
                     <p className="text-[11px] text-ink-3 inline-flex items-center justify-center gap-1">
                       ERA({eraBasis}이닝)
                       <HelpTip text={`${eraBasis}이닝 기준 평균 자책점입니다. 낮을수록 실점을 적게 내주는 좋은 마운드입니다.`} label="ERA 설명" />
@@ -1041,7 +1034,7 @@ export default function TeamView({
                       {summary.teamPitching.eraSafe == null ? '—' : summary.teamPitching.eraSafe.toFixed(2)}
                     </p>
                   </div>
-                  <div className="bg-card-2 rounded-lg p-2.5">
+                  <div className="bg-card-2 rounded-lg p-2 sm:p-2.5">
                     <p className="text-[11px] text-ink-3 inline-flex items-center justify-center gap-1">
                       WHIP
                       <HelpTip text="1이닝당 안타와 볼넷으로 내보낸 주자 수입니다. 낮을수록 주자를 적게 쌓아 안정적입니다." label="WHIP 설명" />
@@ -1050,7 +1043,7 @@ export default function TeamView({
                       {summary.teamPitching.whipSafe == null ? '—' : summary.teamPitching.whipSafe.toFixed(2)}
                     </p>
                   </div>
-                  <div className="bg-card-2 rounded-lg p-2.5">
+                  <div className="bg-card-2 rounded-lg p-2 sm:p-2.5">
                     <p className="text-[11px] text-ink-3 inline-flex items-center justify-center gap-1">
                       FIP(참고)
                       <HelpTip text="홈런·볼넷·사구·탈삼진만으로 계산한 수비 무관 투구 실력입니다. 수비·실책 운을 뺀 값으로 낮을수록 좋습니다." label="FIP 설명" />
@@ -1122,45 +1115,6 @@ export default function TeamView({
                   );
                 })()}
               </div>
-
-              {/* 팀 티어 분포 (2단 헤더: 제목+? / 규정 충족·역할별 인원) */}
-              <div className="bg-card rounded-2xl p-4 sm:p-5 space-y-3">
-                <div className="space-y-1">
-                  <div className="flex items-center justify-between gap-2">
-                    <div className="flex items-center gap-2 min-w-0">
-                      <Users className="w-4 h-4 text-brand-soft shrink-0" />
-                      <h2 className="text-base font-bold text-white whitespace-nowrap">팀 티어 분포</h2>
-                      <HelpTip
-                        text={`고유 선수 ${rosterMeta.unique}명 (타자 ${summary.batterRoster.length} + 투수 ${summary.pitcherRoster.length} − 겸업 ${rosterMeta.overlap}). 티어 분포는 이 중 그 시즌 규정(타석·이닝)을 채워 티어가 매겨진 ${rosterMeta.tiered}명 기준입니다.`}
-                        label="인원 수 기준 설명"
-                        align="left"
-                      />
-                    </div>
-                  </div>
-                  <p
-                    data-testid="team-tier-meta"
-                    className="text-[11px] text-ink-3 flex flex-wrap items-center gap-x-1 gap-y-0.5 leading-tight tabular-nums"
-                  >
-                    <span className="font-bold text-gold-soft whitespace-nowrap">규정 충족 {rosterMeta.tiered}명</span>
-                    <span aria-hidden="true" className="text-ink-3/50">·</span>
-                    <span className="whitespace-nowrap">
-                      타자 {summary.batterRoster.length} / 투수 {summary.pitcherRoster.length}
-                      {rosterMeta.overlap > 0 ? ` · 겸업 ${rosterMeta.overlap}` : ''}
-                    </span>
-                  </p>
-                </div>
-                <div className="flex flex-wrap gap-1.5">
-                  {TIER_LIST.map((t) => {
-                    const cnt = summary.tierDistribution.counts[t] || 0;
-                    if (cnt === 0) return null;
-                    return (
-                      <span key={t} className="inline-flex items-center gap-1 bg-card-2 px-2 py-1 rounded-md text-[11px] font-bold text-slate-200 tabular-nums">
-                        {t} <strong className="text-brand-soft">{cnt}</strong>
-                      </span>
-                    );
-                  })}
-                </div>
-              </div>
             </section>
 
             {/* 팀 진단 리포트 & 스페셜리스트 */}
@@ -1218,15 +1172,48 @@ export default function TeamView({
                 .map((sp) => `${sp.role} ${sp.player.name}`)
                 .join(' · ')}${specialists.length > 2 ? ` 외 ${specialists.length - 2}명` : ''}`;
 
+              const diagOfficial = [
+                officialOff ? `공식 공격 ${officialOff.rank}위` : null,
+                officialDef ? `수비 ${officialDef.rank}위` : null
+              ].filter(Boolean);
+              const diagSummary = diagOfficial.length > 0 ? diagOfficial.join(' · ') : '상세 지표 보기';
+
               return (
-                <section ref={healthRef} data-testid="team-diagnosis-section" className="bg-card border border-line rounded-2xl p-4 sm:p-5 space-y-4">
+                <section ref={healthRef} data-testid="team-diagnosis-section" className="bg-card border border-line rounded-2xl p-2.5 sm:p-5 sm:space-y-4">
+                  {/* 헤더 1줄 — 기본 접힘. 탭하면 상세 리포트 펼침 */}
+                  <button
+                    type="button"
+                    data-testid="team-diagnosis-toggle"
+                    aria-expanded={diagnosisOpen}
+                    aria-controls="team-diagnosis-body"
+                    onClick={() => setDiagnosisOpen((v) => !v)}
+                    className="w-full min-h-[44px] flex items-center justify-between gap-2 rounded-xl px-1.5 sm:px-0 text-left touch-manipulation transition-colors hover:bg-white/[0.03] active:scale-[0.995] motion-reduce:active:scale-100"
+                  >
+                    <span className="flex items-center gap-2 min-w-0">
+                      <TrendingUp className="w-4 h-4 text-sky-400 shrink-0" />
+                      <span className="text-sm font-extrabold text-white whitespace-nowrap">팀 진단 리포트</span>
+                    </span>{' '}
+                    <span className="flex items-center gap-1 min-w-0">
+                      <span
+                        data-testid="team-diagnosis-summary"
+                        className="text-[11.5px] font-bold text-ink-2 truncate tabular-nums"
+                      >
+                        {diagSummary}
+                      </span>
+                      <ChevronDown
+                        data-testid="team-diagnosis-chevron"
+                        className={`w-4 h-4 shrink-0 text-ink-3 transition-transform duration-200 ${diagnosisOpen ? 'rotate-180' : ''}`}
+                        aria-hidden="true"
+                      />
+                    </span>
+                  </button>
+
+                  {diagnosisOpen && (
+                  <div id="team-diagnosis-body" data-testid="team-diagnosis-body" className="mt-2.5 sm:mt-0 space-y-3 sm:space-y-4">
                   <div className="flex flex-wrap items-center justify-between gap-2">
-                    <div className="flex items-center gap-2">
-                      <TrendingUp className="w-4 h-4 text-sky-400" />
-                      <h3 className="text-sm font-extrabold text-white">팀 진단 리포트</h3>
-                    </div>
+                    <p className="text-[11px] font-bold text-ink-3">리그 평균 대비 강점 · 보완 지표</p>
                     {activePower && activePower.srs != null && (
-                      <span className="flex min-h-[36px] items-center gap-1 rounded-lg bg-card-2 border border-line px-2 text-[11px] text-ink-2 font-mono tabular-nums whitespace-nowrap">
+                      <span className="flex min-h-[30px] items-center gap-1 rounded-lg bg-card-2 border border-line px-2 text-[11px] text-ink-2 font-mono tabular-nums whitespace-nowrap">
                         SRS {activePower.srs >= 0 ? `+${activePower.srs.toFixed(2)}` : activePower.srs.toFixed(2)}
                         <HelpTip text="전력 보정 득실(SRS)입니다. 경기당 득점−실점을 상대 팀 전력과 경기 수까지 보정한 값으로, +이면 상대보다 평균적으로 더 많이 이겼다는 뜻입니다." label="SRS 전력 보정 득실 설명" align="left" />
                       </span>
@@ -1530,13 +1517,57 @@ export default function TeamView({
                         </div>
                       </AccordionSection>
                     )}
+                  </div>
+                  )}
                 </section>
               );
             })()}
 
-            {/* 타자 / 투수 로스터 */}
-            <section className="grid grid-cols-1 lg:grid-cols-2 gap-4 items-start">
-              <div className="bg-card rounded-xl overflow-hidden min-w-0">
+            {/* 타자 / 투수 로스터 — 모바일 [타자 N명 | 투수 M명] 1카드 탭 전환 · 데스크톱 lg 좌우 2열 */}
+            <section data-testid="team-roster-section" className="space-y-2">
+              {/* 모바일 세그먼트 탭 (lg 이상은 숨김) */}
+              <div
+                role="tablist"
+                aria-label="로스터 선택"
+                className="lg:hidden grid grid-cols-2 gap-1 rounded-xl border border-line/70 bg-card p-1"
+              >
+                <button
+                  type="button"
+                  role="tab"
+                  id="roster-tab-batter"
+                  aria-selected={rosterTab === 'batter'}
+                  aria-controls="roster-panel-batter"
+                  data-testid="roster-tab-batter"
+                  onClick={() => setRosterTab('batter')}
+                  className={`min-h-[40px] inline-flex items-center justify-center gap-1 rounded-lg text-[13px] font-bold touch-manipulation transition-colors ${
+                    rosterTab === 'batter' ? 'bg-slate-100 text-slate-900 shadow-sm' : 'text-ink-2 hover:text-white'
+                  }`}
+                >
+                  타자 <strong className="font-mono tabular-nums">{summary.batterRoster.length}명</strong>
+                </button>
+                <button
+                  type="button"
+                  role="tab"
+                  id="roster-tab-pitcher"
+                  aria-selected={rosterTab === 'pitcher'}
+                  aria-controls="roster-panel-pitcher"
+                  data-testid="roster-tab-pitcher"
+                  onClick={() => setRosterTab('pitcher')}
+                  className={`min-h-[40px] inline-flex items-center justify-center gap-1 rounded-lg text-[13px] font-bold touch-manipulation transition-colors ${
+                    rosterTab === 'pitcher' ? 'bg-slate-100 text-slate-900 shadow-sm' : 'text-ink-2 hover:text-white'
+                  }`}
+                >
+                  투수 <strong className="font-mono tabular-nums">{summary.pitcherRoster.length}명</strong>
+                </button>
+              </div>
+              <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 items-start">
+              <div
+                id="roster-panel-batter"
+                role="tabpanel"
+                aria-labelledby="roster-tab-batter"
+                data-testid="roster-panel-batter"
+                className={`bg-card rounded-xl overflow-hidden min-w-0 ${rosterTab === 'batter' ? '' : 'hidden lg:block'}`}
+              >
                 <div className="px-3 sm:px-4 py-2.5 bg-card-2 border-b border-line/70 flex items-center justify-between gap-2">
                   <h3 className="text-sm font-bold text-white whitespace-nowrap">소속 타자 로스터</h3>
                   <div className="flex items-center gap-1.5 min-w-0">
@@ -1639,8 +1670,14 @@ export default function TeamView({
                 )}
               </div>
 
-              <div className="bg-card rounded-xl overflow-hidden min-w-0">
-                <div className="px-4 py-3 bg-card-2 border-b border-line/70 flex items-center justify-between">
+              <div
+                id="roster-panel-pitcher"
+                role="tabpanel"
+                aria-labelledby="roster-tab-pitcher"
+                data-testid="roster-panel-pitcher"
+                className={`bg-card rounded-xl overflow-hidden min-w-0 ${rosterTab === 'pitcher' ? '' : 'hidden lg:block'}`}
+              >
+                <div className="px-3 sm:px-4 py-2.5 bg-card-2 border-b border-line/70 flex items-center justify-between gap-2">
                   <h3 className="text-sm font-bold text-white whitespace-nowrap">소속 투수 로스터</h3>
                   <div className="flex items-center gap-1.5 min-w-0">
                     <div
@@ -1748,6 +1785,7 @@ export default function TeamView({
                       : `더보기 (+${summary.pitcherRoster.length - ROSTER_PREVIEW}명)`}
                   </button>
                 )}
+              </div>
               </div>
             </section>
 

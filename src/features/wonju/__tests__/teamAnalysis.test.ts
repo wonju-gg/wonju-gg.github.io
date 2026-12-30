@@ -532,13 +532,13 @@ describe('teamAnalysis — 포지션별 실책 9개 칩 강약', () => {
 });
 
 describe('teamAnalysis — TeamView 소스 가드', () => {
-  it('흐름 — 시즌 요약 스트립 → 팀 타이틀 → 스카우팅 → 3단 요약 → 진단 → 로스터 → 비교표(하단)', () => {
+  it('흐름 — 시즌 요약 스트립 → 팀 타이틀 → 스카우팅 → 2열 대칭 요약 → 진단 → 로스터 → 비교표(하단)', () => {
     const strip = TEAM_VIEW.indexOf('data-testid="team-season-strip"');
     const titles = TEAM_VIEW.indexOf('data-testid="team-title-strip"');
     const scouting = TEAM_VIEW.indexOf('data-testid="team-scouting-card"');
-    const cards = TEAM_VIEW.indexOf('{/* 팀 헤더 & 3단 요약 */}');
+    const cards = TEAM_VIEW.indexOf('{/* 팀 헤더 & 2열 대칭 요약');
     const diagnosis = TEAM_VIEW.indexOf('data-testid="team-diagnosis-section"');
-    const roster = TEAM_VIEW.indexOf('{/* 타자 / 투수 로스터 */}');
+    const roster = TEAM_VIEW.indexOf('{/* 타자 / 투수 로스터');
     const table = TEAM_VIEW.indexOf('{/* 북원 · 영서 팀 순위 비교표 */}');
     const filterBar = TEAM_VIEW.indexOf('<TeamFilterBar');
     expect(filterBar).toBeGreaterThan(0);
@@ -608,7 +608,6 @@ describe('teamAnalysis — TeamView 소스 가드', () => {
 
   it('모바일 디테일 교정 — nowrap 단위 · 2단 티어 헤더 · 비교표 2×2 · 페이드 힌트 유지', () => {
     expect(TEAM_VIEW).toContain('data-testid="team-attack-baseline"');
-    expect(TEAM_VIEW).toContain('data-testid="team-tier-meta"');
     expect(TEAM_VIEW).toContain('grid-cols-2 sm:flex sm:flex-wrap');
     expect(TEAM_VIEW).toContain('data-testid="team-table-scroll-hint"');
     // pb-32 가드(홈)와 무관하게 TeamView 변경 아님을 확인하는 대신, 기존 고정 힌트 클래스 유지
@@ -616,9 +615,101 @@ describe('teamAnalysis — TeamView 소스 가드', () => {
   });
 
   it('풀 리포트 — 진단 섹션 제목이 팀 진단 리포트다', () => {
-    expect(TEAM_VIEW).toContain('<h3 className="text-sm font-extrabold text-white">팀 진단 리포트</h3>');
+    expect(TEAM_VIEW).toContain('<span className="text-sm font-extrabold text-white whitespace-nowrap">팀 진단 리포트</span>');
     const check = readFileSync('scripts/quick_ui_check.mjs', 'utf8');
     expect(check).toContain("document.body.innerText.includes('팀 진단 리포트')");
+  });
+});
+
+describe('teamAnalysis — 팀 전력 v2 (다이어트·2열 대칭·진단 접기·모바일 로스터 탭)', () => {
+  it('팀 티어 분포 섹션과 전용 dead code(rosterMeta)가 완전히 삭제됐다', () => {
+    expect(TEAM_VIEW).not.toContain('팀 티어 분포');
+    expect(TEAM_VIEW).not.toContain('data-testid="team-tier-meta"');
+    expect(TEAM_VIEW).not.toContain('rosterMeta');
+    expect(TEAM_VIEW).not.toContain('tierDistribution');
+    // TIER_LIST 는 이 섹션 전용이었다 — import 와 사용처 모두 제거
+    expect(TEAM_VIEW).not.toContain('TIER_LIST');
+  });
+
+  it('공격력 | 팀 마운드 2열 대칭 — lg:grid-cols-3 → lg:grid-cols-2, 모바일 패딩 슬림화', () => {
+    expect(TEAM_VIEW).toContain('data-testid="team-power-duo"');
+    expect(TEAM_VIEW).toContain('grid grid-cols-1 lg:grid-cols-2 gap-4 items-stretch');
+    expect(TEAM_VIEW).not.toContain('grid grid-cols-1 lg:grid-cols-3 gap-4');
+    // 두 카드 모두 모바일 p-3 · 통계 박스 p-2 sm:p-2.5
+    expect(TEAM_VIEW.match(/bg-card rounded-2xl p-3 sm:p-5 space-y-2\.5 sm:space-y-3 min-w-0/g)?.length).toBe(2);
+    expect(TEAM_VIEW.match(/bg-card-2 rounded-lg p-2 sm:p-2\.5/g)?.length).toBe(6);
+  });
+
+  it('팀 진단 리포트 — 기본 접힘 상태 · 헤더 1줄 요약(공식 공격 N위 · 수비 N위 / 상세 지표 보기) · 탭 시 펼침', () => {
+    expect(TEAM_VIEW).toContain("const [diagnosisOpen, setDiagnosisOpen] = useState(false);");
+    expect(TEAM_VIEW).toContain('data-testid="team-diagnosis-toggle"');
+    expect(TEAM_VIEW).toContain('aria-expanded={diagnosisOpen}');
+    expect(TEAM_VIEW).toContain('aria-controls="team-diagnosis-body"');
+    expect(TEAM_VIEW).toContain('onClick={() => setDiagnosisOpen((v) => !v)}');
+    expect(TEAM_VIEW).toContain('import { ChevronDown,');
+    expect(TEAM_VIEW).toContain("diagnosisOpen ? 'rotate-180' : ''");
+    expect(TEAM_VIEW).toContain('`공식 공격 ${officialOff.rank}위`');
+    expect(TEAM_VIEW).toContain('`수비 ${officialDef.rank}위`');
+    expect(TEAM_VIEW).toContain("'상세 지표 보기'");
+    expect(TEAM_VIEW).toContain('data-testid="team-diagnosis-summary"');
+    expect(TEAM_VIEW).toContain('{diagnosisOpen && (');
+    expect(TEAM_VIEW).toContain('data-testid="team-diagnosis-body"');
+    // 상세 리포트(강점·보완 · 공식 순위 · 수비 안정도 · 타선 분산도 · 스페셜리스트)는 펼침 안에 그대로 유지
+    expect(TEAM_VIEW).toContain('data-testid="team-diagnosis-report"');
+    expect(TEAM_VIEW).toContain('testId="team-defense-accordion"');
+    expect(TEAM_VIEW).toContain('testId="team-reliance-accordion"');
+    expect(TEAM_VIEW).toContain('testId="team-specialists-accordion"');
+    // 진단 토글 버튼 뒤에 본문 조건부 렌더, 본문 안에 리포트가 있어야 한다
+    const toggle = TEAM_VIEW.indexOf('data-testid="team-diagnosis-toggle"');
+    const open = TEAM_VIEW.indexOf('{diagnosisOpen && (', toggle);
+    const body = TEAM_VIEW.indexOf('data-testid="team-diagnosis-body"', open);
+    const report = TEAM_VIEW.indexOf('data-testid="team-diagnosis-report"', body);
+    expect(toggle).toBeGreaterThan(0);
+    expect(open).toBeGreaterThan(toggle);
+    expect(body).toBeGreaterThan(open);
+    expect(report).toBeGreaterThan(body);
+  });
+
+  it('모바일 로스터 [타자 N명 | 투수 M명] 1카드 탭 전환 · 데스크톱 lg 이상은 좌우 2열 유지', () => {
+    expect(TEAM_VIEW).toContain("const [rosterTab, setRosterTab] = useState<'batter' | 'pitcher'>('batter');");
+    expect(TEAM_VIEW).toContain('data-testid="team-roster-section"');
+    expect(TEAM_VIEW).toContain('data-testid="roster-tab-batter"');
+    expect(TEAM_VIEW).toContain('data-testid="roster-tab-pitcher"');
+    expect(TEAM_VIEW).toContain('role="tablist"');
+    expect(TEAM_VIEW).toContain('aria-selected={rosterTab === \'batter\'}');
+    expect(TEAM_VIEW).toContain('aria-selected={rosterTab === \'pitcher\'}');
+    expect(TEAM_VIEW).toContain('lg:hidden grid grid-cols-2 gap-1');
+    // 모바일: 선택한 탭만 표시 / 데스크톱: hidden lg:block 으로 둘 다 좌우 2열
+    expect(TEAM_VIEW).toContain("rosterTab === 'batter' ? '' : 'hidden lg:block'");
+    expect(TEAM_VIEW).toContain("rosterTab === 'pitcher' ? '' : 'hidden lg:block'");
+    expect(TEAM_VIEW).toContain('grid grid-cols-1 lg:grid-cols-2 gap-4 items-start');
+    expect(TEAM_VIEW).toContain('타자 <strong className="font-mono tabular-nums">{summary.batterRoster.length}명</strong>');
+    expect(TEAM_VIEW).toContain('투수 <strong className="font-mono tabular-nums">{summary.pitcherRoster.length}명</strong>');
+    // 기존 정렬 토글·더보기·표본 부족 가드 유지
+    expect(TEAM_VIEW).toContain('data-testid={`batter-sort-${key}`}');
+    expect(TEAM_VIEW).toContain('data-testid={`pitcher-sort-${key}`}');
+    expect(TEAM_VIEW).toContain('data-testid="team-batter-roster-more"');
+    expect(TEAM_VIEW).toContain('data-testid="team-pitcher-roster-more"');
+    expect(TEAM_VIEW).toContain('MIN_PITCHER_SAMPLE_OUTS');
+    expect(TEAM_VIEW).toContain('isSmallSamplePitcher(r)');
+  });
+
+  it('팀·연도 변경 시 진단 접기·로스터 탭을 기본값으로 초기화한다', () => {
+    const reset = TEAM_VIEW.indexOf('setShowAllBatters(false);');
+    expect(reset).toBeGreaterThan(0);
+    const block = TEAM_VIEW.slice(reset, TEAM_VIEW.indexOf('}, [activeTeam, activeYear]);', reset));
+    expect(block).toContain('setDiagnosisOpen(false);');
+    expect(block).toContain("setRosterTab('batter');");
+  });
+
+  it('기존 유지 항목 — 팀 로고 헤더 · 전체 비교 ↓ · 비교표 · ★ 고정 · 권한 신청 · 3줄 스카우팅', () => {
+    expect(TEAM_VIEW).toContain('<TeamEmblem name={summary.team} manifest={emblemManifest} size={36} />');
+    expect(TEAM_VIEW).toContain('data-testid="team-power-jump-compare"');
+    expect(TEAM_VIEW).toContain('전체 비교 ↓');
+    expect(TEAM_VIEW).toContain('data-testid="team-power-compare"');
+    expect(TEAM_VIEW).toContain('data-testid="team-view-officer-apply"');
+    expect(TEAM_VIEW).toContain('data-testid="team-scouting-card"');
+    expect(TEAM_VIEW).toContain('pinnedTeam={pinnedTeam}');
   });
 });
 

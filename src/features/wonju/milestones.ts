@@ -1,5 +1,8 @@
 import MILESTONE_RULES from '../../../config/milestone-rules.json';
 import { leagueFamily } from './domain';
+import { evaluatePlayerBadges, type BadgeInput, type PlayerBadge } from './badgeEngine';
+
+export type { PlayerBadge } from './badgeEngine';
 
 export type MilestoneProgress = {
   key: string;
@@ -13,13 +16,6 @@ export type MilestoneProgress = {
   pct: number;
   achievedTargets: number[];
   highestAchieved: number | null;
-};
-
-export type PlayerBadge = {
-  id: string;
-  label: string;
-  desc: string;
-  tone: 'amber' | 'rose' | 'emerald' | 'sky' | 'violet' | 'cyan';
 };
 
 export type UpcomingMilestoneEntry = {
@@ -157,160 +153,12 @@ export function computePlayerMilestones(
   return { upcoming, achievedCount, all, summaryText };
 }
 
-export function computePlayerBadges({
-  playerId,
-  type,
-  seasons,
-  batters = [],
-  pitchers = [],
-  mvpCount = 0,
-  isTwoWayMeta = false,
-}: {
-  playerId: string;
-  type: 'BATTER' | 'PITCHER';
-  seasons: any[];
-  batters?: any[];
-  pitchers?: any[];
-  mvpCount?: number;
-  isTwoWayMeta?: boolean;
-}): PlayerBadge[] {
-  if (!seasons || seasons.length === 0) return [];
-  const badges: PlayerBadge[] = [];
-
-  const uniqueYears = new Set(seasons.map((s) => String(s.year)));
-  const families = new Set(seasons.map((s) => leagueFamily(s.league || '')));
-  const teamYears = new Map<string, Set<string>>();
-  let sumHrOtf = 0;
-  let sumHrG = 0;
-  let hasEraEligible = false;
-
-  for (const s of seasons) {
-    const team = s.team || '';
-    if (team && team !== '팀 정보 없음') {
-      if (!teamYears.has(team)) teamYears.set(team, new Set());
-      teamYears.get(team)!.add(String(s.year));
-    }
-    if ((Number(s.hrOtf) || 0) > 0) sumHrOtf += Number(s.hrOtf) || 0;
-    if ((Number(s.hrG) || 0) > 0) sumHrG += Number(s.hrG) || 0;
-    if (s.era_eligible === true) hasEraEligible = true;
-  }
-
-  let maxClubSeasons = 0;
-  let maxClubName = '';
-  for (const [team, yrs] of teamYears) {
-    if (yrs.size > maxClubSeasons) {
-      maxClubSeasons = yrs.size;
-      maxClubName = team;
-    }
-  }
-
-  // Cross-check batter/pitcher records for two-way qualification
-  const pairedBat =
-    type === 'BATTER' ? seasons : batters.find((b) => b.id === playerId)?.seasons || [];
-  const pairedPit =
-    type === 'PITCHER' ? seasons : pitchers.find((p) => p.id === playerId)?.seasons || [];
-
-  const hasTwoWaySeason = (() => {
-    if (pairedBat.length === 0 || pairedPit.length === 0) return isTwoWayMeta;
-    const batByYr = new Map<string, { pa: number; qual: boolean }>();
-    for (const b of pairedBat) {
-      const y = String(b.year);
-      const cur = batByYr.get(y) || { pa: 0, qual: false };
-      cur.pa += Number(b.pa) || 0;
-      if (b.officialQualified) cur.qual = true;
-      batByYr.set(y, cur);
-    }
-    const pitByYr = new Map<string, { outs: number; qual: boolean }>();
-    for (const p of pairedPit) {
-      const y = String(p.year);
-      const cur = pitByYr.get(y) || { outs: 0, qual: false };
-      cur.outs += Number(p.outs) || 0;
-      if (p.officialQualified) cur.qual = true;
-      pitByYr.set(y, cur);
-    }
-    for (const [yr, bInfo] of batByYr) {
-      const pInfo = pitByYr.get(yr);
-      if (!pInfo) continue;
-      if ((bInfo.qual && pInfo.qual) || (bInfo.pa >= 25 && pInfo.outs >= 30)) {
-        return true;
-      }
-    }
-    return isTwoWayMeta;
-  })();
-
-  if (sumHrOtf > 0) {
-    badges.push({
-      id: 'hr_otf',
-      label: `장외 거포 (${sumHrOtf})`,
-      desc: '박스스코어 집계 시즌 기준 담장을 넘긴 장외홈런 공식 기록 보유',
-      tone: 'rose',
-    });
-  }
-
-  if (sumHrG > 0) {
-    badges.push({
-      id: 'hr_g',
-      label: `G홈런 헌터 (${sumHrG})`,
-      desc: '박스스코어 집계 시즌 기준 그라운드홈런(G홈런) 공식 기록 보유',
-      tone: 'emerald',
-    });
-  }
-
-  if (hasEraEligible || (type === 'PITCHER' && pairedPit.some((p: any) => p.era_eligible === true))) {
-    badges.push({
-      id: 'iron_arm',
-      label: '철완 · 규정이닝 달성',
-      desc: '정규리그 규정이닝 및 리그 정식경기 1/2 이상 등판 요건을 채운 시즌 보유 — 방어율상은 이 요건을 채운 투수 중 정규리그 평균자책 1위',
-      tone: 'amber',
-    });
-  }
-
-  if (hasTwoWaySeason) {
-    badges.push({
-      id: 'two_way',
-      label: '이도류',
-      desc: '단일 시즌에서 투수와 타자 기록을 모두 주력급으로 소화한 겸업 선수',
-      tone: 'violet',
-    });
-  }
-
-  if (maxClubSeasons >= MILESTONE_RULES.badges.oneClubMinSeasons) {
-    badges.push({
-      id: 'one_club',
-      label: `원클럽맨 ${maxClubSeasons}시즌`,
-      desc: `${maxClubName} 소속으로 ${maxClubSeasons}개 시즌 출전`,
-      tone: 'sky',
-    });
-  }
-
-  if (uniqueYears.size >= MILESTONE_RULES.badges.ironSeasonMinYears) {
-    badges.push({
-      id: 'ten_years',
-      label: `${uniqueYears.size}시즌 개근`,
-      desc: `원주시 리그 ${uniqueYears.size}개 시즌 이상 꾸준한 출전`,
-      tone: 'cyan',
-    });
-  }
-
-  if (families.has('북원') && families.has('영서')) {
-    badges.push({
-      id: 'both_leagues',
-      label: '양대리그 경험',
-      desc: '북원(2부)과 영서(3부) 리그 모두 출전 기록 보유',
-      tone: 'sky',
-    });
-  }
-
-  if (mvpCount > 0) {
-    badges.push({
-      id: 'box_mvp',
-      label: `경기 MVP ${mvpCount}회`,
-      desc: `박스스코어 공식 경기 MVP ${mvpCount}회 선정`,
-      tone: 'amber',
-    });
-  }
-
-  return badges;
+/**
+ * 선수 배지 — 통계 기반 배지 엔진(`badgeEngine.ts`)에 위임한다.
+ * 호출부(ProfileView) 호환을 위해 시그니처는 그대로 유지한다.
+ */
+export function computePlayerBadges(input: BadgeInput): PlayerBadge[] {
+  return evaluatePlayerBadges(input);
 }
 
 export function buildUpcomingMilestonesBoard(

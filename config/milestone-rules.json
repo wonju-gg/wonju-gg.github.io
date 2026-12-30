@@ -19,9 +19,5 @@
       { "key": "sv", "label": "통산 세이브", "unit": "세이브", "targets": [5, 10, 20], "maxRemainForTicker": 2 },
       { "key": "g", "label": "통산 등판", "unit": "경기", "targets": [50, 100, 150], "maxRemainForTicker": 6 }
     ]
-  },
-  "badges": {
-    "oneClubMinSeasons": 5,
-    "ironSeasonMinYears": 10
   }
 }

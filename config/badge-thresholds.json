@@ -1,0 +1,90 @@
+{
+  "version": 1,
+  "measuredAt": "2026-12-30",
+  "seasons": "2008-2026",
+  "totalPlayers": 3554,
+  "tierBands": {
+    "rare": 1.0,
+    "elite": 5.0,
+    "top": 10.0
+  },
+  "badges": {
+    "hr_otf_5": {
+      "family": "hr_otf",
+      "min": 5,
+      "count": 33,
+      "topPct": 0.9,
+      "tier": "rare"
+    },
+    "hr_otf_2": {
+      "family": "hr_otf",
+      "min": 2,
+      "count": 114,
+      "topPct": 3.2,
+      "tier": "elite"
+    },
+    "hr_g_15": {
+      "family": "hr_g",
+      "min": 15,
+      "count": 33,
+      "topPct": 0.9,
+      "tier": "rare"
+    },
+    "hr_g_5": {
+      "family": "hr_g",
+      "min": 5,
+      "count": 160,
+      "topPct": 4.5,
+      "tier": "elite"
+    },
+    "hr_g_3": {
+      "family": "hr_g",
+      "min": 3,
+      "count": 297,
+      "topPct": 8.4,
+      "tier": "top"
+    },
+    "iron_arm": {
+      "family": "era_eligible",
+      "min": 1,
+      "count": 190,
+      "topPct": 5.3,
+      "tier": "top"
+    },
+    "two_way": {
+      "family": "two_way",
+      "min": 1,
+      "count": 144,
+      "topPct": 4.1,
+      "tier": "elite"
+    },
+    "one_club": {
+      "family": "one_club",
+      "min": 8,
+      "count": 293,
+      "topPct": 8.2,
+      "tier": "top"
+    },
+    "ten_years": {
+      "family": "ten_years",
+      "min": 10,
+      "count": 323,
+      "topPct": 9.1,
+      "tier": "top"
+    },
+    "both_leagues": {
+      "family": "both_leagues",
+      "min": 3,
+      "count": 348,
+      "topPct": 9.8,
+      "tier": "top"
+    },
+    "box_mvp": {
+      "family": "box_mvp",
+      "min": 1,
+      "count": 0,
+      "topPct": null,
+      "tier": null
+    }
+  }
+}

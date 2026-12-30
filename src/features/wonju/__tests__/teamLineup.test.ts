@@ -20,6 +20,7 @@ import {
   joinTeamByInvite,
   loadCachedMyTeamMemberState,
   loadMyTeamMemberCache,
+  mergeRosterWithMembers,
   parseLineupParam,
   saveMyTeamMemberCache,
   sendTeamLineupPush,
@@ -563,6 +564,55 @@ describe('팀원 오더 알림 동기화 · 즉시발송 1탭 · 정확한 발�
     expect(myTeamsModal).toContain('syncMemberPushWithMyTeams');
     expect(joinModal).toContain("getOfficerPushState().kind === 'granted'");
     expect(home).toContain('my-team-member-connect-push-');
+  });
+
+  it('mergeRosterWithMembers — 공식 로스터 유지 + 직접 입력 신입 팀원만 중복 없이 추가', () => {
+    const merged = mergeRosterWithMembers(
+      [
+        { playerId: 'p1', name: '원영식', backNumber: '10', pitcher: true },
+        { playerId: 'p2', name: '김철수', backNumber: '7', pitcher: false }
+      ],
+      [
+        { playerId: 'p1', playerName: '원영식', backNumber: '10' },
+        { playerId: null, playerName: '박신입', backNumber: '99' },
+        { playerId: null, playerName: '김철수', backNumber: '7' }
+      ]
+    );
+    expect(merged).toHaveLength(3);
+    expect(merged[0]).toMatchObject({ playerId: 'p1', name: '원영식' });
+    expect(merged[2]).toMatchObject({
+      playerId: undefined,
+      name: '박신입',
+      backNumber: '99',
+      isRookieMember: true
+    });
+  });
+
+  it('마무리 점검 가드 — 테스트 알림 버튼 제거 · OAuth 복귀 이벤트 · 팀원 탭 피드백 · 투수 비우기 · 운영진 홈 퀵바 유지', () => {
+    const myTeamsModal = readFileSync('src/features/wonju/components/MyTeamsModal.tsx', 'utf8');
+    const joinModal = readFileSync('src/features/wonju/components/MemberJoinModal.tsx', 'utf8');
+    const viewerModal = readFileSync('src/features/wonju/components/MemberLineupViewerModal.tsx', 'utf8');
+    const lineupModal = readFileSync('src/features/wonju/components/OfficerLineupModal.tsx', 'utf8');
+    const applyModal = readFileSync('src/features/wonju/components/OfficerApplyModal.tsx', 'utf8');
+    const home = readFileSync('src/features/wonju/components/MyTeamsHomeSection.tsx', 'utf8');
+
+    // 안드로이드 테스트 알림 버튼 제거
+    expect(myTeamsModal).not.toContain('AndroidPopupGuideCard');
+    expect(joinModal).not.toContain('AndroidPopupGuideCard');
+
+    // P0-1: 카카오 OAuth 복귀 시 새로고침 없이 자동 전환
+    expect(joinModal).toContain('window.addEventListener(OFFICER_SESSION_EVENT');
+    expect(viewerModal).toContain('window.addEventListener(OFFICER_SESSION_EVENT');
+
+    // P0-2 · P0-3 · P1-2 · P1-3: 신입 합산 · 팀원 탭 statusMsg · 투수 비우기 · 새 날짜 revised 해제
+    expect(lineupModal).toContain('mergeRosterWithMembers');
+    expect(lineupModal).toContain('officer-members-status-msg');
+    expect(lineupModal).toContain('officer-clear-pitcher');
+    expect(lineupModal).toContain('lastSentGameDate');
+
+    // P1-1 · P1-4: 0팀이어도 승인 운영진 홈 퀵바 유지 · 승인 시 권한 관리 제목
+    expect(home).toContain('if (teams.length === 0 && !officer.approved) return null;');
+    expect(applyModal).toContain("approved ? '운영진 권한 관리' : OFFICER_APPLY_TITLE");
   });
 });
 

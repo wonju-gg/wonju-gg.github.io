@@ -92,13 +92,18 @@ export default function MyTeamsHomeSection({
   };
 
   useEffect(() => {
-    if (teams.length === 0) return;
+    if (teams.length === 0 && !officer.approved) return;
     let alive = true;
     getEmblemManifest()
       .then((m) => {
         if (alive) setManifest(m);
       })
       .catch(() => undefined);
+    if (teams.length === 0) {
+      return () => {
+        alive = false;
+      };
+    }
     getScheduleUpcoming()
       .then((d) => {
         if (alive) setGames(d?.games ?? []);
@@ -112,7 +117,7 @@ export default function MyTeamsHomeSection({
     return () => {
       alive = false;
     };
-  }, [teams.length]);
+  }, [teams.length, officer.approved]);
 
   const cards = useMemo(
     () =>
@@ -124,7 +129,7 @@ export default function MyTeamsHomeSection({
     [teams, official, games]
   );
 
-  if (teams.length === 0) return null;
+  if (teams.length === 0 && !officer.approved) return null;
 
   // 팀별 유효 알림 상태 — 저장값 우선, 없으면 전체 푸시가 켜져 있을 때만 ON(기존 구독자 승계)
   const notifyOnMap = buildEffectiveNotifyMap(teams, notifyStore, pushState.enabled);
@@ -139,31 +144,33 @@ export default function MyTeamsHomeSection({
 
   return (
     <section data-testid="my-teams-home-section" aria-label="내 팀 요약" className="space-y-2.5">
-      <div className="flex items-center justify-between gap-2 px-0.5">
-        <h2 className="flex items-center gap-1.5 text-[15px] sm:text-base font-extrabold text-white tracking-tight">
-          <Star className="w-4 h-4 fill-[#FACC15] text-[#FACC15]" aria-hidden="true" />
-          내 팀
-          <span className="text-[11px] font-bold text-ink-3 tabular-nums">{teams.length}팀</span>
-        </h2>
-        <button
-          type="button"
-          onClick={onOpenModal}
-          data-testid="my-teams-home-manage"
-          className="inline-flex items-center gap-0.5 min-h-[36px] px-2 -mr-2 text-xs font-bold text-ink-2 hover:text-white transition-colors"
-        >
-          팀 변경
-          <ChevronRight className="w-3.5 h-3.5" aria-hidden="true" />
-        </button>
-      </div>
-      <p
-        data-testid="my-teams-alarm-caption"
-        data-alert-count={alertSummary.count}
-        className="px-0.5 -mt-1 text-[11px] font-bold text-ink-3 leading-snug"
-      >
-        🔔 알림은 {PUSH_SCHEDULE_LABEL} (결과 알림 없음)
-      </p>
+      {teams.length > 0 && (
+        <>
+          <div className="flex items-center justify-between gap-2 px-0.5">
+            <h2 className="flex items-center gap-1.5 text-[15px] sm:text-base font-extrabold text-white tracking-tight">
+              <Star className="w-4 h-4 fill-[#FACC15] text-[#FACC15]" aria-hidden="true" />
+              내 팀
+              <span className="text-[11px] font-bold text-ink-3 tabular-nums">{teams.length}팀</span>
+            </h2>
+            <button
+              type="button"
+              onClick={onOpenModal}
+              data-testid="my-teams-home-manage"
+              className="inline-flex items-center gap-0.5 min-h-[36px] px-2 -mr-2 text-xs font-bold text-ink-2 hover:text-white transition-colors"
+            >
+              팀 변경
+              <ChevronRight className="w-3.5 h-3.5" aria-hidden="true" />
+            </button>
+          </div>
+          <p
+            data-testid="my-teams-alarm-caption"
+            data-alert-count={alertSummary.count}
+            className="px-0.5 -mt-1 text-[11px] font-bold text-ink-3 leading-snug"
+          >
+            🔔 알림은 {PUSH_SCHEDULE_LABEL} (결과 알림 없음)
+          </p>
 
-      <div className={gridCls}>
+          <div className={gridCls}>
         {cards.map(({ team, stat, nextGame }) => {
           const key = team.clubId || team.name;
           const league =
@@ -369,7 +376,9 @@ export default function MyTeamsHomeSection({
             </article>
           );
         })}
-      </div>
+          </div>
+        </>
+      )}
 
       {/* 감독·단장·총무 진입점 — 미승인: 조용한 1줄 링크 · 승인 완료: 큰 2버튼 운영진 퀵바 */}
       {onOpenOfficerApply && (

@@ -51,6 +51,7 @@ import {
   fetchTeamMembers,
   formatTeamLineupShareText,
   getOrCreateTeamInvite,
+  mergeRosterWithMembers,
   removeTeamMember,
   rotateTeamInvite,
   saveTeamLineupDraft,
@@ -138,6 +139,7 @@ export default function OfficerLineupModal({
   const [pitcherName, setPitcherName] = useState('');
   const [slots, setSlots] = useState<TeamLineupSlot[]>(() => createEmptyTeamLineupSlots());
   const [revised, setRevised] = useState(false);
+  const [lastSentGameDate, setLastSentGameDate] = useState<string | null>(null);
   const [editMetaOpen, setEditMetaOpen] = useState(false);
   const [picker, setPicker] = useState<PickerTarget>(null);
   const [pickerQuery, setPickerQuery] = useState('');
@@ -176,7 +178,11 @@ export default function OfficerLineupModal({
     );
   }, [officer, rosters]);
 
-  const rosterPlayers = useMemo(() => teamRoster?.players ?? [], [teamRoster]);
+  // 공식 로스터 + 초대 링크로 직접 입력 가입한 신입 팀원까지 모두 오더지 선택 목록에 포함
+  const rosterPlayers = useMemo(
+    () => mergeRosterWithMembers(teamRoster?.players ?? [], members),
+    [teamRoster, members]
+  );
 
   // 동명이인 구분용 이름 빈도맵
   const duplicateNames = useMemo(() => {
@@ -265,6 +271,7 @@ export default function OfficerLineupModal({
         setPitcherName(latest.pitcherName);
         setSlots(latest.slots);
         setRevised(latest.status === 'sent');
+        setLastSentGameDate(latest.status === 'sent' ? latest.gameDate || null : null);
       } else {
         setLineupId(null);
         setGameId(nextGame?.gameId ?? null);
@@ -277,6 +284,7 @@ export default function OfficerLineupModal({
         setPitcherName('');
         setSlots(createEmptyTeamLineupSlots());
         setRevised(false);
+        setLastSentGameDate(null);
       }
       setLoading(false);
     };
@@ -448,6 +456,7 @@ export default function OfficerLineupModal({
       setLastOutcome(outcome);
       if (outcome.ok) {
         setRevised(true);
+        setLastSentGameDate(gameDate || null);
         setStatusMsg({ kind: 'ok', text: outcome.message });
       } else {
         setStatusMsg({ kind: 'error', text: outcome.message });
@@ -669,7 +678,10 @@ export default function OfficerLineupModal({
           <button
             type="button"
             data-testid="officer-tab-lineup"
-            onClick={() => setTab('lineup')}
+            onClick={() => {
+              setTab('lineup');
+              setStatusMsg(null);
+            }}
             className={`min-h-[42px] rounded-xl text-[14px] font-black transition-colors ${
               tab === 'lineup'
                 ? 'bg-gold text-[#17120a]'
@@ -681,7 +693,10 @@ export default function OfficerLineupModal({
           <button
             type="button"
             data-testid="officer-tab-members"
-            onClick={() => setTab('members')}
+            onClick={() => {
+              setTab('members');
+              setStatusMsg(null);
+            }}
             className={`inline-flex min-h-[42px] items-center justify-center gap-1 rounded-xl text-[14px] font-black transition-colors ${
               tab === 'members'
                 ? 'bg-gold text-[#17120a]'
@@ -728,7 +743,15 @@ export default function OfficerLineupModal({
                       <input
                         type="date"
                         value={gameDate}
-                        onChange={(e) => setGameDate(e.target.value)}
+                        onChange={(e) => {
+                          const nextDate = e.target.value;
+                          setGameDate(nextDate);
+                          // 마지막 발송일과 다른 새 경기 날짜로 바꾸면 [수정] 표시 해제 + 새 오더지 생성
+                          if (lastSentGameDate && nextDate && nextDate !== lastSentGameDate) {
+                            setRevised(false);
+                            setLineupId(null);
+                          }
+                        }}
                         className="min-h-[42px] w-full rounded-lg border border-line bg-canvas px-2 text-white"
                       />
                     </label>
@@ -879,10 +902,10 @@ export default function OfficerLineupModal({
                         >
                           <span className="min-w-0 truncate">
                             <span className="block truncate text-[15px] font-black">{p.name}</span>
-                            {(p.backNumber || isHomonym) && (
+                            {(p.backNumber || isHomonym || p.isRookieMember) && (
                               <span className="block text-[11.5px] font-bold text-ink-3">
                                 {p.backNumber ? `#${p.backNumber}` : ''}{' '}
-                                {isHomonym ? (p.pitcher ? '투수' : '타자') : ''}
+                                {p.isRookieMember ? '신입' : isHomonym ? (p.pitcher ? '투수' : '타자') : ''}
                               </span>
                             )}
                           </span>
@@ -1060,6 +1083,19 @@ export default function OfficerLineupModal({
           ) : (
             /* ── 탭 2: 팀원 관리 & 전용 초대 링크 ── */
             <div className="space-y-4">
+              {statusMsg && (
+                <p
+                  role="status"
+                  data-testid="officer-members-status-msg"
+                  className={`rounded-xl border px-3 py-2 text-[12.5px] font-bold ${
+                    statusMsg.kind === 'ok'
+                      ? 'border-emerald-400/40 bg-emerald-950/35 text-emerald-200'
+                      : 'border-rose-400/40 bg-rose-950/35 text-rose-200'
+                  }`}
+                >
+                  {statusMsg.text}
+                </p>
+              )}
               {/* 전용 초대 링크 카드 */}
               <section className="space-y-2.5 rounded-2xl border border-gold/35 bg-card-2 p-3.5">
                 <div className="flex items-center justify-between gap-2">
@@ -1457,7 +1493,23 @@ export default function OfficerLineupModal({
               )}
 
               <div className="space-y-2">
-                <span className="block text-[13px] font-black text-gold-soft">우리 팀 선수</span>
+                <div className="flex items-center justify-between gap-2">
+                  <span className="block text-[13px] font-black text-gold-soft">우리 팀 선수</span>
+                  {picker.kind === 'pitcher' && pitcherName && (
+                    <button
+                      type="button"
+                      data-testid="officer-clear-pitcher"
+                      onClick={() => {
+                        setPitcherId(null);
+                        setPitcherName('');
+                        setPicker(null);
+                      }}
+                      className="text-[12px] font-bold text-rose-300"
+                    >
+                      투수 비우기
+                    </button>
+                  )}
+                </div>
                 {rosterPlayers.length > 10 && (
                   <div className="relative">
                     <Search className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-ink-3" />
@@ -1513,11 +1565,13 @@ export default function OfficerLineupModal({
                       >
                         <span className="min-w-0 truncate">
                           {p.name}
-                          {isHomonym && (
+                          {p.isRookieMember ? (
+                            <span className="ml-1 text-[10.5px] font-bold text-sky-300">신입</span>
+                          ) : isHomonym ? (
                             <span className="ml-1 text-[10.5px] font-bold text-amber-300">
                               {p.pitcher ? '투' : '타'}
                             </span>
-                          )}
+                          ) : null}
                         </span>
                         {p.backNumber && (
                           <span className="shrink-0 text-[11.5px] font-bold text-ink-3 tabular-nums">

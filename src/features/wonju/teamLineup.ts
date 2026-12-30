@@ -377,6 +377,47 @@ export function describeMemberRoleLabel(role: MemberLineupRole): string {
   return '대기 명단';
 }
 
+export type SelectableLineupPlayer = RosterPlayer & {
+  /** 공식 로스터에 없어 초대 링크에서 직접 이름 입력으로 가입한 신입 팀원 */
+  isRookieMember?: boolean;
+};
+
+/**
+ * 공식 로스터 + 팀 초대 링크로 가입한 신입 팀원(로스터 미등재)을 합쳐 오더지 선택 목록 생성.
+ * · 공식 선수는 playerId 우선 유지 · 중복 이름/ID는 제외하고 신입만 뒤에 붙인다.
+ */
+export function mergeRosterWithMembers(
+  rosterPlayers: readonly RosterPlayer[],
+  members: readonly Pick<TeamMemberRecord, 'playerId' | 'playerName' | 'backNumber'>[]
+): SelectableLineupPlayer[] {
+  const base: SelectableLineupPlayer[] = rosterPlayers.map((p) => ({ ...p }));
+  const seenIds = new Set(
+    base.map((p) => (p.playerId ?? '').trim()).filter(Boolean)
+  );
+  const seenNames = new Set(
+    base.map((p) => p.name.replace(/\s+/g, '').toLowerCase()).filter(Boolean)
+  );
+
+  for (const m of members) {
+    const pid = (m.playerId ?? '').trim();
+    const cleanName = m.playerName.trim();
+    const nameKey = cleanName.replace(/\s+/g, '').toLowerCase();
+    if (!cleanName) continue;
+    if (pid && seenIds.has(pid)) continue;
+    if (!pid && seenNames.has(nameKey)) continue;
+    if (pid) seenIds.add(pid);
+    seenNames.add(nameKey);
+    base.push({
+      playerId: pid || undefined,
+      name: cleanName,
+      backNumber: m.backNumber ?? null,
+      pitcher: false,
+      isRookieMember: !pid
+    });
+  }
+  return base;
+}
+
 // ── 정규화 ──────────────────────────────────────────────────────────────────
 
 function normalizeMemberRow(raw: unknown): TeamMemberRecord | null {

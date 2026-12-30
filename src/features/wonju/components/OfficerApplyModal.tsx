@@ -836,7 +836,7 @@ export default function OfficerApplyModal({
             data-testid="officer-apply-title"
             className="min-w-0 flex-1 text-[22px] leading-tight font-black text-white"
           >
-            {OFFICER_APPLY_TITLE}
+            {approved ? '운영진 권한 관리' : OFFICER_APPLY_TITLE}
           </h2>
           <button
             type="button"

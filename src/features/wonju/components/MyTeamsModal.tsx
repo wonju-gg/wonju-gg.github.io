@@ -37,7 +37,6 @@ import { TeamEmblem } from './ScheduleGameCard';
 import { useDialogA11y } from './Shared';
 import { BaseballSpinner } from './BaseballSpinner';
 import { isKakaoTalkInApp, openInExternalBrowser } from '../kakaoInApp';
-import AndroidPopupGuideCard from './AndroidPopupGuideCard';
 import {
   OFFICER_MODAL_LINK,
   useOfficerState,
@@ -523,7 +522,6 @@ export default function MyTeamsModal({
                 {pushNotice}
               </p>
             )}
-            {alertSummary.count > 0 && <AndroidPopupGuideCard compact />}
           </div>
 
           {kakaoInApp && (

@@ -22,6 +22,7 @@ import {
   OFFICER_PUSH_NOT_CONFIGURED_MESSAGE,
   OFFICER_PUSH_READY_LABEL,
   OFFICER_PUSH_UNSUPPORTED_MESSAGE,
+  OFFICER_SESSION_EVENT,
   addOfficerTeamToMyTeams,
   ensureFreshKakaoSession,
   getOfficerPushState,
@@ -41,7 +42,6 @@ import {
   updateMyMemberPush
 } from '../teamLineup';
 import { ensurePushSubscription } from '../webPush';
-import AndroidPopupGuideCard from './AndroidPopupGuideCard';
 import { useDialogA11y } from './Shared';
 
 // ============================================================================
@@ -218,6 +218,8 @@ export default function MemberJoinModal({
     setInviteValid(true);
 
     const loadInvite = async () => {
+      setInviteLoading(true);
+      setErrorMsg(null);
       const fresh = await ensureFreshKakaoSession(loadKakaoSession());
       if (!alive) return;
       setSession(fresh);
@@ -261,8 +263,16 @@ export default function MemberJoinModal({
     };
 
     void loadInvite();
+    // 카카오 OAuth 콜백이 비동기로 세션을 저장하면 새로고침 없이 바로 팀원 선택 화면으로 전환한다
+    const onSessionChanged = () => {
+      void loadInvite();
+    };
+    window.addEventListener(OFFICER_SESSION_EVENT, onSessionChanged);
+    window.addEventListener('storage', onSessionChanged);
     return () => {
       alive = false;
+      window.removeEventListener(OFFICER_SESSION_EVENT, onSessionChanged);
+      window.removeEventListener('storage', onSessionChanged);
     };
   }, [visible, validCode, initialTeamName, liveMode]);
 
@@ -603,12 +613,9 @@ export default function MemberJoinModal({
               {liveMode && (
                 <div className="mt-2 w-full space-y-2 rounded-2xl border border-line bg-card-2 p-3.5 text-center">
                   {completed.hasPush ? (
-                    <>
-                      <p className="text-[14px] font-black text-emerald-300">
-                        🔔 이 기기 알림 연결 완료 — 오더지 발송 시 내 타순을 바로 알려 드려요
-                      </p>
-                      <AndroidPopupGuideCard />
-                    </>
+                    <p className="text-[14px] font-black text-emerald-300">
+                      🔔 이 기기 알림 연결 완료 — 오더지 발송 시 내 타순을 바로 알려 드려요
+                    </p>
                   ) : pushState?.kind === 'granted' || pushState?.kind === 'ready' ? (
                     <>
                       <p className="text-[13px] font-bold text-slate-200">

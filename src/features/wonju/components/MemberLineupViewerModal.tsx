@@ -3,7 +3,12 @@ import { createPortal } from 'react-dom';
 import { X } from 'lucide-react';
 import { LINEUP_POSITION_LABELS, formatLineupDateTime } from '../adminLineup';
 import { sameTeam } from '../myTeams';
-import { buildKakaoLoginUrl, ensureFreshKakaoSession, loadKakaoSession } from '../officerAuth';
+import {
+  OFFICER_SESSION_EVENT,
+  buildKakaoLoginUrl,
+  ensureFreshKakaoSession,
+  loadKakaoSession
+} from '../officerAuth';
 import {
   describeMemberRoleLabel,
   fetchLineupById,
@@ -48,12 +53,13 @@ export default function MemberLineupViewerModal({
   useEffect(() => {
     if (!visible) return;
     let alive = true;
-    setNeedLogin(false);
-    setNotFound(false);
-    setLineup(initialLineup ?? null);
-    setLoading(true);
 
     const load = async () => {
+      setNeedLogin(false);
+      setNotFound(false);
+      setLineup(initialLineup ?? null);
+      setLoading(true);
+
       const fresh = await ensureFreshKakaoSession(loadKakaoSession());
       if (!alive) return;
       if (!fresh) {
@@ -83,8 +89,16 @@ export default function MemberLineupViewerModal({
     };
 
     void load();
+    // 카카오 OAuth 콜백이 비동기로 세션을 저장하면 새로고침 없이 바로 오더지를 다시 불러온다
+    const onSessionChanged = () => {
+      void load();
+    };
+    window.addEventListener(OFFICER_SESSION_EVENT, onSessionChanged);
+    window.addEventListener('storage', onSessionChanged);
     return () => {
       alive = false;
+      window.removeEventListener(OFFICER_SESSION_EVENT, onSessionChanged);
+      window.removeEventListener('storage', onSessionChanged);
     };
   }, [visible, initialLineup, lineupId]);
 

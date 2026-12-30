@@ -251,16 +251,16 @@ describe('API 실패 감시 — thin fetch monitor', () => {
 describe('자산(SCRIPT · LINK) 로드 실패 감지 — capture phase', () => {
   it('same-origin SCRIPT·LINK 만 [404/LOAD] 로 보고 · IMG·외부 도메인 제외', async () => {
     await withMonitor({}, async ({ win, labels }) => {
-      // SCRIPT same-origin
+      // SCRIPT same-origin (해시 없는 자산 → 계속 보고)
       win.dispatch(
         'error',
-        { target: { tagName: 'SCRIPT', src: 'https://wonju-gg.github.io/assets/index-abc123.js' } },
+        { target: { tagName: 'SCRIPT', src: 'https://wonju-gg.github.io/assets/app.js' } },
         true
       );
-      // LINK same-origin
+      // LINK same-origin (해시 없는 자산 → 계속 보고 · 쿼리스트링은 경로에서 제거)
       win.dispatch(
         'error',
-        { target: { tagName: 'LINK', href: 'https://wonju-gg.github.io/assets/index-abc123.css?v=1' } },
+        { target: { tagName: 'LINK', href: 'https://wonju-gg.github.io/manifest.webmanifest?v=1' } },
         true
       );
       // IMG same-origin → 제외
@@ -277,9 +277,76 @@ describe('자산(SCRIPT · LINK) 로드 실패 감지 — capture phase', () => 
       );
       await flush();
       expect(labels()).toEqual([
-        '[404/LOAD] SCRIPT /assets/index-abc123.js',
-        '[404/LOAD] LINK /assets/index-abc123.css'
+        '[404/LOAD] SCRIPT /assets/app.js',
+        '[404/LOAD] LINK /manifest.webmanifest'
       ]);
+    });
+  });
+
+  it('배포 교체 후 구버전 /assets 해시 청크(modulepreload LINK · SCRIPT) 404 는 보고하지 않는다', async () => {
+    await withMonitor({}, async ({ win, labels, posts }) => {
+      // 사용자 제보 원문: GoldGloveView 해시 청크 modulepreload 실패
+      win.dispatch(
+        'error',
+        { target: { tagName: 'LINK', href: 'https://wonju-gg.github.io/assets/GoldGloveView-DkHnF3li.js' } },
+        true
+      );
+      // 구버전 index 청크 · 해시 CSS · 쿼리스트링 붙은 경로도 해시 청크면 제외
+      win.dispatch(
+        'error',
+        { target: { tagName: 'SCRIPT', src: 'https://wonju-gg.github.io/assets/index-Bf-EIOWr.js' } },
+        true
+      );
+      win.dispatch(
+        'error',
+        { target: { tagName: 'LINK', href: 'https://wonju-gg.github.io/assets/index-abc123.css?v=1' } },
+        true
+      );
+      win.dispatch(
+        'error',
+        { target: { tagName: 'LINK', href: 'https://wonju-gg.github.io/assets/TeamView-Cw0SQFN_A.js' } },
+        true
+      );
+      await flush();
+      expect(labels()).toEqual([]);
+      expect(posts()).toHaveLength(0);
+    });
+  });
+
+  it('해시 없는 자산(/sw.js · /favicon.svg · /assets/app.js) 과 API 실패 · JS 에러는 계속 보고한다', async () => {
+    const responses = [new Response('{}', { status: 500 })];
+    await withMonitor({ responses }, async ({ win, analytics, labels }) => {
+      // 해시 없는 자산 → 계속 보고
+      win.dispatch(
+        'error',
+        { target: { tagName: 'SCRIPT', src: 'https://wonju-gg.github.io/sw.js' } },
+        true
+      );
+      win.dispatch(
+        'error',
+        { target: { tagName: 'LINK', href: 'https://wonju-gg.github.io/favicon.svg' } },
+        true
+      );
+      win.dispatch(
+        'error',
+        { target: { tagName: 'SCRIPT', src: 'https://wonju-gg.github.io/assets/app.js' } },
+        true
+      );
+      // JS window.error
+      win.dispatch('error', { message: 'TypeError: boom' }, false);
+      // API 500 → 계속 보고
+      await win.fetch('https://demo.supabase.co/rest/v1/team_lineups', { method: 'GET' });
+      await flush();
+
+      expect(labels()).toEqual([
+        '[404/LOAD] SCRIPT /sw.js',
+        '[404/LOAD] LINK /favicon.svg',
+        '[404/LOAD] SCRIPT /assets/app.js',
+        'TypeError: boom',
+        '[API 500] GET /rest/v1/team_lineups'
+      ]);
+      // PUSH_FAIL 경로(같은 reportClientIssue('push', ...))도 그대로 동작
+      expect(analytics.reportClientIssue('push', '[PUSH_FAIL] 1/12 codes=410')).toBe(true);
     });
   });
 });

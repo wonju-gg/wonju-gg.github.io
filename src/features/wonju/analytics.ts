@@ -6,6 +6,7 @@
 //   · event_type 5종: 'tab' | 'player' | 'team' | 'search' | 'client_error'
 //   · client_error(최소 수집 · 세션당 최대 8건 · 같은 오류는 1회): window error · unhandledrejection ·
 //     자산(SCRIPT/LINK) same-origin 로드 실패 · 감시 대상 API 실패(fetch) · 오더지 푸시 발송 실패(failed>0)를
+//     (배포 교체 직후 옛 탭이 찾는 구버전 /assets 해시 청크 *.js·*.css 404 는 정상 동작이라 제외)
 //     현재 화면(view)과 짧은 메시지(160자 컷 · URL/쿼리스트링/토큰/이메일/전화번호/긴 ID 마스킹)로 남긴다.
 //     개인정보 0건 — Authorization · apikey · 요청 본문 · 이름 · 구독주소는 절대 싣지 않는다.
 //     analytics_events 자체 요청 실패는 절대 다시 보고하지 않는다(무한 루프 원천 차단).
@@ -320,6 +321,16 @@ function isMonitoredUrl(url: URL, pageOrigin: string): boolean {
   return false;
 }
 
+// Vite 해시 번들 청크(/assets/<name>-<hash>.js|css) — 배포로 교체되면 옛 탭의 modulepreload·script 가
+// 404 를 받지만 새로고침하면 해소되는 노이즈라 [404/LOAD] 텔레그램 알림에서 제외한다.
+// 해시 없는 자산(/sw.js · /favicon.svg · /manifest.webmanifest · /assets/non-hashed.js)은 계속 보고.
+const HASHED_ASSET_CHUNK = /^\/assets\/.+-[A-Za-z0-9_-]{6,}\.(js|css)$/;
+
+/** Vite 해시 번들 청크 경로인지 판별(/assets/<name>-<hash>.js|css) */
+export function isHashedAssetChunk(pathname: string): boolean {
+  return HASHED_ASSET_CHUNK.test(String(pathname ?? ""));
+}
+
 function reportApiFailure(status: number, target: FetchTarget): void {
   reportClientIssue("api", `[API ${status}] ${target.method} ${target.maskedPath}`);
 }
@@ -353,6 +364,8 @@ export function installClientErrorTracking(): () => void {
       if (!raw) return;
       const url = new URL(String(raw), baseHref);
       if (!pageOrigin || url.origin !== pageOrigin) return;
+      // 배포 교체로 사라진 구버전 해시 청크(modulepreload·script) 404 는 알림 제외 — 진짜 자산 404 만 보고
+      if (isHashedAssetChunk(url.pathname)) return;
       reportClientIssue("resource", `[404/LOAD] ${tag} ${maskPathname(url.pathname)}`);
     } catch {
       // 감시 실패가 화면을 막지 않는다

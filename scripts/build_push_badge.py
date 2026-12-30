@@ -1,93 +1,95 @@
 #!/usr/bin/env python3
-"""안드로이드 상태바 Web Push `badge` 아이콘(public/icons/badge-96.png) 생성기.
+"""안드로이드 상태바 Web Push `badge` 아이콘(public/icons/badge-96.png) 복원 스크립트.
 
 안드로이드/Chrome 은 Web Push 의 `badge` 이미지를 알파 마스크(단색 실루엣)로 렌더링한다.
 불투명 정사각형 아이콘을 주면 상태바에 꽉 찬 흰 네모가 뜨므로,
   · 배경 완전 투명(alpha=0)
-  · 중앙에 흰색 야구공 실루엣(alpha=255)
-  · 실밥(솔기·스티치)은 투명하게 뚫은 구멍
-인 96×96 PNG 를 만든다. 모티프는 public/favicon.svg 의 WONJU.GG 야구공과 같은 기하다.
+  · 중앙에 흰색(웜 화이트 #F7F3E8) 치악산 세 봉우리 W 실루엣(alpha=255)
+인 96×96 PNG 를 유지한다.
+
+2026-12-30 새 아이콘 세트(치악산 세 봉우리 W — public/favicon.svg 모티프)의 공식
+`badge-96.png` 바이트를 그대로 복원한다(치악산 W 는 곡선 없이 채워진 도형이라
+PIL 벡터 재드로잉 대신 원본 PNG 바이트를 고정해 픽셀 일치를 보장 — sha256 검증 포함).
+검증은 `src/features/wonju/__tests__/pushBadge.test.ts` 가 실제 픽셀까지 디코드해 수행한다.
 
 실행: python3 scripts/build_push_badge.py
 """
 from __future__ import annotations
 
+import base64
+import hashlib
 from pathlib import Path
 
-from PIL import Image, ImageDraw
+SIZE = 96
+SHA256 = "a78473bd8dafeabdf092edfe4ae72def5392b7fdf7a66738f9f3c35a46047b4a"
 
-SIZE = 96          # 최종 아이콘 크기(px)
-SS = 4             # 슈퍼샘플링 배율(안티앨리어싱)
-CANVAS = SIZE * SS
-
-# favicon.svg (viewBox 64) 기하 → 96 캔버스 중앙 정렬 · 공을 크게(r=40/96) 키워 상태바에서도 선명하게
-SRC_CENTER = 32.0
-SCALE = 40.0 / 21.0  # favicon 공 반지름 21 → 96 캔버스 반지름 40
-
-
-def to_canvas(x: float, y: float) -> tuple[float, float]:
-    """favicon 64 좌표 → 96 캔버스 좌표."""
-    return (
-        (48.0 + (x - SRC_CENTER) * SCALE) * SS,
-        (48.0 + (y - SRC_CENTER) * SCALE) * SS,
-    )
-
-
-def cubic_points(p0, p1, p2, p3, steps: int = 64):
-    pts = []
-    for i in range(steps + 1):
-        t = i / steps
-        mt = 1 - t
-        x = mt**3 * p0[0] + 3 * mt**2 * t * p1[0] + 3 * mt * t**2 * p2[0] + t**3 * p3[0]
-        y = mt**3 * p0[1] + 3 * mt**2 * t * p1[1] + 3 * mt * t**2 * p2[1] + t**3 * p3[1]
-        pts.append((x, y))
-    return pts
-
-
-def draw_stroke(draw: ImageDraw.ImageDraw, pts, width: float):
-    """둥근 끝·이음의 두꺼운 실밥 선."""
-    draw.line(pts, fill=0, width=int(round(width)), joint="curve")
-    r = width / 2.0
-    for px, py in (pts[0], pts[-1]):
-        draw.ellipse((px - r, py - r, px + r, py + r), fill=0)
+# 96×96 RGBA · 투명 배경 · 웜 화이트 W 실루엣 (치악산 세 봉우리 W 아이콘 세트, 2026-12-30)
+BADGE_PNG_B64 = """
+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
+"""
 
 
 def build(out_path: Path) -> None:
-    mask = Image.new("L", (CANVAS, CANVAS), 0)  # 0 = 투명
-    draw = ImageDraw.Draw(mask)
-
-    # 야구공 원(흰색 실루엣)
-    cx, cy = to_canvas(SRC_CENTER, SRC_CENTER)
-    r = 21.0 * SCALE * SS
-    draw.ellipse((cx - r, cy - r, cx + r, cy + r), fill=255)
-
-    # favicon 과 같은 두 솔기 곡선 — 알파를 뚫어 투명 구멍으로
-    seam_w = 4.2 * SS
-    left = cubic_points((18.5, 17.5), (25.7, 25.9), (25.7, 38.1), (18.5, 46.5))
-    right = cubic_points((45.5, 17.5), (38.3, 25.9), (38.3, 38.1), (45.5, 46.5))
-    draw_stroke(draw, [to_canvas(x, y) for x, y in left], seam_w)
-    draw_stroke(draw, [to_canvas(x, y) for x, y in right], seam_w)
-
-    # 실밥 스티치 6개 (favicon 모티프 그대로)
-    stitch_w = 2.6 * SS
-    stitches = [
-        ((15.8, 24.5), (19.9, 26.1)),
-        ((14.7, 32.0), (19.1, 32.2)),
-        ((15.8, 39.5), (19.9, 37.9)),
-        ((48.2, 24.5), (44.1, 26.1)),
-        ((49.3, 32.0), (44.9, 32.2)),
-        ((48.2, 39.5), (44.1, 37.9)),
-    ]
-    for a, b in stitches:
-        draw_stroke(draw, [to_canvas(*a), to_canvas(*b)], stitch_w)
-
-    alpha = mask.resize((SIZE, SIZE), Image.Resampling.LANCZOS)
-    # RGB 는 전부 흰색(255) — 마스크 렌더링 시 가장자리 색 번짐 없음
-    rgba = Image.new("RGBA", (SIZE, SIZE), (255, 255, 255, 0))
-    rgba.putalpha(alpha)
-
+    raw = base64.b64decode("".join(BADGE_PNG_B64.split()))
+    digest = hashlib.sha256(raw).hexdigest()
+    if digest != SHA256:
+        raise SystemExit(f"badge PNG sha256 불일치: {digest} != {SHA256}")
     out_path.parent.mkdir(parents=True, exist_ok=True)
-    rgba.save(out_path, format="PNG", optimize=True)
+    out_path.write_bytes(raw)
     print(f"saved {out_path} ({out_path.stat().st_size} bytes, {SIZE}x{SIZE} RGBA)")
 
 

@@ -4,7 +4,8 @@ import { describe, expect, it } from 'vitest';
 
 // 안드로이드/Chrome 은 Web Push `badge` 이미지를 알파 마스크(단색 실루엣)로 렌더링한다.
 // 불투명 아이콘(icon-192.png)을 badge 로 주면 상태바에 흰 네모가 뜨므로
-//   public/icons/badge-96.png = 96×96 RGBA · 배경 완전 투명(alpha 0) · 흰 야구공 실루엣(실밥은 투명 구멍)
+//   public/icons/badge-96.png = 96×96 RGBA · 배경 완전 투명(alpha 0) · 흰 치악산 세 봉우리 W 실루엣
+// (2026-12-30 새 아이콘 세트: 가운데 비로봉이 가장 높은 W — 아래 두 꼭짓점, 세 봉우리 사이 두 계곡)
 // 을 실제 PNG 픽셀까지 디코드해 검증한다. (Vitest 작업 디렉터리 = 저장소 루트)
 
 const PNG_PATH = 'public/icons/badge-96.png';
@@ -125,40 +126,89 @@ describe('Web Push 상태바 배지 (public/icons/badge-96.png · public/sw.js)'
     expect(borderOpaque).toBe(0);
   });
 
-  it('중앙에는 흰색 야구공 실루엣(alpha 255 · RGB 흰색)이 있다', () => {
-    const center = px(48, 48);
-    expect(center.a).toBe(255);
-    expect(center.r).toBe(255);
-    expect(center.g).toBe(255);
-    expect(center.b).toBe(255);
-    // 공 불투명 픽셀 수: 반지름 40 → π·40² ≈ 5027 (솔기·스티치 제외) 범위 안
+  it('중앙 상단 봉우리에는 흰색 계열(웜 화이트 #F7F3E8) W 실루엣이 있다', () => {
+    // 가운데 봉우리(가장 높은 봉우리) 내부 — W 실루엣의 불투명 픽셀
+    const centerPeak = px(48, 30);
+    expect(centerPeak.a).toBe(255);
+    // 웜 화이트(#F7F3E8) — 순백이 아니라 따뜻한 흰색(빨강 > 파랑)
+    expect(centerPeak.r).toBeGreaterThanOrEqual(240);
+    expect(centerPeak.g).toBeGreaterThanOrEqual(235);
+    expect(centerPeak.b).toBeGreaterThanOrEqual(225);
+    expect(centerPeak.r).toBeGreaterThan(centerPeak.b);
+    // W 실루엣 불투명 픽셀 수(α>200): 2534 (새 96px W 마크) 범위
     let opaque = 0;
     for (let i = 3; i < png.rgba.length; i += 4) if (png.rgba[i] > 200) opaque++;
-    expect(opaque).toBeGreaterThan(4000);
-    expect(opaque).toBeLessThan(5200);
+    expect(opaque).toBeGreaterThan(2200);
+    expect(opaque).toBeLessThan(2900);
   });
 
-  it('실밥(솔기)은 투명 구멍 — 좌우 두 줄기(가로 중앙선 y=48 기준)', () => {
+  it('W 실루엣 — 세 봉우리(가운데 비로봉이 가장 높음)와 아래 두 꼭짓점', () => {
+    const alphaAt = (x: number, y: number) => png.rgba[(y * png.width + x) * 4 + 3];
+    // 열별 가장 위 불투명 픽셀(봉우리 윤곽)
+    const topOf = (x: number) => {
+      for (let y = 0; y < png.height; y++) if (alphaAt(x, y) > 128) return y;
+      return 999;
+    };
+    // 세 봉우리 꼭대기 y: 왼쪽(≈x16) · 가운데(≈x48) · 오른쪽(≈x80)
+    const leftTop = topOf(16);
+    const centerTop = topOf(48);
+    const rightTop = topOf(80);
+    expect(centerTop).toBeLessThan(leftTop); // 가운데 비로봉이 가장 높다
+    expect(centerTop).toBeLessThan(rightTop);
+    expect(leftTop).toBeLessThan(45);
+    expect(rightTop).toBeLessThan(50);
+    expect(centerTop).toBeLessThan(30);
+    // 세 봉우리 사이 두 계곡: 윤곽이 봉우리보다 아래로 내려간다 (x≈29, x≈68)
+    expect(topOf(29)).toBeGreaterThan(leftTop + 5);
+    expect(topOf(68)).toBeGreaterThan(rightTop + 5);
+    // 아래 두 꼭짓점: 아랫부분(y>70)에 불투명 픽셀이 있는 열 구간이 정확히 2개(왼쪽·오른쪽 V 밑점)
+    const bottomLobes: [number, number][] = [];
+    let runStart = -1;
+    for (let x = 0; x <= png.width; x++) {
+      let hasBottom = false;
+      if (x < png.width) {
+        for (let y = 71; y < png.height; y++) {
+          if (alphaAt(x, y) > 128) {
+            hasBottom = true;
+            break;
+          }
+        }
+      }
+      if (hasBottom && runStart < 0) runStart = x;
+      if (!hasBottom && runStart >= 0) {
+        bottomLobes.push([runStart, x - 1]);
+        runStart = -1;
+      }
+    }
+    expect(bottomLobes.length).toBe(2);
+    const [leftFoot, rightFoot] = bottomLobes;
+    expect(leftFoot[0]).toBeGreaterThan(10);
+    expect(leftFoot[1]).toBeLessThan(48);
+    expect(rightFoot[0]).toBeGreaterThan(48);
+    expect(rightFoot[1]).toBeLessThan(86);
+    // 두 꼭짓점 사이(가운데 아래)는 투명 — W 가운데 계곡
+    expect(alphaAt(48, 78)).toBeLessThan(64);
+  });
+
+  it('가로 중앙선(y=48)에서 W 네 획이 네 구간 · 그 사이 투명 구멍 세 곳 (야구공 원형 아님)', () => {
     const row = 48;
-    const runs: [number, number][] = [];
+    const opaqueRuns: [number, number][] = [];
     let start = -1;
     for (let x = 0; x < png.width; x++) {
-      const cut = px(x, row).a < 64;
-      if (cut && start < 0) start = x;
-      if (!cut && start >= 0) {
-        runs.push([start, x - 1]);
+      const filled = px(x, row).a > 128;
+      if (filled && start < 0) start = x;
+      if (!filled && start >= 0) {
+        opaqueRuns.push([start, x - 1]);
         start = -1;
       }
     }
-    if (start >= 0) runs.push([start, png.width - 1]);
-    // 공 내부(대략 x 20~76) 구간의 투명 띠는 정확히 2개(왼쪽·오른쪽 솔기)
-    const innerCuts = runs.filter(([a, b]) => a > 20 && b < 76 && b - a >= 1);
-    expect(innerCuts.length).toBe(2);
-    const [leftSeam, rightSeam] = innerCuts;
-    // 왼쪽 솔기는 공 중심(48) 왼쪽 · 오른쪽 솔기는 오른쪽 (대칭)
-    expect(leftSeam[0]).toBeLessThan(42);
-    expect(rightSeam[1]).toBeGreaterThan(54);
-    expect(Math.abs(leftSeam[0] - (95 - rightSeam[1]))).toBeLessThanOrEqual(2);
+    if (start >= 0) opaqueRuns.push([start, png.width - 1]);
+    expect(opaqueRuns.length).toBe(4);
+    // 실루엣이 가로로 넓게 퍼진 W (왼쪽 끝 < 15, 오른쪽 끝 > 80)
+    expect(opaqueRuns[0][0]).toBeLessThan(15);
+    expect(opaqueRuns[3][1]).toBeGreaterThan(80);
+    // W 가운데 계곡: 정중앙(48,48)은 투명
+    expect(px(48, 48).a).toBeLessThan(64);
   });
 
   it('public/sw.js 기본 badge = /icons/badge-96.png · icon = /icons/icon-192.png 유지 (same-origin 가드 폴백)', () => {

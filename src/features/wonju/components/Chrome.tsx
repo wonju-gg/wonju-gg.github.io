@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react';
-import { Award, BarChart3, BookOpen, CalendarDays, Clock, Eye, Flame, Medal, MessageSquarePlus, Search, Sparkles, Star, Swords, Trash2, Trophy, Users, X } from 'lucide-react';
+import { Award, BarChart3, BookOpen, CalendarDays, Clock, Eye, Flame, Medal, MessageSquarePlus, Search, Sparkles, Star, Swords, Trash2, Users, X } from 'lucide-react';
 import { computeBatterStats, computePitcherStats, formatInnings, formatRate } from '../domain';
 import type { SearchChipItem } from '../searchSuggestions';
 import { useSkyAtmosphere } from '../skyAtmosphere';
@@ -214,8 +214,18 @@ export function AppHeader({
       {/* 1단: 상단 스트립 (iOS standalone black-translucent 상태바·노치 겹침 방지용 safe-top) */}
       <div className={showSky ? 'safe-top border-b border-line/70' : 'safe-top bg-canvas/90 border-b border-line/70'}>
         <div className="max-w-[1500px] mx-auto px-3 sm:px-4 h-11 flex items-center justify-between gap-2 sm:gap-3 text-xs">
-          <div className="flex items-center gap-2 sm:gap-3 min-w-0">
-            <span className="text-[15px] font-extrabold tracking-tight text-white shrink-0">
+          <div className="flex items-center gap-1.5 sm:gap-3 min-w-0">
+            {/* 치악산 세 봉우리 W 마크(2026-12-30) — 상단 스트립 브랜드 로고. 360px 에서 우측 메뉴와 겹치지 않게 h-5 w-5 + 13.5px 워드마크 */}
+            <img
+              src="/favicon.svg"
+              alt=""
+              aria-hidden="true"
+              width={24}
+              height={24}
+              data-testid="header-brand-mark"
+              className="h-5 w-5 sm:h-6 sm:w-6 shrink-0 rounded-[5px] sm:rounded-md"
+            />
+            <span className="text-[13.5px] sm:text-[15px] font-extrabold tracking-tight text-white shrink-0 whitespace-nowrap">
               WONJU<span className="text-gold">.GG</span>
             </span>
             <span className="hidden sm:inline text-ink-3/50">|</span>
@@ -224,7 +234,7 @@ export function AppHeader({
               북원 2부 · 영서 3부
             </span>
           </div>
-          <div className="flex items-center gap-1.5 sm:gap-3 shrink-0 text-ink-3">
+          <div className="flex items-center gap-1 sm:gap-3 shrink-0 text-ink-3">
             {updated && <span className="hidden sm:inline tabular-nums">데이터 기준 {updated}</span>}
             {/* 모바일(<640px)에서는 헤더 폭이 부족해 로고와 겹치므로 숨기고 푸터에 표시한다 */}
             <DailyHitsBadge className="hidden sm:inline-flex" />
@@ -233,7 +243,7 @@ export function AppHeader({
               onClick={() => onChangeView('schedule')}
               aria-label="2027 시즌 경기일정 보기"
               onPointerDown={() => prefetchView('schedule')}
-              className={`sm:hidden inline-flex items-center gap-1 min-h-[40px] px-1.5 touch-manipulation transition-colors whitespace-nowrap ${
+              className={`sm:hidden inline-flex items-center gap-1 min-h-[40px] px-1 sm:px-1.5 touch-manipulation transition-colors whitespace-nowrap ${
                 activeView === 'schedule' ? 'text-gold' : 'text-white/95 hover:text-white'
               }`}
             >
@@ -242,14 +252,14 @@ export function AppHeader({
             </button>
             <button
               onClick={onOpenTierGuide}
-              className="sm:hidden inline-flex items-center gap-1 min-h-[40px] px-1.5 text-white/95 hover:text-white touch-manipulation transition-colors whitespace-nowrap"
+              className="sm:hidden inline-flex items-center gap-1 min-h-[40px] px-1 sm:px-1.5 text-white/95 hover:text-white touch-manipulation transition-colors whitespace-nowrap"
             >
               <Award className="w-3.5 h-3.5 text-gold-soft" />
               티어 기준
             </button>
             <button
               onClick={onOpenGlossary}
-              className="sm:hidden inline-flex items-center gap-1 min-h-[40px] px-1.5 text-white/95 hover:text-white touch-manipulation transition-colors whitespace-nowrap"
+              className="sm:hidden inline-flex items-center gap-1 min-h-[40px] px-1 sm:px-1.5 text-white/95 hover:text-white touch-manipulation transition-colors whitespace-nowrap"
             >
               <BookOpen className="w-3.5 h-3.5 text-gold-soft" />
               용어
@@ -280,9 +290,11 @@ export function AppHeader({
           <button
             onClick={() => onChangeView('leaderboard')}
             aria-label="WONJU.GG 홈"
-            className="shrink-0 w-10 h-10 sm:w-11 sm:h-11 rounded-xl bg-gradient-to-br from-[#EAC35E] via-[#DCB046] to-[#B8892B] flex items-center justify-center shadow-[0_2px_12px_rgba(229,184,75,0.28)] ring-1 ring-white/25 hover:brightness-110 transition"
+            data-testid="header-home-logo"
+            className="shrink-0 w-10 h-10 sm:w-11 sm:h-11 rounded-xl overflow-hidden ring-1 ring-white/20 shadow-[0_2px_12px_rgba(216,168,60,0.28)] hover:brightness-110 transition"
           >
-            <Trophy className="w-5 h-5 text-slate-950" />
+            {/* 홈 로고 버튼 = 새 치악산 W 앱 아이콘 (기존 금색 트로피 버튼 교체, 2026-12-30) */}
+            <img src="/favicon.svg" alt="" aria-hidden="true" width={44} height={44} className="block w-full h-full" />
           </button>
 
           {/* 헤더 검색창 균형(2026-12-26): PC 에서 로고 | 검색창(최대 680px) | 우측 버튼을 3단으로 정렬.

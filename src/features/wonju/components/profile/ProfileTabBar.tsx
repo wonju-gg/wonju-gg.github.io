@@ -26,7 +26,7 @@ export function ProfileTabBar({
     <>
             <div
               data-testid="profile-tab-bar"
-              className="sticky top-0 sm:top-[51px] z-30 flex flex-col lg:flex-row lg:items-center justify-between gap-3 bg-card rounded-2xl px-4 py-3 shadow-[0_10px_24px_rgba(0,0,0,0.45)]"
+              className="sticky top-0 sm:top-[51px] z-30 flex flex-col lg:flex-row lg:items-center justify-between gap-2 sm:gap-3 bg-card rounded-2xl px-3 py-2 sm:px-4 sm:py-3 shadow-[0_10px_24px_rgba(0,0,0,0.45)]"
             >
               <div
                 className="inline-flex bg-card-2/70 border border-line/70 p-1 rounded-xl self-start"
@@ -44,7 +44,7 @@ export function ProfileTabBar({
                     role="tab"
                     aria-selected={profileTab === id}
                     onClick={() => setProfileTab(id)}
-                    className={`h-11 px-4 rounded-lg text-sm font-semibold whitespace-nowrap transition-colors ${
+                    className={`h-10 sm:h-11 px-3.5 sm:px-4 rounded-lg text-sm font-semibold whitespace-nowrap transition-colors ${
                       profileTab === id ? 'bg-slate-100 text-slate-900 shadow-sm' : 'text-ink-2 hover:text-white'
                     }`}
                   >

@@ -26,6 +26,7 @@ import { setAnalyticsView, trackPlayerView, trackSearch, trackTabView } from './
 import { loadPopularPlayers, mergeFeaturedSearchChips, type PopularPlayer } from './popularPlayers';
 import { useWonjuData } from './useWonjuData';
 import { getMyTeams } from './myTeams';
+import { SCHEDULE_SEASON } from './schedule';
 import {
   buildRelatedSearchChips,
   clearAllRecentSearches,
@@ -1376,7 +1377,7 @@ export function useWonjuPage() {
     } else if (activeView === 'team') {
       title = '팀 전력 · WONJU.GG';
     } else if (activeView === 'schedule') {
-      title = '2027 시즌 경기일정 · WONJU.GG';
+      title = `${SCHEDULE_SEASON} 시즌 경기일정 · WONJU.GG`;
     }
     document.title = title;
   }, [activeView, selectedPlayer, profilePeriod]);

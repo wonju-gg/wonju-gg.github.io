@@ -216,7 +216,7 @@ export function ProfileHeroCard({
 
   return (
     <section
-      className={`dex-card-${profileData.tier} border rounded-2xl px-3.5 py-3 sm:p-5`}
+      className={`dex-card-${profileData.tier} border rounded-2xl px-3.5 py-2.5 sm:p-5`}
     >
       {/* 헤더: 등번호 + 이름 + 티어 배지 / 티어 점수 */}
       <div className="flex items-start gap-2.5 sm:gap-4 min-w-0">
@@ -275,13 +275,13 @@ export function ProfileHeroCard({
 
           {/* 라이벌 자동 추천 — 같은 리그·같은 포지션 최신 시즌 기본 정렬에서 바로 위(1위면 바로 아래) 선수 */}
           {rivalInfo?.rival && onOpenRival && (
-            <div className="mt-1.5 sm:mt-2 flex flex-wrap items-center gap-x-2 gap-y-1">
+            <div className="mt-1 sm:mt-2 flex flex-wrap items-center gap-x-2 gap-y-1">
               <button
                 type="button"
                 data-testid="profile-rival-button"
                 onClick={() => onOpenRival(rivalInfo.rival!.id)}
                 aria-label={`라이벌 비교: ${rivalInfo.rival.name} 선수와 1:1 비교 열기`}
-                className="inline-flex items-center gap-1.5 min-h-[40px] px-3 rounded-xl bg-gold/10 hover:bg-gold/20 border border-gold/35 text-xs sm:text-sm font-bold text-gold-soft transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gold/70"
+                className="inline-flex items-center gap-1.5 min-h-[36px] sm:min-h-[40px] px-3 rounded-xl bg-gold/10 hover:bg-gold/20 border border-gold/35 text-xs sm:text-sm font-bold text-gold-soft transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gold/70"
               >
                 <Swords className="w-4 h-4 text-gold shrink-0" aria-hidden="true" />
                 <span className="whitespace-nowrap">라이벌 비교: {rivalInfo.rival.name} →</span>
@@ -327,7 +327,7 @@ export function ProfileHeroCard({
 
       {/* 👑 1위 · 2위 배지 — 최신 시즌 16개 타이틀 기준 (과거 시즌 조회에서는 숨김 · 통산에서는 기준 시즌 라벨 표시) */}
       {gymStatus && (gymStatus.crowns.length > 0 || gymStatus.challenges.length > 0) && (
-        <div className="mt-2 sm:mt-2.5 flex flex-wrap items-center gap-1.5">
+        <div className="mt-1.5 sm:mt-2.5 flex flex-wrap items-center gap-1 sm:gap-1.5">
           {gymScopeNote && (
             <span className="text-[10.5px] font-bold text-ink-3 whitespace-nowrap">{gymScopeNote}</span>
           )}
@@ -335,7 +335,7 @@ export function ProfileHeroCard({
             <span
               key={c.gymId}
               title={`${c.leagueName} ${c.title}${c.isTie ? " · 공동 1위" : ""} · ${c.historyLine}`}
-              className="inline-flex max-w-full items-center gap-1 rounded-full bg-gradient-to-r from-[#F3DA96] via-[#E5B84B] to-[#C49637] px-2.5 py-1 text-[11px] sm:text-xs font-extrabold leading-tight text-slate-950 ring-1 ring-white/25 shadow-[0_0_16px_rgba(229,184,75,0.4)]"
+              className="inline-flex max-w-full items-center gap-1 rounded-full bg-gradient-to-r from-[#F3DA96] via-[#E5B84B] to-[#C49637] px-2 py-0.5 sm:px-2.5 sm:py-1 text-[11px] sm:text-xs font-extrabold leading-tight text-slate-950 ring-1 ring-white/25 shadow-[0_0_16px_rgba(229,184,75,0.4)]"
             >
               <span aria-hidden className="shrink-0">
                 👑
@@ -347,7 +347,7 @@ export function ProfileHeroCard({
             <span
               key={c.gymId}
               title={`${c.leagueName} ${c.title} 2위 · 격차 ${c.gapDisplay}`}
-              className="inline-flex max-w-full items-center gap-1 rounded-full border border-line/80 bg-card-2/85 px-2.5 py-1 text-[11px] font-bold leading-tight text-slate-200"
+              className="inline-flex max-w-full items-center gap-1 rounded-full border border-line/80 bg-card-2/85 px-2 py-0.5 sm:px-2.5 sm:py-1 text-[11px] font-bold leading-tight text-slate-200"
             >
               <span className="min-w-0">
                 {c.leagueName} {c.title} 2위
@@ -421,10 +421,10 @@ export function ProfileHeroCard({
       </div>
 
       {/* 4개 핵심 수치 타일 */}
-      <div className="mt-2 sm:mt-4 grid grid-cols-2 lg:grid-cols-4 gap-1.5 sm:gap-3">
+      <div className="mt-1.5 sm:mt-4 grid grid-cols-2 lg:grid-cols-4 gap-1.5 sm:gap-3">
         {selectedPlayer.type === "BATTER" ? (
           <>
-            <div className="bg-card-2/70 border border-line/70 rounded-xl px-2.5 py-2 sm:p-4 min-w-0">
+            <div className="bg-card-2/70 border border-line/70 rounded-xl px-2.5 py-1.5 sm:p-4 min-w-0">
               <div className="flex flex-wrap items-baseline justify-between gap-x-1">
                 <p className="text-xs font-medium text-ink-3 leading-tight">
                   출루+장타{" "}
@@ -441,7 +441,7 @@ export function ProfileHeroCard({
                 {profileData.activeStats.ops.toFixed(3)}
               </p>
             </div>
-            <div className="bg-card-2/70 border border-line/70 rounded-xl px-2.5 py-2 sm:p-4 min-w-0">
+            <div className="bg-card-2/70 border border-line/70 rounded-xl px-2.5 py-1.5 sm:p-4 min-w-0">
               <div className="flex flex-wrap items-baseline justify-between gap-x-1">
                 <p className="text-xs font-medium text-ink-3 leading-tight">
                   타율 (안타 확률)
@@ -457,7 +457,7 @@ export function ProfileHeroCard({
                 {formatRate(profileData.activeStats.avg)}
               </p>
             </div>
-            <div className="bg-card-2/70 border border-line/70 rounded-xl px-2.5 py-2 sm:p-4 min-w-0">
+            <div className="bg-card-2/70 border border-line/70 rounded-xl px-2.5 py-1.5 sm:p-4 min-w-0">
               <div className="flex flex-wrap items-baseline justify-between gap-x-1">
                 <p className="text-xs font-medium text-ink-3 leading-tight">
                   홈런 / 타점 / 총루타
@@ -501,7 +501,7 @@ export function ProfileHeroCard({
                   </p>
                 )}
             </div>
-            <div className="bg-card-2/70 border border-line/70 rounded-xl px-2.5 py-2 sm:p-4 min-w-0">
+            <div className="bg-card-2/70 border border-line/70 rounded-xl px-2.5 py-1.5 sm:p-4 min-w-0">
               <div className="flex flex-wrap items-baseline justify-between gap-x-1">
                 <p className="text-xs font-medium text-ink-3 leading-tight">
                   출루율 / 볼삼비
@@ -523,7 +523,7 @@ export function ProfileHeroCard({
           </>
         ) : (
           <>
-            <div className="bg-card-2/70 border border-line/70 rounded-xl px-2.5 py-2 sm:p-4 min-w-0">
+            <div className="bg-card-2/70 border border-line/70 rounded-xl px-2.5 py-1.5 sm:p-4 min-w-0">
               <div className="flex flex-wrap items-baseline justify-between gap-x-1">
                 <p className="text-xs font-medium text-ink-3 leading-tight">
                   평균자책 ({eraBasis}이닝)
@@ -541,7 +541,7 @@ export function ProfileHeroCard({
                   : "—"}
               </p>
             </div>
-            <div className="bg-card-2/70 border border-line/70 rounded-xl px-2.5 py-2 sm:p-4 min-w-0">
+            <div className="bg-card-2/70 border border-line/70 rounded-xl px-2.5 py-1.5 sm:p-4 min-w-0">
               <div className="flex flex-wrap items-baseline justify-between gap-x-1">
                 <p className="text-xs font-medium text-ink-3 leading-tight">
                   이닝당 주자{" "}
@@ -560,7 +560,7 @@ export function ProfileHeroCard({
                   : "—"}
               </p>
             </div>
-            <div className="bg-card-2/70 border border-line/70 rounded-xl px-2.5 py-2 sm:p-4 min-w-0">
+            <div className="bg-card-2/70 border border-line/70 rounded-xl px-2.5 py-1.5 sm:p-4 min-w-0">
               <div className="flex flex-wrap items-baseline justify-between gap-x-1">
                 <p className="text-xs font-medium text-ink-3 leading-tight">
                   승 - 패 - 세이브
@@ -577,7 +577,7 @@ export function ProfileHeroCard({
                 {profileData.activeStats.sv}
               </p>
             </div>
-            <div className="bg-card-2/70 border border-line/70 rounded-xl px-2.5 py-2 sm:p-4 min-w-0">
+            <div className="bg-card-2/70 border border-line/70 rounded-xl px-2.5 py-1.5 sm:p-4 min-w-0">
               <div className="flex flex-wrap items-baseline justify-between gap-x-1">
                 <p className="text-xs font-medium text-ink-3 leading-tight">
                   소화 이닝 / 탈삼진

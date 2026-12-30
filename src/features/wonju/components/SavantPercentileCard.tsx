@@ -15,7 +15,7 @@ function toolTooltip(tool: WrappedTool, entry: WrappedPlayerEntry): string {
   if (tool.pct == null) {
     return `${base}\n${tool.raw}\n※ 표본이 부족해 백분위를 산출하지 않았습니다.`;
   }
-  return `${base}\n실제 기록: ${tool.raw}\n같은 리그 2026시즌 표본 중 백분위 ${tool.pct} (${topPercentText(tool.pct)})`;
+  return `${base}\n실제 기록: ${tool.raw}\n같은 리그 ${entry.season}시즌 표본 중 백분위 ${tool.pct} (${topPercentText(tool.pct)})`;
 }
 
 function PctBadge({ pct, size = 'md' }: { pct: number | null; size?: 'sm' | 'md' }) {
@@ -96,7 +96,9 @@ export function SavantPercentileCard({ entry }: { entry: WrappedPlayerEntry }) {
     : entry.league.includes('영서')
       ? '영서'
       : entry.league.replace(/리그$/, '').trim() || '리그';
-  const officialBasisLabel = `2026 ${leagueFamily} 공식`;
+  // 시즌 연도는 wrapped 데이터(entry.season)의 실제 대상 시즌을 그대로 사용한다 (하드코딩 금지)
+  const season = entry.season;
+  const officialBasisLabel = `${season} ${leagueFamily} 공식`;
   const sampleText = isBatter
     ? `${entry.stats.g}경기 · ${entry.stats.pa}타석`
     : `${entry.stats.g}경기 · ${entry.stats.ipDisplay}이닝`;
@@ -109,7 +111,7 @@ export function SavantPercentileCard({ entry }: { entry: WrappedPlayerEntry }) {
           <div className="flex flex-wrap items-center gap-1.5">
             <h2 className="text-sm sm:text-base font-black text-white flex items-center gap-2">
               <Gauge className="w-4 h-4 text-sky-400 shrink-0" />
-              2026 Savant 백분위
+              {season} Savant 백분위
             </h2>
             <HelpTip
               label="Savant 백분위 설명"
@@ -124,16 +126,16 @@ export function SavantPercentileCard({ entry }: { entry: WrappedPlayerEntry }) {
             </span>
             <span
               className="text-[11px] px-2 py-0.5 rounded-md bg-amber-400/15 border border-amber-400/35 text-amber-200 font-extrabold whitespace-nowrap"
-              title={`${entry.team} 소속 ${entry.league} 2026 공식 시즌 기록 기준`}
+              title={`${entry.team} 소속 ${entry.league} ${season} 공식 시즌 기록 기준`}
             >
               {officialBasisLabel}
             </span>
           </div>
           <p className="mt-1 text-[11px] text-ink-3">
-            {sampleText} · {isBatter ? '2026 공식 시즌 + 박스스코어' : '2026 공식 시즌 + 경기별 투구 기록'}
+            {sampleText} · {`${season} 공식 시즌 + ${isBatter ? '박스스코어' : '경기별 투구 기록'}`}
           </p>
           <p data-testid="savant-population-basis" className="mt-0.5 text-[11px] text-ink-3 leading-relaxed">
-            모집단: 2026 {leagueFamily} 공식+{isBatter ? '박스스코어' : '경기별 투구 기록'} {isBatter ? '15타석+' : '10아웃+'} 전체 {isBatter ? '타자' : '투수'} ·
+            모집단: {season} {leagueFamily} 공식+{isBatter ? '박스스코어' : '경기별 투구 기록'} {isBatter ? '15타석+' : '10아웃+'} 전체 {isBatter ? '타자' : '투수'} ·
             위 공식 시즌 지표(규정 충족자 기준)와 백분위가 ±1~2 다를 수 있음
           </p>
         </div>
@@ -203,7 +205,7 @@ export function SavantPercentileCard({ entry }: { entry: WrappedPlayerEntry }) {
       <div className="rounded-xl bg-canvas/60 border border-line/70 p-3 sm:p-4 space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-1.5">
           <h3 className="text-xs sm:text-sm font-extrabold text-slate-100">
-            2026 {leagueFamily} 공식 시즌 지표
+            {season} {leagueFamily} 공식 시즌 지표
             <span className="ml-1.5 text-[11px] font-semibold text-ink-3">
               {entry.league} 규정 충족자 기준 리그 내 백분위
             </span>
@@ -228,7 +230,7 @@ export function SavantPercentileCard({ entry }: { entry: WrappedPlayerEntry }) {
 
         {!entry.qualified && (
           <p className="text-[11px] text-amber-200/90 leading-relaxed">
-            ※ 2026시즌 {entry.league} 규정 {isBatter ? '타석' : '이닝'}에 미달해 공식 시즌 백분위는 표시되지 않습니다.
+            ※ {season}시즌 {entry.league} 규정 {isBatter ? '타석' : '이닝'}에 미달해 공식 시즌 백분위는 표시되지 않습니다.
             {entry.tools.every((t) => t.pct == null)
               ? ` Savant 백분위는 최소 ${isBatter ? '15타석' : '10아웃'} 이상부터 산출됩니다.`
               : ` 위 Savant ${isBatter ? '5툴' : '4툴'} 백분위는 최소 표본(${isBatter ? '15타석' : '10아웃'}) 이상을 기준으로 한 참고치입니다.`}

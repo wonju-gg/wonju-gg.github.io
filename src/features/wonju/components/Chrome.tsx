@@ -4,6 +4,7 @@ import { computeBatterStats, computePitcherStats, formatInnings, formatRate } fr
 import type { SearchChipItem } from '../searchSuggestions';
 import { useSkyAtmosphere } from '../skyAtmosphere';
 import { prefetchView } from '../prefetchViews';
+import { SCHEDULE_SEASON } from '../schedule';
 import SkyBackdrop from './SkyBackdrop';
 import { HelpTip, TeamBadge, TierBadge, useDialogA11y } from './Shared';
 
@@ -245,7 +246,7 @@ export function AppHeader({
             <button
               id="header-schedule-button"
               onClick={() => onChangeView('schedule')}
-              aria-label="2027 시즌 경기일정 보기"
+              aria-label={`${SCHEDULE_SEASON} 시즌 경기일정 보기`}
               onPointerDown={() => prefetchView('schedule')}
               className={`sm:hidden inline-flex items-center gap-1 min-h-[40px] px-1 sm:px-1.5 touch-manipulation transition-colors whitespace-nowrap ${
                 activeView === 'schedule' ? 'text-gold' : 'text-white/95 hover:text-white'
@@ -669,7 +670,7 @@ export function AppHeader({
             onClick={() => onChangeView('schedule')}
             onMouseEnter={() => prefetchView('schedule')}
             onPointerDown={() => prefetchView('schedule')}
-            aria-label="2027 시즌 경기일정 보기"
+            aria-label={`${SCHEDULE_SEASON} 시즌 경기일정 보기`}
             className={`${onOpenFeedback ? '' : 'ml-auto '}relative h-[50px] shrink-0 inline-flex items-center justify-center gap-1.5 px-1 text-sm font-semibold whitespace-nowrap transition-colors ${
               activeView === 'schedule' ? 'text-white' : 'text-ink-3 hover:text-slate-100'
             }`}

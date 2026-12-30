@@ -682,3 +682,18 @@ export function wrappedHeadline(entry: WrappedPlayerEntry): string | null {
   if (era && era.pct != null) return `리그 ERA ${topPercentText(era.pct)}`;
   return entry.wrapped.highlights.find((h) => h.includes('ERA')) || null;
 }
+
+
+/**
+ * Savant 백분위 카드 노출 게이트.
+ * 조회 기간(profilePeriod: '2026' | '2027' | 'ALL' …)이 wrapped 데이터가 실제로 다루는
+ * 시즌(entry.season)과 일치할 때만 노출한다.
+ * → 2027 시즌 데이터가 들어와 최신 시즌이 2027이 되어도 2026 Savant 카드가 2027 화면에 잘못 뜨지 않는다.
+ */
+export function shouldShowSavantCard(
+  profilePeriod: string | null | undefined,
+  entrySeason: number | null | undefined
+): boolean {
+  if (entrySeason == null || !Number.isFinite(Number(entrySeason))) return false;
+  return String(profilePeriod ?? '').trim() === String(entrySeason);
+}

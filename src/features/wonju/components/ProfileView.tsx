@@ -5,7 +5,7 @@ import { type BatterBaselines, type PitcherBaselines } from '../domain';
 import { getPlayerTitleAwards } from '../records';
 import { computePlayerBadges, computePlayerMilestones } from '../milestones';
 import { loadGameMlInsights, loadMathForecasts, loadPlayersMeta, type GameMlInsightsData, type MathForecastsData, type PlayerBoxMeta, type Wrapped2026RawData } from '../math/mathData';
-import { decodeWrappedPlayer } from '../wrapped2026';
+import { decodeWrappedPlayer, shouldShowSavantCard } from '../wrapped2026';
 import { TopListCard } from './Chrome';
 import { OfficialBasisNote, PlayerSearchSelect } from './Shared';
 import { ProfileMathLabCard } from './ProfileMathLabCard';
@@ -606,8 +606,11 @@ export default function ProfileView({
                 {/* 칭호·업적 배지 바 (요약 탭 상단, lazy 로드 · 대표 칩 한 줄 + 전체 모달) */}
                 <PlayerBadgesBar playerId={selectedPlayer.id} playerName={selectedPlayer.name} />
 
-                {/* Savant 백분위 + 공식 시즌 검증 지표 (요약 탭) — 최신 시즌을 선택했을 때만 표시 */}
-                {wrappedEntry && profilePeriod === (latestSeason || FALLBACK_LATEST_SEASON) && <SavantPercentileCard entry={wrappedEntry} />}
+                {/* Savant 백분위 + 공식 시즌 검증 지표 (요약 탭) — 조회 기간이 wrapped 데이터의 실제 시즌과 일치할 때만 표시
+                    (2027 시즌 데이터가 들어와 최신 시즌이 2027이 되어도 2026 Savant 카드가 2027 화면에 뜨지 않는다) */}
+                {wrappedEntry && shouldShowSavantCard(profilePeriod, wrappedEntry.season) && (
+                  <SavantPercentileCard entry={wrappedEntry} />
+                )}
 
                 <ProfileCareerTrend selectedPlayer={selectedPlayer} profileData={profileData} eraBasis={eraBasis} basisDate={basisDate} />
 

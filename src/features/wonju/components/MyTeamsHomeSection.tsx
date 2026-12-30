@@ -11,6 +11,7 @@ import { buildEffectiveNotifyMap, describeAlertSummary, useTeamNotifyMap } from 
 import { getEmblemManifest, getScheduleUpcoming } from '../dataClient';
 import { loadTeamRankingsOfficial } from '../math/mathData';
 import {
+  SCHEDULE_SEASON,
   formatScheduleDateKo,
   stadiumLabel,
   type EmblemManifest,
@@ -108,6 +109,8 @@ export default function MyTeamsHomeSection({
   const { memberships, latestLineups } = useMyTeamMemberships();
   const [manifest, setManifest] = useState<EmblemManifest | null>(null);
   const [games, setGames] = useState<ScheduleGame[]>([]);
+  // 일정 JSON 의 season (로딩 전·실패 시 SCHEDULE_SEASON 폴백) — "개막 대기" 문구에 사용
+  const [scheduleSeason, setScheduleSeason] = useState<number>(SCHEDULE_SEASON);
   const [official, setOfficial] = useState<unknown>(null);
   const [pushState] = usePushSetupState();
   const [connectingTeamId, setConnectingTeamId] = useState<string | null>(null);
@@ -145,7 +148,10 @@ export default function MyTeamsHomeSection({
     }
     getScheduleUpcoming()
       .then((d) => {
-        if (alive) setGames(d?.games ?? []);
+        if (alive) {
+          setGames(d?.games ?? []);
+          if (d?.season) setScheduleSeason(d.season);
+        }
       })
       .catch(() => undefined);
     loadTeamRankingsOfficial()
@@ -232,7 +238,7 @@ export default function MyTeamsHomeSection({
             ? `${formatScheduleDateKo(nextGame.date, nextGame.dayLabel)} ${nextGame.time} · ${
                 isHomeGame ? 'vs ' + nextGame.away : '@ ' + nextGame.home
               } · ${stadiumLabel(nextGame.stadium)}`
-            : '2027 개막 대기';
+            : `${scheduleSeason} 개막 대기`;
 
           return (
             <article

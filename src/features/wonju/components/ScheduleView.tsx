@@ -4,6 +4,7 @@ import {
   SCHEDULE_DEFAULT_LEAGUE_TAB,
   SCHEDULE_LEAGUE_LABEL,
   SCHEDULE_LEAGUE_TABS,
+  SCHEDULE_SEASON,
   formatScheduleDateKo,
   groupScheduleGames,
   stadiumLabel,
@@ -139,6 +140,8 @@ export default function ScheduleView({ onOpenMyTeams }: { onOpenMyTeams?: () => 
     [games, myTeams]
   );
   const isEmpty = !loading && games.length === 0;
+  // 시즌 연도는 로드된 일정 JSON 의 season 을 우선 사용하고, 로딩 전·실패 시 SCHEDULE_SEASON 폴백
+  const season = data?.season ?? SCHEDULE_SEASON;
 
   const weatherForGame = (game: ScheduleGame): GameWeather => {
     if (!weather) return null; // 로딩 중이거나 조회 실패 → 칸을 비워 둔다
@@ -158,13 +161,13 @@ export default function ScheduleView({ onOpenMyTeams }: { onOpenMyTeams?: () => 
         {sky && <SkyBackdrop phase={sky.phase} raining={sky.raining} variant="banner" />}
         <div className="relative w-full max-w-[1500px] mx-auto px-4 py-4 sm:py-5">
           <h1 className="text-[22px] sm:text-[30px] font-bold text-white tracking-tight leading-tight">
-            2027 시즌 경기일정
+            {season} 시즌 경기일정
           </h1>
           <p className="hidden sm:block mt-1.5 text-[14px] text-ink-2 leading-snug">
             북원 · 영서 주말 경기 일정과 결과를 한눈에 확인하세요. 경기장은 태장 2~4구장입니다.
           </p>
           <div className="mt-2 flex flex-wrap items-center gap-2">
-            <Pill tone="brand">2027 시즌</Pill>
+            <Pill tone="brand">{season} 시즌</Pill>
             <Pill>태장 2~4구장</Pill>
           </div>
         </div>
@@ -207,7 +210,7 @@ export default function ScheduleView({ onOpenMyTeams }: { onOpenMyTeams?: () => 
         {loading ? (
           <section className="bg-card border border-line/70 rounded-2xl px-4 py-10 text-center">
             <p className="text-sm text-ink-2" role="status">
-              2027 시즌 경기일정을 불러오는 중...
+              {season} 시즌 경기일정을 불러오는 중...
             </p>
           </section>
         ) : isEmpty ? (
@@ -220,7 +223,7 @@ export default function ScheduleView({ onOpenMyTeams }: { onOpenMyTeams?: () => 
               <CalendarDays className="w-6 h-6 text-gold-soft" aria-hidden="true" />
             </div>
             <h2 className="text-lg sm:text-xl font-extrabold text-white tracking-tight">
-              2027 시즌 경기일정 대기 중
+              {season} 시즌 경기일정 대기 중
             </h2>
           </section>
         ) : (

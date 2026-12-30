@@ -261,13 +261,13 @@ export default function MyTeamsModal({
         aria-labelledby="my-teams-modal-title"
         tabIndex={-1}
         data-testid="my-teams-modal"
-        className="w-full sm:max-w-[680px] max-h-[92dvh] sm:max-h-[88vh] bg-[#0B1120] border border-line/80 rounded-t-2xl sm:rounded-2xl shadow-2xl flex flex-col overflow-hidden outline-none wgg-pop-in"
+        className="w-full sm:max-w-[680px] max-h-[96dvh] sm:max-h-[88vh] bg-[#0B1120] border border-line/80 rounded-t-2xl sm:rounded-2xl shadow-2xl flex flex-col overflow-hidden outline-none wgg-pop-in"
         onClick={(e) => e.stopPropagation()}
       >
         {/* 헤더 */}
-        <div className="px-4 sm:px-5 pt-4 pb-3 border-b border-line/80 flex items-start justify-between gap-3">
+        <div className="px-4 sm:px-5 pt-2.5 pb-2 sm:pt-4 sm:pb-3 border-b border-line/80 flex items-start justify-between gap-3">
           <div className="flex items-center gap-2.5 min-w-0">
-            <div className="w-9 h-9 rounded-xl bg-[#FACC15]/12 border border-[#FACC15]/35 flex items-center justify-center shrink-0">
+            <div className="w-8 h-8 sm:w-9 sm:h-9 rounded-xl bg-[#FACC15]/12 border border-[#FACC15]/35 flex items-center justify-center shrink-0">
               <Star className="w-4 h-4 fill-[#FACC15] text-[#FACC15]" aria-hidden="true" />
             </div>
             <div className="min-w-0">
@@ -291,7 +291,7 @@ export default function MyTeamsModal({
         </div>
 
         {/* 검색 */}
-        <div className="px-4 sm:px-5 pt-3">
+        <div className="px-4 sm:px-5 pt-2 sm:pt-3">
           <div className="relative">
             <Search className="w-4 h-4 text-ink-3 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" aria-hidden="true" />
             <input
@@ -302,7 +302,7 @@ export default function MyTeamsModal({
               placeholder="팀 이름 검색"
               aria-label="팀 이름 검색"
               data-testid="my-teams-search"
-              className="w-full h-11 bg-card-2 border border-line/80 focus:border-[#FACC15]/70 focus:ring-2 focus:ring-[#FACC15]/15 rounded-xl pl-9 pr-9 text-base sm:text-sm text-white placeholder:text-ink-3 outline-none transition-colors"
+              className="w-full h-10 sm:h-11 bg-card-2 border border-line/80 focus:border-[#FACC15]/70 focus:ring-2 focus:ring-[#FACC15]/15 rounded-xl pl-9 pr-9 text-base sm:text-sm text-white placeholder:text-ink-3 outline-none transition-colors"
             />
             {query && (
               <button
@@ -315,10 +315,10 @@ export default function MyTeamsModal({
               </button>
             )}
           </div>
-          <div className="mt-2 flex items-center justify-between gap-2 flex-wrap">
+          <div className="mt-1.5 sm:mt-2 flex items-center justify-between gap-2 flex-wrap">
             <span
               data-testid="my-teams-selected-count"
-              className={`inline-flex items-center min-h-[30px] px-2.5 rounded-lg border text-xs font-extrabold whitespace-nowrap tabular-nums ${
+              className={`inline-flex items-center min-h-[26px] sm:min-h-[30px] px-2.5 rounded-lg border text-xs font-extrabold whitespace-nowrap tabular-nums ${
                 selected.length > 0
                   ? 'bg-[#FACC15]/12 border-[#FACC15]/40 text-[#FACC15]'
                   : 'bg-card-2 border-line/80 text-ink-3'
@@ -333,7 +333,7 @@ export default function MyTeamsModal({
         </div>
 
         {/* 북원 | 영서 탭 */}
-        <div className="px-4 sm:px-5 pt-3">
+        <div className="px-4 sm:px-5 pt-2 sm:pt-3">
           <div
             role="tablist"
             aria-label="리그 선택"
@@ -350,7 +350,7 @@ export default function MyTeamsModal({
                   aria-selected={active}
                   data-testid={`my-teams-tab-${league === '북원' ? 'bukwon' : 'yeongseo'}`}
                   onClick={() => setTab(league)}
-                  className={`h-10 px-2 rounded-lg text-sm font-extrabold whitespace-nowrap touch-manipulation transition-colors inline-flex items-center justify-center gap-1.5 ${
+                  className={`h-9 sm:h-10 px-2 rounded-lg text-sm font-extrabold whitespace-nowrap touch-manipulation transition-colors inline-flex items-center justify-center gap-1.5 ${
                     active ? 'bg-slate-100 text-slate-900 shadow-sm' : 'text-ink-2 hover:text-white'
                   }`}
                 >
@@ -371,7 +371,7 @@ export default function MyTeamsModal({
         </div>
 
         {/* 로고 그리드 */}
-        <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain px-4 sm:px-5 py-3">
+        <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain px-4 sm:px-5 py-2.5 sm:py-3">
           {loadingChoices && choices.length === 0 ? (
             <div className="py-10 inline-flex w-full items-center justify-center gap-2 text-sm text-ink-2" role="status">
               <BaseballSpinner size={16} />
@@ -432,13 +432,13 @@ export default function MyTeamsModal({
         </div>
 
         {/* 하단: 팀별 알림 ON/OFF + 안내 · 요약 + 저장 */}
-        <div className="border-t border-line/80 bg-[#0B1120] px-4 sm:px-5 pt-2.5 pb-[calc(0.875rem+env(safe-area-inset-bottom,0px))] sm:pb-4 space-y-2.5">
+        <div className="border-t border-line/80 bg-[#0B1120] px-4 sm:px-5 pt-2 pb-[calc(0.5rem+env(safe-area-inset-bottom,0px))] sm:pt-2.5 sm:pb-4 space-y-1.5 sm:space-y-2.5">
           {selected.length > 0 && (
             <div
               data-testid="my-team-alert-list"
               role="group"
               aria-label="선택한 팀 · 팀별 알림 ON/OFF · 삭제"
-              className="rounded-xl bg-card-2/80 border border-line/70 p-1.5 space-y-1"
+              className="rounded-xl bg-card-2/80 border border-line/70 p-1 sm:p-1.5 space-y-1"
             >
               {selected.map((team) => {
                 const key = teamNotifyKey(team);
@@ -449,7 +449,7 @@ export default function MyTeamsModal({
                     key={tid}
                     data-testid={`my-team-alert-row-${tid}`}
                     data-notify-on={on ? 'true' : 'false'}
-                    className="flex items-center gap-1.5 min-h-[42px] rounded-lg bg-white/[0.03] border border-line/60 pl-2 pr-1.5 py-0.5"
+                    className="flex items-center gap-1.5 min-h-[40px] sm:min-h-[42px] rounded-lg bg-white/[0.03] border border-line/60 pl-2 pr-1.5 py-0 sm:py-0.5"
                   >
                     <TeamEmblem name={team.name} clubId={team.clubId} manifest={manifest} size={26} />
                     <span className="min-w-0 flex-1 truncate text-[12px] font-extrabold leading-tight">
@@ -499,7 +499,7 @@ export default function MyTeamsModal({
             </div>
           )}
 
-          <div className="rounded-xl bg-card-2/80 border border-line/70 px-3 py-2 space-y-0.5">
+          <div className="rounded-xl bg-card-2/80 border border-line/70 px-2.5 py-1.5 sm:px-3 sm:py-2 space-y-0.5">
             <p data-testid="my-teams-push-schedule" className="text-[11px] leading-snug text-ink-2">
               매주 화·금 09:00 · 구장/시간/1·3루(홈/원정) 안내 · 결과 알림 없음
             </p>
@@ -552,7 +552,7 @@ export default function MyTeamsModal({
             }}
             disabled={saving}
             data-testid="my-teams-save"
-            className="w-full h-12 rounded-xl bg-[#FACC15] hover:brightness-105 active:scale-[0.99] motion-reduce:active:scale-100 text-[#0B1120] text-[15px] font-extrabold tracking-tight touch-manipulation transition disabled:opacity-60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FACC15]/70"
+            className="w-full h-11 sm:h-12 rounded-xl bg-[#FACC15] hover:brightness-105 active:scale-[0.99] motion-reduce:active:scale-100 text-[#0B1120] text-[15px] font-extrabold tracking-tight touch-manipulation transition disabled:opacity-60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FACC15]/70"
           >
             {saving ? '저장 중...' : selected.length > 0 ? `저장 (${selected.length}팀)` : '저장'}
           </button>
@@ -566,7 +566,7 @@ export default function MyTeamsModal({
                 onClose();
                 onOpenOfficerLineup(officer.approved!);
               }}
-              className="mx-auto block min-h-[40px] w-full rounded-xl border border-gold/40 bg-gold/10 px-3 text-center text-[13px] leading-snug font-black text-gold transition-colors hover:bg-gold/20"
+              className="mx-auto block min-h-[36px] sm:min-h-[40px] w-full rounded-xl border border-gold/40 bg-gold/10 px-3 text-center text-[13px] leading-snug font-black text-gold transition-colors hover:bg-gold/20"
             >
               ⚾ {officer.approved.teamName} 오더지 쓰기 · 팀원 관리 →
             </button>
@@ -578,7 +578,7 @@ export default function MyTeamsModal({
                 onClose();
                 onOpenOfficerApply();
               }}
-              className="mx-auto block min-h-[36px] w-full px-2 text-center text-[12px] leading-snug font-bold text-ink-3 transition-colors hover:text-ink-2"
+              className="mx-auto block min-h-[32px] sm:min-h-[36px] w-full px-2 text-center text-[12px] leading-snug font-bold text-ink-3 transition-colors hover:text-ink-2"
             >
               {OFFICER_MODAL_LINK}
             </button>

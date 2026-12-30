@@ -393,8 +393,9 @@ describe('경기일정 안내 문구 다이어트 — 비시즌 1줄 대기 · �
     text.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:])\/\/.*$/gm, '$1');
   const source = Object.values(modules).map(stripComments).join('\n');
 
-  it('빈 상태는 2027 시즌 경기일정 대기 중 1줄만 (긴 설명 캡션 없음)', () => {
-    expect(source).toContain('2027 시즌 경기일정 대기 중');
+  it('빈 상태는 "{시즌} 시즌 경기일정 대기 중" 1줄만 (하드코딩 2027 없이 · 긴 설명 캡션 없음)', () => {
+    expect(source).toContain('{season} 시즌 경기일정 대기 중');
+    expect(source).not.toContain('2027 시즌 경기일정 대기 중');
     expect(source).not.toContain('2027 시즌 경기일정 공지 대기 중');
     expect(source).not.toContain('공식 경기일정이 공지되면');
     expect(source).not.toContain('자동으로 표시됩니다');

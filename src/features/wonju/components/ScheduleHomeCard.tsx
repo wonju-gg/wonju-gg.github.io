@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { ChevronRight } from 'lucide-react';
 import {
+  SCHEDULE_SEASON,
   compareGames,
   formatScheduleDateKo,
   stadiumLabel,
@@ -29,7 +30,9 @@ export function buildScheduleHomeSummary(
   myTeams: MyTeam[],
   today: string = todayKstIso()
 ): string {
-  if (!data || data.games.length === 0) return '2027 시즌 경기일정 공지 대기 중';
+  if (!data || data.games.length === 0) {
+    return `${data?.season ?? SCHEDULE_SEASON} 시즌 경기일정 공지 대기 중`;
+  }
   const games = data.games;
 
   const mine = pickNextGameForMyTeams(games, myTeams.slice(0, MY_TEAMS_MAX), today);
@@ -64,13 +67,15 @@ export default function ScheduleHomeCard({ onOpenSchedule }: { onOpenSchedule: (
   }, []);
 
   const summary = useMemo(() => buildScheduleHomeSummary(data, myTeams, todayKstIso()), [data, myTeams]);
+  // 시즌 연도는 로드된 일정 JSON 의 season 우선 · 로딩 전에는 SCHEDULE_SEASON 폴백
+  const season = data?.season ?? SCHEDULE_SEASON;
 
   return (
     <button
       type="button"
       onClick={onOpenSchedule}
       data-testid="schedule-home-card"
-      aria-label="2027 시즌 경기일정 화면 열기"
+      aria-label={`${season} 시즌 경기일정 화면 열기`}
       className="w-full bg-card border border-line/70 hover:border-gold/45 hover:bg-white/[0.03] rounded-2xl px-3 py-2.5 sm:px-4 sm:py-3 flex items-center gap-2.5 sm:gap-3 text-left transition-colors"
     >
       <span className="shrink-0 inline-flex items-center gap-1.5 h-9 px-2.5 rounded-xl bg-gold/12 border border-gold/30 text-gold-soft text-xs font-extrabold whitespace-nowrap">
@@ -81,7 +86,7 @@ export default function ScheduleHomeCard({ onOpenSchedule }: { onOpenSchedule: (
       </span>
       <span className="flex-1 min-w-0">
         <span className="flex items-center gap-1.5 min-w-0">
-          <span className="text-sm font-extrabold text-white tracking-tight whitespace-nowrap">2027 시즌 경기일정</span>
+          <span className="text-sm font-extrabold text-white tracking-tight whitespace-nowrap">{season} 시즌 경기일정</span>
           <span className="hidden sm:inline-flex items-center px-1.5 py-0.5 rounded bg-white/[0.06] border border-line text-[10px] font-bold text-ink-2 whitespace-nowrap">
             태장 2~4구장
           </span>

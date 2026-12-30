@@ -7,8 +7,10 @@ import {
   parseJoinCode
 } from '../adminLineup';
 import {
+  MY_TEAM_MEMBER_CACHE_KEY,
   TEAM_LINEUP_MESSAGES,
   applyAttendanceTap,
+  clearMyTeamMemberCache,
   createEmptyTeamLineupSlots,
   describeMemberRoleLabel,
   fetchInviteDetails,
@@ -16,9 +18,14 @@ import {
   findMemberLineupRole,
   formatTeamLineupShareText,
   joinTeamByInvite,
+  loadCachedMyTeamMemberState,
+  loadMyTeamMemberCache,
   parseLineupParam,
+  saveMyTeamMemberCache,
   sendTeamLineupPush,
-  syncMemberPushWithMyTeams
+  syncMemberPushWithMyTeams,
+  type TeamLineupRecord,
+  type TeamMemberRecord
 } from '../teamLineup';
 import {
   resignOfficerRole,
@@ -556,6 +563,165 @@ describe('팀원 오더 알림 동기화 · 즉시발송 1탭 · 정확한 발�
     expect(myTeamsModal).toContain('syncMemberPushWithMyTeams');
     expect(joinModal).toContain("getOfficerPushState().kind === 'granted'");
     expect(home).toContain('my-team-member-connect-push-');
+  });
+});
+
+describe('메인 즉시 표시 — 계정 분리형 SWR 캐시(wgg_my_team_member_cache_v1)', () => {
+  class MemStore {
+    data = new Map<string, string>();
+    getItem(key: string): string | null {
+      return this.data.has(key) ? (this.data.get(key) as string) : null;
+    }
+    setItem(key: string, value: string): void {
+      this.data.set(key, String(value));
+    }
+    removeItem(key: string): void {
+      this.data.delete(key);
+    }
+  }
+
+  const makeMember = (over: Partial<TeamMemberRecord> = {}): TeamMemberRecord => ({
+    id: 'm1',
+    teamId: 'club-wolves',
+    teamName: 'WOLVES',
+    userId: MOCK_SESSION.userId,
+    playerId: 'p1',
+    playerName: '원영식',
+    backNumber: '17',
+    hasPush: true,
+    joinedAt: '2026-12-30T00:00:00Z',
+    ...over
+  });
+
+  const makeLineup = (): TeamLineupRecord => ({
+    id: '11111111-1111-4111-8111-111111111111',
+    teamId: 'club-wolves',
+    teamName: 'WOLVES',
+    gameId: null,
+    gameDate: '2027-03-14',
+    gameTime: '11:00',
+    field: '태장 2구장',
+    side: '1루(홈)',
+    opponent: '노블레스',
+    pitcherId: 'p9',
+    pitcherName: '이규황',
+    slots: [
+      { playerId: 'p1', name: '원영식', backNumber: '17', position: 'SS' },
+      ...createEmptyTeamLineupSlots().slice(1)
+    ],
+    revised: false,
+    status: 'sent',
+    sentAt: '2026-12-30T01:00:00Z',
+    updatedAt: '2026-12-30T01:00:00Z'
+  });
+
+  it('같은 userId 캐시 적중 시 첫 렌더(동기)에서 즉시 memberships·latestLineups 반환', () => {
+    expect(MY_TEAM_MEMBER_CACHE_KEY).toBe('wgg_my_team_member_cache_v1');
+    const store = new MemStore();
+    expect(saveMyTeamMemberCache(MOCK_SESSION.userId, [makeMember()], [makeLineup()], store, 1234)).toBe(true);
+
+    const state = loadCachedMyTeamMemberState(MOCK_SESSION, store);
+    expect(state.memberships).toHaveLength(1);
+    expect(state.memberships[0].playerName).toBe('원영식');
+    expect(state.memberships[0].hasPush).toBe(true);
+    expect(state.memberships[0].userId).toBe(MOCK_SESSION.userId);
+    expect(state.latestLineups).toHaveLength(1);
+    expect(state.latestLineups[0].slots[0].position).toBe('SS');
+    const cache = loadMyTeamMemberCache(MOCK_SESSION.userId, store);
+    expect(cache?.updatedAt).toBe(1234);
+  });
+
+  it('다른 userId 캐시 불일치 시 무시 + 캐시 즉시 삭제(타 계정 유출 0)', () => {
+    const store = new MemStore();
+    saveMyTeamMemberCache('user-A', [makeMember({ userId: 'user-A' })], [makeLineup()], store);
+    expect(store.getItem(MY_TEAM_MEMBER_CACHE_KEY)).toBeTruthy();
+
+    const other = loadCachedMyTeamMemberState({ ...MOCK_SESSION, userId: 'user-B' }, store);
+    expect(other.memberships).toEqual([]);
+    expect(other.latestLineups).toEqual([]);
+    expect(store.getItem(MY_TEAM_MEMBER_CACHE_KEY)).toBeNull();
+  });
+
+  it('로그아웃(세션 없음) 시 캐시 즉시 삭제 · 빈 상태 반환', () => {
+    const store = new MemStore();
+    saveMyTeamMemberCache(MOCK_SESSION.userId, [makeMember()], [makeLineup()], store);
+    const state = loadCachedMyTeamMemberState(null, store);
+    expect(state).toEqual({ memberships: [], latestLineups: [] });
+    expect(store.getItem(MY_TEAM_MEMBER_CACHE_KEY)).toBeNull();
+  });
+
+  it('민감 필드(push_subscription 등)는 캐시에 저장하지 않는다 — 화이트리스트만 저장', () => {
+    const store = new MemStore();
+    const dirtyMember = {
+      ...makeMember(),
+      userId: MOCK_SESSION.userId,
+      push_subscription: {
+        endpoint: 'https://fcm.googleapis.com/fcm/send/secret-token',
+        keys: { p256dh: 'secret-p256dh', auth: 'secret-auth' }
+      }
+    } as unknown as TeamMemberRecord;
+    const dirtyLineup = {
+      ...makeLineup(),
+      push_subscription: { endpoint: 'https://fcm.googleapis.com/fcm/send/lineup-secret' },
+      updatedBy: 'secret-updater-id'
+    } as unknown as TeamLineupRecord;
+    expect(saveMyTeamMemberCache(MOCK_SESSION.userId, [dirtyMember], [dirtyLineup], store)).toBe(true);
+
+    const raw = store.getItem(MY_TEAM_MEMBER_CACHE_KEY) as string;
+    expect(raw).not.toContain('push_subscription');
+    expect(raw).not.toContain('secret-token');
+    expect(raw).not.toContain('secret-p256dh');
+    expect(raw).not.toContain('secret-auth');
+    expect(raw).not.toContain('lineup-secret');
+    expect(raw).not.toContain('secret-updater-id');
+    const parsed = JSON.parse(raw) as { memberships: Array<Record<string, unknown>> };
+    expect(Object.keys(parsed.memberships[0]).sort()).toEqual(
+      ['backNumber', 'hasPush', 'id', 'joinedAt', 'playerId', 'playerName', 'teamId', 'teamName', 'userId'].sort()
+    );
+  });
+
+  it('저장소 차단·깨진 캐시에서도 예외 없이 빈 상태(무오류)', () => {
+    const blocked = {
+      getItem(): string | null {
+        throw new Error('blocked');
+      },
+      setItem(): void {
+        throw new Error('blocked');
+      },
+      removeItem(): void {
+        throw new Error('blocked');
+      }
+    };
+    expect(() => saveMyTeamMemberCache('u', [makeMember()], [makeLineup()], blocked)).not.toThrow();
+    expect(saveMyTeamMemberCache('u', [makeMember()], [makeLineup()], blocked)).toBe(false);
+    expect(loadMyTeamMemberCache('u', blocked)).toBeNull();
+    expect(() => clearMyTeamMemberCache(blocked)).not.toThrow();
+
+    const store = new MemStore();
+    store.setItem(MY_TEAM_MEMBER_CACHE_KEY, '{broken');
+    expect(loadMyTeamMemberCache('u', store)).toBeNull();
+    expect(store.getItem(MY_TEAM_MEMBER_CACHE_KEY)).toBeNull();
+    store.setItem(MY_TEAM_MEMBER_CACHE_KEY, JSON.stringify({ userId: 'u', memberships: 'bad' }));
+    expect(loadMyTeamMemberCache('u', store)).toEqual({
+      userId: 'u',
+      memberships: [],
+      latestLineups: [],
+      updatedAt: 0
+    });
+  });
+
+  it('소스 가드 — 두 훅 모두 첫 렌더 캐시 초기화 + 백그라운드 sync 에서 캐시 저장', () => {
+    const tl = readFileSync('src/features/wonju/teamLineup.ts', 'utf8');
+    expect(tl).toContain('useState<MyTeamMemberState>(() =>');
+    expect(tl).toContain('loadCachedMyTeamMemberState(loadKakaoSession())');
+    expect(tl).toContain('saveMyTeamMemberCache(fresh.userId, memberships, latestLineups)');
+    expect(tl).toContain('clearMyTeamMemberCache();');
+
+    const oa = readFileSync('src/features/wonju/officerAuth.ts', 'utf8');
+    expect(oa).toContain('useState<OfficerApplication[]>(() =>');
+    expect(oa).toContain('loadCachedOfficerApplications(loadKakaoSession())');
+    expect(oa).toContain('saveOfficerStateCache(fresh.userId, list)');
+    expect(oa).toContain('clearOfficerStateCache();');
   });
 });
 

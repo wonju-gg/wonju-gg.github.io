@@ -6,7 +6,7 @@
 //   · 비로그인 방문자에게는 네트워크 요청 0.
 // ============================================================================
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   LINEUP_POSITIONS,
   LINEUP_POSITION_LABELS,
@@ -990,6 +990,167 @@ export async function syncMemberPushWithMyTeams(
   }
 }
 
+// ── SWR 캐시 (계정 분리형 · 화면 표시용 최소 필드만) ──────────────────────────
+//
+//   · 메인 진입 시 `내 포지션`·`내 오더지`가 0ms 첫 페인트에 바로 보이도록
+//     마지막 성공 응답을 localStorage 에 계정(userId) 별로 보관한다.
+//   · 보안: push_subscription 같은 민감 필드는 절대 저장하지 않는다(화이트리스트만 저장).
+//   · userId 가 다른 캐시나 세션이 없으면 보여 주지 않고 즉시 삭제한다.
+
+export const MY_TEAM_MEMBER_CACHE_KEY = 'wgg_my_team_member_cache_v1';
+
+export type MyTeamMemberCacheStorage =
+  | {
+      getItem(key: string): string | null;
+      setItem(key: string, value: string): void;
+      removeItem?(key: string): void;
+    }
+  | null
+  | undefined;
+
+export type MyTeamMemberCache = {
+  userId: string;
+  memberships: TeamMemberRecord[];
+  latestLineups: TeamLineupRecord[];
+  updatedAt: number;
+};
+
+function defaultCacheStorage(): MyTeamMemberCacheStorage {
+  if (typeof window === 'undefined') return null;
+  try {
+    return window.localStorage;
+  } catch {
+    return null;
+  }
+}
+
+/** 팀원 레코드 → 캐시 저장용 최소 필드(id·teamId·teamName·playerId·playerName·backNumber·hasPush·joinedAt) */
+export function sanitizeMemberForCache(raw: unknown, userId: string): TeamMemberRecord | null {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+  const r = raw as Record<string, unknown>;
+  const id = String(r.id ?? '').trim();
+  const teamId = String(r.teamId ?? '').trim();
+  const playerName = String(r.playerName ?? '').trim();
+  if (!id || !teamId || !playerName) return null;
+  const pid = String(r.playerId ?? '').trim();
+  const back = String(r.backNumber ?? '').trim();
+  return {
+    id,
+    teamId,
+    teamName: String(r.teamName ?? '').trim(),
+    // 캐시에는 userId 를 저장하지 않는다 — 불러올 때 현재 세션 userId 로 채운다.
+    userId: String(userId ?? '').trim(),
+    playerId: pid || null,
+    playerName: playerName.slice(0, 30),
+    backNumber: /^\d{1,3}$/.test(back) ? back : null,
+    hasPush: r.hasPush === true,
+    joinedAt: String(r.joinedAt ?? '').trim()
+  };
+}
+
+/** 오더지 레코드 → 캐시 저장용 표시 필드만 (슬롯은 playerId·name·backNumber·position 만) */
+export function sanitizeLineupForCache(raw: unknown): TeamLineupRecord | null {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+  const r = raw as Record<string, unknown>;
+  const id = String(r.id ?? '').trim();
+  const teamId = String(r.teamId ?? '').trim();
+  if (!id || !teamId) return null;
+  const rawSide = String(r.side ?? '').trim();
+  return {
+    id,
+    teamId,
+    teamName: String(r.teamName ?? '').trim(),
+    gameId: String(r.gameId ?? '').trim() || null,
+    gameDate: String(r.gameDate ?? '').trim(),
+    gameTime: String(r.gameTime ?? '').trim() || '10:00',
+    field: String(r.field ?? '').trim() || '태장 2구장',
+    side: rawSide === '1루(홈)' || rawSide === '3루(원정)' ? rawSide : '',
+    opponent: String(r.opponent ?? '').trim(),
+    pitcherId: String(r.pitcherId ?? '').trim() || null,
+    pitcherName: String(r.pitcherName ?? '').trim(),
+    slots: normalizeTeamLineupSlots(r.slots),
+    revised: r.revised === true,
+    status: r.status === 'sent' ? 'sent' : 'draft',
+    sentAt: String(r.sentAt ?? '').trim() || null,
+    updatedAt: String(r.updatedAt ?? '').trim()
+  };
+}
+
+export function saveMyTeamMemberCache(
+  userId: string,
+  memberships: readonly TeamMemberRecord[] | null | undefined,
+  latestLineups: readonly TeamLineupRecord[] | null | undefined,
+  storage: MyTeamMemberCacheStorage = defaultCacheStorage(),
+  now: number = Date.now()
+): boolean {
+  const uid = String(userId ?? '').trim();
+  if (!uid) return false;
+  try {
+    if (!storage) return false;
+    const payload: MyTeamMemberCache = {
+      userId: uid,
+      memberships: (Array.isArray(memberships) ? memberships : [])
+        .map((m) => sanitizeMemberForCache(m, uid))
+        .filter((x): x is TeamMemberRecord => Boolean(x)),
+      latestLineups: (Array.isArray(latestLineups) ? latestLineups : [])
+        .map(sanitizeLineupForCache)
+        .filter((x): x is TeamLineupRecord => Boolean(x)),
+      updatedAt: now
+    };
+    storage.setItem(MY_TEAM_MEMBER_CACHE_KEY, JSON.stringify(payload));
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export function clearMyTeamMemberCache(storage: MyTeamMemberCacheStorage = defaultCacheStorage()): void {
+  try {
+    storage?.removeItem?.(MY_TEAM_MEMBER_CACHE_KEY);
+  } catch {
+    // 저장소가 막힌 환경(시크릿 모드 등)은 무시
+  }
+}
+
+/** 같은 userId 캐시만 반환. 없거나 다른 계정·깨진 캐시면 즉시 삭제 후 null. */
+export function loadMyTeamMemberCache(
+  userId: string | null | undefined,
+  storage: MyTeamMemberCacheStorage = defaultCacheStorage()
+): MyTeamMemberCache | null {
+  const uid = String(userId ?? '').trim();
+  try {
+    if (!storage) return null;
+    const raw = storage.getItem(MY_TEAM_MEMBER_CACHE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as Record<string, unknown> | null;
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+      clearMyTeamMemberCache(storage);
+      return null;
+    }
+    const cachedUserId = String(parsed.userId ?? '').trim();
+    if (!uid || !cachedUserId || cachedUserId !== uid) {
+      clearMyTeamMemberCache(storage);
+      return null;
+    }
+    const memberships = (Array.isArray(parsed.memberships) ? parsed.memberships : [])
+      .map((m) => sanitizeMemberForCache(m, uid))
+      .filter((x): x is TeamMemberRecord => Boolean(x));
+    const latestLineups = (Array.isArray(parsed.latestLineups) ? parsed.latestLineups : [])
+      .map(sanitizeLineupForCache)
+      .filter((x): x is TeamLineupRecord => Boolean(x));
+    const updatedAt = Number(parsed.updatedAt);
+    return {
+      userId: uid,
+      memberships,
+      latestLineups,
+      updatedAt: Number.isFinite(updatedAt) ? updatedAt : 0
+    };
+  } catch {
+    clearMyTeamMemberCache(storage);
+    return null;
+  }
+}
+
 // ── React Hook: 로그인한 팀원의 등록 정보 + 최근 오더지 ──────────────────────
 
 export type MyTeamMemberState = {
@@ -997,33 +1158,60 @@ export type MyTeamMemberState = {
   latestLineups: TeamLineupRecord[];
 };
 
+/** 첫 렌더용 동기 초기 상태 — 같은 계정의 캐시가 있으면 즉시(0ms) 반환한다. */
+export function loadCachedMyTeamMemberState(
+  session: KakaoSession | null,
+  storage: MyTeamMemberCacheStorage = defaultCacheStorage()
+): MyTeamMemberState {
+  if (!session) {
+    clearMyTeamMemberCache(storage);
+    return { memberships: [], latestLineups: [] };
+  }
+  const cache = loadMyTeamMemberCache(session.userId, storage);
+  if (!cache) return { memberships: [], latestLineups: [] };
+  return { memberships: cache.memberships, latestLineups: cache.latestLineups };
+}
+
 // 앱 실행 중 hasPush=false인 팀원 레코드에 기존 활성 구독을 1회만 자동 연결(무한 루프 방지)
 const autoHealedMemberTeams = new Set<string>();
 
 export function useMyTeamMemberships(): MyTeamMemberState {
-  const [state, setState] = useState<MyTeamMemberState>({
-    memberships: [],
-    latestLineups: []
-  });
+  // SWR: 마지막 성공 응답 캐시로 첫 렌더부터 즉시 표시 → 백그라운드에서 최신 DB 로 조용히 갱신
+  const [state, setState] = useState<MyTeamMemberState>(() =>
+    loadCachedMyTeamMemberState(loadKakaoSession())
+  );
+  const activeUserIdRef = useRef<string | null>(loadKakaoSession()?.userId ?? null);
 
   useEffect(() => {
     let alive = true;
+    let syncSeq = 0;
     const sync = async () => {
+      const seq = ++syncSeq;
       const cached = loadKakaoSession();
       if (!cached) {
+        activeUserIdRef.current = null;
+        clearMyTeamMemberCache();
         if (alive) setState({ memberships: [], latestLineups: [] });
         return;
       }
+      if (activeUserIdRef.current && activeUserIdRef.current !== cached.userId) {
+        // 계정 전환 — 이전 계정 표시·캐시를 즉시 지운다(타 계정 유출 0).
+        clearMyTeamMemberCache();
+        if (alive) setState({ memberships: [], latestLineups: [] });
+      }
+      activeUserIdRef.current = cached.userId;
       const fresh = await ensureFreshKakaoSession(cached);
-      if (!alive || !fresh) {
+      if (!fresh) {
+        clearMyTeamMemberCache();
         if (alive) setState({ memberships: [], latestLineups: [] });
         return;
       }
+      if (!alive || seq !== syncSeq) return;
       const [memberships, latestLineups] = await Promise.all([
         fetchMyTeamMemberships(fresh),
         fetchMyRecentSentLineups(fresh)
       ]);
-      if (!alive) return;
+      if (!alive || seq !== syncSeq) return;
 
       // 이 기기에 이미 허용·활성화된 Web Push 구독이 있는데 team_members.push_subscription이
       // 비어 있다면(★ 내 팀 알림만 먼저 켰거나 granted 상태로 가입한 경우) 조용히 자동 연결한다.
@@ -1032,26 +1220,28 @@ export function useMyTeamMemberships(): MyTeamMemberState {
       );
       if (missingPush.length > 0) {
         const currentSub = await readCurrentPushSubscription().catch(() => null);
-        if (alive && currentSub) {
+        if (alive && seq === syncSeq && currentSub) {
           const healed = new Set<string>();
           for (const m of missingPush) {
             autoHealedMemberTeams.add(`${fresh.userId}:${m.teamId}`);
             const ok = await updateMyMemberPush(fresh, m.teamId, currentSub).catch(() => false);
             if (ok) healed.add(m.teamId);
           }
-          if (alive && healed.size > 0) {
-            setState({
-              memberships: memberships.map((m) =>
-                healed.has(m.teamId) ? { ...m, hasPush: true } : m
-              ),
-              latestLineups
-            });
+          if (alive && seq === syncSeq && healed.size > 0) {
+            const healedMemberships = memberships.map((m) =>
+              healed.has(m.teamId) ? { ...m, hasPush: true } : m
+            );
+            setState({ memberships: healedMemberships, latestLineups });
+            saveMyTeamMemberCache(fresh.userId, healedMemberships, latestLineups);
             return;
           }
         }
       }
 
-      if (alive) setState({ memberships, latestLineups });
+      if (alive && seq === syncSeq) {
+        setState({ memberships, latestLineups });
+        saveMyTeamMemberCache(fresh.userId, memberships, latestLineups);
+      }
     };
 
     void sync();

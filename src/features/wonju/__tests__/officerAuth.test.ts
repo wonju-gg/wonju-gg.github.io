@@ -51,6 +51,7 @@ import {
   OFFICER_ROLES,
   OFFICER_ROLE_LABELS,
   OFFICER_SESSION_EVENT,
+  OFFICER_STATE_CACHE_KEY,
   OFFICER_STATUS_LABELS,
   OFFICER_SUBMIT_ERROR_MESSAGE,
   OFFICER_APPLICATION_STATUSES,
@@ -59,6 +60,7 @@ import {
   buildKakaoLoginUrl,
   canOfferOfficerPush,
   clearKakaoSession,
+  clearOfficerStateCache,
   consumeKakaoCallback,
   decideApplicationAdmin,
   deleteOfficerApplication,
@@ -73,7 +75,9 @@ import {
   isOfficerAdminDecision,
   isOfficerApplicationStatus,
   isOfficerRole,
+  loadCachedOfficerApplications,
   loadKakaoSession,
+  loadOfficerStateCache,
   normalizeOfficerApplication,
   normalizePushSubscription,
   officerBadgeText,
@@ -86,6 +90,7 @@ import {
   resolveOfficerInitialTeam,
   resolveOfficerTeamId,
   saveKakaoSession,
+  saveOfficerStateCache,
   sortApplicationsForAdmin,
   submitOfficerApplication,
   type KakaoSession,
@@ -2228,5 +2233,113 @@ describe('OfficerApplyModal — `★ 내 팀` ↔ 권한 신청 양방향 자동
     );
     // 실패 분기에는 자동 저장 없음
     expect(okBody).not.toContain('submitMessage.kind = \'error\'');
+  });
+});
+
+// ── SWR 캐시 — 홈 즉시 표시(계정 분리형 · wgg_officer_state_cache_v1) ───────
+
+describe('운영진 상태 SWR 캐시(wgg_officer_state_cache_v1)', () => {
+  const makeApp = (over: Partial<OfficerApplication> = {}): OfficerApplication => ({
+    id: 'app-1',
+    userId: '11111111-2222-3333-4444-555555555555',
+    teamId: 'club-wolves',
+    teamName: 'WOLVES',
+    role: 'manager',
+    applicantName: '원영식',
+    kakaoNickname: '야구팬',
+    kakaoEmail: 'fan@example.com',
+    officialMatch: true,
+    status: 'approved',
+    createdAt: '2026-12-30T00:00:00Z',
+    decidedAt: '2026-12-30T01:00:00Z',
+    ...over
+  });
+
+  it('같은 userId 캐시 적중 시 첫 렌더(동기)에서 즉시 승인·대기 신청 반환', () => {
+    expect(OFFICER_STATE_CACHE_KEY).toBe('wgg_officer_state_cache_v1');
+    const store = new MemoryStorage();
+    const session = makeSession();
+    const approved = makeApp();
+    const pending = makeApp({ id: 'app-2', role: 'secretary', status: 'pending', decidedAt: '' });
+    const rejected = makeApp({ id: 'app-3', role: 'president', status: 'rejected' });
+    expect(saveOfficerStateCache(session.userId, [approved, pending, rejected], store, 4321)).toBe(true);
+
+    const cache = loadOfficerStateCache(session.userId, store);
+    expect(cache?.updatedAt).toBe(4321);
+    expect(cache?.approved?.id).toBe('app-1');
+    expect(cache?.pending.map((a) => a.id)).toEqual(['app-2']);
+
+    const apps = loadCachedOfficerApplications(session, store);
+    expect(apps.map((a) => a.id).sort()).toEqual(['app-1', 'app-2']);
+    expect(findApprovedOfficer(apps)?.teamName).toBe('WOLVES');
+  });
+
+  it('다른 userId 캐시 불일치 시 무시 + 캐시 즉시 삭제(타 계정 유출 0)', () => {
+    const store = new MemoryStorage();
+    saveOfficerStateCache('user-A', [makeApp({ userId: 'user-A' })], store);
+    expect(store.getItem(OFFICER_STATE_CACHE_KEY)).toBeTruthy();
+
+    const apps = loadCachedOfficerApplications(makeSession({ userId: 'user-B' }), store);
+    expect(apps).toEqual([]);
+    expect(store.getItem(OFFICER_STATE_CACHE_KEY)).toBeNull();
+    expect(loadOfficerStateCache('user-B', store)).toBeNull();
+  });
+
+  it('로그아웃(세션 없음) 시 캐시 즉시 삭제 · 빈 목록 반환', () => {
+    const store = new MemoryStorage();
+    saveOfficerStateCache(makeSession().userId, [makeApp()], store);
+    expect(loadCachedOfficerApplications(null, store)).toEqual([]);
+    expect(store.getItem(OFFICER_STATE_CACHE_KEY)).toBeNull();
+  });
+
+  it('민감 필드(push_subscription)는 캐시에 저장하지 않는다 — 화이트리스트만 저장', () => {
+    const store = new MemoryStorage();
+    const dirty = {
+      ...makeApp(),
+      push_subscription: {
+        endpoint: 'https://fcm.googleapis.com/fcm/send/officer-secret',
+        keys: { p256dh: 'secret-p256dh', auth: 'secret-auth' }
+      },
+      pushSubscription: { endpoint: 'https://fcm.googleapis.com/fcm/send/camel-secret' }
+    } as unknown as OfficerApplication;
+    expect(saveOfficerStateCache(makeSession().userId, [dirty], store)).toBe(true);
+
+    const raw = store.getItem(OFFICER_STATE_CACHE_KEY) as string;
+    expect(raw).not.toContain('push_subscription');
+    expect(raw).not.toContain('pushSubscription');
+    expect(raw).not.toContain('officer-secret');
+    expect(raw).not.toContain('camel-secret');
+    expect(raw).not.toContain('secret-p256dh');
+    const parsed = JSON.parse(raw) as { approved: Record<string, unknown> };
+    expect(Object.keys(parsed.approved).sort()).toEqual(
+      [
+        'applicantName',
+        'createdAt',
+        'decidedAt',
+        'id',
+        'kakaoEmail',
+        'kakaoNickname',
+        'officialMatch',
+        'role',
+        'status',
+        'teamId',
+        'teamName',
+        'userId'
+      ].sort()
+    );
+  });
+
+  it('저장소 차단·깨진 캐시에서도 예외 없이 빈 상태(무오류)', () => {
+    const blocked = new ThrowingStorage();
+    expect(() => saveOfficerStateCache('u', [makeApp()], blocked)).not.toThrow();
+    expect(saveOfficerStateCache('u', [makeApp()], blocked)).toBe(false);
+    expect(loadOfficerStateCache('u', blocked)).toBeNull();
+    expect(() => clearOfficerStateCache(blocked)).not.toThrow();
+    expect(loadCachedOfficerApplications(null, blocked)).toEqual([]);
+
+    const store = new MemoryStorage();
+    store.setItem(OFFICER_STATE_CACHE_KEY, '{broken');
+    expect(loadOfficerStateCache('u', store)).toBeNull();
+    expect(store.getItem(OFFICER_STATE_CACHE_KEY)).toBeNull();
   });
 });

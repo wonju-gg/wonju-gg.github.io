@@ -13,7 +13,7 @@
 //   · 커스텀 이벤트(wgg:officer-changed)로 홈 배지·모달 상태를 즉시 동기화한다.
 // ============================================================================
 
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { normalizePathname } from './urlParams';
 import { normalizeTeamKey, type EmblemManifest } from './schedule';
 import { normalizeMyTeams, pickMyTeamInList, sameTeam, type MyTeam } from './myTeams';
@@ -1456,6 +1456,130 @@ export function parseApplyParam(search: string | null | undefined): 'officer' | 
 }
 
 // ── 내 임원 상태 훅 (홈 배지 · 모달 동기화) ──────────────────────────────────
+//
+//   · SWR 캐시: 마지막 성공 응답을 계정(userId) 별로 localStorage 에 보관해
+//     메인 진입 시 운영진 버튼·배지가 0ms 첫 페인트에 바로 보이게 한다.
+//   · 보안: push_subscription 등 민감 필드는 저장하지 않고(화이트리스트만),
+//     로그아웃(세션 없음)·만료(갱신 실패)·userId 불일치 시 캐시를 즉시 삭제한다.
+
+export const OFFICER_STATE_CACHE_KEY = 'wgg_officer_state_cache_v1';
+
+export type OfficerStateCache = {
+  userId: string;
+  approved: OfficerApplication | null;
+  pending: OfficerApplication[];
+  updatedAt: number;
+};
+
+/** OfficerApplication → 캐시 저장용 화이트리스트(push_subscription 등 미포함) */
+export function sanitizeOfficerApplicationForCache(raw: unknown): OfficerApplication | null {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+  const r = raw as Record<string, unknown>;
+  const id = String(r.id ?? '').trim();
+  if (!id || !isOfficerRole(r.role)) return null;
+  const status: OfficerApplicationStatus = isOfficerApplicationStatus(r.status) ? r.status : 'pending';
+  return {
+    id,
+    userId: String(r.userId ?? '').trim(),
+    teamId: String(r.teamId ?? '').trim(),
+    teamName: String(r.teamName ?? '').trim(),
+    role: r.role,
+    applicantName: String(r.applicantName ?? '').trim(),
+    kakaoNickname: String(r.kakaoNickname ?? '').trim(),
+    kakaoEmail: String(r.kakaoEmail ?? '').trim(),
+    officialMatch: r.officialMatch === true,
+    status,
+    createdAt: String(r.createdAt ?? '').trim(),
+    decidedAt: String(r.decidedAt ?? '').trim()
+  };
+}
+
+export function saveOfficerStateCache(
+  userId: string,
+  applications: readonly OfficerApplication[] | null | undefined,
+  storage: OfficerStorage = defaultStorage(),
+  now: number = Date.now()
+): boolean {
+  const uid = String(userId ?? '').trim();
+  if (!uid) return false;
+  try {
+    if (!storage) return false;
+    const list: OfficerApplication[] = Array.isArray(applications) ? [...applications] : [];
+    const approved = findApprovedOfficer(list);
+    const payload: OfficerStateCache = {
+      userId: uid,
+      approved: approved ? sanitizeOfficerApplicationForCache(approved) : null,
+      pending: list
+        .filter((a) => a && a.status === 'pending')
+        .map(sanitizeOfficerApplicationForCache)
+        .filter((x): x is OfficerApplication => Boolean(x)),
+      updatedAt: now
+    };
+    storage.setItem(OFFICER_STATE_CACHE_KEY, JSON.stringify(payload));
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export function clearOfficerStateCache(storage: OfficerStorage = defaultStorage()): void {
+  try {
+    storage?.removeItem?.(OFFICER_STATE_CACHE_KEY);
+  } catch {
+    // 저장소가 막힌 환경은 무시
+  }
+}
+
+/** 같은 userId 캐시만 반환. 없거나 다른 계정·깨진 캐시면 즉시 삭제 후 null. */
+export function loadOfficerStateCache(
+  userId: string | null | undefined,
+  storage: OfficerStorage = defaultStorage()
+): OfficerStateCache | null {
+  const uid = String(userId ?? '').trim();
+  try {
+    if (!storage) return null;
+    const raw = storage.getItem(OFFICER_STATE_CACHE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as Record<string, unknown> | null;
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+      clearOfficerStateCache(storage);
+      return null;
+    }
+    const cachedUserId = String(parsed.userId ?? '').trim();
+    if (!uid || !cachedUserId || cachedUserId !== uid) {
+      clearOfficerStateCache(storage);
+      return null;
+    }
+    const updatedAt = Number(parsed.updatedAt);
+    return {
+      userId: uid,
+      approved: parsed.approved ? sanitizeOfficerApplicationForCache(parsed.approved) : null,
+      pending: (Array.isArray(parsed.pending) ? parsed.pending : [])
+        .map(sanitizeOfficerApplicationForCache)
+        .filter((x): x is OfficerApplication => Boolean(x)),
+      updatedAt: Number.isFinite(updatedAt) ? updatedAt : 0
+    };
+  } catch {
+    clearOfficerStateCache(storage);
+    return null;
+  }
+}
+
+/** 첫 렌더용 동기 초기 상태 — 세션이 없으면 캐시 삭제, 있으면 같은 계정 캐시만 반환. */
+export function loadCachedOfficerApplications(
+  session: KakaoSession | null,
+  storage: OfficerStorage = defaultStorage()
+): OfficerApplication[] {
+  if (!session) {
+    clearOfficerStateCache(storage);
+    return [];
+  }
+  const cache = loadOfficerStateCache(session.userId, storage);
+  if (!cache) return [];
+  const list: OfficerApplication[] = [...cache.pending];
+  if (cache.approved) list.push(cache.approved);
+  return list;
+}
 
 export type OfficerState = {
   session: KakaoSession | null;
@@ -1471,39 +1595,58 @@ export type OfficerState = {
  */
 export function useOfficerState(): OfficerState {
   const [session, setSession] = useState<KakaoSession | null>(() => loadKakaoSession());
-  const [applications, setApplications] = useState<OfficerApplication[]>([]);
+  // SWR: 같은 계정 캐시가 있으면 첫 렌더부터 승인 배지·운영진 버튼을 즉시(0ms) 표시
+  const [applications, setApplications] = useState<OfficerApplication[]>(() =>
+    loadCachedOfficerApplications(loadKakaoSession())
+  );
   const [loading, setLoading] = useState(false);
+  const activeUserIdRef = useRef<string | null>(session?.userId ?? null);
 
   useEffect(() => {
     let alive = true;
+    let syncSeq = 0;
     const sync = async () => {
+      const seq = ++syncSeq;
       const stored = loadKakaoSession();
       if (!alive) return;
       setSession(stored);
       if (!stored) {
+        activeUserIdRef.current = null;
+        clearOfficerStateCache();
         setApplications([]);
         setLoading(false);
         return;
       }
+      if (activeUserIdRef.current && activeUserIdRef.current !== stored.userId) {
+        // 계정 전환 — 이전 계정 캐시·표시를 즉시 지운다(타 계정 유출 0).
+        clearOfficerStateCache();
+        setApplications([]);
+      }
+      activeUserIdRef.current = stored.userId;
       setLoading(true);
       try {
         const fresh = await ensureFreshKakaoSession(stored);
-        if (!alive) return;
+        if (!alive || seq !== syncSeq) return;
         if (!fresh) {
+          clearOfficerStateCache();
           setApplications([]);
           return;
         }
         const list = await fetchMyApplications(fresh);
-        if (alive) setApplications(list);
+        if (!alive || seq !== syncSeq) return;
+        setApplications(list);
+        saveOfficerStateCache(fresh.userId, list);
       } catch (err) {
-        if (!alive) return;
+        if (!alive || seq !== syncSeq) return;
         if (err instanceof OfficerAuthError && err.status === 401) {
           clearKakaoSession();
+          clearOfficerStateCache();
           setSession(null);
+          setApplications([]);
         }
-        setApplications([]);
+        // 그 외 일시적 네트워크 오류는 캐시로 표시 중인 상태를 유지한다(SWR).
       } finally {
-        if (alive) setLoading(false);
+        if (alive && seq === syncSeq) setLoading(false);
       }
     };
     void sync();

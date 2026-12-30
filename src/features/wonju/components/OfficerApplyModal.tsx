@@ -70,8 +70,6 @@ import { getEmblemManifest, getTeamOfficers } from '../dataClient';
 import {
   applyRoleForOfficerLabel,
   findTeamOfficers,
-  officerChipLabel,
-  rosterPickNote,
   selectRosterOfficers,
   type TeamOfficer,
   type TeamOfficersData
@@ -87,7 +85,9 @@ import { useDialogA11y } from './Shared';
 //     (#FEE500 · 글자 #191919 · min-h-[54px]) → Supabase 카카오 OAuth 로 이동.
 //   · 로그인 완료: 내 신청 상태 목록(⏳ 승인 대기 중 / ✅ {팀} {직책} 승인됨 /
 //     ❌ 반려됨 / 권한 해제됨) + 승인된 임원이면 `오더지 작성 열기` 안내 버튼 +
-//     신규 신청 폼(커스텀 팀 선택 · 감독/단장 2버튼 · 게임원 락커룸 임원 이름 칩 · 내 이름 · `신청하기`) + `로그아웃`.
+//     신규 신청 폼(커스텀 팀 선택 · 감독/단장 2버튼 · 내 이름 + 조용한 이름 선택(이름만·직접 입력) · `신청하기`) + `로그아웃`.
+//   · 2026-12-30: 큰 금색 락커룸 등록 배너·자동 입력 확인 박스 제거 → `내 이름` 입력칸 아래
+//     차분한 다크 선택지(이름만 · `직접 입력`). 비로그인 상태에선 임원 이름을 불러오지도, 보여 주지도 않는다.
 //   · 2026-12-29: 구식 흰색 네이티브 select 박스 제거 → 럭셔리 다크 네이비
 //     `북원 | 영서` 2탭 + 팀 로고(TeamEmblem) 커스텀 바텀시트(createPortal · z-[140]).
 //     안드로이드 기본 라디오 창 대신 다크 UI 그대로, 탭 한 번 = 선택 즉시 반영 & 시트 자동 닫힘.
@@ -96,7 +96,7 @@ import { useDialogA11y } from './Shared';
 //   · 로그인 토큰(wgg_kakao_session_v1)은 이 기기 localStorage 에만 보관한다.
 // ============================================================================
 
-export const OFFICER_APPLY_TRUST_NOTE = '신청은 관리자가 확인한 뒤 승인해요';
+export const OFFICER_APPLY_TRUST_NOTE = '신청하면 관리자가 텔레그램으로 본인 확인 후 승인해요';
 
 type OfficerLeagueTab = '북원' | '영서';
 const OFFICER_LEAGUE_TABS: OfficerLeagueTab[] = ['북원', '영서'];
@@ -172,10 +172,9 @@ export default function OfficerApplyModal({
   const [resigningId, setResigningId] = useState<string | null>(null);
   const [showExtraForm, setShowExtraForm] = useState(false);
   const [pendingPushId, setPendingPushId] = useState<string | null>(null);
-  // 게임원 락커룸 구단 임원(감독·단장) — team_officers.json lazy fetch(캐시) · 칩 선택 안내 1줄
+  // 게임원 락커룸 구단 임원(감독·단장) — 로그인 후에만 lazy fetch(캐시) · 조용한 이름 선택지
   const [officersData, setOfficersData] = useState<TeamOfficersData | null>(null);
-  const [officersLoaded, setOfficersLoaded] = useState(false);
-  const [rosterNote, setRosterNote] = useState<string | null>(null);
+  const nameInputRef = useRef<HTMLInputElement | null>(null);
 
   const sortedTeams = useMemo(
     () => sortTeamsForSelect(Array.isArray(teams) ? teams : []),
@@ -210,6 +209,17 @@ export default function OfficerApplyModal({
     () => selectRosterOfficers(rosterTeam, rosterRoleLabel || null),
     [rosterTeam, rosterRoleLabel]
   );
+  // 이름만 조용히 — 같은 이름이 감독·단장에 겹치면 한 번만
+  const rosterNames = useMemo(() => {
+    const seen = new Set<string>();
+    const list: TeamOfficer[] = [];
+    for (const officer of rosterChips) {
+      if (seen.has(officer.name)) continue;
+      seen.add(officer.name);
+      list.push(officer);
+    }
+    return list;
+  }, [rosterChips]);
 
   const kakaoLoginUrl = useMemo(() => buildKakaoLoginUrl(), []);
 
@@ -277,7 +287,6 @@ export default function OfficerApplyModal({
     setPushMessage(null);
     setPushState(getOfficerPushState());
     setPushEnabling(false);
-    setRosterNote(null);
   }, [open]);
 
   // 팀 전력 등 특정 팀 컨텍스트에서 열렸으면 해당 팀을 자동 선택한다.
@@ -321,23 +330,27 @@ export default function OfficerApplyModal({
     setTeamName(team.name);
     setSubmitMessage(null);
     setMyTeamNote(null);
-    setRosterNote(null);
     setPickerOpen(false);
     pickerTriggerRef.current?.focus({ preventScroll: true });
   }, []);
 
-  // 락커룸 임원 칩 탭 — 내 이름 자동 입력 (+ 직책을 아직 안 골랐으면 그 임원 직책도 함께 선택)
+  // 조용한 이름 선택 — 탭하면 내 이름 입력칸에 이름만 채운다 (+ 직책을 아직 안 골랐으면 그 직책도 조용히 선택)
   const handlePickRosterOfficer = useCallback(
     (officer: TeamOfficer) => {
       setApplicantName(officer.name);
       setSubmitMessage(null);
       const mapped = applyRoleForOfficerLabel(officer.role);
-      const roleAutoPicked = !role && Boolean(mapped);
-      if (roleAutoPicked && mapped) setRole(mapped);
-      setRosterNote(rosterPickNote(officer, roleAutoPicked));
+      if (!role && mapped) setRole(mapped);
     },
     [role]
   );
+
+  // `직접 입력` — 목록 이름이 채워져 있으면 비우고 입력칸으로 포커스(직접 친 이름은 그대로 유지)
+  const handleManualName = useCallback(() => {
+    setApplicantName((prev) => (rosterChips.some((o) => o.name === prev.trim()) ? '' : prev));
+    setSubmitMessage(null);
+    nameInputRef.current?.focus();
+  }, [rosterChips]);
 
   // 시트가 열려 있는 동안: 패널로 포커스 · Escape 닫기 · Tab 가둠.
   // 모달(useDialogA11y)의 document 버블 리스너보다 먼저(캡처) 가로채 Escape 가 모달까지 닫히지 않게 한다.
@@ -468,23 +481,20 @@ export default function OfficerApplyModal({
     };
   }, [open, loadMyApplications]);
 
-  // 게임원 락커룸 임원 정보 — 모달을 열 때 lazy fetch(모듈 캐시 1회) · 실패해도 직접 입력 흐름은 그대로
+  // 게임원 락커룸 임원 정보 — 로그인한 뒤에만 lazy fetch(모듈 캐시 1회) · 실패해도 직접 입력 흐름은 그대로
+  // · 비로그인 상태에서는 임원 데이터를 요청하지도, DOM 에 이름을 그리지도 않는다.
   useEffect(() => {
-    if (!open) return;
+    if (!open || !session) return;
     let alive = true;
     getTeamOfficers()
       .then((data) => {
-        if (!alive) return;
-        setOfficersData(data);
-        setOfficersLoaded(true);
+        if (alive) setOfficersData(data);
       })
-      .catch(() => {
-        if (alive) setOfficersLoaded(true);
-      });
+      .catch(() => undefined);
     return () => {
       alive = false;
     };
-  }, [open]);
+  }, [open, session]);
 
   // 팀명 → team_id(게임원 club_id) 매핑용 — 엠블럼 매니페스트는 열릴 때 한 번만(실패해도 안전).
   useEffect(() => {
@@ -712,6 +722,9 @@ export default function OfficerApplyModal({
 
   const nickname = session?.nickname || session?.email || '카카오';
   const canSubmit = Boolean(teamName && role && applicantName.trim()) && !submitting;
+  // 조용한 이름 선택 — 목록 이름을 골랐는지 / 직접 친 이름인지(빈 값은 어느 쪽도 강조하지 않는다)
+  const rosterPicked = rosterNames.some((o) => o.name === applicantName.trim());
+  const manualNameActive = applicantName.trim().length > 0 && !rosterPicked;
   const chromeHref =
     pushState.kind === 'kakao_inapp' && typeof window !== 'undefined'
       ? buildKakaoExternalUrl(window.location.href)
@@ -1314,7 +1327,6 @@ export default function OfficerApplyModal({
                           onClick={() => {
                             setRole(r);
                             setSubmitMessage(null);
-                            setRosterNote(null);
                           }}
                           className={`flex min-h-[52px] min-w-0 items-center justify-center gap-1 rounded-xl border-2 px-1 text-[16px] font-black transition-colors active:scale-[0.98] motion-reduce:active:scale-100 ${
                             active
@@ -1330,90 +1342,69 @@ export default function OfficerApplyModal({
                   </div>
                 </div>
 
-                {/* 게임원 락커룸 등록 임원(감독·단장) 선택 칩 — 탭하면 내 이름에 자동 입력 */}
-                {officersLoaded && (
-                  <div data-testid="officer-roster-section" className="space-y-1.5">
-                    <span className="block text-[14px] font-black text-slate-100">
-                      게임원 락커룸 {rosterRoleLabel ? `${rosterRoleLabel} 이름` : '감독·단장'}
-                    </span>
-                    {rosterChips.length > 0 ? (
-                      <>
-                        <div
-                          data-testid="officer-roster-chips"
-                          className="flex min-w-0 flex-wrap gap-2"
-                        >
-                          {rosterChips.map((officer) => {
-                            const active = applicantName.trim() === officer.name;
-                            const chipLabel = officerChipLabel(officer);
-                            return (
-                              <button
-                                key={`${officer.role}-${officer.name}-${officer.back_number ?? ''}`}
-                                type="button"
-                                data-testid={`officer-roster-chip-${officer.role}-${officer.name}`}
-                                data-role={officer.role}
-                                aria-pressed={active}
-                                onClick={() => handlePickRosterOfficer(officer)}
-                                className={`inline-flex max-w-full min-h-[42px] min-w-0 touch-manipulation items-center gap-1.5 rounded-full border-2 px-3 py-1.5 text-left text-[13.5px] leading-snug font-black break-words transition-colors active:scale-[0.98] motion-reduce:active:scale-100 ${
-                                  active
-                                    ? 'border-gold bg-gold/20 text-gold'
-                                    : 'border-line bg-card-2 text-white hover:border-gold/40'
-                                }`}
-                              >
-                                {active && (
-                                  <Check className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                                )}
-                                <span className="min-w-0 break-words">{chipLabel}</span>
-                              </button>
-                            );
-                          })}
-                        </div>
-                        <p className="text-[12px] leading-snug font-bold text-ink-3">
-                          {rosterRoleLabel
-                            ? `${rosterRoleLabel} 이름을 누르면 내 이름에 자동으로 들어가요. 로스터에 없으면 아래에 직접 입력해 주세요.`
-                            : '이름을 누르면 직책과 내 이름이 자동으로 들어가요. 로스터에 없으면 아래에 직접 입력해 주세요.'}
-                        </p>
-                      </>
-                    ) : (
-                      <p
-                        data-testid="officer-roster-empty"
-                        className="rounded-xl border border-line/80 bg-card-2/70 px-3 py-2 text-[12.5px] leading-relaxed font-bold text-ink-2"
+                <div className="space-y-1.5">
+                  <label htmlFor="officer-name-input" className="block space-y-1.5">
+                    <span className="block text-[14px] font-black text-slate-100">내 이름</span>
+                    <input
+                      ref={nameInputRef}
+                      id="officer-name-input"
+                      data-testid="officer-name-input"
+                      type="text"
+                      maxLength={40}
+                      autoComplete="name"
+                      value={applicantName}
+                      onChange={(e) => {
+                        setApplicantName(e.target.value);
+                        setSubmitMessage(null);
+                      }}
+                      placeholder="이름"
+                      className="min-h-[54px] w-full min-w-0 rounded-xl border-2 border-line bg-canvas/60 px-3 text-[17px] font-bold text-white outline-none placeholder:text-ink-3 focus:border-gold/60"
+                    />
+                  </label>
+                  {/* 조용한 이름 선택 — 해당 팀·직책 등록 이름(이름만 · 등번호·강조 없음) + 직접 입력 */}
+                  {rosterNames.length > 0 && (
+                    <div
+                      data-testid="officer-name-quick-pick"
+                      role="group"
+                      aria-label="등록된 이름에서 고르기"
+                      className="flex min-w-0 flex-wrap items-center gap-1.5"
+                    >
+                      {rosterNames.map((officer) => {
+                        const active = applicantName.trim() === officer.name;
+                        return (
+                          <button
+                            key={officer.name}
+                            type="button"
+                            data-testid={`officer-name-choice-${officer.name}`}
+                            data-role={officer.role}
+                            aria-pressed={active}
+                            onClick={() => handlePickRosterOfficer(officer)}
+                            className={`inline-flex min-h-[40px] min-w-0 touch-manipulation items-center rounded-lg border px-3 text-[14px] font-bold transition-colors active:scale-[0.98] motion-reduce:active:scale-100 ${
+                              active
+                                ? 'border-white/25 bg-white/[0.08] text-white'
+                                : 'border-line/70 bg-card-2 text-ink-2 hover:border-white/20 hover:text-white'
+                            }`}
+                          >
+                            {officer.name}
+                          </button>
+                        );
+                      })}
+                      <button
+                        type="button"
+                        data-testid="officer-name-choice-manual"
+                        aria-pressed={manualNameActive}
+                        onClick={handleManualName}
+                        className={`inline-flex min-h-[40px] min-w-0 touch-manipulation items-center rounded-lg border px-3 text-[14px] font-bold transition-colors active:scale-[0.98] motion-reduce:active:scale-100 ${
+                          manualNameActive
+                            ? 'border-white/25 bg-white/[0.08] text-white'
+                            : 'border-line/70 bg-card-2 text-ink-2 hover:border-white/20 hover:text-white'
+                        }`}
                       >
-                        {!officersData
-                          ? '게임원 락커룸 임원 정보를 불러오지 못했어요. 아래에 직접 입력해 주세요.'
-                          : rosterRoleLabel
-                            ? `게임원 락커룸에 등록된 ${rosterRoleLabel} 이름이 없어요. 아래에 직접 입력해 주세요.`
-                            : '게임원 락커룸에 등록된 감독·단장 이름이 없어요. 아래에 직접 입력해 주세요.'}
-                      </p>
-                    )}
-                    {rosterNote && (
-                      <p
-                        data-testid="officer-roster-note"
-                        role="status"
-                        className="rounded-xl border border-gold/30 bg-gold/[0.08] px-3 py-2 text-[12.5px] leading-relaxed font-bold text-gold-soft"
-                      >
-                        {rosterNote}
-                      </p>
-                    )}
-                  </div>
-                )}
-
-                <label htmlFor="officer-name-input" className="block space-y-1.5">
-                  <span className="block text-[14px] font-black text-slate-100">내 이름</span>
-                  <input
-                    id="officer-name-input"
-                    data-testid="officer-name-input"
-                    type="text"
-                    maxLength={40}
-                    autoComplete="name"
-                    value={applicantName}
-                    onChange={(e) => {
-                      setApplicantName(e.target.value);
-                      setSubmitMessage(null);
-                    }}
-                    placeholder="이름"
-                    className="min-h-[54px] w-full min-w-0 rounded-xl border-2 border-line bg-canvas/60 px-3 text-[17px] font-bold text-white outline-none placeholder:text-ink-3 focus:border-gold/60"
-                  />
-                </label>
+                        직접 입력
+                      </button>
+                    </div>
+                  )}
+                </div>
 
                 {submitMessage && (
                   <p

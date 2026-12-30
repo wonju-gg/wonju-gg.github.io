@@ -6,8 +6,6 @@ import {
   findTeamOfficers,
   normalizeTeamOfficerKey,
   normalizeTeamOfficers,
-  officerChipLabel,
-  rosterPickNote,
   selectRosterOfficers,
   type TeamOfficersData
 } from '../teamOfficers';
@@ -93,25 +91,21 @@ describe('teamOfficers — 게임원 락커룸 구단 임원(감독·단장) 해
     expect(selectRosterOfficers(null, '감독')).toEqual([]);
   });
 
-  it('칩 문구 `게임원 락커룸 등록: 이름 (#등번호)` · 등번호 없으면 이름만', () => {
-    expect(officerChipLabel({ role: '감독', name: '이준석', back_number: '1' })).toBe(
-      '게임원 락커룸 등록: 이준석 (#1)'
-    );
-    expect(officerChipLabel({ role: '단장', name: '김원섭', back_number: '52' })).toBe(
-      '게임원 락커룸 등록: 김원섭 (#52)'
-    );
-    expect(officerChipLabel({ role: '감독', name: '김갑곤' })).toBe('게임원 락커룸 등록: 김갑곤');
+  it('조용한 이름 선택지는 이름만 — 등번호·"등록:" 강조 문구를 만들지 않는다', () => {
+    const doc = normalizeTeamOfficers(SAMPLE)!;
+    const wolves = findTeamOfficers(doc, '3085', 'WOLVES');
+    expect(selectRosterOfficers(wolves, '감독').map((o) => o.name)).toEqual(['이준석']);
+    expect(selectRosterOfficers(wolves, '단장').map((o) => o.name)).toEqual(['김원섭']);
+    const mod = readFileSync('src/features/wonju/teamOfficers.ts', 'utf8');
+    expect(mod).not.toContain('게임원 락커룸 등록');
+    expect(mod).not.toContain('officerChipLabel');
+    expect(mod).not.toContain('rosterPickNote');
   });
 
-  it('직책 라벨→신청 role 매핑은 감독·단장만 (총무는 null) · 자동 선택 안내 1줄', () => {
+  it('직책 라벨→신청 role 매핑은 감독·단장만 (총무는 null)', () => {
     expect(applyRoleForOfficerLabel('감독')).toBe('manager');
     expect(applyRoleForOfficerLabel('단장')).toBe('president');
     expect(applyRoleForOfficerLabel('총무')).toBeNull();
-    expect(rosterPickNote({ role: '감독', name: '이준석' }, true)).toContain('이준석');
-    expect(rosterPickNote({ role: '감독', name: '이준석' }, true)).toContain('직책도 감독');
-    expect(rosterPickNote({ role: '단장', name: '김원섭' }, false)).toBe(
-      '게임원 락커룸 단장 김원섭 이름을 넣었어요.'
-    );
   });
 
   it('실제 public/data/team_officers.json — 2026 전체 팀 · 감독·단장만 · WOLVES 오버라이드 2명', () => {
@@ -152,25 +146,34 @@ describe('신청 직책 — 감독·단장 2개만 (총무 제거 · 기존 secr
     }
   });
 
-  it('OfficerApplyModal 소스 가드 — 감독·단장 2버튼(grid-cols-2) · 락커룸 임원 칩 · 직접 입력 유지 · 총무 제거', () => {
+  it('OfficerApplyModal 소스 가드 — 감독·단장 2버튼 · 조용한 이름 선택(이름만+직접 입력) · 배너 제거 · 텔레그램 안내 · 비로그인 0건 · 총무 제거', () => {
     const comp = readFileSync('src/features/wonju/components/OfficerApplyModal.tsx', 'utf8');
     expect(comp).toContain('APPLYABLE_OFFICER_ROLES.map');
     expect(comp).toContain('grid grid-cols-2 gap-2');
     expect(comp).toContain('data-testid={`officer-role-${r}`}');
+    // 조용한 이름 선택 UI
     expect(comp).toContain('getTeamOfficers()');
+    expect(comp).toContain('if (!open || !session) return;');
     expect(comp).toContain('findTeamOfficers(officersData, selectedTeam?.clubId, teamName)');
     expect(comp).toContain('selectRosterOfficers(rosterTeam, rosterRoleLabel || null)');
-    expect(comp).toContain('officerChipLabel(officer)');
-    expect(comp).toContain('rosterPickNote(officer, roleAutoPicked)');
-    expect(comp).toContain('data-testid="officer-roster-section"');
-    expect(comp).toContain('data-testid="officer-roster-chips"');
-    expect(comp).toContain('data-testid={`officer-roster-chip-${officer.role}-${officer.name}`}');
-    expect(comp).toContain('data-testid="officer-roster-empty"');
-    expect(comp).toContain('data-testid="officer-roster-note"');
+    expect(comp).toContain('data-testid="officer-name-quick-pick"');
+    expect(comp).toContain('data-testid={`officer-name-choice-${officer.name}`}');
+    expect(comp).toContain('data-testid="officer-name-choice-manual"');
+    expect(comp).toContain('직접 입력');
     expect(comp).toContain('setApplicantName(officer.name)');
     expect(comp).toContain('officer-name-input');
-    expect(comp).toContain('로스터에 없으면 아래에 직접 입력해 주세요.');
+    expect(comp).toMatch(/>\s*\{officer\.name\}\s*</);
+    // 하단 텔레그램 승인 안내
+    expect(comp).toContain('신청하면 관리자가 텔레그램으로 본인 확인 후 승인해요');
     expect(comp).toContain('게임원 락커룸 감독·단장 확인 후 무료 승인');
+    // 큰 금색 배너·자동 입력 확인 박스·등번호 강조 제거
+    expect(comp).not.toContain('게임원 락커룸 등록');
+    expect(comp).not.toContain('이름을 넣었어요');
+    expect(comp).not.toContain('officerChipLabel');
+    expect(comp).not.toContain('rosterPickNote');
+    expect(comp).not.toContain('rosterNote');
+    expect(comp).not.toContain('officer-roster-');
+    expect(comp).not.toContain('back_number');
     // 신청 폼에서 총무 노출 0 (기존 secretary 행은 apps 목록에서 OFFICER_ROLE_LABELS 로 표시 가능)
     expect(comp).not.toContain('감독·단장·총무');
     expect(comp).not.toContain('감독·총무·단장');

@@ -4,13 +4,13 @@
  * - `crawl_team_officers.py` 가 주간 배치에서 갱신하는 정적 JSON 을 lazy fetch(캐시)한다.
  * - 2026-12-30 사용자 확정: 신청 가능 직책은 `감독` · `단장` 2개(총무 제거).
  *   WOLVES(3085)는 크롤러 `MANUAL_OVERRIDES` 로 감독 이준석(#1) · 단장 김원섭(#52) 2명만 저장된다.
- * - 여기서는 저장된 원문 중 `감독` · `단장` 만 골라 화면 칩으로 내보낸다(방어적 필터).
+ * - 여기서는 저장된 원문 중 `감독` · `단장` 만 골라 조용한 이름 선택지로 내보낸다(방어적 필터 · 이름만 · 등번호·강조 문구 없음).
  * - 없는 이름(비선수·2027 신입 등)은 기존처럼 `내 이름` 직접 입력을 그대로 허용한다.
  */
 
 import type { OfficerRole } from './officerAuth';
 
-/** 락커룸 임원 칩으로 노출하는 직책(순서 고정) */
+/** 조용한 이름 선택지로 노출하는 직책(순서 고정) */
 export const ROSTER_OFFICER_ROLES = ['감독', '단장'] as const;
 export type RosterOfficerRole = (typeof ROSTER_OFFICER_ROLES)[number];
 
@@ -134,8 +134,8 @@ export function findTeamOfficers(
 }
 
 /**
- * 화면에 보여 줄 락커룸 임원 칩 목록.
- * - `roleLabel` 이 있으면 그 직책(감독/단장)만 — WOLVES 에서 `총무` 를 고르면 빈 배열(칩 0).
+ * 화면에 보여 줄 락커룸 임원 목록(조용한 이름 선택지).
+ * - `roleLabel` 이 있으면 그 직책(감독/단장)만 — WOLVES 에서 `총무` 를 고르면 빈 배열(0개).
  * - 없으면 감독 → 단장 순으로 모두.
  */
 export function selectRosterOfficers(
@@ -148,23 +148,7 @@ export function selectRosterOfficers(
   return [...list].sort((a, b) => roleOrder(a.role) - roleOrder(b.role));
 }
 
-/** 칩 문구 — `게임원 락커룸 등록: 이준석 (#1)` (등번호 없으면 이름만) */
-export function officerChipLabel(officer: TeamOfficer): string {
-  const name = cleanText(officer?.name, 30);
-  const num = cleanText(officer?.back_number, 3);
-  return num ? `게임원 락커룸 등록: ${name} (#${num})` : `게임원 락커룸 등록: ${name}`;
-}
-
 /** 락커룸 직책 라벨(감독/단장) → 신청 role 키. 매핑 없으면 null(총무 등은 신청 직책 아님) */
 export function applyRoleForOfficerLabel(roleLabel: string): OfficerRole | null {
   return ROLE_LABEL_TO_APPLY_ROLE[cleanText(roleLabel, 10)] ?? null;
-}
-
-/** 락커룸 임원을 칩에서 골랐을 때 안내 1줄 */
-export function rosterPickNote(officer: TeamOfficer, roleAutoPicked: boolean): string {
-  const role = cleanText(officer?.role, 20);
-  const name = cleanText(officer?.name, 30);
-  return roleAutoPicked
-    ? `게임원 락커룸 ${role} ${name} 이름을 넣고 직책도 ${role}(으)로 골랐어요.`
-    : `게임원 락커룸 ${role} ${name} 이름을 넣었어요.`;
 }

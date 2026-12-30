@@ -52,8 +52,8 @@ export default function MyTeamsHomeSection({
   onOpenModal: () => void;
   /** 감독·단장·총무 권한 신청 모달 열기 (하단 1줄 링크 · 승인 임원 골드 배지) */
   onOpenOfficerApply?: () => void;
-  /** 승인된 운영진 오더지 관리 화면 직접 열기 */
-  onOpenOfficerLineup?: (app: OfficerApplication) => void;
+  /** 승인된 운영진 오더지 관리 화면 직접 열기 (오더지 작성 | 팀원 초대) */
+  onOpenOfficerLineup?: (app: OfficerApplication, initialTab?: 'lineup' | 'members') => void;
   /** 팀원이 최근 발송된 우리 팀 오더지 열기 */
   onOpenMemberLineup?: (lineup: TeamLineupRecord) => void;
 }) {
@@ -334,26 +334,63 @@ export default function MyTeamsHomeSection({
         })}
       </div>
 
-      {/* 감독·단장·총무 진입점 — 카드 맨 아래 조용한 회색 1줄(승인된 임원은 오더지 관리 골드 버튼) */}
+      {/* 감독·단장·총무 진입점 — 미승인: 조용한 1줄 링크 · 승인 완료: 큰 2버튼 운영진 퀵바 */}
       {onOpenOfficerApply && (
         <div className="flex justify-center">
           {officer.approved ? (
-            <button
-              type="button"
-              onClick={() => {
-                if (onOpenOfficerLineup && officer.approved) {
-                  onOpenOfficerLineup(officer.approved);
-                } else {
-                  onOpenOfficerApply();
-                }
-              }}
+            <div
               data-testid="my-teams-officer-badge"
-              className="inline-flex min-h-[44px] w-full max-w-[420px] items-center justify-center rounded-xl border border-[#FACC15]/50 bg-[#FACC15]/10 px-3 text-[14px] leading-snug font-black text-[#FACC15] transition-colors hover:bg-[#FACC15]/20 active:scale-[0.99] motion-reduce:active:scale-100"
+              className="w-full max-w-[760px] space-y-2 rounded-2xl border border-[#FACC15]/50 bg-[#FACC15]/[0.08] p-3"
             >
-              {onOpenOfficerLineup
-                ? `📋 ${officer.approved.teamName} 오더지 관리 · ${officerBadgeText(officer.approved)}`
-                : officerBadgeText(officer.approved)}
-            </button>
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex min-w-0 items-center gap-2">
+                  <TeamEmblem
+                    name={officer.approved.teamName}
+                    clubId={officer.approved.teamId}
+                    manifest={manifest}
+                    size={26}
+                  />
+                  <span className="truncate text-[14px] font-black text-[#FACC15]">
+                    {officer.approved.teamName} · {officerBadgeText(officer.approved)}
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  onClick={onOpenOfficerApply}
+                  className="shrink-0 rounded-lg px-2 py-1 text-[11.5px] font-bold text-ink-3 transition-colors hover:text-slate-200"
+                >
+                  권한 관리
+                </button>
+              </div>
+              {onOpenOfficerLineup ? (
+                <div className="grid grid-cols-2 gap-2">
+                  <button
+                    type="button"
+                    data-testid="my-teams-officer-write-lineup"
+                    onClick={() => onOpenOfficerLineup(officer.approved!, 'lineup')}
+                    className="inline-flex min-h-[48px] items-center justify-center gap-1.5 rounded-xl bg-[#FACC15] px-3 text-[15px] font-black text-[#0B1120] transition-[filter] hover:brightness-105 active:scale-[0.98]"
+                  >
+                    ⚾ 오더지 쓰기
+                  </button>
+                  <button
+                    type="button"
+                    data-testid="my-teams-officer-invite-members"
+                    onClick={() => onOpenOfficerLineup(officer.approved!, 'members')}
+                    className="inline-flex min-h-[48px] items-center justify-center gap-1.5 rounded-xl border border-[#FACC15]/55 bg-[#0B1120]/70 px-3 text-[15px] font-black text-[#FACC15] transition-colors hover:bg-[#FACC15]/15 active:scale-[0.98]"
+                  >
+                    👥 팀원 초대
+                  </button>
+                </div>
+              ) : (
+                <button
+                  type="button"
+                  onClick={onOpenOfficerApply}
+                  className="inline-flex min-h-[44px] w-full items-center justify-center rounded-xl bg-[#FACC15] px-3 text-[14px] font-black text-[#0B1120]"
+                >
+                  {officerBadgeText(officer.approved)}
+                </button>
+              )}
+            </div>
           ) : (
             <button
               type="button"

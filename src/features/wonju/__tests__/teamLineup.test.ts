@@ -19,7 +19,11 @@ import {
   parseLineupParam,
   sendTeamLineupPush
 } from '../teamLineup';
-import type { KakaoSession } from '../officerAuth';
+import {
+  resignOfficerRole,
+  updateMyOfficerPush,
+  type KakaoSession
+} from '../officerAuth';
 import {
   MEMBER_JOIN_MANUAL_ROSTER_NOTE,
   MEMBER_JOIN_MANUAL_TAKEN_NOTE,
@@ -305,18 +309,99 @@ describe('MemberJoinModal 직접 입력 이름 중복 차단 — 공식 로스�
   });
 });
 
-describe('1차 MVP UI 진입점 & 보안 소스 가드', () => {
-  it('TeamView · OfficerApplyModal · OfficerLineupModal · Edge Function 필수 구조 존재', () => {
+describe('본인 권한 내려놓기(resignOfficerRole) & 대기 중 알림 사후 연결(updateMyOfficerPush)', () => {
+  it('resignOfficerRole — 성공(true) · 이미 해제(false) · 401 만료 처리', async () => {
+    const mockFetch = vi
+      .fn()
+      .mockResolvedValueOnce(new Response('true', { status: 200 }))
+      .mockResolvedValueOnce(new Response('false', { status: 200 }))
+      .mockResolvedValueOnce(new Response('', { status: 401 }));
+
+    const r1 = await resignOfficerRole(MOCK_SESSION, '55aa0fd3-2722-46b7-acdd-00c8923d31fa', {
+      baseUrl: 'https://demo.supabase.co',
+      anonKey: 'anon-key',
+      fetchImpl: mockFetch as unknown as typeof fetch
+    });
+    expect(r1.ok).toBe(true);
+
+    const r2 = await resignOfficerRole(MOCK_SESSION, '55aa0fd3-2722-46b7-acdd-00c8923d31fa', {
+      baseUrl: 'https://demo.supabase.co',
+      anonKey: 'anon-key',
+      fetchImpl: mockFetch as unknown as typeof fetch
+    });
+    expect(r2.ok).toBe(false);
+
+    const r3 = await resignOfficerRole(MOCK_SESSION, '55aa0fd3-2722-46b7-acdd-00c8923d31fa', {
+      baseUrl: 'https://demo.supabase.co',
+      anonKey: 'anon-key',
+      fetchImpl: mockFetch as unknown as typeof fetch
+    });
+    expect(r3.ok).toBe(false);
+    expect(r3.status).toBe(401);
+  });
+
+  it('updateMyOfficerPush — 허용된 Web Push 호스트만 전송하고 임의 호스트는 요청 0건 차단', async () => {
+    const mockFetch = vi.fn().mockResolvedValueOnce(new Response('true', { status: 200 }));
+    const blocked = await updateMyOfficerPush(
+      MOCK_SESSION,
+      '55aa0fd3-2722-46b7-acdd-00c8923d31fa',
+      { endpoint: 'https://evil.example.com/push', keys: { p256dh: 'abc', auth: 'def' } },
+      {
+        baseUrl: 'https://demo.supabase.co',
+        anonKey: 'anon-key',
+        fetchImpl: mockFetch as unknown as typeof fetch
+      }
+    );
+    expect(blocked).toBe(false);
+    expect(mockFetch).not.toHaveBeenCalled();
+
+    const allowed = await updateMyOfficerPush(
+      MOCK_SESSION,
+      '55aa0fd3-2722-46b7-acdd-00c8923d31fa',
+      {
+        endpoint: 'https://fcm.googleapis.com/fcm/send/test-token-1234567890',
+        keys: { p256dh: 'p256dh-valid-key', auth: 'auth-valid-key' }
+      },
+      {
+        baseUrl: 'https://demo.supabase.co',
+        anonKey: 'anon-key',
+        fetchImpl: mockFetch as unknown as typeof fetch
+      }
+    );
+    expect(allowed).toBe(true);
+    expect(mockFetch).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('1차 MVP UI 진입점 & 어르신 조작·보안 소스 가드', () => {
+  it('TeamView · MyTeamsHomeSection · OfficerApplyModal · OfficerLineupModal · MemberJoinModal · Edge Function 필수 구조 존재', () => {
     const teamView = readFileSync('src/features/wonju/components/TeamView.tsx', 'utf8');
+    const home = readFileSync('src/features/wonju/components/MyTeamsHomeSection.tsx', 'utf8');
+    const myTeamsModal = readFileSync('src/features/wonju/components/MyTeamsModal.tsx', 'utf8');
     const applyModal = readFileSync('src/features/wonju/components/OfficerApplyModal.tsx', 'utf8');
     const lineupModal = readFileSync('src/features/wonju/components/OfficerLineupModal.tsx', 'utf8');
+    const joinModal = readFileSync('src/features/wonju/components/MemberJoinModal.tsx', 'utf8');
     const edgeFn = readFileSync('supabase/functions/send-lineup-push/index.ts', 'utf8');
 
+    // 승인 후 권한 신청 숨김 + 2버튼 퀵바
     expect(teamView).toContain('team-view-officer-apply');
     expect(teamView).toContain('team-view-officer-lineup');
+    expect(teamView).toContain('!officer.approved');
+    expect(home).toContain('my-teams-officer-write-lineup');
+    expect(home).toContain('my-teams-officer-invite-members');
+    expect(myTeamsModal).toContain('my-teams-officer-lineup-link');
+
+    // 권한 신청 혜택 + 본인 내려놓기 + 20명+ 검색/접기
     expect(applyModal).toContain('officer-apply-benefits');
+    expect(applyModal).toContain('officer-resign-btn');
     expect(lineupModal).toContain('officer-mode-attendance');
     expect(lineupModal).toContain('officer-rotate-invite');
+    expect(lineupModal).toContain('officer-members-show-more');
+    expect(lineupModal).toContain('officer-lineup-resign-btn');
+    expect(joinModal).toContain('member-join-search');
+    expect(joinModal).toContain('member-join-show-more');
+
+    // Edge Function 보안 가드
     expect(edgeFn).toContain('isAllowedPushHost');
     expect(edgeFn).toContain('COOLDOWN_MS');
   });

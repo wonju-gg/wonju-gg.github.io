@@ -81,13 +81,19 @@ export default function App() {
     writeQueryParam('apply', null);
   }, []);
 
-  // 승인된 운영진 오더지 관리 모달
-  const [officerLineupApp, setOfficerLineupApp] = useState<OfficerApplication | null>(null);
-  const openOfficerLineup = useCallback((app: OfficerApplication) => {
-    setOfficerApplyOpen(false);
-    setOfficerLineupApp(app);
-  }, []);
-  const closeOfficerLineup = useCallback(() => setOfficerLineupApp(null), []);
+  // 승인된 운영진 오더지 관리 모달 (오더지 쓰기 | 팀원 초대 탭 직행)
+  const [officerLineupState, setOfficerLineupState] = useState<{
+    app: OfficerApplication;
+    initialTab: 'lineup' | 'members';
+  } | null>(null);
+  const openOfficerLineup = useCallback(
+    (app: OfficerApplication, initialTab: 'lineup' | 'members' = 'lineup') => {
+      setOfficerApplyOpen(false);
+      setOfficerLineupState({ app, initialTab });
+    },
+    []
+  );
+  const closeOfficerLineup = useCallback(() => setOfficerLineupState(null), []);
 
   // 팀원용 오더지 보기 모달(?lineup={uuid} 또는 ★ 내 팀 카드)
   const [memberLineupView, setMemberLineupView] = useState<{
@@ -598,7 +604,12 @@ export default function App() {
       <MobileBottomNav activeView={activeView} onChangeView={setActiveView} />
       <GlossaryModal open={showGlossary} onClose={() => setShowGlossary(false)} />
       <TierGuideModal open={showTierGuide} onClose={() => setShowTierGuide(false)} position={positionTab} />
-      <MyTeamsModal open={myTeamsModalOpen} onClose={closeMyTeams} onOpenOfficerApply={openOfficerApply} />
+      <MyTeamsModal
+        open={myTeamsModalOpen}
+        onClose={closeMyTeams}
+        onOpenOfficerApply={openOfficerApply}
+        onOpenOfficerLineup={openOfficerLineup}
+      />
       {officerApplyOpen && (
         <Suspense fallback={null}>
           <OfficerApplyModal
@@ -610,11 +621,12 @@ export default function App() {
           />
         </Suspense>
       )}
-      {officerLineupApp && (
+      {officerLineupState && (
         <Suspense fallback={null}>
           <OfficerLineupModal
-            open={Boolean(officerLineupApp)}
-            officer={officerLineupApp}
+            open={Boolean(officerLineupState)}
+            officer={officerLineupState.app}
+            initialTab={officerLineupState.initialTab}
             rosters={feedbackRosters}
             onClose={closeOfficerLineup}
           />

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { Bell, Check, ExternalLink, Lock, X } from 'lucide-react';
+import { Bell, Check, ExternalLink, Lock, Search, X } from 'lucide-react';
 import {
   isDbInviteToken,
   isValidJoinToken,
@@ -172,6 +172,8 @@ export default function MemberJoinModal({
   const [manualOpen, setManualOpen] = useState(false);
   const [manualName, setManualName] = useState('');
   const [manualBack, setManualBack] = useState('');
+  const [playerQuery, setPlayerQuery] = useState('');
+  const [showAllPlayers, setShowAllPlayers] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [completed, setCompleted] = useState<{
     teamId: string;
@@ -192,6 +194,8 @@ export default function MemberJoinModal({
     setManualOpen(false);
     setManualName('');
     setManualBack('');
+    setPlayerQuery('');
+    setShowAllPlayers(false);
     setErrorMsg(null);
     setPushStatus(null);
     setPushEnabling(false);
@@ -283,6 +287,21 @@ export default function MemberJoinModal({
   }, [teams, effectiveTeamName]);
 
   const players = team?.players ?? [];
+  const PLAYER_PREVIEW_LIMIT = 12;
+
+  const filteredPlayers = useMemo(() => {
+    const q = playerQuery.trim().toLowerCase();
+    if (!q) return players;
+    return players.filter(
+      (p) =>
+        p.name.toLowerCase().includes(q) || (p.backNumber ? p.backNumber.includes(q) : false)
+    );
+  }, [players, playerQuery]);
+
+  const visiblePlayers = useMemo(() => {
+    if (showAllPlayers || playerQuery.trim()) return filteredPlayers;
+    return filteredPlayers.slice(0, PLAYER_PREVIEW_LIMIT);
+  }, [filteredPlayers, showAllPlayers, playerQuery]);
 
   // 직접 입력 중복 차단용 — 남이 선접한 선수 + 내 기존 등록
   const blockedPlayerIds = useMemo(() => {
@@ -779,63 +798,90 @@ export default function MemberJoinModal({
                   </p>
 
                   {players.length > 0 ? (
-                    <div
-                      className="grid grid-cols-2 gap-2"
-                      role="group"
-                      aria-label="팀원 이름"
-                      data-testid="member-join-player-grid"
-                    >
-                      {players.map((p, idx) => {
-                        const key = p.playerId || `${p.name}-${p.backNumber ?? idx}`;
-                        const isTaken = Boolean(liveMode && p.playerId && takenPlayerIds.has(p.playerId));
-                        const isMine = Boolean(liveMode && p.playerId && myExistingPlayerId === p.playerId);
-                        const active =
-                          !manualOpen &&
-                          selectedChoice !== null &&
-                          (p.playerId
-                            ? selectedChoice.playerId === p.playerId
-                            : selectedChoice.name === p.name);
-                        const isHomonym = duplicateNames.has(p.name);
-                        return (
-                          <button
-                            key={key}
-                            type="button"
-                            disabled={isTaken}
-                            data-testid={`member-join-player-${p.name}`}
-                            aria-pressed={active}
-                            onClick={() => handleSelectPlayer(p)}
-                            className={`flex min-h-[54px] items-center justify-between gap-1 rounded-xl border-2 px-3 py-2 text-left text-[16px] transition-colors active:scale-[0.98] motion-reduce:active:scale-100 ${
-                              isTaken
-                                ? 'cursor-not-allowed border-line/50 bg-card/50 text-ink-3 opacity-55'
-                                : active
-                                  ? 'border-gold bg-gold/20 text-gold'
-                                  : 'border-line bg-card-2 text-white hover:border-gold/40'
-                            }`}
-                          >
-                            <span className="min-w-0 truncate leading-tight">
-                              <span className="block truncate text-[16px] font-black">{p.name}</span>
+                    <div className="space-y-2.5">
+                      {players.length > 10 && (
+                        <div className="relative">
+                          <Search className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-ink-3" />
+                          <input
+                            type="search"
+                            data-testid="member-join-search"
+                            value={playerQuery}
+                            onChange={(e) => setPlayerQuery(e.target.value)}
+                            placeholder="내 이름이나 등번호 찾기"
+                            className="min-h-[46px] w-full rounded-xl border border-line bg-card-2 pr-3 pl-9 text-[16px] font-bold text-white outline-none placeholder:text-ink-3 focus:border-gold/60"
+                          />
+                        </div>
+                      )}
+                      <div
+                        className="grid grid-cols-2 gap-2"
+                        role="group"
+                        aria-label="팀원 이름"
+                        data-testid="member-join-player-grid"
+                      >
+                        {visiblePlayers.map((p, idx) => {
+                          const key = p.playerId || `${p.name}-${p.backNumber ?? idx}`;
+                          const isTaken = Boolean(liveMode && p.playerId && takenPlayerIds.has(p.playerId));
+                          const isMine = Boolean(liveMode && p.playerId && myExistingPlayerId === p.playerId);
+                          const active =
+                            !manualOpen &&
+                            selectedChoice !== null &&
+                            (p.playerId
+                              ? selectedChoice.playerId === p.playerId
+                              : selectedChoice.name === p.name);
+                          const isHomonym = duplicateNames.has(p.name);
+                          return (
+                            <button
+                              key={key}
+                              type="button"
+                              disabled={isTaken}
+                              data-testid={`member-join-player-${p.name}`}
+                              aria-pressed={active}
+                              onClick={() => handleSelectPlayer(p)}
+                              className={`flex min-h-[54px] items-center justify-between gap-1 rounded-xl border-2 px-3 py-2 text-left text-[16px] transition-colors active:scale-[0.98] motion-reduce:active:scale-100 ${
+                                isTaken
+                                  ? 'cursor-not-allowed border-line/50 bg-card/50 text-ink-3 opacity-55'
+                                  : active
+                                    ? 'border-gold bg-gold/20 text-gold'
+                                    : 'border-line bg-card-2 text-white hover:border-gold/40'
+                              }`}
+                            >
+                              <span className="min-w-0 truncate leading-tight">
+                                <span className="block truncate text-[16px] font-black">{p.name}</span>
+                                {isTaken ? (
+                                  <span className="block text-[11px] font-bold text-ink-3">등록됨</span>
+                                ) : isMine ? (
+                                  <span className="block text-[11px] font-bold text-emerald-300">내 등록</span>
+                                ) : isHomonym ? (
+                                  <span className="block text-[11px] font-bold text-amber-300">
+                                    {p.backNumber ? `#${p.backNumber}` : ''} {p.pitcher ? '투수' : '타자'}
+                                  </span>
+                                ) : null}
+                              </span>
                               {isTaken ? (
-                                <span className="block text-[11px] font-bold text-ink-3">등록됨</span>
-                              ) : isMine ? (
-                                <span className="block text-[11px] font-bold text-emerald-300">내 등록</span>
-                              ) : isHomonym ? (
-                                <span className="block text-[11px] font-bold text-amber-300">
-                                  {p.backNumber ? `#${p.backNumber}` : ''} {p.pitcher ? '투수' : '타자'}
+                                <Lock className="h-4 w-4 shrink-0 text-ink-3" aria-hidden="true" />
+                              ) : active ? (
+                                <Check className="h-4 w-4 shrink-0" aria-hidden="true" />
+                              ) : p.backNumber ? (
+                                <span className="shrink-0 text-[13px] font-bold text-ink-3 tabular-nums">
+                                  #{p.backNumber}
                                 </span>
                               ) : null}
-                            </span>
-                            {isTaken ? (
-                              <Lock className="h-4 w-4 shrink-0 text-ink-3" aria-hidden="true" />
-                            ) : active ? (
-                              <Check className="h-4 w-4 shrink-0" aria-hidden="true" />
-                            ) : p.backNumber ? (
-                              <span className="shrink-0 text-[13px] font-bold text-ink-3 tabular-nums">
-                                #{p.backNumber}
-                              </span>
-                            ) : null}
-                          </button>
-                        );
-                      })}
+                            </button>
+                          );
+                        })}
+                      </div>
+                      {!playerQuery.trim() && filteredPlayers.length > PLAYER_PREVIEW_LIMIT && (
+                        <button
+                          type="button"
+                          data-testid="member-join-show-more"
+                          onClick={() => setShowAllPlayers((v) => !v)}
+                          className="min-h-[46px] w-full rounded-xl border border-line bg-card px-3 text-[14px] font-black text-gold-soft hover:text-white"
+                        >
+                          {showAllPlayers
+                            ? '목록 접기 ▴'
+                            : `나머지 ${filteredPlayers.length - PLAYER_PREVIEW_LIMIT}명 더 보기 (전체 ${filteredPlayers.length}명) ▾`}
+                        </button>
+                      )}
                     </div>
                   ) : (
                     <p

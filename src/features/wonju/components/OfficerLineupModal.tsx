@@ -9,6 +9,7 @@ import {
   Copy,
   RefreshCw,
   Save,
+  Search,
   Send,
   Trash2,
   Users,
@@ -35,6 +36,7 @@ import {
   OFFICER_ROLE_LABELS,
   ensureFreshKakaoSession,
   loadKakaoSession,
+  resignOfficerRole,
   type OfficerApplication
 } from '../officerAuth';
 import { todayKstIso, type ScheduleGame } from '../schedule';
@@ -58,19 +60,22 @@ import {
 import { useDialogA11y } from './Shared';
 
 // ============================================================================
-// 팀 운영진 전용 — 오더지 작성 · 즉시발송 · 팀원/초대 링크 관리 모달 (360px 대응)
+// 팀 운영진 전용 — 오더지 작성 · 즉시발송 · 팀원/초대 링크 관리 모달 (360px · 50~60대 최적화)
 //   · 승인된 감독·총무·단장 동일 권한.
 //   · 2탭: [오더지 작성] | [팀원 관리]
-//   · 오더지 작성 2모드: [직접 배치] (1~9 슬롯) | [현장 출석순] (도착순 원탭 채우기)
-//   · 임시저장 + 즉시발송(Edge Function send-lineup-push) + 카톡 단톡방 1탭 복사
+//   · 20~30명 팀도 스크롤 과다 없이 1화면에서 찾도록 검색 + 기본 접기(더 보기) 제공.
 // ============================================================================
 
 export type OfficerLineupModalProps = {
   open: boolean;
   officer: OfficerApplication | null;
+  initialTab?: 'lineup' | 'members';
   rosters?: RosterTeam[];
   onClose: () => void;
 };
+
+const MEMBER_PREVIEW_LIMIT = 8;
+const ATTENDANCE_PREVIEW_LIMIT = 12;
 
 type MainTab = 'lineup' | 'members';
 type ComposeMode = 'manual' | 'attendance';
@@ -104,6 +109,7 @@ async function copyToClipboard(text: string): Promise<boolean> {
 export default function OfficerLineupModal({
   open,
   officer,
+  initialTab = 'lineup',
   rosters,
   onClose
 }: OfficerLineupModalProps) {
@@ -111,7 +117,7 @@ export default function OfficerLineupModal({
   const visible = Boolean(open && officer);
   useDialogA11y(visible, onClose, panelRef);
 
-  const [tab, setTab] = useState<MainTab>('lineup');
+  const [tab, setTab] = useState<MainTab>(initialTab);
   const [composeMode, setComposeMode] = useState<ComposeMode>('manual');
   const [loading, setLoading] = useState(false);
 
@@ -129,14 +135,22 @@ export default function OfficerLineupModal({
   const [revised, setRevised] = useState(false);
   const [editMetaOpen, setEditMetaOpen] = useState(false);
   const [picker, setPicker] = useState<PickerTarget>(null);
+  const [pickerQuery, setPickerQuery] = useState('');
+  const [attendanceQuery, setAttendanceQuery] = useState('');
+  const [showAllAttendance, setShowAllAttendance] = useState(false);
 
-  // 팀원 · 초대 링크 상태
+  // 팀원 · 초대 링크 · 본인 권한 내려놓기 상태
   const [members, setMembers] = useState<TeamMemberRecord[]>([]);
+  const [memberFilter, setMemberFilter] = useState<'all' | 'push_on' | 'push_off'>('all');
+  const [memberQuery, setMemberQuery] = useState('');
+  const [showAllMembers, setShowAllMembers] = useState(false);
   const [invite, setInvite] = useState<TeamInviteInfo | null>(null);
   const [rotatingInvite, setRotatingInvite] = useState(false);
   const [confirmRotate, setConfirmRotate] = useState(false);
   const [removingId, setRemovingId] = useState<string | null>(null);
   const [confirmRemoveId, setConfirmRemoveId] = useState<string | null>(null);
+  const [confirmResign, setConfirmResign] = useState(false);
+  const [resigning, setResigning] = useState(false);
 
   // 저장·발송·복사 피드백
   const [saving, setSaving] = useState(false);
@@ -171,12 +185,19 @@ export default function OfficerLineupModal({
   useEffect(() => {
     if (!visible || !officer) return;
     let alive = true;
-    setTab('lineup');
+    setTab(initialTab);
     setComposeMode('manual');
     setPicker(null);
+    setPickerQuery('');
+    setAttendanceQuery('');
+    setShowAllAttendance(false);
+    setMemberFilter('all');
+    setMemberQuery('');
+    setShowAllMembers(false);
     setConfirmSend(false);
     setConfirmRotate(false);
     setConfirmRemoveId(null);
+    setConfirmResign(false);
     setStatusMsg(null);
     setLastOutcome(null);
     setCopiedFlag(null);
@@ -239,7 +260,7 @@ export default function OfficerLineupModal({
     return () => {
       alive = false;
     };
-  }, [visible, officer]);
+  }, [visible, officer, initialTab]);
 
   const filledCount = useMemo(() => slots.filter((s) => Boolean(s.name.trim())).length, [slots]);
   const pushReadyCount = useMemo(() => members.filter((m) => m.hasPush).length, [members]);
@@ -466,6 +487,68 @@ export default function OfficerLineupModal({
     [removingId]
   );
 
+  const handleResignOfficer = useCallback(async () => {
+    if (!officer || resigning) return;
+    setResigning(true);
+    setConfirmResign(false);
+    try {
+      const fresh = await ensureFreshKakaoSession(loadKakaoSession());
+      if (!fresh) {
+        setStatusMsg({ kind: 'error', text: TEAM_LINEUP_MESSAGES.loginExpired });
+        return;
+      }
+      const res = await resignOfficerRole(fresh, officer.id);
+      if (res.ok) {
+        onClose();
+      } else {
+        setStatusMsg({ kind: 'error', text: res.message });
+      }
+    } finally {
+      setResigning(false);
+    }
+  }, [officer, resigning, onClose]);
+
+  const filteredMembers = useMemo(() => {
+    const q = memberQuery.trim().toLowerCase();
+    return members.filter((m) => {
+      if (memberFilter === 'push_on' && !m.hasPush) return false;
+      if (memberFilter === 'push_off' && m.hasPush) return false;
+      if (!q) return true;
+      return (
+        m.playerName.toLowerCase().includes(q) ||
+        (m.backNumber ? m.backNumber.includes(q) : false)
+      );
+    });
+  }, [members, memberFilter, memberQuery]);
+
+  const visibleMembers = useMemo(() => {
+    if (showAllMembers || memberQuery.trim()) return filteredMembers;
+    return filteredMembers.slice(0, MEMBER_PREVIEW_LIMIT);
+  }, [filteredMembers, showAllMembers, memberQuery]);
+
+  const filteredAttendancePlayers = useMemo(() => {
+    const q = attendanceQuery.trim().toLowerCase();
+    if (!q) return rosterPlayers;
+    return rosterPlayers.filter(
+      (p) =>
+        p.name.toLowerCase().includes(q) || (p.backNumber ? p.backNumber.includes(q) : false)
+    );
+  }, [rosterPlayers, attendanceQuery]);
+
+  const visibleAttendancePlayers = useMemo(() => {
+    if (showAllAttendance || attendanceQuery.trim()) return filteredAttendancePlayers;
+    return filteredAttendancePlayers.slice(0, ATTENDANCE_PREVIEW_LIMIT);
+  }, [filteredAttendancePlayers, showAllAttendance, attendanceQuery]);
+
+  const filteredPickerPlayers = useMemo(() => {
+    const q = pickerQuery.trim().toLowerCase();
+    if (!q) return rosterPlayers;
+    return rosterPlayers.filter(
+      (p) =>
+        p.name.toLowerCase().includes(q) || (p.backNumber ? p.backNumber.includes(q) : false)
+    );
+  }, [rosterPlayers, pickerQuery]);
+
   if (!visible || !officer) return null;
 
   const roleLabel = OFFICER_ROLE_LABELS[officer.role];
@@ -669,13 +752,45 @@ export default function OfficerLineupModal({
               </div>
 
               {composeMode === 'attendance' ? (
-                /* ── 현장 출석순 빠른 채우기 모드 ── */
+                /* ── 현장 출석순 빠른 채우기 모드 (어르신용 큰 버튼 + 검색 + 더 보기) ── */
                 <section data-testid="officer-attendance-grid" className="space-y-2.5">
-                  <p className="rounded-xl border border-emerald-400/30 bg-emerald-950/25 px-3 py-2 text-[12.5px] leading-snug font-bold text-emerald-200">
-                    구장에 도착한 선수를 순서대로 톡톡 누르면 1~9번 타순이 자동 채워져요. (다시 누르면 취소 · 포지션 미정 발송 가능)
+                  <p className="rounded-xl border border-emerald-400/30 bg-emerald-950/25 px-3 py-2 text-[13px] leading-snug font-bold text-emerald-200">
+                    도착한 선수를 순서대로 누르면 1~9번이 자동 채워져요. (다시 누르면 취소)
                   </p>
+
+                  {/* 현재 채워진 타순 1줄 요약 */}
+                  {filledCount > 0 && (
+                    <div className="flex flex-wrap gap-1 rounded-xl border border-line bg-card-2 px-2.5 py-2">
+                      {slots.map((s, idx) =>
+                        s.name ? (
+                          <span
+                            key={idx}
+                            className="inline-flex items-center gap-1 rounded-lg bg-emerald-500/15 px-2 py-0.5 text-[12px] font-black text-emerald-200"
+                          >
+                            <span className="text-gold">{idx + 1}</span>
+                            {s.name}
+                          </span>
+                        ) : null
+                      )}
+                    </div>
+                  )}
+
+                  {/* 이름·등번호 빠른 검색 (10명 초과 팀) */}
+                  {rosterPlayers.length > 10 && (
+                    <div className="relative">
+                      <Search className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-ink-3" />
+                      <input
+                        type="search"
+                        value={attendanceQuery}
+                        onChange={(e) => setAttendanceQuery(e.target.value)}
+                        placeholder="이름이나 등번호로 빠르게 찾기"
+                        className="min-h-[44px] w-full rounded-xl border border-line bg-card-2 pr-3 pl-9 text-[16px] font-bold text-white outline-none placeholder:text-ink-3 focus:border-gold/60"
+                      />
+                    </div>
+                  )}
+
                   <div className="grid grid-cols-2 gap-2">
-                    {rosterPlayers.map((p, idx) => {
+                    {visibleAttendancePlayers.map((p, idx) => {
                       const slotIndex = slots.findIndex((s) =>
                         p.playerId && s.playerId ? s.playerId === p.playerId : s.name === p.name
                       );
@@ -686,16 +801,16 @@ export default function OfficerLineupModal({
                           key={p.playerId || `${p.name}-${idx}`}
                           type="button"
                           onClick={() => setSlots((prev) => applyAttendanceTap(prev, p))}
-                          className={`flex min-h-[48px] items-center justify-between gap-1.5 rounded-xl border-2 px-3 py-1.5 text-left transition-colors ${
+                          className={`flex min-h-[50px] items-center justify-between gap-1.5 rounded-xl border-2 px-3 py-1.5 text-left transition-colors ${
                             picked
                               ? 'border-emerald-400 bg-emerald-500/20 text-white'
                               : 'border-line bg-card-2 text-slate-200 hover:border-gold/40'
                           }`}
                         >
                           <span className="min-w-0 truncate">
-                            <span className="block truncate text-[14.5px] font-black">{p.name}</span>
+                            <span className="block truncate text-[15px] font-black">{p.name}</span>
                             {(p.backNumber || isHomonym) && (
-                              <span className="block text-[11px] font-bold text-ink-3">
+                              <span className="block text-[11.5px] font-bold text-ink-3">
                                 {p.backNumber ? `#${p.backNumber}` : ''}{' '}
                                 {isHomonym ? (p.pitcher ? '투수' : '타자') : ''}
                               </span>
@@ -710,6 +825,18 @@ export default function OfficerLineupModal({
                       );
                     })}
                   </div>
+
+                  {!attendanceQuery.trim() && filteredAttendancePlayers.length > ATTENDANCE_PREVIEW_LIMIT && (
+                    <button
+                      type="button"
+                      onClick={() => setShowAllAttendance((v) => !v)}
+                      className="min-h-[44px] w-full rounded-xl border border-line bg-card px-3 text-[13.5px] font-black text-gold-soft hover:text-white"
+                    >
+                      {showAllAttendance
+                        ? '선수 목록 접기 ▴'
+                        : `나머지 ${filteredAttendancePlayers.length - ATTENDANCE_PREVIEW_LIMIT}명 더 보기 (전체 ${filteredAttendancePlayers.length}명) ▾`}
+                    </button>
+                  )}
                 </section>
               ) : (
                 /* ── 직접 배치 1~9번 타순 ── */
@@ -941,82 +1068,186 @@ export default function OfficerLineupModal({
                 )}
               </section>
 
-              {/* 등록된 팀원 목록 */}
-              <section className="space-y-2">
-                <div className="flex items-center justify-between">
+              {/* 등록된 팀원 목록 (20명+ 대응: 알림 필터 + 검색 + 기본 8명 접기) */}
+              <section className="space-y-2.5">
+                <div className="flex items-center justify-between gap-2">
                   <h3 className="text-[15px] font-black text-white">
                     등록된 팀원 ({members.length}명)
                   </h3>
-                  <span className="text-[12px] font-bold text-emerald-300">
-                    🔔 알림 ON {pushReadyCount}명
+                  <span className="text-[12.5px] font-bold text-emerald-300">
+                    🔔 알림 켜짐 {pushReadyCount}명
                   </span>
                 </div>
 
+                {members.length > 0 && (
+                  <>
+                    <div className="grid grid-cols-3 gap-1.5">
+                      {([
+                        ['all', `전체 (${members.length})`],
+                        ['push_on', `🔔 켜짐 (${pushReadyCount})`],
+                        ['push_off', `🔕 꺼짐 (${members.length - pushReadyCount})`]
+                      ] as const).map(([key, label]) => (
+                        <button
+                          key={key}
+                          type="button"
+                          onClick={() => {
+                            setMemberFilter(key);
+                            setShowAllMembers(false);
+                          }}
+                          className={`min-h-[38px] rounded-xl border text-[12px] font-black transition-colors ${
+                            memberFilter === key
+                              ? 'border-gold bg-gold/20 text-gold'
+                              : 'border-line bg-card-2 text-ink-2'
+                          }`}
+                        >
+                          {label}
+                        </button>
+                      ))}
+                    </div>
+
+                    {members.length > MEMBER_PREVIEW_LIMIT && (
+                      <div className="relative">
+                        <Search className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-ink-3" />
+                        <input
+                          type="search"
+                          value={memberQuery}
+                          onChange={(e) => setMemberQuery(e.target.value)}
+                          placeholder="팀원 이름·등번호 검색"
+                          className="min-h-[44px] w-full rounded-xl border border-line bg-card-2 pr-3 pl-9 text-[16px] font-bold text-white outline-none placeholder:text-ink-3 focus:border-gold/60"
+                        />
+                      </div>
+                    )}
+                  </>
+                )}
+
                 {members.length === 0 ? (
-                  <p className="rounded-xl border border-line bg-card-2 px-3 py-6 text-center text-[13px] text-ink-2">
+                  <p className="rounded-xl border border-line bg-card-2 px-3 py-6 text-center text-[13.5px] text-ink-2">
                     아직 등록된 팀원이 없어요. 위 초대 링크를 팀 단톡방에 공유해 주세요!
                   </p>
+                ) : filteredMembers.length === 0 ? (
+                  <p className="rounded-xl border border-line bg-card-2 px-3 py-5 text-center text-[13.5px] text-ink-2">
+                    조건에 맞는 팀원이 없어요.
+                  </p>
                 ) : (
-                  <ul className="space-y-1.5">
-                    {members.map((m) => (
-                      <li
-                        key={m.id}
-                        className="flex items-center justify-between gap-2 rounded-xl border border-line bg-card-2 px-3 py-2.5"
-                      >
-                        <div className="min-w-0">
-                          <p className="truncate text-[14.5px] font-black text-white">
-                            {m.backNumber ? `#${m.backNumber} ` : ''}
-                            {m.playerName}
-                            {!m.playerId && (
-                              <span className="ml-1.5 text-[11px] font-bold text-sky-300">신입</span>
-                            )}
-                          </p>
-                          <p className="inline-flex items-center gap-1 text-[11.5px] font-bold text-ink-3">
-                            {m.hasPush ? (
-                              <>
-                                <Bell className="h-3 w-3 text-emerald-400" />
-                                <span className="text-emerald-300">푸시 알림 켜짐</span>
-                              </>
-                            ) : (
-                              <>
-                                <BellOff className="h-3 w-3" />
-                                <span>앱 확인만 (알림 미구독)</span>
-                              </>
-                            )}
-                          </p>
-                        </div>
-
-                        {confirmRemoveId === m.id ? (
-                          <div className="flex shrink-0 items-center gap-1">
-                            <button
-                              type="button"
-                              onClick={() => setConfirmRemoveId(null)}
-                              className="rounded-lg border border-line bg-card px-2 py-1.5 text-[11.5px] font-bold text-ink-2"
-                            >
-                              취소
-                            </button>
-                            <button
-                              type="button"
-                              disabled={removingId === m.id}
-                              onClick={() => void handleRemoveMember(m.id)}
-                              className="rounded-lg bg-rose-500 px-2.5 py-1.5 text-[11.5px] font-black text-white"
-                            >
-                              해제 확인
-                            </button>
+                  <>
+                    <ul className="space-y-1.5">
+                      {visibleMembers.map((m) => (
+                        <li
+                          key={m.id}
+                          className="flex items-center justify-between gap-2 rounded-xl border border-line bg-card-2 px-3 py-2"
+                        >
+                          <div className="min-w-0">
+                            <p className="truncate text-[15px] font-black text-white">
+                              {m.backNumber ? `#${m.backNumber} ` : ''}
+                              {m.playerName}
+                              {!m.playerId && (
+                                <span className="ml-1.5 text-[11px] font-bold text-sky-300">신입</span>
+                              )}
+                            </p>
+                            <p className="inline-flex items-center gap-1 text-[12px] font-bold text-ink-3">
+                              {m.hasPush ? (
+                                <>
+                                  <Bell className="h-3 w-3 text-emerald-400" />
+                                  <span className="text-emerald-300">알림 켜짐</span>
+                                </>
+                              ) : (
+                                <>
+                                  <BellOff className="h-3 w-3" />
+                                  <span>알림 꺼짐 (앱에서만 확인)</span>
+                                </>
+                              )}
+                            </p>
                           </div>
-                        ) : (
-                          <button
-                            type="button"
-                            onClick={() => setConfirmRemoveId(m.id)}
-                            className="inline-flex min-h-[34px] shrink-0 items-center gap-1 rounded-lg border border-line bg-card px-2.5 text-[12px] font-bold text-ink-3 hover:text-rose-300"
-                          >
-                            <Trash2 className="h-3.5 w-3.5" />
-                            연결 해제
-                          </button>
-                        )}
-                      </li>
-                    ))}
-                  </ul>
+
+                          {confirmRemoveId === m.id ? (
+                            <div className="flex shrink-0 items-center gap-1.5">
+                              <button
+                                type="button"
+                                onClick={() => setConfirmRemoveId(null)}
+                                className="min-h-[38px] rounded-lg border border-line bg-card px-2.5 text-[12.5px] font-bold text-ink-2"
+                              >
+                                취소
+                              </button>
+                              <button
+                                type="button"
+                                disabled={removingId === m.id}
+                                onClick={() => void handleRemoveMember(m.id)}
+                                className="min-h-[38px] rounded-lg bg-rose-500 px-3 text-[12.5px] font-black text-white"
+                              >
+                                해제
+                              </button>
+                            </div>
+                          ) : (
+                            <button
+                              type="button"
+                              onClick={() => setConfirmRemoveId(m.id)}
+                              className="inline-flex min-h-[38px] shrink-0 items-center gap-1 rounded-lg border border-line bg-card px-2.5 text-[12.5px] font-bold text-ink-3 hover:text-rose-300"
+                            >
+                              <Trash2 className="h-3.5 w-3.5" />
+                              해제
+                            </button>
+                          )}
+                        </li>
+                      ))}
+                    </ul>
+
+                    {!memberQuery.trim() && filteredMembers.length > MEMBER_PREVIEW_LIMIT && (
+                      <button
+                        type="button"
+                        data-testid="officer-members-show-more"
+                        onClick={() => setShowAllMembers((v) => !v)}
+                        className="min-h-[44px] w-full rounded-xl border border-line bg-card px-3 text-[13.5px] font-black text-gold-soft hover:text-white"
+                      >
+                        {showAllMembers
+                          ? '목록 접기 ▴'
+                          : `나머지 ${filteredMembers.length - MEMBER_PREVIEW_LIMIT}명 더 보기 (전체 ${filteredMembers.length}명) ▾`}
+                      </button>
+                    )}
+                  </>
+                )}
+              </section>
+
+              {/* 본인 운영진 권한 내려놓기 (2단계 큰 확인) */}
+              <section className="border-t border-line pt-4">
+                {confirmResign ? (
+                  <div
+                    data-testid="officer-lineup-resign-confirm"
+                    className="space-y-2.5 rounded-2xl border border-rose-400/50 bg-rose-950/30 p-3.5 text-center"
+                  >
+                    <p className="text-[14px] leading-snug font-black text-rose-100">
+                      {officer.teamName} {roleLabel} 권한을 내려놓을까요?
+                    </p>
+                    <p className="text-[12.5px] text-rose-200/80">
+                      내려놓으면 오더지 작성·발송 권한이 바로 해제되며, 필요할 때 다시 신청할 수 있어요.
+                    </p>
+                    <div className="grid grid-cols-2 gap-2">
+                      <button
+                        type="button"
+                        onClick={() => setConfirmResign(false)}
+                        className="min-h-[46px] rounded-xl border border-line bg-card text-[14px] font-bold text-ink-2"
+                      >
+                        취소
+                      </button>
+                      <button
+                        type="button"
+                        data-testid="officer-lineup-resign-yes"
+                        disabled={resigning}
+                        onClick={() => void handleResignOfficer()}
+                        className="min-h-[46px] rounded-xl bg-rose-500 text-[14px] font-black text-white disabled:opacity-50"
+                      >
+                        {resigning ? '해제 중...' : '네, 권한 내려놓기'}
+                      </button>
+                    </div>
+                  </div>
+                ) : (
+                  <button
+                    type="button"
+                    data-testid="officer-lineup-resign-btn"
+                    onClick={() => setConfirmResign(true)}
+                    className="min-h-[44px] w-full rounded-xl border border-line bg-card-2 px-3 text-[13.5px] font-bold text-ink-3 transition-colors hover:border-rose-400/50 hover:text-rose-200"
+                  >
+                    {officer.teamName} {roleLabel} 권한 내려놓기
+                  </button>
                 )}
               </section>
             </div>
@@ -1116,10 +1347,22 @@ export default function OfficerLineupModal({
                 </div>
               )}
 
-              <div className="space-y-1.5">
-                <span className="block text-[12.5px] font-black text-gold-soft">우리 팀 선수</span>
+              <div className="space-y-2">
+                <span className="block text-[13px] font-black text-gold-soft">우리 팀 선수</span>
+                {rosterPlayers.length > 10 && (
+                  <div className="relative">
+                    <Search className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-ink-3" />
+                    <input
+                      type="search"
+                      value={pickerQuery}
+                      onChange={(e) => setPickerQuery(e.target.value)}
+                      placeholder="이름이나 등번호로 찾기"
+                      className="min-h-[44px] w-full rounded-xl border border-line bg-card-2 pr-3 pl-9 text-[16px] font-bold text-white outline-none placeholder:text-ink-3 focus:border-gold/60"
+                    />
+                  </div>
+                )}
                 <div className="grid grid-cols-2 gap-1.5">
-                  {rosterPlayers.map((p, idx) => {
+                  {filteredPickerPlayers.map((p, idx) => {
                     const isUsedElsewhere =
                       picker.kind === 'slot' &&
                       slots.some(

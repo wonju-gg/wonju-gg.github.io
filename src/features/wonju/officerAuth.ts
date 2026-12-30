@@ -1355,6 +1355,87 @@ export async function decideApplicationAdmin(
   };
 }
 
+/**
+ * 승인된 본인이 직접 운영진 권한 내려놓기 — POST /rest/v1/rpc/resign_officer_role.
+ * 성공 시 officer_applications.status = 'revoked' + wgg:officer-changed 이벤트 발행.
+ */
+export async function resignOfficerRole(
+  session: KakaoSession | null,
+  applicationId: string,
+  options: OfficerApiOptions = {}
+): Promise<{ ok: boolean; status: number; message: string }> {
+  if (!session || !String(session.accessToken ?? '').trim()) {
+    return { ok: false, status: 401, message: OFFICER_LOGIN_REQUIRED_MESSAGE };
+  }
+  const id = String(applicationId ?? '').trim();
+  const base = resolveBaseUrl(options.baseUrl);
+  if (!id || !base) {
+    return { ok: false, status: 0, message: '권한을 해제하지 못했어요. 잠시 후 다시 시도해 주세요.' };
+  }
+  const anon = resolveAnonKey(options.anonKey);
+  const fetchImpl = resolveFetch(options.fetchImpl);
+  try {
+    const res = await fetchImpl(`${base}/rest/v1/rpc/resign_officer_role`, {
+      method: 'POST',
+      headers: {
+        apikey: anon,
+        Authorization: `Bearer ${session.accessToken}`,
+        'Content-Type': 'application/json',
+        Accept: 'application/json'
+      },
+      body: JSON.stringify({ p_application_id: id })
+    });
+    if (res.status === 401) {
+      return { ok: false, status: 401, message: OFFICER_LOGIN_EXPIRED_MESSAGE };
+    }
+    if (!res.ok) {
+      return { ok: false, status: res.status, message: '권한을 해제하지 못했어요. Supabase 추가 SQL 적용을 확인해 주세요.' };
+    }
+    const ok = (await res.json().catch(() => false)) === true;
+    if (ok) {
+      dispatchOfficerChanged();
+      return { ok: true, status: res.status, message: '운영진 권한을 내려놓았어요.' };
+    }
+    return { ok: false, status: res.status, message: '이미 해제된 권한이에요.' };
+  } catch {
+    return { ok: false, status: 0, message: OFFICER_NETWORK_MESSAGE };
+  }
+}
+
+/**
+ * 승인 대기 중인 내 권한 신청에 결과 알림용 Web Push 구독 사후 연결 —
+ * POST /rest/v1/rpc/update_my_officer_push.
+ */
+export async function updateMyOfficerPush(
+  session: KakaoSession | null,
+  applicationId: string,
+  pushSubscription: Record<string, unknown> | null,
+  options: OfficerApiOptions = {}
+): Promise<boolean> {
+  if (!session || !String(session.accessToken ?? '').trim()) return false;
+  const sub = normalizePushSubscription(pushSubscription);
+  const id = String(applicationId ?? '').trim();
+  const base = resolveBaseUrl(options.baseUrl);
+  if (!id || !sub || !base) return false;
+  const anon = resolveAnonKey(options.anonKey);
+  const fetchImpl = resolveFetch(options.fetchImpl);
+  try {
+    const res = await fetchImpl(`${base}/rest/v1/rpc/update_my_officer_push`, {
+      method: 'POST',
+      headers: {
+        apikey: anon,
+        Authorization: `Bearer ${session.accessToken}`,
+        'Content-Type': 'application/json',
+        Accept: 'application/json'
+      },
+      body: JSON.stringify({ p_application_id: id, p_push_subscription: sub })
+    });
+    return res.ok;
+  } catch {
+    return false;
+  }
+}
+
 // ── ?apply=officer 쿼리 ─────────────────────────────────────────────────────
 
 /** `?apply=officer` 이면 'officer' (그 밖의 값·없음은 null) */

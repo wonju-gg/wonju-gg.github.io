@@ -97,7 +97,7 @@ export default function TeamView({
   /** 팀 운영진(감독·총무·단장) 권한 신청 모달 열기 — 현재 선택 팀 자동 세팅 */
   onOpenOfficerApply?: (teamName?: string) => void;
   /** 이미 이 팀의 승인된 운영진이면 바로 오더지 관리 화면 열기 */
-  onOpenOfficerLineup?: (app: OfficerApplication) => void;
+  onOpenOfficerLineup?: (app: OfficerApplication, initialTab?: 'lineup' | 'members') => void;
 }) {
   const eraBasis = TEAM_ERA_BASIS;
   const officer = useOfficerState();
@@ -641,6 +641,40 @@ export default function TeamView({
                   전체 비교 ↓
                 </button>
               </div>
+
+              {/* 이 팀의 승인된 운영진이면 최상단에 큰 2버튼 퀵바(오더지 쓰기 · 팀원 초대) 바로 노출 */}
+              {activeTeam && onOpenOfficerLineup && (() => {
+                const matchedOfficer = officer.applications.find(
+                  (a) => a.status === 'approved' && sameTeam({ name: a.teamName }, { name: activeTeam })
+                );
+                if (!matchedOfficer) return null;
+                return (
+                  <div
+                    data-testid="team-view-officer-lineup"
+                    className="space-y-2 rounded-xl border border-gold/55 bg-gold/10 p-2.5"
+                  >
+                    <p className="text-[13px] font-black text-gold">
+                      ⚾ {activeTeam} 운영진 전용 메뉴
+                    </p>
+                    <div className="grid grid-cols-2 gap-2">
+                      <button
+                        type="button"
+                        onClick={() => onOpenOfficerLineup(matchedOfficer, 'lineup')}
+                        className="inline-flex min-h-[46px] items-center justify-center gap-1 rounded-xl bg-gold px-3 text-[14.5px] font-black text-[#0B1120] transition-[filter] hover:brightness-105 active:scale-[0.98]"
+                      >
+                        ⚾ 오더지 쓰기
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => onOpenOfficerLineup(matchedOfficer, 'members')}
+                        className="inline-flex min-h-[46px] items-center justify-center gap-1 rounded-xl border border-gold/55 bg-[#0B1120]/70 px-3 text-[14.5px] font-black text-gold transition-colors hover:bg-gold/15 active:scale-[0.98]"
+                      >
+                        👥 팀원 초대
+                      </button>
+                    </div>
+                  </div>
+                );
+              })()}
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
                 {/* 1. 승-패-무 · 승률 */}
                 <div className="bg-card-2 rounded-xl px-2.5 py-2 min-w-0">
@@ -723,39 +757,19 @@ export default function TeamView({
                 </div>
               )}
 
-              {/* 팀 운영진 진입점 — 일반 방문자에게는 조용한 1줄, 승인된 이 팀 운영진에게는 골드 오더지 버튼 */}
-              {activeTeam && (onOpenOfficerApply || onOpenOfficerLineup) && (() => {
-                const matchedOfficer = officer.applications.find(
-                  (a) => a.status === 'approved' && sameTeam({ name: a.teamName }, { name: activeTeam })
-                );
-                if (matchedOfficer && onOpenOfficerLineup) {
-                  return (
-                    <div className="pt-1 border-t border-line/60">
-                      <button
-                        type="button"
-                        data-testid="team-view-officer-lineup"
-                        onClick={() => onOpenOfficerLineup(matchedOfficer)}
-                        className="inline-flex min-h-[42px] w-full items-center justify-center gap-1.5 rounded-xl border border-gold/55 bg-gold/15 px-3 text-[13px] font-black text-gold transition-colors hover:bg-gold/25 active:scale-[0.99] motion-reduce:active:scale-100"
-                      >
-                        📋 {activeTeam} 오더지 관리 열기 →
-                      </button>
-                    </div>
-                  );
-                }
-                if (!onOpenOfficerApply) return null;
-                return (
-                  <div className="pt-1 border-t border-line/60">
-                    <button
-                      type="button"
-                      data-testid="team-view-officer-apply"
-                      onClick={() => onOpenOfficerApply(activeTeam)}
-                      className="inline-flex min-h-[38px] w-full items-center justify-center rounded-lg px-2 text-center text-[12px] leading-snug font-bold text-ink-3 transition-colors hover:text-slate-200"
-                    >
-                      이 팀의 감독·총무·단장이신가요? · 오더지·알림 권한 신청 →
-                    </button>
-                  </div>
-                );
-              })()}
+              {/* 미승인 사용자에게만 조용한 권한 신청 1줄 안내 (이미 승인된 운영진에게는 숨김) */}
+              {activeTeam && onOpenOfficerApply && !officer.approved && (
+                <div className="pt-1 border-t border-line/60">
+                  <button
+                    type="button"
+                    data-testid="team-view-officer-apply"
+                    onClick={() => onOpenOfficerApply(activeTeam)}
+                    className="inline-flex min-h-[38px] w-full items-center justify-center rounded-lg px-2 text-center text-[12px] leading-snug font-bold text-ink-3 transition-colors hover:text-slate-200"
+                  >
+                    이 팀의 감독·총무·단장이신가요? · 오더지·알림 권한 신청 →
+                  </button>
+                </div>
+              )}
             </section>
 
             {/* 3줄 스카우팅 카드 — 무기 1 · 약점 1 · 경계 대상 TOP 2 */}

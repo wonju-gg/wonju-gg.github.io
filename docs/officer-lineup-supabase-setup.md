@@ -642,6 +642,61 @@ begin
 end;
 $$;
 
+-- 4-7. 승인된 본인이 직접 운영진 권한 내려놓기 (status: approved → revoked)
+create or replace function public.resign_officer_role(p_application_id uuid)
+returns boolean
+language plpgsql
+security definer
+set search_path = public, pg_temp
+as $$
+declare
+  v_uid uuid := auth.uid();
+begin
+  if v_uid is null then
+    raise exception 'UNAUTHORIZED';
+  end if;
+
+  update public.officer_applications
+     set status = 'revoked',
+         decided_at = now()
+   where id = p_application_id
+     and user_id = v_uid
+     and status = 'approved';
+
+  return found;
+end;
+$$;
+
+-- 4-8. 승인 대기 중인 내 권한 신청에 결과 알림용 Web Push 구독 사후 연결
+create or replace function public.update_my_officer_push(
+  p_application_id uuid,
+  p_push_subscription jsonb
+)
+returns boolean
+language plpgsql
+security definer
+set search_path = public, pg_temp
+as $$
+declare
+  v_uid uuid := auth.uid();
+begin
+  if v_uid is null then
+    raise exception 'UNAUTHORIZED';
+  end if;
+  if p_push_subscription is null or not public.is_valid_push_subscription(p_push_subscription) then
+    raise exception 'INVALID_PUSH_SUBSCRIPTION';
+  end if;
+
+  update public.officer_applications
+     set push_subscription = p_push_subscription
+   where id = p_application_id
+     and user_id = v_uid
+     and status = 'pending';
+
+  return found;
+end;
+$$;
+
 -- ── 5) RPC 실행 권한 정리 ────────────────────────────────────────────────────
 
 revoke all on function public.resolve_team_invite_preview(text) from public;
@@ -661,6 +716,65 @@ grant execute on function public.get_or_create_team_invite(text, text) to authen
 
 revoke all on function public.rotate_team_invite(text, text) from public;
 grant execute on function public.rotate_team_invite(text, text) to authenticated, service_role;
+
+revoke all on function public.resign_officer_role(uuid) from public;
+grant execute on function public.resign_officer_role(uuid) to authenticated, service_role;
+
+revoke all on function public.update_my_officer_push(uuid, jsonb) from public;
+grant execute on function public.update_my_officer_push(uuid, jsonb) to authenticated, service_role;
+```
+
+---
+
+## 1-1단계 — 이미 1단계 SQL을 실행했다면 (추가 2개 RPC만 실행)
+
+이미 위 1단계를 실행하셨다면 아래 두 함수만 SQL Editor에 추가로 붙여 넣고 **Run** 하시면 됩니다.
+
+```sql
+create or replace function public.resign_officer_role(p_application_id uuid)
+returns boolean
+language plpgsql
+security definer
+set search_path = public, pg_temp
+as $$
+declare
+  v_uid uuid := auth.uid();
+begin
+  if v_uid is null then raise exception 'UNAUTHORIZED'; end if;
+  update public.officer_applications
+     set status = 'revoked', decided_at = now()
+   where id = p_application_id and user_id = v_uid and status = 'approved';
+  return found;
+end;
+$$;
+
+create or replace function public.update_my_officer_push(
+  p_application_id uuid,
+  p_push_subscription jsonb
+)
+returns boolean
+language plpgsql
+security definer
+set search_path = public, pg_temp
+as $$
+declare
+  v_uid uuid := auth.uid();
+begin
+  if v_uid is null then raise exception 'UNAUTHORIZED'; end if;
+  if p_push_subscription is null or not public.is_valid_push_subscription(p_push_subscription) then
+    raise exception 'INVALID_PUSH_SUBSCRIPTION';
+  end if;
+  update public.officer_applications
+     set push_subscription = p_push_subscription
+   where id = p_application_id and user_id = v_uid and status = 'pending';
+  return found;
+end;
+$$;
+
+revoke all on function public.resign_officer_role(uuid) from public;
+grant execute on function public.resign_officer_role(uuid) to authenticated, service_role;
+revoke all on function public.update_my_officer_push(uuid, jsonb) from public;
+grant execute on function public.update_my_officer_push(uuid, jsonb) to authenticated, service_role;
 ```
 
 ---

@@ -53,9 +53,11 @@ import {
   officerMyTeamAutoAddedNote,
   officerStatusText,
   readCurrentPushSubscription,
+  resignOfficerRole,
   resolveOfficerInitialTeam,
   resolveOfficerTeamId,
   submitOfficerApplication,
+  updateMyOfficerPush,
   type KakaoSession,
   type OfficerApplication,
   type OfficerPushState,
@@ -156,6 +158,11 @@ export default function OfficerApplyModal({
   const [pushState, setPushState] = useState<OfficerPushState>(() => getOfficerPushState());
   const [pushEnabling, setPushEnabling] = useState(false);
   const [pushMessage, setPushMessage] = useState<string | null>(null);
+  // 승인된 본인 권한 내려놓기(2단계 확인) · 승인 후 추가 팀 신청 폼 접기
+  const [confirmResignId, setConfirmResignId] = useState<string | null>(null);
+  const [resigningId, setResigningId] = useState<string | null>(null);
+  const [showExtraForm, setShowExtraForm] = useState(false);
+  const [pendingPushId, setPendingPushId] = useState<string | null>(null);
 
   const sortedTeams = useMemo(
     () => sortTeamsForSelect(Array.isArray(teams) ? teams : []),
@@ -577,6 +584,62 @@ export default function OfficerApplyModal({
     loadMyApplications
   ]);
 
+  const handleResignRole = useCallback(
+    async (app: OfficerApplication) => {
+      if (!session || resigningId) return;
+      setResigningId(app.id);
+      setConfirmResignId(null);
+      setDeleteError(null);
+      try {
+        const fresh = await ensureFreshKakaoSession(session);
+        const active = fresh ?? session;
+        const res = await resignOfficerRole(active, app.id);
+        if (res.ok) {
+          setApps((prev) =>
+            prev.map((a) => (a.id === app.id ? { ...a, status: 'revoked' } : a))
+          );
+          setSubmitMessage({ kind: 'info', text: res.message });
+        } else {
+          setDeleteError(res.message);
+        }
+      } finally {
+        setResigningId(null);
+      }
+    },
+    [session, resigningId]
+  );
+
+  const handleAttachPendingPush = useCallback(
+    async (app: OfficerApplication) => {
+      if (!session || pendingPushId) return;
+      setPendingPushId(app.id);
+      setPushMessage(null);
+      try {
+        const ensured = await ensurePushSubscription();
+        if (!ensured.ok) {
+          setPushMessage(ensured.notice || OFFICER_PUSH_ENABLE_FAILED_MESSAGE);
+          return;
+        }
+        const sub = await readCurrentPushSubscription();
+        if (!sub) {
+          setPushMessage(OFFICER_PUSH_ENABLE_FAILED_MESSAGE);
+          return;
+        }
+        setPushSub(sub);
+        const fresh = await ensureFreshKakaoSession(session);
+        const saved = await updateMyOfficerPush(fresh ?? session, app.id, sub);
+        setPushMessage(
+          saved
+            ? '🔔 승인·거절 결과 알림이 이 기기에 연결됐어요!'
+            : '기기 알림은 켰지만 서버 연결에 실패했어요. 잠시 후 다시 시도해 주세요.'
+        );
+      } finally {
+        setPendingPushId(null);
+      }
+    },
+    [session, pendingPushId]
+  );
+
   if (!open) return null;
 
   const nickname = session?.nickname || session?.email || '카카오';
@@ -957,17 +1020,32 @@ export default function OfficerApplyModal({
                             {OFFICER_REAPPLY_GUIDE_MESSAGE}
                           </p>
                         )}
+                        {app.status === 'pending' &&
+                          !pushSub &&
+                          (pushState.kind === 'ready' || pushState.kind === 'granted') && (
+                          <button
+                            type="button"
+                            data-testid={`officer-pending-push-${app.id}`}
+                            disabled={pendingPushId === app.id}
+                            onClick={() => void handleAttachPendingPush(app)}
+                            className="mt-2 inline-flex min-h-[40px] w-full items-center justify-center rounded-xl border border-gold/50 bg-gold/15 px-3 text-[13px] font-black text-gold hover:bg-gold/25 disabled:opacity-50"
+                          >
+                            {pendingPushId === app.id
+                              ? '알림 연결 중...'
+                              : '🔔 승인 결과 알림 이 기기로 받기'}
+                          </button>
+                        )}
                       </li>
                     ))}
                   </ul>
                 )}
               </div>
 
-              {/* 승인된 임원 — 오더지 작성 열기 안내 버튼 */}
+              {/* 승인된 임원 — 오더지 작성 열기 + 본인 권한 내려놓기 */}
               {approved && (
                 <div
                   data-testid="officer-approved-card"
-                  className="space-y-2 rounded-2xl border-2 border-gold/60 bg-gold/10 p-3"
+                  className="space-y-2.5 rounded-2xl border-2 border-gold/60 bg-gold/10 p-3.5"
                 >
                   <p
                     data-testid="officer-approved-badge"
@@ -999,10 +1077,66 @@ export default function OfficerApplyModal({
                       {OFFICER_OPEN_LINEUP_NOTE}
                     </p>
                   )}
+
+                  {/* 본인 권한 내려놓기 (2단계 확인) */}
+                  {confirmResignId === approved.id ? (
+                    <div
+                      data-testid="officer-resign-confirm"
+                      className="space-y-2 rounded-xl border border-rose-400/50 bg-rose-950/35 p-3"
+                    >
+                      <p className="text-center text-[13px] leading-snug font-bold text-rose-100">
+                        {approved.teamName} {OFFICER_ROLE_LABELS[approved.role]} 권한을 내려놓을까요?
+                        <br />
+                        <span className="text-[12px] text-rose-200/80">
+                          오더지 작성·발송 권한이 즉시 해제되며 필요 시 다시 신청할 수 있어요.
+                        </span>
+                      </p>
+                      <div className="grid grid-cols-2 gap-2">
+                        <button
+                          type="button"
+                          onClick={() => setConfirmResignId(null)}
+                          className="min-h-[44px] rounded-xl border border-line bg-card text-[14px] font-bold text-ink-2"
+                        >
+                          취소
+                        </button>
+                        <button
+                          type="button"
+                          data-testid="officer-resign-confirm-yes"
+                          disabled={resigningId === approved.id}
+                          onClick={() => void handleResignRole(approved)}
+                          className="min-h-[44px] rounded-xl bg-rose-500 text-[14px] font-black text-white disabled:opacity-50"
+                        >
+                          {resigningId === approved.id ? '해제 중...' : '네, 권한 내려놓기'}
+                        </button>
+                      </div>
+                    </div>
+                  ) : (
+                    <button
+                      type="button"
+                      data-testid="officer-resign-btn"
+                      onClick={() => setConfirmResignId(approved.id)}
+                      className="min-h-[40px] w-full rounded-xl border border-line/80 bg-card/70 px-3 text-[13px] font-bold text-ink-3 transition-colors hover:border-rose-400/50 hover:text-rose-200"
+                    >
+                      {OFFICER_ROLE_LABELS[approved.role]} 권한 내려놓기
+                    </button>
+                  )}
                 </div>
               )}
 
+              {/* 승인 완료 후에는 중복 신청 폼을 기본 숨김(필요한 2팀 운영진만 토글로 열기) */}
+              {approved && !showExtraForm && (
+                <button
+                  type="button"
+                  data-testid="officer-show-extra-form"
+                  onClick={() => setShowExtraForm(true)}
+                  className="min-h-[40px] w-full rounded-xl border border-line/70 bg-card-2/50 px-3 text-[12.5px] font-bold text-ink-3 hover:text-slate-200"
+                >
+                  다른 팀 운영진 권한도 추가로 신청할까요? +
+                </button>
+              )}
+
               {/* 신규 신청 폼 */}
+              {(!approved || showExtraForm) && (
               <form
                 data-testid="officer-apply-form"
                 className="space-y-3 border-t border-line pt-4"
@@ -1254,6 +1388,7 @@ export default function OfficerApplyModal({
                   {submitting ? OFFICER_APPLY_SUBMITTING_LABEL : OFFICER_APPLY_SUBMIT_LABEL}
                 </button>
               </form>
+              )}
             </>
           )}
         </div>

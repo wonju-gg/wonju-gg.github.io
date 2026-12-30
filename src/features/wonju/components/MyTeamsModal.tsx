@@ -37,7 +37,11 @@ import { TeamEmblem } from './ScheduleGameCard';
 import { useDialogA11y } from './Shared';
 import { BaseballSpinner } from './BaseballSpinner';
 import { isKakaoTalkInApp, openInExternalBrowser } from '../kakaoInApp';
-import { OFFICER_MODAL_LINK } from '../officerAuth';
+import {
+  OFFICER_MODAL_LINK,
+  useOfficerState,
+  type OfficerApplication
+} from '../officerAuth';
 
 // ============================================================================
 // ★ 내 팀 선택 모달 — 북원 | 영서 로고 그리드에서 복수 선택(이중 등록 지원)
@@ -54,15 +58,19 @@ type LeagueTab = '북원' | '영서';
 export default function MyTeamsModal({
   open,
   onClose,
-  onOpenOfficerApply
+  onOpenOfficerApply,
+  onOpenOfficerLineup
 }: {
   open: boolean;
   onClose: () => void;
-  /** 감독·단장·총무 권한 신청 모달 열기 (하단 작은 링크 1줄) */
+  /** 감독·단장·총무 권한 신청 모달 열기 (미승인 시 하단 작은 링크 1줄) */
   onOpenOfficerApply?: () => void;
+  /** 이미 승인된 운영진이면 권한 신청 대신 오더지 관리 바로 열기 */
+  onOpenOfficerLineup?: (app: OfficerApplication) => void;
 }) {
   const panelRef = useRef<HTMLDivElement>(null);
   useDialogA11y(open, onClose, panelRef);
+  const officer = useOfficerState();
 
   const [choices, setChoices] = useState<TeamChoice[]>([]);
   const [manifest, setManifest] = useState<EmblemManifest | null>(null);
@@ -541,8 +549,20 @@ export default function MyTeamsModal({
             {saving ? '저장 중...' : selected.length > 0 ? `저장 (${selected.length}팀)` : '저장'}
           </button>
 
-          {/* 감독·단장·총무 권한 신청 — 하단 작은 링크 1줄(누르면 내 팀 모달을 닫고 권한 신청 모달을 연다) */}
-          {onOpenOfficerApply && (
+          {/* 승인된 운영진이면 권한 신청 링크를 숨기고 오더지 관리 바로가기만 표시 */}
+          {officer.approved && onOpenOfficerLineup ? (
+            <button
+              type="button"
+              data-testid="my-teams-officer-lineup-link"
+              onClick={() => {
+                onClose();
+                onOpenOfficerLineup(officer.approved!);
+              }}
+              className="mx-auto block min-h-[40px] w-full rounded-xl border border-gold/40 bg-gold/10 px-3 text-center text-[13px] leading-snug font-black text-gold transition-colors hover:bg-gold/20"
+            >
+              ⚾ {officer.approved.teamName} 오더지 쓰기 · 팀원 관리 →
+            </button>
+          ) : onOpenOfficerApply && !officer.approved ? (
             <button
               type="button"
               data-testid="my-teams-officer-apply-link"
@@ -554,7 +574,7 @@ export default function MyTeamsModal({
             >
               {OFFICER_MODAL_LINK}
             </button>
-          )}
+          ) : null}
         </div>
       </div>
     </div>

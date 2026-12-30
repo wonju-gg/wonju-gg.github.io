@@ -885,12 +885,12 @@ function LeaderboardView({
             {/* 현역 통산 마일스톤 달성 임박 보드 (북원 2부 / 영서 3부 분리) — 기본 접힘 요약 스트립 */}
             {(upcomingMilestones['북원'].length > 0 || upcomingMilestones['영서'].length > 0) && (
               <AccordionSection
-                title="원주 리그 통산 기록 달성 임박"
+                title="리그 통산 기록 달성 임박"
                 icon={<Flag className="w-4 h-4 text-emerald-400" />}
                 summary={milestoneSummary}
                 open={milestoneOpen}
                 onOpenChange={setMilestoneOpen}
-                ariaLabel="원주 리그 통산 기록 달성 임박"
+                ariaLabel="리그 통산 기록 달성 임박"
                 testId="milestones-board"
                 bodyClassName="px-3.5 sm:px-4 pt-3 pb-3.5 space-y-2.5"
               >
@@ -1020,14 +1020,14 @@ function LeaderboardView({
                         <button
                           type="button"
                           onClick={() => setPeriod('ALL')}
-                          title={seasonSpanLabel ? `원주 리그 통산 (${seasonSpanLabel})` : '원주 리그 통산'}
+                          title={seasonSpanLabel ? `리그 통산 (${seasonSpanLabel})` : '리그 통산'}
                           className={`h-11 px-3 sm:px-3.5 rounded-lg text-sm font-semibold transition-all whitespace-nowrap ${
                             period === 'ALL'
                               ? 'bg-slate-100 text-slate-900 shadow-sm'
                               : 'text-ink-2 hover:text-white hover:bg-white/[0.06]'
                           }`}
                         >
-                          원주 리그 통산
+                          리그 통산
                         </button>
                         <span className="h-5 w-px bg-white/10 mx-0.5" aria-hidden="true" />
                         <button
@@ -1051,9 +1051,9 @@ function LeaderboardView({
                           sheetTitle="시즌 선택"
                           options={seasonOptions.map((s) => ({
                             value: s,
-                            label: s === 'ALL' ? '시즌별' : `${s} 시즌`
+                            label: s === 'ALL' ? '시즌별' : `${s}`
                           }))}
-                          className={`h-11 flex-1 min-w-0 px-3 rounded-lg text-sm font-semibold cursor-pointer transition-colors sm:flex-initial ${
+                          className={`h-11 flex-1 min-w-0 px-2.5 sm:px-3 rounded-lg text-sm font-semibold cursor-pointer transition-colors sm:flex-initial ${
                             period !== 'ALL'
                               ? 'bg-slate-100 text-slate-900 shadow-sm'
                               : 'bg-card-2 text-ink-2 hover:text-white'
@@ -1872,13 +1872,20 @@ function LeaderboardView({
 
                           <div className="mt-3 flex flex-wrap items-center justify-between gap-1.5 text-[11px]">
                             <TeamBadge team={team} />
-                            <span className="font-mono text-ink-2">
-                              {positionTab === 'BATTER' ? `${stats.pa}타석` : `${stats.ipDisplay}이닝`}
-                            </span>
+                            {positionTab === 'PITCHER' && (
+                              <span className="font-mono text-ink-2">
+                                {stats.ipDisplay}이닝
+                              </span>
+                            )}
                           </div>
                           <div className="mt-1.5">
                             <DivisionChip league={league} groupCode={leagueGroupCode} />
                           </div>
+                          {positionTab === 'BATTER' && (
+                            <p className="mt-1.5 font-mono text-[11px] text-ink-2 whitespace-nowrap tabular-nums">
+                              {stats.pa}타석 · {stats.ab}타수 · {stats.h}안타
+                            </p>
+                          )}
                         </div>
 
                         {/* 미니 종족값 스탯 바 */}

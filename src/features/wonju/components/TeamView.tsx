@@ -154,8 +154,10 @@ export default function TeamView({
   // (리그 내 Elo 순위·최근 5경기·승-패-무)부터 쓰인다 → 팀 데이터가 준비되는 즉시 1회만 받는다.
   // (mathData Promise 캐시 → 다른 탭에서 이미 받았으면 즉시 반환)
   const healthRef = useRef<HTMLElement | null>(null);
-  // 비교표(상단)에서 팀을 누르면 바로 아래 선택 팀 상세(시즌 요약 스트립)로 이동
+  // 하단 비교표에서 팀을 누르면 선택 팀 상세(시즌 요약 스트립 · 상단)로 이동
   const detailRef = useRef<HTMLElement | null>(null);
+  // 시즌 요약 스트립의 「전체 비교 ↓」 버튼이 탭 맨 아래 비교표로 1탭 점프하는 대상
+  const compareRef = useRef<HTMLElement | null>(null);
   const heavyRequestedRef = useRef(false);
   const requestHeavyData = useCallback(() => {
     if (heavyRequestedRef.current) return;
@@ -618,222 +620,27 @@ export default function TeamView({
 
         {summary && (
           <>
-            {/* 북원 · 영서 팀 순위 비교표 */}
-            <section className="bg-card rounded-xl overflow-hidden">
-              <div className="px-4 py-3 bg-card-2 border-b border-line/70 flex flex-col lg:flex-row lg:items-center justify-between gap-2.5">
-                <div>
-                  <div className="flex items-center gap-1.5">
-                    <h3 className="text-sm font-bold text-white whitespace-nowrap">북원 · 영서 팀 전력 비교표</h3>
-                    {/* 모바일 360px(S24)에서 열 ? 아이콘 3개가 폭을 잡아먹어 S+·S 열이 잘리는 문제 → 지표 설명은 제목 옆 ? 1개로 통합 */}
-                    <HelpTip
-                      text="표 지표 설명 — Elo: 팀 실력 점수(승패·상대 수준 반영, 높을수록 강함) · SRS: 전력 보정 득실 · 팀 OPS: 출루율 + 장타율 · wRC+: 리그 평균 100 기준 득점 생산력 · ERA: 7이닝 기준 평균 자책점(낮을수록 좋음) · S+·S: 최상위 티어 보유 선수 수"
-                      label="팀 전력 비교표 지표 설명"
-                      align="left"
-                    />
-                  </div>
-                  <p className="text-[11px] text-ink-3">팀을 누르면 상세 전력이 열려요.</p>
-                </div>
-                <div className="flex flex-wrap items-center gap-2">
-                  <div className="inline-flex bg-card-2/70 border border-line/70 p-1 rounded-xl gap-0.5" role="tablist" aria-label="리그 디비전 선택">
-                    {([
-                      ['북원리그', '북원 (2부)', divisionBoards['북원리그'].length],
-                      ['영서리그', '영서 (3부)', divisionBoards['영서리그'].length]
-                    ] as const).map(([lgKey, label, count]) => (
-                      <button
-                        key={lgKey}
-                        type="button"
-                        role="tab"
-                        aria-selected={boardLeague === lgKey}
-                        onClick={() => setBoardLeague(lgKey)}
-                        className={`h-10 px-3 rounded-lg text-xs font-semibold whitespace-nowrap transition-colors ${
-                          boardLeague === lgKey ? 'bg-slate-100 text-slate-900 shadow-sm' : 'text-ink-2 hover:text-white'
-                        }`}
-                      >
-                        {label} <span className="font-mono opacity-80">({count})</span>
-                      </button>
-                    ))}
-                  </div>
-
-                  <div className="grid grid-cols-2 sm:flex sm:flex-wrap w-full sm:w-auto bg-card-2/70 border border-line/70 p-1 rounded-xl gap-0.5">
-                    {([
-                      ['elo', 'Elo 파워 순'],
-                      ['ops', '팀 OPS 순'],
-                      ['era', '팀 ERA 순'],
-                      ['highTier', 'S+·S 보유 순']
-                    ] as const).map(([key, label]) => (
-                      <button
-                        key={key}
-                        type="button"
-                        aria-pressed={teamSort === key}
-                        data-testid={`team-sort-${key}`}
-                        onClick={() => setTeamSort(key)}
-                        className={`h-10 px-2 sm:px-3 rounded-lg text-xs font-semibold whitespace-nowrap touch-manipulation transition-colors justify-center ${
-                          teamSort === key ? 'bg-slate-100 text-slate-900 shadow-sm' : 'text-ink-2 hover:text-white'
-                        }`}
-                      >
-                        {label}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-              </div>
-              <div className="relative">
-              <div
-                ref={setTeamTableBox}
-                data-testid="team-table-scroll"
-                className="overflow-x-auto max-h-[420px]"
-              >
-                <table className="w-full text-left border-collapse text-xs sm:text-sm tabular-nums">
-                  <thead className="sticky top-0 z-20 bg-card-2 border-b border-line text-[11px] text-ink-2 whitespace-nowrap">
-                    <tr>
-                      <th className="sticky-col left-0 py-2 px-1 sm:px-3 w-8 sm:w-10">순위</th>
-                      <th className="sticky-col sticky-col-edge left-8 sm:left-10 py-2 px-1 sm:px-3">팀</th>
-                      <th className="py-2 px-0.5 sm:px-2 text-right" aria-sort={teamSort === 'elo' ? 'descending' : 'none'}>
-                        <span className="inline-flex items-center gap-1">
-                          Elo
-                          {teamSort === 'elo' && (
-                            <span aria-hidden="true" className="text-gold text-[10px] leading-none">▼</span>
-                          )}
-                          <span className="hidden sm:inline-flex">
-                            <HelpTip text="팀 실력 점수입니다. 승패와 상대 팀 수준을 반영해 높을수록 강한 팀입니다." label="Elo 설명" align="right" />
-                          </span>
-                        </span>
-                      </th>
-                      <th className="py-2 px-2 text-right hidden md:table-cell">
-                        <span className="inline-flex items-center gap-1">
-                          SRS
-                          <HelpTip text="전력 보정 득실. 경기당 득점−실점을 상대 전력까지 보정한 값으로 +일수록 강합니다." label="SRS 설명" align="right" />
-                        </span>
-                      </th>
-                      <th className="py-2 px-2 text-center hidden md:table-cell">최근5G</th>
-                      <th className="py-2 px-1 sm:px-2 text-right hidden sm:table-cell">타율</th>
-                      <th className="py-2 px-0.5 sm:px-2 text-right" aria-sort={teamSort === 'ops' ? 'descending' : 'none'}>
-                        <span className="inline-flex items-center gap-1">
-                          <span><span className="hidden sm:inline">팀 </span>OPS</span>
-                          {teamSort === 'ops' && (
-                            <span aria-hidden="true" className="text-gold text-[10px] leading-none">▼</span>
-                          )}
-                          <span className="hidden sm:inline-flex">
-                            <HelpTip text="팀 타선의 출루율 + 장타율. 높을수록 공격력이 좋습니다." label="팀 OPS 설명" align="right" />
-                          </span>
-                        </span>
-                      </th>
-                      <th className="py-2 px-2 text-right hidden lg:table-cell">
-                        <span className="inline-flex items-center gap-1">
-                          wRC+
-                          <HelpTip text="리그 평균을 100으로 놓은 득점 생산력. 120이면 평균보다 20% 더 생산적입니다." label="wRC+ 설명" align="right" />
-                        </span>
-                      </th>
-                      <th className="py-2 px-0.5 sm:px-2 text-right" aria-sort={teamSort === 'era' ? 'ascending' : 'none'}>
-                        <span className="inline-flex items-center gap-1">
-                          <span>ERA<span className="hidden sm:inline">({eraBasis}이닝)</span></span>
-                          {teamSort === 'era' && (
-                            <span aria-hidden="true" className="text-gold text-[10px] leading-none">▲</span>
-                          )}
-                          <span className="hidden sm:inline-flex">
-                            <HelpTip text={`${eraBasis}이닝 기준 평균 자책점. 낮을수록 좋습니다.`} label="ERA 설명" align="right" />
-                          </span>
-                        </span>
-                      </th>
-                      <th className="py-2 px-2 text-right hidden xl:table-cell">실책/G</th>
-                      <th className="py-2 px-1 sm:px-3 text-right" aria-sort={teamSort === 'highTier' ? 'descending' : 'none'}>
-                        <span className="inline-flex items-center gap-1">
-                          S+·S
-                          {teamSort === 'highTier' && (
-                            <span aria-hidden="true" className="text-gold text-[10px] leading-none">▼</span>
-                          )}
-                        </span>
-                      </th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-canvas">
-                    {activeDivisionRows.length === 0 ? (
-                      <tr>
-                        <td colSpan={11} className="py-10 text-center text-xs text-ink-3">
-                          선택한 시즌에 해당 리그 팀 기록이 없습니다.
-                        </td>
-                      </tr>
-                    ) : (
-                      activeDivisionRows.map((row, idx) => {
-                        const pwr = resolveTeamPower(row.team);
-                        const defInfo = resolveTeamDefense(row.team);
-                        const defEntry = defInfo?.entry;
-                        const titleBadges = defInfo?.titles?.slice(0, 2) || [];
-                        return (
-                          <tr
-                            key={`${boardLeague}-${row.team}`}
-                            {...rowActivateProps(() => {
-                              if (leagueFilter !== '전체 리그' && leagueFilter !== boardLeague) {
-                                setLeagueFilter(boardLeague);
-                              }
-                              onSelectTeam(row.team);
-                              window.scrollTo({ top: 0, behavior: 'auto' });
-                              window.setTimeout(() => {
-                                detailRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-                              }, 40);
-                            }, `${row.team} 팀 전력 보기`)}
-                            data-selected={row.team === activeTeam ? 'true' : undefined}
-                            className={`focus-visible:bg-white/[0.06] focus-visible:outline focus-visible:outline-1 focus-visible:outline-brand cursor-pointer transition-colors ${
-                              row.team === activeTeam
-                                ? 'bg-gold/10 hover:bg-gold/[0.16]'
-                                : 'hover:bg-white/[0.04]'
-                            }`}
-                          >
-                            <td className="sticky-col left-0 py-2.5 px-1 sm:px-3 font-mono font-bold text-ink-2 tabular-nums whitespace-nowrap">{idx + 1}</td>
-                            <td className="sticky-col sticky-col-edge left-8 sm:left-10 py-2.5 px-1 sm:px-3 font-semibold text-white">
-                              <div className="flex items-center gap-1 min-w-0">
-                                <span className="block max-w-[132px] sm:max-w-none truncate" title={row.team}>{row.team}</span>
-                                {titleBadges.map((tl) => (
-                                  <span key={tl} title={tl} className="text-xs leading-none shrink-0">
-                                    {tl.split(' ')[0]}
-                                  </span>
-                                ))}
-                              </div>
-                            </td>
-                            <td className="py-2.5 px-0.5 sm:px-2 text-right font-mono font-bold text-sky-300 tabular-nums whitespace-nowrap">
-                              {pwr ? Math.round(pwr.elo) : '—'}
-                            </td>
-                            <td className="py-2.5 px-2 text-right font-mono text-ink-2 hidden md:table-cell tabular-nums whitespace-nowrap">
-                              {pwr?.srs != null ? (pwr.srs >= 0 ? `+${pwr.srs.toFixed(1)}` : pwr.srs.toFixed(1)) : '—'}
-                            </td>
-                            <td className="py-2.5 px-2 text-center hidden md:table-cell whitespace-nowrap">
-                              {renderForm5(pwr?.form5)}
-                            </td>
-                            <td className="py-2.5 px-1 sm:px-2 text-right font-mono text-white hidden sm:table-cell tabular-nums whitespace-nowrap">{formatRate(row.teamAvg)}</td>
-                            <td className="py-2.5 px-0.5 sm:px-2 text-right font-mono font-bold text-amber-300 tabular-nums whitespace-nowrap">{row.teamOps.toFixed(3)}</td>
-                            <td className="py-2.5 px-2 text-right font-mono text-brand-soft hidden lg:table-cell tabular-nums whitespace-nowrap">
-                              {row.wrcPlus == null ? '—' : Math.round(row.wrcPlus)}
-                            </td>
-                            <td className="py-2.5 px-0.5 sm:px-2 text-right font-mono text-brand-soft tabular-nums whitespace-nowrap">
-                              {row.teamEra == null ? '—' : row.teamEra.toFixed(2)}
-                            </td>
-                            <td className="py-2.5 px-2 text-right font-mono text-ink-2 hidden xl:table-cell tabular-nums whitespace-nowrap">
-                              {defEntry ? defEntry.ePerG.toFixed(2) : '—'}
-                            </td>
-                            <td className="py-2.5 px-1 sm:px-3 text-right font-mono font-bold text-rose-300 tabular-nums whitespace-nowrap">{row.highTierCount}명</td>
-                          </tr>
-                        );
-                      })
-                    )}
-                  </tbody>
-                </table>
-              </div>
-              {teamTableScrollHint && (
-                <div
-                  data-testid="team-table-scroll-hint"
-                  aria-hidden="true"
-                  className="pointer-events-none absolute inset-y-0 right-0 w-5 bg-gradient-to-l from-card via-card/70 to-transparent sm:hidden"
-                />
-              )}
-              </div>
-            </section>
-
             {/* 선택 팀 시즌 요약 스트립 + 팀 타이틀 배지 스트립 */}
             <section
               ref={detailRef}
               data-testid="team-season-strip"
               className="bg-card border border-line rounded-2xl p-3 sm:p-4 space-y-2.5 scroll-mt-4 sm:scroll-mt-14"
             >
+              {/* 전체 비교 점프 — 32팀 비교표는 로스터 아래(탭 맨 하단)로 이동 */}
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[11px] font-bold text-ink-3 whitespace-nowrap">시즌 요약</span>
+                <button
+                  type="button"
+                  data-testid="team-power-jump-compare"
+                  aria-label="전체 팀 비교표로 바로가기"
+                  onClick={() =>
+                    compareRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+                  }
+                  className="inline-flex min-h-[36px] items-center gap-1 rounded-lg border border-line/70 bg-card-2 px-2.5 text-[11px] font-bold text-brand-soft whitespace-nowrap touch-manipulation transition-colors hover:bg-white/[0.06] hover:text-white active:scale-[0.98] motion-reduce:active:scale-100"
+                >
+                  전체 비교 ↓
+                </button>
+              </div>
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
                 {/* 1. 승-패-무 · 승률 */}
                 <div className="bg-card-2 rounded-xl px-2.5 py-2 min-w-0">
@@ -1856,6 +1663,221 @@ export default function TeamView({
                       : `더보기 (+${summary.pitcherRoster.length - ROSTER_PREVIEW}명)`}
                   </button>
                 )}
+              </div>
+            </section>
+
+            {/* 북원 · 영서 팀 순위 비교표 */}
+            <section
+              ref={compareRef}
+              id="team-power-compare"
+              data-testid="team-power-compare"
+              className="bg-card rounded-xl overflow-hidden scroll-mt-4 sm:scroll-mt-16"
+            >
+              <div className="px-4 py-3 bg-card-2 border-b border-line/70 flex flex-col lg:flex-row lg:items-center justify-between gap-2.5">
+                <div>
+                  <div className="flex items-center gap-1.5">
+                    <h3 className="text-sm font-bold text-white whitespace-nowrap">북원 · 영서 팀 전력 비교표</h3>
+                    {/* 모바일 360px(S24)에서 열 ? 아이콘 3개가 폭을 잡아먹어 S+·S 열이 잘리는 문제 → 지표 설명은 제목 옆 ? 1개로 통합 */}
+                    <HelpTip
+                      text="표 지표 설명 — Elo: 팀 실력 점수(승패·상대 수준 반영, 높을수록 강함) · SRS: 전력 보정 득실 · 팀 OPS: 출루율 + 장타율 · wRC+: 리그 평균 100 기준 득점 생산력 · ERA: 7이닝 기준 평균 자책점(낮을수록 좋음) · S+·S: 최상위 티어 보유 선수 수"
+                      label="팀 전력 비교표 지표 설명"
+                      align="left"
+                    />
+                  </div>
+                  <p className="text-[11px] text-ink-3">팀을 누르면 상세 전력이 열려요.</p>
+                </div>
+                <div className="flex flex-wrap items-center gap-2">
+                  <div className="inline-flex bg-card-2/70 border border-line/70 p-1 rounded-xl gap-0.5" role="tablist" aria-label="리그 디비전 선택">
+                    {([
+                      ['북원리그', '북원 (2부)', divisionBoards['북원리그'].length],
+                      ['영서리그', '영서 (3부)', divisionBoards['영서리그'].length]
+                    ] as const).map(([lgKey, label, count]) => (
+                      <button
+                        key={lgKey}
+                        type="button"
+                        role="tab"
+                        aria-selected={boardLeague === lgKey}
+                        onClick={() => setBoardLeague(lgKey)}
+                        className={`h-10 px-3 rounded-lg text-xs font-semibold whitespace-nowrap transition-colors ${
+                          boardLeague === lgKey ? 'bg-slate-100 text-slate-900 shadow-sm' : 'text-ink-2 hover:text-white'
+                        }`}
+                      >
+                        {label} <span className="font-mono opacity-80">({count})</span>
+                      </button>
+                    ))}
+                  </div>
+
+                  <div className="grid grid-cols-2 sm:flex sm:flex-wrap w-full sm:w-auto bg-card-2/70 border border-line/70 p-1 rounded-xl gap-0.5">
+                    {([
+                      ['elo', 'Elo 파워 순'],
+                      ['ops', '팀 OPS 순'],
+                      ['era', '팀 ERA 순'],
+                      ['highTier', 'S+·S 보유 순']
+                    ] as const).map(([key, label]) => (
+                      <button
+                        key={key}
+                        type="button"
+                        aria-pressed={teamSort === key}
+                        data-testid={`team-sort-${key}`}
+                        onClick={() => setTeamSort(key)}
+                        className={`h-10 px-2 sm:px-3 rounded-lg text-xs font-semibold whitespace-nowrap touch-manipulation transition-colors justify-center ${
+                          teamSort === key ? 'bg-slate-100 text-slate-900 shadow-sm' : 'text-ink-2 hover:text-white'
+                        }`}
+                      >
+                        {label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              </div>
+              <div className="relative">
+              <div
+                ref={setTeamTableBox}
+                data-testid="team-table-scroll"
+                className="overflow-x-auto max-h-[420px]"
+              >
+                <table className="w-full text-left border-collapse text-xs sm:text-sm tabular-nums">
+                  <thead className="sticky top-0 z-20 bg-card-2 border-b border-line text-[11px] text-ink-2 whitespace-nowrap">
+                    <tr>
+                      <th className="sticky-col left-0 py-2 px-1 sm:px-3 w-8 sm:w-10">순위</th>
+                      <th className="sticky-col sticky-col-edge left-8 sm:left-10 py-2 px-1 sm:px-3">팀</th>
+                      <th className="py-2 px-0.5 sm:px-2 text-right" aria-sort={teamSort === 'elo' ? 'descending' : 'none'}>
+                        <span className="inline-flex items-center gap-1">
+                          Elo
+                          {teamSort === 'elo' && (
+                            <span aria-hidden="true" className="text-gold text-[10px] leading-none">▼</span>
+                          )}
+                          <span className="hidden sm:inline-flex">
+                            <HelpTip text="팀 실력 점수입니다. 승패와 상대 팀 수준을 반영해 높을수록 강한 팀입니다." label="Elo 설명" align="right" />
+                          </span>
+                        </span>
+                      </th>
+                      <th className="py-2 px-2 text-right hidden md:table-cell">
+                        <span className="inline-flex items-center gap-1">
+                          SRS
+                          <HelpTip text="전력 보정 득실. 경기당 득점−실점을 상대 전력까지 보정한 값으로 +일수록 강합니다." label="SRS 설명" align="right" />
+                        </span>
+                      </th>
+                      <th className="py-2 px-2 text-center hidden md:table-cell">최근5G</th>
+                      <th className="py-2 px-1 sm:px-2 text-right hidden sm:table-cell">타율</th>
+                      <th className="py-2 px-0.5 sm:px-2 text-right" aria-sort={teamSort === 'ops' ? 'descending' : 'none'}>
+                        <span className="inline-flex items-center gap-1">
+                          <span><span className="hidden sm:inline">팀 </span>OPS</span>
+                          {teamSort === 'ops' && (
+                            <span aria-hidden="true" className="text-gold text-[10px] leading-none">▼</span>
+                          )}
+                          <span className="hidden sm:inline-flex">
+                            <HelpTip text="팀 타선의 출루율 + 장타율. 높을수록 공격력이 좋습니다." label="팀 OPS 설명" align="right" />
+                          </span>
+                        </span>
+                      </th>
+                      <th className="py-2 px-2 text-right hidden lg:table-cell">
+                        <span className="inline-flex items-center gap-1">
+                          wRC+
+                          <HelpTip text="리그 평균을 100으로 놓은 득점 생산력. 120이면 평균보다 20% 더 생산적입니다." label="wRC+ 설명" align="right" />
+                        </span>
+                      </th>
+                      <th className="py-2 px-0.5 sm:px-2 text-right" aria-sort={teamSort === 'era' ? 'ascending' : 'none'}>
+                        <span className="inline-flex items-center gap-1">
+                          <span>ERA<span className="hidden sm:inline">({eraBasis}이닝)</span></span>
+                          {teamSort === 'era' && (
+                            <span aria-hidden="true" className="text-gold text-[10px] leading-none">▲</span>
+                          )}
+                          <span className="hidden sm:inline-flex">
+                            <HelpTip text={`${eraBasis}이닝 기준 평균 자책점. 낮을수록 좋습니다.`} label="ERA 설명" align="right" />
+                          </span>
+                        </span>
+                      </th>
+                      <th className="py-2 px-2 text-right hidden xl:table-cell">실책/G</th>
+                      <th className="py-2 px-1 sm:px-3 text-right" aria-sort={teamSort === 'highTier' ? 'descending' : 'none'}>
+                        <span className="inline-flex items-center gap-1">
+                          S+·S
+                          {teamSort === 'highTier' && (
+                            <span aria-hidden="true" className="text-gold text-[10px] leading-none">▼</span>
+                          )}
+                        </span>
+                      </th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-canvas">
+                    {activeDivisionRows.length === 0 ? (
+                      <tr>
+                        <td colSpan={11} className="py-10 text-center text-xs text-ink-3">
+                          선택한 시즌에 해당 리그 팀 기록이 없습니다.
+                        </td>
+                      </tr>
+                    ) : (
+                      activeDivisionRows.map((row, idx) => {
+                        const pwr = resolveTeamPower(row.team);
+                        const defInfo = resolveTeamDefense(row.team);
+                        const defEntry = defInfo?.entry;
+                        const titleBadges = defInfo?.titles?.slice(0, 2) || [];
+                        return (
+                          <tr
+                            key={`${boardLeague}-${row.team}`}
+                            {...rowActivateProps(() => {
+                              if (leagueFilter !== '전체 리그' && leagueFilter !== boardLeague) {
+                                setLeagueFilter(boardLeague);
+                              }
+                              onSelectTeam(row.team);
+                              window.scrollTo({ top: 0, behavior: 'auto' });
+                              window.setTimeout(() => {
+                                detailRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                              }, 40);
+                            }, `${row.team} 팀 전력 보기`)}
+                            data-selected={row.team === activeTeam ? 'true' : undefined}
+                            className={`focus-visible:bg-white/[0.06] focus-visible:outline focus-visible:outline-1 focus-visible:outline-brand cursor-pointer transition-colors ${
+                              row.team === activeTeam
+                                ? 'bg-gold/10 hover:bg-gold/[0.16]'
+                                : 'hover:bg-white/[0.04]'
+                            }`}
+                          >
+                            <td className="sticky-col left-0 py-2.5 px-1 sm:px-3 font-mono font-bold text-ink-2 tabular-nums whitespace-nowrap">{idx + 1}</td>
+                            <td className="sticky-col sticky-col-edge left-8 sm:left-10 py-2.5 px-1 sm:px-3 font-semibold text-white">
+                              <div className="flex items-center gap-1 min-w-0">
+                                <span className="block max-w-[132px] sm:max-w-none truncate" title={row.team}>{row.team}</span>
+                                {titleBadges.map((tl) => (
+                                  <span key={tl} title={tl} className="text-xs leading-none shrink-0">
+                                    {tl.split(' ')[0]}
+                                  </span>
+                                ))}
+                              </div>
+                            </td>
+                            <td className="py-2.5 px-0.5 sm:px-2 text-right font-mono font-bold text-sky-300 tabular-nums whitespace-nowrap">
+                              {pwr ? Math.round(pwr.elo) : '—'}
+                            </td>
+                            <td className="py-2.5 px-2 text-right font-mono text-ink-2 hidden md:table-cell tabular-nums whitespace-nowrap">
+                              {pwr?.srs != null ? (pwr.srs >= 0 ? `+${pwr.srs.toFixed(1)}` : pwr.srs.toFixed(1)) : '—'}
+                            </td>
+                            <td className="py-2.5 px-2 text-center hidden md:table-cell whitespace-nowrap">
+                              {renderForm5(pwr?.form5)}
+                            </td>
+                            <td className="py-2.5 px-1 sm:px-2 text-right font-mono text-white hidden sm:table-cell tabular-nums whitespace-nowrap">{formatRate(row.teamAvg)}</td>
+                            <td className="py-2.5 px-0.5 sm:px-2 text-right font-mono font-bold text-amber-300 tabular-nums whitespace-nowrap">{row.teamOps.toFixed(3)}</td>
+                            <td className="py-2.5 px-2 text-right font-mono text-brand-soft hidden lg:table-cell tabular-nums whitespace-nowrap">
+                              {row.wrcPlus == null ? '—' : Math.round(row.wrcPlus)}
+                            </td>
+                            <td className="py-2.5 px-0.5 sm:px-2 text-right font-mono text-brand-soft tabular-nums whitespace-nowrap">
+                              {row.teamEra == null ? '—' : row.teamEra.toFixed(2)}
+                            </td>
+                            <td className="py-2.5 px-2 text-right font-mono text-ink-2 hidden xl:table-cell tabular-nums whitespace-nowrap">
+                              {defEntry ? defEntry.ePerG.toFixed(2) : '—'}
+                            </td>
+                            <td className="py-2.5 px-1 sm:px-3 text-right font-mono font-bold text-rose-300 tabular-nums whitespace-nowrap">{row.highTierCount}명</td>
+                          </tr>
+                        );
+                      })
+                    )}
+                  </tbody>
+                </table>
+              </div>
+              {teamTableScrollHint && (
+                <div
+                  data-testid="team-table-scroll-hint"
+                  aria-hidden="true"
+                  className="pointer-events-none absolute inset-y-0 right-0 w-5 bg-gradient-to-l from-card via-card/70 to-transparent sm:hidden"
+                />
+              )}
               </div>
             </section>
 

@@ -439,26 +439,42 @@ describe('teamAnalysis — 포지션별 실책 9개 칩 강약', () => {
 });
 
 describe('teamAnalysis — TeamView 소스 가드', () => {
-  it('흐름 — 비교표(상단) → 시즌 요약 스트립 → 팀 타이틀 → 스카우팅 → 3단 요약 → 진단 → 로스터', () => {
-    const table = TEAM_VIEW.indexOf('{/* 북원 · 영서 팀 순위 비교표 */}');
+  it('흐름 — 시즌 요약 스트립 → 팀 타이틀 → 스카우팅 → 3단 요약 → 진단 → 로스터 → 비교표(하단)', () => {
     const strip = TEAM_VIEW.indexOf('data-testid="team-season-strip"');
     const titles = TEAM_VIEW.indexOf('data-testid="team-title-strip"');
     const scouting = TEAM_VIEW.indexOf('data-testid="team-scouting-card"');
     const cards = TEAM_VIEW.indexOf('{/* 팀 헤더 & 3단 요약 */}');
     const diagnosis = TEAM_VIEW.indexOf('data-testid="team-diagnosis-section"');
     const roster = TEAM_VIEW.indexOf('{/* 타자 / 투수 로스터 */}');
+    const table = TEAM_VIEW.indexOf('{/* 북원 · 영서 팀 순위 비교표 */}');
     const filterBar = TEAM_VIEW.indexOf('<TeamFilterBar');
     expect(filterBar).toBeGreaterThan(0);
-    expect(table).toBeGreaterThan(filterBar);
-    expect(strip).toBeGreaterThan(table);
+    expect(strip).toBeGreaterThan(filterBar);
     expect(titles).toBeGreaterThan(strip);
     expect(scouting).toBeGreaterThan(titles);
     expect(cards).toBeGreaterThan(scouting);
     expect(diagnosis).toBeGreaterThan(cards);
     expect(roster).toBeGreaterThan(diagnosis);
+    expect(table).toBeGreaterThan(roster);
     expect(TEAM_VIEW).toContain('팀을 누르면 상세 전력이 열려요.');
     expect(TEAM_VIEW).not.toContain('위 전력');
     expect(TEAM_VIEW).toContain('detailRef.current?.scrollIntoView');
+  });
+
+  it('전체 비교 1탭 점프 버튼 — 상단 시즌 요약 스트립에서 하단 비교표(team-power-compare)로 부드럽게 이동', () => {
+    const jump = TEAM_VIEW.indexOf('data-testid="team-power-jump-compare"');
+    const strip = TEAM_VIEW.indexOf('data-testid="team-season-strip"');
+    const scouting = TEAM_VIEW.indexOf('data-testid="team-scouting-card"');
+    const table = TEAM_VIEW.indexOf('{/* 북원 · 영서 팀 순위 비교표 */}');
+    expect(jump).toBeGreaterThan(strip);
+    expect(jump).toBeLessThan(scouting);
+    expect(jump).toBeLessThan(table);
+    expect(TEAM_VIEW).toContain('전체 비교 ↓');
+    expect(TEAM_VIEW).toContain('const compareRef = useRef<HTMLElement | null>(null);');
+    expect(TEAM_VIEW).toContain("compareRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })");
+    expect(TEAM_VIEW).toContain('ref={compareRef}');
+    expect(TEAM_VIEW).toContain('data-testid="team-power-compare"');
+    expect(TEAM_VIEW).toContain('scroll-mt-4 sm:scroll-mt-16');
   });
 
   it('360px(S24) 비교표 S+·S 잘림 교정 — 모바일 헤더 ? 3개 숨김 + 제목 옆 ? 1개 통합', () => {

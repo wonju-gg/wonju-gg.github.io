@@ -5,6 +5,8 @@ import { ArchetypeChip, PlayerSearchSelect, TeamBadge, TierBadge } from './Share
 import { CustomSelectSheet } from './CustomSelectSheet';
 import { CompareSkeleton } from './Skeleton';
 import { BayesianSameRolePanel, CrossMatchupPanel } from './BayesianComparePanel';
+import SkyBackdrop from './SkyBackdrop';
+import { useSkyAtmosphere } from '../skyAtmosphere';
 import { vsSummary, type BatSplits, type PitSplits, type PlayerSplits } from '../playerSplits';
 import { getPlayerSplit, getPlayerTraitsMap } from '../dataClient';
 
@@ -29,7 +31,8 @@ export function CompareVsHeader({
   handA,
   handB,
   onOpenPlayer,
-  onSwap
+  onSwap,
+  skyCard = false
 }: {
   a: any;
   b: any;
@@ -39,6 +42,8 @@ export function CompareVsHeader({
   handB?: string | null;
   onOpenPlayer: (id: string, type?: 'BATTER' | 'PITCHER') => void;
   onSwap: () => void;
+  /** 시간대별 하늘 배경 위 반투명 카드(compare-sky-card) — 하늘 배경이 깔릴 때만 true */
+  skyCard?: boolean;
 }) {
   const accentA = teamAccent(a.team);
   const accentB = teamAccent(b.team);
@@ -116,7 +121,10 @@ export function CompareVsHeader({
   };
 
   return (
-    <section className="relative overflow-hidden rounded-2xl border border-line/70 bg-card" aria-label={`${a.player.name} vs ${b.player.name} VS 헤더`}>
+    <section
+      className={`relative overflow-hidden rounded-2xl border border-line/70 ${skyCard ? 'compare-sky-glass compare-sky-card sky-header-text-shadow' : 'bg-card'}`}
+      aria-label={`${a.player.name} vs ${b.player.name} VS 헤더`}
+    >
       <div
         className="absolute inset-0 pointer-events-none"
         style={{ background: `linear-gradient(90deg, ${accentA}24 0%, rgba(28,28,31,0) 42%, rgba(28,28,31,0) 58%, ${accentB}24 100%)` }}
@@ -292,6 +300,8 @@ export default function CompareView({
 }: CompareViewProps) {
   const [copied, setCopied] = useState(false);
   const crossMode = compareCrossMode;
+  // 2026-12-31: 프로필·기록실과 같은 시간대별 태장3구장 하늘 배경 (헤더·카드 뒤로 깔린다)
+  const sky = useSkyAtmosphere();
   const [traitsMap, setTraitsMap] = useState<any | null>(null);
   // 반대편에 이미 선택된 선수를 골랐을 때의 인라인 안내 (해당 선택칸 바로 아래에 표시)
   const [pickWarning, setPickWarning] = useState<{ side: 'A' | 'B'; message: string } | null>(null);
@@ -438,7 +448,34 @@ export default function CompareView({
   // A·B 모두 선택된 상태 — 중복 헤더(이름·점수)를 줄이고 VS 판정 카드가 첫 화면에 바로 보이게 슬림화한다.
   const bothReady = Boolean(compareData.a && compareData.b && !samePlayer);
 
-  return compareData.pool.length === 0 ? (
+  return (
+    <div
+      className="relative isolate"
+      data-testid="compare-sky-root"
+      data-sky-phase={sky?.phase ?? ''}
+    >
+      {/* ① 시간대별 태장3구장 하늘 배경 — 프로필과 같은 rounded-2xl 안쪽 클리핑 패널(상단 가독성 스크림 포함).
+            overflow-hidden 은 루트·콘텐츠 래퍼가 아니라 이 배경 패널에만 건다 — 선수 A/B 검색 드롭다운이
+            잘리지 않도록(Chrome.tsx 규칙). 하단은 SkyBackdrop 자체 그라데이션으로 #0B1120 에 녹아든다. */}
+      {sky && (
+        <div
+          aria-hidden="true"
+          data-testid="compare-sky-backdrop"
+          className="pointer-events-none absolute inset-x-0 top-0 -z-10 overflow-hidden rounded-2xl h-[520px] sm:h-[640px]"
+        >
+          <SkyBackdrop phase={sky.phase} raining={sky.raining} variant="banner" />
+          {/* 상단 글자 대비를 위한 얇은 스크림 (하늘 감성은 유지) — 프로필과 동일 값 */}
+          <div
+            data-testid="compare-sky-scrim"
+            className="absolute inset-0"
+            style={{
+              background:
+                'linear-gradient(180deg, rgba(11,17,32,0.34) 0%, rgba(11,17,32,0.2) 42%, rgba(11,17,32,0) 72%)'
+            }}
+          />
+        </div>
+      )}
+      {compareData.pool.length === 0 ? (
             <section className="bg-card rounded-xl py-16 text-center">
               <h1 className="text-lg font-black text-white">해당 포지션의 기록이 없습니다</h1>
               <p className="mt-2 text-sm text-ink-2">선수별 시즌 기록 JSON이 준비되면 비교할 수 있습니다.</p>
@@ -447,9 +484,9 @@ export default function CompareView({
             <div className={bothReady ? 'space-y-3 sm:space-y-4' : 'space-y-5'}>
               <section
                 className={
-                  bothReady
-                    ? 'bg-card rounded-2xl p-3.5 sm:p-4 space-y-2'
-                    : 'bg-card rounded-2xl p-4 sm:p-5 space-y-3'
+                  `${bothReady ? 'rounded-2xl p-3.5 sm:p-4 space-y-2' : 'rounded-2xl p-4 sm:p-5 space-y-3'} ${
+                    sky ? 'compare-sky-glass border border-line/70' : 'bg-card'
+                  }`
                 }
               >
                 {bothReady ? (
@@ -521,7 +558,7 @@ export default function CompareView({
               {crossMode ? (
                 <>
                   <section className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                    <div className="bg-card border border-line rounded-2xl p-5 space-y-3">
+                    <div className={`${sky ? 'compare-sky-glass border border-line' : 'bg-card border border-line'} rounded-2xl p-5 space-y-3`}>
                       <div className="flex items-center justify-between">
                         <span className="text-xs font-black text-brand-soft">타자 선택</span>
                         {matchBatterRow && (
@@ -543,7 +580,7 @@ export default function CompareView({
                       />
                     </div>
 
-                    <div className="bg-card border-2 border-rose-500/50 rounded-xl p-5 space-y-3">
+                    <div className={`${sky ? 'compare-sky-glass' : 'bg-card'} border-2 border-rose-500/50 rounded-xl p-5 space-y-3`}>
                       <div className="flex items-center justify-between">
                         <span className="text-xs font-black text-rose-400">투수 선택</span>
                         {matchPitcherRow && (
@@ -586,8 +623,8 @@ export default function CompareView({
                 <div
                   className={
                     bothReady
-                      ? 'bg-card border border-line rounded-xl px-2.5 py-1.5 space-y-1.5'
-                      : 'bg-card border border-line rounded-2xl p-4 sm:p-5 space-y-3'
+                      ? `border rounded-xl px-2.5 py-1.5 space-y-1.5 ${sky ? 'compare-sky-glass' : 'bg-card border-line'}`
+                      : `border rounded-2xl p-4 sm:p-5 space-y-3 ${sky ? 'compare-sky-glass' : 'bg-card border-line'}`
                   }
                 >
                   {bothReady ? (
@@ -661,8 +698,8 @@ export default function CompareView({
                 <div
                   className={
                     bothReady
-                      ? 'md:order-2 bg-card border border-line rounded-xl px-2.5 py-1.5 space-y-1.5'
-                      : 'md:order-2 bg-card border border-line rounded-2xl p-4 sm:p-5 space-y-3'
+                      ? `md:order-2 border rounded-xl px-2.5 py-1.5 space-y-1.5 ${sky ? 'compare-sky-glass' : 'bg-card border-line'}`
+                      : `md:order-2 border rounded-2xl p-4 sm:p-5 space-y-3 ${sky ? 'compare-sky-glass' : 'bg-card border-line'}`
                   }
                 >
                   {bothReady ? (
@@ -758,6 +795,7 @@ export default function CompareView({
                   handB={traitsMap?.players?.[compareData.b.player.id]?.hand}
                   onOpenPlayer={openPlayerProfile}
                   onSwap={() => swapComparePlayers(compareData.a.player.id, compareData.b.player.id)}
+                  skyCard={Boolean(sky)}
                 />
               )}
 
@@ -951,5 +989,7 @@ export default function CompareView({
               </>
               )}
             </div>
+          )}
+    </div>
   );
 }

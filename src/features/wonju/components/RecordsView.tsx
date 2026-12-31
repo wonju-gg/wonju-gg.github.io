@@ -18,7 +18,9 @@ import {
   type RecordCategory,
   type RecordFamily
 } from '../records';
-import { PageHero, Pill } from './Chrome';
+import { Pill } from './Chrome';
+import SkyBackdrop from './SkyBackdrop';
+import { useSkyAtmosphere } from '../skyAtmosphere';
 import { FAMILY_META, type Mode } from './records/recordsMeta';
 import { buildEnvTimeline } from './records/envTimeline';
 import { RecordsEnvTimeline } from './records/RecordsEnvTimeline';
@@ -87,6 +89,9 @@ export default function RecordsView({
   const [recordsTab, setRecordsTab] = useState<'boards' | 'hof'>(() =>
     readQueryParamEnum('rtab', ['boards', 'hof'] as const, 'boards')
   );
+  // 2026-12-31: 프로필·메인과 같은 시간대별 태장3구장 하늘 배경 — 루트에 한 번만 깔아
+  //   기록실 보드 / 명예의 전당 서브탭을 오가도 배경이 그대로 유지된다.
+  const sky = useSkyAtmosphere();
 
   useEffect(() => {
     writeQueryParam('rtab', recordsTab === 'boards' ? null : recordsTab);
@@ -281,18 +286,49 @@ export default function RecordsView({
   );
 
   return (
-    <>
-      <PageHero
-        title="역대 기록실"
-        subtitle="연도별 순위 · 역대 1위 · 통산 기록 — 이름을 누르면 선수 도감으로 이동합니다."
-        subtitleMobile="연도별 순위 · 역대 1위 · 통산 기록"
-        hideChildrenOnMobile
-        compactOnMobile
-        compactOnDesktop
-      >
-        <Pill tone="brand">원주시 사회인야구</Pill>
-        <Pill>2008~2026</Pill>
-      </PageHero>
+    <div
+      className="relative isolate"
+      data-testid="records-sky-root"
+      data-sky-phase={sky?.phase ?? ''}
+    >
+      {/* ① 시간대별 태장3구장 하늘 배경 — 프로필과 같은 rounded-2xl 안쪽 클리핑 패널.
+            정적 일러스트 대신 이 하늘을 히어로 메인 배경으로 쓰고, 하단은 SkyBackdrop 자체
+            그라데이션으로 #0B1120 에 자연스럽게 녹아든다. 콘텐츠 폭(max-w 1500 · px-3/sm:px-4)에 맞춰 정렬. */}
+      {sky && (
+        <div
+          aria-hidden="true"
+          data-testid="records-sky-backdrop"
+          className="pointer-events-none absolute inset-x-0 top-0 -z-10 mx-auto w-full max-w-[1500px] px-3 sm:px-4"
+        >
+          <div className="relative h-[400px] sm:h-[520px] overflow-hidden rounded-2xl">
+            <SkyBackdrop phase={sky.phase} raining={sky.raining} variant="banner" />
+            {/* 히어로 상단 글자 대비를 위한 얇은 스크림 (하늘 감성은 유지) — 프로필과 동일 값 */}
+            <div
+              data-testid="records-sky-scrim"
+              className="absolute inset-0"
+              style={{
+                background:
+                  'linear-gradient(180deg, rgba(11,17,32,0.34) 0%, rgba(11,17,32,0.2) 42%, rgba(11,17,32,0) 72%)'
+              }}
+            />
+          </div>
+        </div>
+      )}
+
+      {/* 기록실 히어로 — 하늘 배경 위에 제목·부제·배지 (기존 히어로와 같은 타이포·여백, 정적 일러스트 없음) */}
+      <section className="relative sky-header-text-shadow">
+        <div className="relative max-w-[1500px] mx-auto px-3 sm:px-4 pt-2 pb-2 sm:pt-5 sm:pb-6">
+          <h1 className="text-[21px] sm:text-[32px] font-bold text-white tracking-tight leading-tight">역대 기록실</h1>
+          <p className="sm:hidden mt-1 text-xs text-ink-2 leading-snug">연도별 순위 · 역대 1위 · 통산 기록</p>
+          <p className="hidden sm:block mt-2.5 text-[15px] text-ink-2 max-w-xl leading-relaxed">
+            연도별 순위 · 역대 1위 · 통산 기록 — 이름을 누르면 선수 도감으로 이동합니다.
+          </p>
+          <div className="hidden sm:flex mt-2.5 sm:mt-4 flex-wrap items-center gap-2">
+            <Pill tone="brand">원주시 사회인야구</Pill>
+            <Pill>2008~2026</Pill>
+          </div>
+        </div>
+      </section>
 
       <main className="flex-1 max-w-[1500px] w-full mx-auto px-3 py-2.5 sm:px-4 sm:py-6 space-y-2.5 sm:space-y-4">
         {/* 기록실 서브 탭: 기록실 보드 / 명예의 전당 */}
@@ -411,6 +447,6 @@ export default function RecordsView({
           </>
         )}
       </main>
-    </>
+    </div>
   );
 }

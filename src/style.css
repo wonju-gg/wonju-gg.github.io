@@ -276,6 +276,25 @@ tbody tr:hover > .sticky-col {
   border-color: rgba(229, 184, 75, 0.7);
 }
 
+/* 1:1 비교 — 시간대별 태장3구장 하늘 배경 위 반투명 카드(2026-12-31)
+   · 프로필 히어로(.profile-hero-sky)와 같은 네이비 그라데이션으로 하늘을 은은하게 비친다.
+   · compare-sky-glass = 유리 질감 배경(반투명 그라데이션 + 상단 하이라이트).
+     ※ backdrop-filter 는 넣지 않는다 — stacking context 를 만들어 뒤 카드가 검색 드롭다운(z-50) 위에 덮인다(2026-12-31 실측).
+   · compare-sky-card = 그 위에 골드 테두리(프로필 히어로와 같은 포인트) — VS 헤더(비교의 주인공)에만 쓴다. */
+.compare-sky-glass {
+  background: linear-gradient(
+    180deg,
+    rgba(8, 14, 28, 0.16) 0%,
+    rgba(10, 17, 32, 0.36) 42%,
+    rgba(15, 23, 40, 0.72) 78%,
+    rgba(18, 26, 43, 0.92) 100%
+  );
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08), 0 10px 30px -18px rgba(0, 0, 0, 0.7);
+}
+.compare-sky-card {
+  border-color: rgba(229, 184, 75, 0.45);
+}
+
 /* 커스텀 스크롤바 */
 ::-webkit-scrollbar {
   width: 8px;

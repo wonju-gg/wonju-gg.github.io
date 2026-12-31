@@ -1,7 +1,10 @@
 // ============================================================================
 // WONJU.GG — Web Push(경기 알림) 프런트 헬퍼
 //   · 로그인 없음 · 개인정보 0 — 브라우저가 발급한 푸시 구독(endpoint · p256dh · auth)과
-//     선택한 팀 ID 배열(team_ids)만 Supabase push_subscriptions 테이블에 저장한다.
+//     선택한 팀 ID 배열(team_ids = 알림 ON · all_team_ids = ★ 내 팀 전체 ON+OFF),
+//     그리고 ★ 내 팀 로스터에서 고른 내 이름 라벨(player_labels: 팀 ID → `#17 원영식`)만
+//     Supabase push_subscriptions 테이블에 저장한다.
+//   · player_labels 는 관리자 텔레그램(notify-push-sub) `WOLVES(ON) > #17 원영식` 표시 전용 — 푸시 발송에는 쓰지 않는다.
 //   · VAPID 공개키는 빌드 환경변수 VITE_VAPID_PUBLIC_KEY 에서 읽는다(비밀키는 절대 프런트에 없음).
 //   · 키 미설정 · 미지원 브라우저 · iOS 홈 화면 미설치 환경에서는 에러 없이 안내 문구만 돌려준다.
 //   · Service Worker(/sw.js)는 push · notificationclick 이벤트만 처리한다(캐시 가로채기 없음).
@@ -282,6 +285,13 @@ function writeFlag(on: boolean, storage: StorageLike = getDefaultStorage()): voi
 
 // ── Supabase 저장(anon 키 · RLS 로 insert/update/delete 만 허용) ──────────────
 
+/** 선수 라벨 맵 — key = 팀 ID(clubId 문자열) · value = `#17 원영식` (등번호 없으면 `원영식`) */
+export type PushPlayerLabels = Record<string, string>;
+
+/** 텔레그램에 보낼 내 이름 라벨 최대 길이 · 팀 수(리그당 1팀) */
+export const PUSH_PLAYER_LABEL_MAX_LEN = 40;
+export const PUSH_PLAYER_LABEL_MAX_TEAMS = 2;
+
 export interface PushUpsertPayload {
   p_endpoint: string;
   p_p256dh: string;
@@ -290,6 +300,8 @@ export interface PushUpsertPayload {
   p_team_ids: string[];
   /** ★ 내 팀 전체(ON+OFF) 팀 ID — 관리자 텔레그램(notify-push-sub) 표시용 · 최대 2개 · 중복 제거 */
   p_all_team_ids: string[];
+  /** 팀 ID → 내 이름 라벨(예: `{ "3085": "#17 원영식" }`) — 관리자 텔레그램 `WOLVES(ON) > #17 원영식` 표시용 · 최대 2팀 · 40자 */
+  p_player_labels: PushPlayerLabels;
 }
 
 /** 팀 ID 배열 정리 — 앞뒤 공백 제거 · 빈 값 버림 · 중복 제거 · 최대 2개(리그당 1팀) */
@@ -304,15 +316,49 @@ export function normalizePushTeamIds(teamIds: string[] | null | undefined): stri
 }
 
 /**
+ * 내 이름 라벨 맵 정리(순수) — 텔레그램 한 줄 표시용 문자열 방어.
+ *   · 객체가 아니면 빈 맵 · 키(팀 ID)는 앞뒤 공백 제거 · teamIds(보통 p_all_team_ids)를 주면 그 팀 키만 남긴다
+ *   · 값은 제어문자/개행 → 공백 · 연속 공백 1칸 · 앞뒤 공백 제거 · 최대 40자 · 빈 값 버림
+ *   · 최대 2팀(PUSH_PLAYER_LABEL_MAX_TEAMS)까지만
+ */
+export function normalizePlayerLabels(
+  labels: PushPlayerLabels | null | undefined,
+  teamIds?: string[] | null
+): PushPlayerLabels {
+  const out: PushPlayerLabels = {};
+  if (!labels || typeof labels !== 'object' || Array.isArray(labels)) return out;
+  const allow = teamIds ? new Set(normalizePushTeamIds(teamIds)) : null;
+  for (const [rawKey, rawVal] of Object.entries(labels)) {
+    if (Object.keys(out).length >= PUSH_PLAYER_LABEL_MAX_TEAMS) break;
+    const key = String(rawKey ?? '').trim();
+    if (!key || Object.prototype.hasOwnProperty.call(out, key)) continue;
+    if (allow && !allow.has(key)) continue;
+    if (typeof rawVal !== 'string' && typeof rawVal !== 'number') continue;
+    const value = String(rawVal ?? '')
+      .replace(/[\u0000-\u001f\u007f]+/g, ' ')
+      .replace(/\s+/g, ' ')
+      .trim()
+      .slice(0, PUSH_PLAYER_LABEL_MAX_LEN)
+      .trim();
+    if (!value) continue;
+    out[key] = value;
+  }
+  return out;
+}
+
+/**
  * push_sub_upsert 요청 본문(순수).
  *   · `p_team_ids`     = 알림 ON 팀만(푸시 발송용 — send_web_push.py 가 읽는 컬럼)
  *   · `p_all_team_ids` = ★ 내 팀 전체(ON+OFF) — 관리자 텔레그램(notify-push-sub) 표시용
+ *   · `p_player_labels` = 팀 ID → 내 이름 라벨(`#17 원영식`) — 관리자 텔레그램 `WOLVES(ON) > #17 원영식` 표시용
  *   · `allTeamIds` 를 안 넘기면(구 호출부) ON 팀을 그대로 전체로 본다 · ON 팀은 항상 all 에 포함된다.
+ *   · `playerLabels` 는 등록 팀(p_all_team_ids) 키만 남긴다 — 팀만 고르고 이름 미선택이면 `{}` (텔레그램엔 `미선택`).
  */
 export function buildPushUpsertPayload(
   sub: PushSubscription,
   teamIds: string[],
-  allTeamIds?: string[]
+  allTeamIds?: string[],
+  playerLabels?: PushPlayerLabels
 ): PushUpsertPayload {
   let json: { endpoint?: string; keys?: Record<string, string> } = {};
   try {
@@ -324,19 +370,21 @@ export function buildPushUpsertPayload(
   const p_team_ids = normalizePushTeamIds(teamIds);
   // ON 팀이 먼저 · 전체(ON+OFF) 팀을 합쳐 중복 제거 · 최대 2개 (ON 팀은 어떤 경우에도 all 에 들어간다)
   const p_all_team_ids = normalizePushTeamIds([...p_team_ids, ...(allTeamIds || [])]);
+  const p_player_labels = normalizePlayerLabels(playerLabels, p_all_team_ids);
   return {
     p_endpoint: endpoint,
     p_p256dh: json.keys?.p256dh ?? '',
     p_auth: json.keys?.auth ?? '',
     p_team_ids,
-    p_all_team_ids
+    p_all_team_ids,
+    p_player_labels
   };
 }
 
 /**
- * 구 SQL(4인자 `push_sub_upsert(p_endpoint, p_p256dh, p_auth, p_team_ids)`)만 있는 환경 판별 —
- * p_all_team_ids 를 함께 보내면 PostgREST 가 PGRST202(함수 오버로드 없음 · 보통 404)를 돌려준다.
- * 이때만 기존 4인자 호출로 1회 안전 폴백한다.
+ * 구 SQL 만 있는 환경 판별 — 새 선택 인자(p_player_labels · p_all_team_ids)를 함께 보내면
+ * PostgREST 가 PGRST202(함수 오버로드 없음 · 보통 404)를 돌려준다.
+ * 이때만 인자를 하나씩 줄여 6인자 → 5인자(p_all_team_ids 포함) → 4인자 레거시로 안전 폴백한다.
  */
 export function isMissingUpsertOverload(status: number, bodyText: string): boolean {
   if (status === 404) return true;
@@ -362,32 +410,42 @@ async function postUpsertRpc(
 /**
  * 구독 저장(익명 upsert) — 테이블에 대한 SELECT 권한 없이도 안전하게 동작하도록
  * Supabase SECURITY DEFINER RPC(push_sub_upsert)를 호출한다. (docs/web-push-supabase-setup.md)
- * p_all_team_ids 포함 호출이 PGRST202/404 를 돌려주면 p_all_team_ids 없이 1회 재시도(구 SQL 호환).
+ *   · 1차: 6인자(p_player_labels 포함)
+ *   · PGRST202/404(구 SQL) → 2차: p_player_labels 만 뺀 5인자(p_all_team_ids 포함)
+ *   · 다시 PGRST202/404      → 3차: p_all_team_ids 도 뺀 4인자 레거시
+ *   · 그 밖의 오류(500 등)는 재시도 없이 실패로 끝낸다.
  */
 async function saveSubscription(
   sub: PushSubscription,
   teamIds: string[],
-  allTeamIds?: string[]
+  allTeamIds?: string[],
+  playerLabels?: PushPlayerLabels
 ): Promise<boolean> {
   const cfg = getSupabaseRestConfig();
   if (!cfg) return false;
   try {
-    const payload = buildPushUpsertPayload(sub, teamIds, allTeamIds);
+    const payload = buildPushUpsertPayload(sub, teamIds, allTeamIds, playerLabels);
     if (!payload.p_endpoint || !payload.p_p256dh || !payload.p_auth) return false;
-    let res = await postUpsertRpc(cfg, payload as unknown as Record<string, unknown>);
-    if (!res.ok && payload.p_all_team_ids.length > 0) {
+    const { p_player_labels: _omitLabels, ...fiveArgs } = payload;
+    const { p_all_team_ids: _omitAll, ...fourArgs } = fiveArgs;
+    const attempts: Array<Record<string, unknown>> = [
+      payload as unknown as Record<string, unknown>,
+      fiveArgs as unknown as Record<string, unknown>,
+      fourArgs as unknown as Record<string, unknown>
+    ];
+    for (let i = 0; i < attempts.length; i += 1) {
+      const res = await postUpsertRpc(cfg, attempts[i]);
+      if (res.ok) return true;
       let bodyText = '';
       try {
         bodyText = await res.text();
       } catch {
         bodyText = '';
       }
-      if (isMissingUpsertOverload(res.status, bodyText)) {
-        const { p_all_team_ids: _legacyOmit, ...legacyPayload } = payload;
-        res = await postUpsertRpc(cfg, legacyPayload as unknown as Record<string, unknown>);
-      }
+      // 함수 오버로드 없음(PGRST202/404)일 때만 인자를 줄여 다음 시도로 넘어간다
+      if (!isMissingUpsertOverload(res.status, bodyText)) return false;
     }
-    return res.ok;
+    return false;
   } catch {
     return false;
   }
@@ -470,11 +528,13 @@ export async function ensurePushSubscription(
 
 /**
  * 선택한 팀(들)에 대해 Web Push 구독을 만들거나 갱신한다.
+ * · teamIds = 알림 ON 팀(푸시 발송) · allTeamIds = ★ 내 팀 전체(ON+OFF) · playerLabels = 팀 ID → `#17 원영식`
  * · 미지원 · iOS 미설치 · VAPID/Supabase 미설정 · 권한 거부는 예외 없이 안내 결과로 반환한다.
  */
 export async function subscribeTeamPush(
   teamIds: string[],
   allTeamIds?: string[],
+  playerLabels?: PushPlayerLabels,
   vapidPublicKey: string = getVapidPublicKey()
 ): Promise<PushActionResult> {
   const env = detectPushEnv();
@@ -493,7 +553,7 @@ export async function subscribeTeamPush(
     return { ok: false, reason: ensured.reason, notice: ensured.notice };
   }
   try {
-    const saved = await saveSubscription(ensured.subscription, teamIds, allTeamIds);
+    const saved = await saveSubscription(ensured.subscription, teamIds, allTeamIds, playerLabels);
     if (!saved) {
       return {
         ok: false,
@@ -538,16 +598,21 @@ export async function unsubscribePush(): Promise<boolean> {
 }
 
 /**
- * 이미 구독돼 있으면 team_ids(알림 ON) · all_team_ids(★ 내 팀 전체 ON+OFF) 를 새로 저장한다(구독이 없으면 false).
- * allTeamIds 를 안 넘기면 ON 팀을 그대로 전체로 본다.
+ * 이미 구독돼 있으면 team_ids(알림 ON) · all_team_ids(★ 내 팀 전체 ON+OFF) · player_labels(내 이름 라벨) 를
+ * 새로 저장한다(구독이 없으면 false).
+ * allTeamIds / playerLabels 를 안 넘기면(구 호출부) 기존과 똑같이 동작한다.
  */
-export async function updatePushTeams(teamIds: string[], allTeamIds?: string[]): Promise<boolean> {
+export async function updatePushTeams(
+  teamIds: string[],
+  allTeamIds?: string[],
+  playerLabels?: PushPlayerLabels
+): Promise<boolean> {
   try {
     if (typeof navigator === 'undefined' || !('serviceWorker' in navigator)) return false;
     const registration = await navigator.serviceWorker.getRegistration();
     const subscription = await registration?.pushManager.getSubscription();
     if (!subscription) return false;
-    return await saveSubscription(subscription, teamIds, allTeamIds);
+    return await saveSubscription(subscription, teamIds, allTeamIds, playerLabels);
   } catch {
     return false;
   }

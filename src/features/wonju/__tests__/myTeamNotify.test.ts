@@ -6,6 +6,7 @@ import {
   describeAlertSummary,
   getAlertTeamIds,
   getAllTeamIds,
+  getPlayerLabels,
   getStoredNotifyMap,
   planPushSync,
   resolveTeamNotifyOn,
@@ -17,6 +18,7 @@ import {
   type TeamNotifyMap
 } from '../myTeamNotify';
 import { getMyTeams, setMyTeams, type MyTeam } from '../myTeams';
+import { myTeamPlayerKey } from '../myTeamPlayer';
 import { PUSH_ENABLED_KEY, isPushEnabledLocally } from '../webPush';
 
 class MemoryStorage {
@@ -456,16 +458,91 @@ describe('★ 내 팀 전체(ON+OFF) all_team_ids — team_ids 엔 ON 만 · all
     expect(deps.update).not.toHaveBeenCalled();
   });
 
-  it('소스 가드 — MyTeamsModal 이 allTeamIds 를 subscribeTeamPush·updatePushTeams 로 전달한다', async () => {
+  it('소스 가드 — MyTeamsModal 이 allTeamIds·playerLabels 를 subscribeTeamPush·updatePushTeams 로 전달한다', async () => {
     const { readFileSync } = await import('node:fs');
     const src = readFileSync('src/features/wonju/components/MyTeamsModal.tsx', 'utf8');
-    expect(src).toContain('subscribe: (ids, all) => subscribeTeamPush(ids, all)');
-    expect(src).toContain('update: (ids, all) => updatePushTeams(ids, all)');
+    expect(src).toContain('subscribe: (ids, all, labels) => subscribeTeamPush(ids, all, labels)');
+    expect(src).toContain('update: (ids, all, labels) => updatePushTeams(ids, all, labels)');
+    // 저장 시 로스터 '내 이름'(savedPlayerMap)을 planPushSync 로 넘긴다
+    expect(src).toContain('planPushSync(nextTeams, effMap, { enabled: push.enabled, canEnable: push.canEnable }, savedPlayerMap)');
     const webPush = readFileSync('src/features/wonju/webPush.ts', 'utf8');
     expect(webPush).toContain('p_all_team_ids');
+    expect(webPush).toContain('p_player_labels');
     expect(webPush).toContain('PGRST202');
-    // 발송 스크립트는 여전히 team_ids 만 읽는다(all_team_ids 를 읽지 않는다)
+    // 발송 스크립트는 여전히 team_ids 만 읽는다(player_labels·all_team_ids 를 읽지 않는다)
     const push = readFileSync('scripts/send_web_push.py', 'utf8');
     expect(push).not.toContain('all_team_ids');
+    expect(push).not.toContain('player_labels');
+  });
+});
+
+// ── player_labels(로스터 '내 이름') — 관리자 텔레그램 `WOLVES(ON) > #17 원영식` ──
+describe('★ 내 팀 로스터 내 이름(player_labels) — 팀 ID → `#17 원영식` 라벨 맵', () => {
+  const PLAYERS = {
+    [myTeamPlayerKey(WOLVES)]: { name: '원영식', backNumber: '17', teamName: 'WOLVES', league: '북원' as const },
+    [myTeamPlayerKey(DODGERS)]: { name: '박선수', teamName: '원주다저스', league: '영서' as const }
+  };
+
+  it('getPlayerLabels — 팀 ID(club_id 우선) 키에 `#등번호 이름`(등번호 없으면 이름만) · 고르지 않은 팀은 생략', () => {
+    expect(getPlayerLabels(BOTH, PLAYERS)).toEqual({ '3085': '#17 원영식', '37461': '박선수' });
+    expect(getPlayerLabels(BOTH, { [myTeamPlayerKey(WOLVES)]: PLAYERS[myTeamPlayerKey(WOLVES)] })).toEqual({
+      '3085': '#17 원영식'
+    });
+    expect(getPlayerLabels(BOTH, {})).toEqual({});
+    expect(getPlayerLabels(BOTH)).toEqual({});
+    expect(getPlayerLabels([{ clubId: '', name: 'WOLVES', league: '북원' } as MyTeam], PLAYERS)).toEqual({
+      WOLVES: '#17 원영식'
+    });
+  });
+
+  it('planPushSync — playerMap 을 넘기면 playerLabels(팀 ID → 내 이름) 가 실린다 · 이름 미선택 팀은 키 생략 · 해제(unsubscribe)면 없음', () => {
+    const map = effective(BOTH, { wolves: true, 원주다저스: false });
+    const plan = planPushSync(BOTH, map, { enabled: true, canEnable: true }, PLAYERS);
+    expect(plan.action).toBe('update');
+    expect(plan.teamIds).toEqual(['3085']);
+    expect(plan.allTeamIds).toEqual(['3085', '37461']);
+    // OFF 팀(라인업/원주다저스)의 내 이름도 함께 보낸다 → 텔레그램 `라인업(OFF) > 박선수`
+    expect(plan.playerLabels).toEqual({ '3085': '#17 원영식', '37461': '박선수' });
+
+    // 북원만 이름 선택 → 영서 OFF 팀은 키 생략(= 텔레그램 `미선택`)
+    const onlyWolves = planPushSync(BOTH, map, { enabled: true, canEnable: true }, {
+      [myTeamPlayerKey(WOLVES)]: PLAYERS[myTeamPlayerKey(WOLVES)]
+    });
+    expect(onlyWolves.playerLabels).toEqual({ '3085': '#17 원영식' });
+
+    // 이름을 아예 안 골랐거나 playerMap 미전달 → playerLabels 없음(구 호출부 100% 호환)
+    expect(planPushSync(BOTH, map, { enabled: true, canEnable: true }, {}).playerLabels).toBeUndefined();
+    expect(planPushSync(BOTH, map, { enabled: true, canEnable: true }).playerLabels).toBeUndefined();
+
+    // 둘 다 OFF → 구독 해제 · playerLabels 없음
+    const off = planPushSync(BOTH, effective(BOTH, { wolves: false, 원주다저스: false }), {
+      enabled: true,
+      canEnable: true
+    }, PLAYERS);
+    expect(off.action).toBe('unsubscribe');
+    expect(off.playerLabels).toBeUndefined();
+  });
+
+  it('applyPushSync — playerLabels 가 있으면 subscribe·update 세 번째 인자로 넘긴다(update 실패 → subscribe 폴백도 동일)', async () => {
+    const deps = {
+      subscribe: vi.fn(async () => ({ ok: true })),
+      update: vi.fn(async () => true),
+      unsubscribe: vi.fn(async () => true),
+      writeMap: vi.fn()
+    };
+    const map = effective(BOTH, { wolves: true, 원주다저스: false });
+    const plan = planPushSync(BOTH, map, { enabled: true, canEnable: true }, PLAYERS);
+    expect(await applyPushSync(plan, deps)).toEqual({ ok: true });
+    expect(deps.update).toHaveBeenCalledWith(['3085'], ['3085', '37461'], { '3085': '#17 원영식', '37461': '박선수' });
+
+    deps.update.mockResolvedValueOnce(false);
+    expect(await applyPushSync(plan, deps)).toEqual({ ok: true });
+    expect(deps.subscribe).toHaveBeenCalledWith(['3085'], ['3085', '37461'], { '3085': '#17 원영식', '37461': '박선수' });
+
+    // 이름 미선택(playerLabels 없음) → 기존과 같은 2인자 호출
+    deps.update.mockClear();
+    const plain = planPushSync(BOTH, map, { enabled: true, canEnable: true }, {});
+    expect(await applyPushSync(plain, deps)).toEqual({ ok: true });
+    expect(deps.update).toHaveBeenCalledWith(['3085'], ['3085', '37461']);
   });
 });

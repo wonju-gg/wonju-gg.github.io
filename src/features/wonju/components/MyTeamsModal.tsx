@@ -64,6 +64,8 @@ import { syncMemberPushWithMyTeams } from '../teamLineup';
 //   · 팀별 독립 알림 ON/OFF — 선택한 각 팀 행의 🔔 알림 ON/OFF 토글(wgg_my_teams_notify_v1)
 //     · 알림 ON 팀 ID 만 push_subscriptions.team_ids 로 전달(둘 다 ON = 1건 묶어 발송 · 모두 OFF = 구독 해제)
 //     · ★ 내 팀 전체(ON+OFF)는 push_subscriptions.all_team_ids 로 함께 전달 — 관리자 텔레그램 표시용(푸시 발송 X)
+//     · 로스터에서 고른 '내 이름'은 push_subscriptions.player_labels({ [팀ID]: '#17 원영식' }) 로 함께 전달
+//       → 관리자 텔레그램 `WOLVES(ON) > #17 원영식, 라인업(OFF) > 미선택` (미선택 팀은 키 생략)
 //     · Web Push 미설정·미지원·iOS 미설치·카톡 인앱 안내 폴백 유지
 // ============================================================================
 
@@ -300,16 +302,18 @@ export default function MyTeamsModal({
     const nextTeams = selected.map((t) => ({ ...t }));
     setMyTeams(nextTeams);
     // 팀별 내 선수도 함께 저장 — 선택된 팀의 항목만 남기고 빠진 팀은 지운다
-    setPlayerDraft(saveMyTeamPlayersForTeams(nextTeams, playerDraft));
+    const savedPlayerMap = saveMyTeamPlayersForTeams(nextTeams, playerDraft);
+    setPlayerDraft(savedPlayerMap);
     const effMap = buildEffectiveNotifyMap(nextTeams, notifyDraft, false);
     const push = getPushSetupState();
-    const plan = planPushSync(nextTeams, effMap, { enabled: push.enabled, canEnable: push.canEnable });
+    // savedPlayerMap → playerLabels({ [팀ID]: '#17 원영식' }) — 관리자 텔레그램 `WOLVES(ON) > #17 원영식`
+    const plan = planPushSync(nextTeams, effMap, { enabled: push.enabled, canEnable: push.canEnable }, savedPlayerMap);
 
     let shouldClose = true;
     try {
       const res = await applyPushSync(plan, {
-        subscribe: (ids, all) => subscribeTeamPush(ids, all),
-        update: (ids, all) => updatePushTeams(ids, all),
+        subscribe: (ids, all, labels) => subscribeTeamPush(ids, all, labels),
+        update: (ids, all, labels) => updatePushTeams(ids, all, labels),
         unsubscribe: () => unsubscribePush(),
         writeMap: (map) => setTeamNotifyMap(map)
       });

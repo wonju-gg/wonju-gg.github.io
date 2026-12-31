@@ -1,7 +1,8 @@
 # WONJU.GG — ★ 내 팀 경기 알림(Web Push) 설정 가이드
 
 > 로그인 없음 · 개인정보 0 — 브라우저가 발급한 푸시 구독 주소(`endpoint`)와 암호화 키 2개(`p256dh`·`auth`),
-> 선택한 팀 ID(`team_ids` = 알림 ON 팀 · `all_team_ids` = ★ 내 팀 전체 ON+OFF, 리그당 1팀 · 최대 2팀)만 Supabase에 저장합니다.
+> 선택한 팀 ID(`team_ids` = 알림 ON 팀 · `all_team_ids` = ★ 내 팀 전체 ON+OFF, 리그당 1팀 · 최대 2팀)와
+> 로스터에서 고른 내 이름 라벨(`player_labels` = 팀 ID → `#17 원영식`)만 Supabase에 저장합니다.
 > **비밀키(VAPID_PRIVATE_KEY · service_role 키)는 절대 프런트 코드·문서·깃에 넣지 않습니다.**
 
 ---
@@ -128,32 +129,75 @@ grant execute on function public.push_sub_delete(text) to anon, authenticated, s
 
 ---
 
-## 1-2단계 — `all_team_ids`(★ 내 팀 전체 ON/OFF) 컬럼 · `push_sub_upsert` 확장
+## 1-2단계 — `all_team_ids` · `player_labels` 컬럼 + `push_sub_upsert` 6인자 통합 SQL (1회 복붙)
 
-> **왜 필요하나**: 클라이언트 푸시 발송은 여전히 `team_ids`(**알림 ON 팀만** — OFF 팀에는 푸시 안 감!)만 쓰고,
-> 관리자 텔레그램 알림(`notify-push-sub` Database Webhook)이 **ON/OFF 전체 등록 팀**을 `WOLVES(ON), 라인업(LINE-UP)(OFF)` 처럼 보여 주려면
-> `push_subscriptions.all_team_ids`(**ON+OFF 전체**, 최대 2개 · 중복 제거)가 필요합니다.
+> **왜 필요하나**
+> - 클라이언트 푸시 발송(`scripts/send_web_push.py`)은 여전히 `team_ids`(**알림 ON 팀만** — OFF 팀에는 푸시 안 감!)만 씁니다.
+> - 관리자 텔레그램(`notify-push-sub` Database Webhook)이 ★ 내 팀 전체를 **ON/OFF 와 내 이름**까지 한 줄로 보여 주려면 두 컬럼이 필요합니다:
+>   - `push_subscriptions.all_team_ids` — ★ 내 팀 전체(ON+OFF · 최대 2 · 중복 제거)
+>   - `push_subscriptions.player_labels` — 팀 ID → 로스터에서 고른 내 이름 라벨 (`{ "3085": "#17 원영식" }` · 최대 2팀 · 40자)
+> - 관리자 텔레그램 표시 예:
+>   ```
+>   ⭐ [WONJU.GG] 내 팀 알림 구독 변동!
+>   - 구분: 신규 등록
+>   - 팀: WOLVES(ON) > #17 원영식, 라인업(LINE-UP)(OFF) > 미선택
+>   ```
+>   (`team_ids` 에 있으면 `(ON)` · 없으면 `(OFF)` · `player_labels[teamId]` 가 없으면 `미선택`)
 >
-> - 프런트(`webPush.ts`)는 `push_sub_upsert` 호출 시 `p_team_ids`(ON만) + `p_all_team_ids`(ON+OFF 전체)를 함께 보냅니다.
-> - `p_all_team_ids` 는 **선택 인자**(기본 `null` → 서버가 `p_team_ids` 로 대체)라 기존 4인자 호출과도 호환됩니다.
-> - **아직 이 SQL 을 실행하지 않은 환경에서도 깨지지 않음**: 프런트가 `p_all_team_ids` 포함 호출이 `PGRST202`(함수 없음 · 404)를 받으면 `p_all_team_ids` 없이 기존 4인자 호출로 1회 자동 폴백합니다.
+> **프런트 동작 (`webPush.ts`)**
+> - `push_sub_upsert` 호출 시 `p_team_ids`(ON만) + `p_all_team_ids`(ON+OFF 전체) + `p_player_labels`(팀 ID → `#17 원영식`)를 함께 보냅니다.
+> - `p_all_team_ids` · `p_player_labels` 는 **선택 인자**(기본 `{}`)라 구 호출부와도 호환됩니다.
+> - **아직 이 SQL 을 실행하지 않은 환경에서도 깨지지 않음**: 프런트가 6인자 호출이 `PGRST202`(함수 없음 · 404)를 받으면
+>   ① `p_player_labels` 만 뺀 5인자(`p_all_team_ids` 포함)로 1회 재시도 → ② 그것도 `PGRST202`/404 면 `p_all_team_ids` 도 뺀 4인자 레거시로 1회 재시도합니다.
+> - `player_labels` 는 **등록 팀(`p_all_team_ids`) 키만** 남기고(최대 2개) 값을 `개행·제어문자→공백 · 연속 공백 1칸 · 40자` 로 정리합니다. 팀만 고르고 이름을 안 고르면 키를 생략 → 텔레그램엔 `미선택`.
+> - **`player_labels` 도 `push_subscriptions` RLS 상 `anon`/`authenticated` 직접 SELECT 불가 유지** — `service_role`(발송 서버 · `notify-push-sub`)에서만 읽습니다.
+> - `★ 내 팀` 로스터 '나' 선택(`myTeamPlayer.ts`)과 모달 UI 동작은 그대로이고, 저장할 때만 이 라벨 맵이 함께 전송됩니다.
 
-Supabase SQL Editor 에 붙여넣고 **Run**:
+### SQL — Supabase SQL Editor 에 **아래 전체 한 번** 붙여넣고 **Run** (약 10초)
+
+> 전제: 1단계(`push_subscriptions` 테이블)와 `public.is_valid_push_subscription()`( `docs/officer-lineup-supabase-setup.md` 1단계/1-2단계 보안 패치)은 이미 적용되어 있습니다.
+> 여러 번 실행해도 안전합니다(idempotent). 구버전 4인자 · 5인자 `push_sub_upsert` 오버로드는 지우고 **6인자 함수 하나만** 남깁니다.
 
 ```sql
--- 1) 전체 등록 팀(ON+OFF) 저장 컬럼 추가
+-- ============================================================================
+-- WONJU.GG — ★ 내 팀 알림 구독: all_team_ids(ON+OFF) · player_labels(내 이름) 통합 SQL
+--   · push_subscriptions 컬럼 2종 추가(이미 있으면 스킵)
+--   · RLS·권한 재확인 — service_role 만 직접 읽고 쓰기 (anon/authenticated 직접 SELECT 불가!)
+--   · 구버전 push_sub_upsert(4인자 · 5인자) 정리 → 6인자 SECURITY DEFINER 함수 하나로 교체
+--   · 여러 번 실행해도 안전 · 마지막에 PostgREST 스키마 캐시 새로고침
+-- ============================================================================
+
+-- 1) 컬럼 추가 (이미 있으면 스킵)
 alter table public.push_subscriptions
   add column if not exists all_team_ids text[] not null default '{}';
+alter table public.push_subscriptions
+  add column if not exists player_labels jsonb not null default '{}'::jsonb;
 
--- 2) push_sub_upsert 확장 (p_all_team_ids 선택 인자 · 기존 4인자 호출 호환)
+-- 2) 테이블 보호 재확인 — service_role(발송 서버 · notify-push-sub)만 직접 읽고 쓰기
+alter table public.push_subscriptions enable row level security;
+
+drop policy if exists "push_sub_service_role_all" on public.push_subscriptions;
+create policy "push_sub_service_role_all" on public.push_subscriptions
+  for all to service_role
+  using (true) with check (true);
+
+revoke all on public.push_subscriptions from anon, authenticated;
+grant all on public.push_subscriptions to service_role;
+
+-- 3) 구버전 오버로드 정리 (PostgREST 오버로드 충돌 방지)
 drop function if exists public.push_sub_upsert(text, text, text, text[]);
+drop function if exists public.push_sub_upsert(text, text, text, text[], text[]);
 
+-- 4) push_sub_upsert 6인자 통합 함수
+--    p_all_team_ids  : ★ 내 팀 전체(ON+OFF) · 안 넘기면 ON 팀 그대로 · ON 팀은 항상 포함
+--    p_player_labels : 팀 ID → 내 이름 라벨({ "3085": "#17 원영식" }) · 객체 아니면 {} · 등록 팀 키만 · 40자
 create or replace function public.push_sub_upsert(
   p_endpoint text,
   p_p256dh text,
   p_auth text,
   p_team_ids text[],
-  p_all_team_ids text[] default null
+  p_all_team_ids text[] default '{}'::text[],
+  p_player_labels jsonb default '{}'::jsonb
 )
 returns void
 language plpgsql
@@ -166,7 +210,9 @@ declare
   v_auth text := btrim(coalesce(p_auth, ''));
   v_sub jsonb;
   v_teams text[];
+  v_all_raw text[];
   v_all_teams text[];
+  v_labels jsonb := '{}'::jsonb;
   v_count bigint;
 begin
   v_sub := jsonb_build_object(
@@ -177,6 +223,7 @@ begin
     raise exception 'INVALID_SUBSCRIPTION';
   end if;
 
+  -- 알림 ON 팀 (푸시 발송 대상 · 최대 2 · 중복 제거)
   select coalesce(array_agg(distinct btrim(x)), '{}')
     into v_teams
     from unnest(coalesce(p_team_ids, '{}')) as x
@@ -185,18 +232,56 @@ begin
     raise exception 'TOO_MANY_TEAMS';
   end if;
 
-  if p_all_team_ids is null then
-    v_all_teams := v_teams;
-  else
-    select coalesce(array_agg(distinct btrim(x)), '{}')
-      into v_all_teams
-      from unnest(p_all_team_ids) as x
-     where btrim(coalesce(x, '')) <> '';
-    if coalesce(array_length(v_all_teams, 1), 0) > 2 then
-      raise exception 'TOO_MANY_TEAMS';
-    end if;
+  -- ★ 내 팀 전체(ON+OFF) 원본 정리
+  select coalesce(array_agg(distinct btrim(x)), '{}')
+    into v_all_raw
+    from unnest(coalesce(p_all_team_ids, '{}')) as x
+   where btrim(coalesce(x, '')) <> '';
+  if coalesce(array_length(v_all_raw, 1), 0) > 2 then
+    raise exception 'TOO_MANY_TEAMS';
   end if;
 
+  -- ON 팀은 어떤 경우에도 전체(ON+OFF) 목록에 들어간다 · 최대 2
+  select coalesce(array_agg(u), '{}')
+    into v_all_teams
+    from (
+      select distinct btrim(x) as u
+        from unnest(coalesce(v_teams, '{}') || coalesce(v_all_raw, '{}')) as x
+       where btrim(coalesce(x, '')) <> ''
+       order by 1
+    ) s;
+  if coalesce(array_length(v_all_teams, 1), 0) > 2 then
+    raise exception 'TOO_MANY_TEAMS';
+  end if;
+
+  -- 내 이름 라벨(player_labels) — 객체가 아니면 {} · 문자열 값만 ·
+  --   등록 팀(v_all_teams)의 키만 · 개행/제어문자 → 공백 · 연속 공백 1칸 · 앞뒤 공백 제거 · 40자 · 최대 2팀
+  if p_player_labels is not null and jsonb_typeof(p_player_labels) = 'object' then
+    with cleaned as (
+      select btrim(e.key) as team_key,
+             btrim(left(
+               regexp_replace(
+                 regexp_replace(coalesce(e.value #>> '{}', ''), '[[:cntrl:]]', ' ', 'g'),
+                 '\s+', ' ', 'g'
+               ),
+               40
+             )) as label
+        from jsonb_each(p_player_labels) as e
+       where jsonb_typeof(e.value) = 'string'
+         and btrim(e.key) = any (v_all_teams)
+    )
+    select coalesce(jsonb_object_agg(team_key, label), '{}'::jsonb)
+      into v_labels
+      from (
+        select distinct on (team_key) team_key, label
+          from cleaned
+         where label <> ''
+         order by team_key
+         limit 2
+      ) s;
+  end if;
+
+  -- 신규 구독 행 상한 (무료 플랜 스토리지 · 발송 타임아웃 DoS 방지)
   if not exists (select 1 from public.push_subscriptions where endpoint = v_endpoint) then
     select count(*) into v_count from public.push_subscriptions;
     if v_count >= 5000 then
@@ -204,25 +289,76 @@ begin
     end if;
   end if;
 
-  insert into public.push_subscriptions (endpoint, p256dh, auth, team_ids, all_team_ids, updated_at)
-  values (v_endpoint, v_p256dh, v_auth, v_teams, v_all_teams, now())
+  insert into public.push_subscriptions
+    (endpoint, p256dh, auth, team_ids, all_team_ids, player_labels, updated_at)
+  values
+    (v_endpoint, v_p256dh, v_auth, v_teams, v_all_teams, v_labels, now())
   on conflict (endpoint) do update
     set p256dh = excluded.p256dh,
         auth = excluded.auth,
         team_ids = excluded.team_ids,
         all_team_ids = excluded.all_team_ids,
+        player_labels = excluded.player_labels,
         updated_at = now();
 end;
 $$;
 
-revoke all on function public.push_sub_upsert(text, text, text, text[], text[]) from public;
-grant execute on function public.push_sub_upsert(text, text, text, text[], text[]) to anon, authenticated, service_role;
+-- 5) 실행 권한 — push_sub_upsert 하나만 anon/authenticated 에 허용(비로그인 ★ 내 팀 구독 유지)
+revoke all on function public.push_sub_upsert(text, text, text, text[], text[], jsonb) from public;
+grant execute on function public.push_sub_upsert(text, text, text, text[], text[], jsonb) to anon, authenticated, service_role;
+
+-- 6) PostgREST 스키마 캐시 새로고침
+notify pgrst, 'reload schema';
 ```
 
-> 확인: `select column_name from information_schema.columns where table_name='push_subscriptions' and column_name='all_team_ids';` → 1행.
-> `★ 내 팀`에서 북원 ON + 영서 OFF 로 저장하면 `team_ids = {북원ID}`, `all_team_ids = {북원ID, 영서ID}`.
+### 확인 (같은 SQL Editor 에 붙여넣고 Run)
+
+```sql
+-- ① 컬럼 2종: 2행이어야 정상
+select column_name, data_type
+  from information_schema.columns
+ where table_name = 'push_subscriptions'
+   and column_name in ('all_team_ids', 'player_labels');
+
+-- ② push_sub_upsert 는 6인자 함수 1개만 (구 4인자 · 5인자 오버로드 0행)
+select p.proname, pg_get_function_identity_arguments(p.oid) as args
+  from pg_proc p
+  join pg_namespace n on n.oid = p.pronamespace
+ where n.nspname = 'public' and p.proname = 'push_sub_upsert';
+
+-- ③ 권한: anon 은 upsert 실행 가능(true) · 테이블 직접 SELECT 불가(false)
+select
+  has_function_privilege('anon', 'public.push_sub_upsert(text, text, text, text[], text[], jsonb)', 'EXECUTE') as anon_exec,   -- true
+  has_table_privilege('anon', 'public.push_subscriptions', 'SELECT') as anon_select;                                        -- false
+```
+
+> `★ 내 팀`에서 북원 ON(내 이름 `#17 원영식`) + 영서 OFF 로 저장하면:
+> `team_ids = {북원ID}` · `all_team_ids = {북원ID, 영서ID}` · `player_labels = {"북원ID": "#17 원영식"}`.
 > **모든 팀을 OFF 로 끄면** 기존처럼 구독 해제(`push_sub_delete`)만 진행되고, 텔레그램에는 삭제 알림이 옵니다.
-> 발송 스크립트(`scripts/send_web_push.py`)는 **여전히 `team_ids` 만 읽어 발송**합니다(`all_team_ids` 는 발송에 쓰지 않음).
+> 발송 스크립트(`scripts/send_web_push.py`)는 **여전히 `team_ids` 만 읽어 발송**합니다(`all_team_ids` · `player_labels` 는 발송에 쓰지 않음).
+
+---
+
+## 1-3단계 — Edge Function `notify-push-sub` 교체 (관리자 텔레그램 `팀(ON/OFF) > #등번호 이름`)
+
+레포의 [`supabase/functions/notify-push-sub/index.ts`](../supabase/functions/notify-push-sub/index.ts) **전체**를
+Supabase 대시보드 **Edge Functions → `notify-push-sub` → 코드 편집 → 전체 붙여넣기 → Deploy** 하면 끝입니다.
+
+- **Verify JWT: OFF** (`Details` 탭) — Database Webhook 은 JWT 없이 호출합니다(기존과 동일).
+- **Secrets**: `TELEGRAM_BOT_TOKEN` · `TELEGRAM_CHAT_ID` — 기존 값을 그대로 씁니다(추가 0).
+- **Database Webhook**(기존 설정 그대로): `public.push_subscriptions` · `Insert` · `Update` · `Delete` · `Supabase Edge Functions → notify-push-sub`.
+- 출력 예:
+  ```
+  ⭐ [WONJU.GG] 내 팀 알림 구독 변동!
+  - 구분: 신규 등록
+  - 팀: WOLVES(ON) > #17 원영식, 라인업(LINE-UP)(OFF) > 미선택
+  ```
+- 규칙:
+  - 팀 목록 = `all_team_ids`(★ 내 팀 전체 ON+OFF · 없으면 `team_ids` 폴백 · 최대 2팀), `(ON)` = `team_ids` 포함 여부, `> #17 원영식` = `player_labels[teamId]`(없으면 `미선택`).
+  - 구분 = `INSERT` **신규 등록** · `UPDATE` **팀 변경**(ON/OFF·팀 목록이 바뀐 경우) / **내 이름 변경**(팀은 그대로, `player_labels` 만 바뀐 경우) · `DELETE` **구독 해제**.
+  - `UPDATE` 인데 `team_ids` · `all_team_ids` · `player_labels` 가 모두 그대로면(단순 갱신) 텔레그램을 보내지 않습니다.
+  - 개인정보 0건 — `endpoint` · `p256dh` · `auth` 는 절대 보내지 않습니다.
+  - Telegram 평문(parse_mode 미사용) · 사용자 입력(선수 이름)은 개행/제어문자/방향 제어문자 제거 · 연속 공백 1칸 · 40자 제한 · 등록된 팀 키만 인정 → 메시지 줄 바꿈 인젝션 차단.
 
 ---
 
@@ -414,7 +550,8 @@ python3 scripts/send_web_push.py
 | 단계 | 어디서 | 무엇을 |
 |---|---|---|
 | 선택 | 앱 `★ 내 팀` 모달 | 북원 1팀 · 영서 1팀까지(리그당 1팀) 선택 → `localStorage wgg_my_teams_v1` |
-| 알림 켜기 | 같은 모달 하단 스위치 → 저장 | 브라우저 권한 → `/sw.js` 등록 → 푸시 구독 → `push_sub_upsert` 로 endpoint·키·`team_ids`(알림 ON 팀)·`all_team_ids`(★ 내 팀 전체 ON+OFF) 저장 |
+| 알림 켜기 | 같은 모달 저장 버튼 → 저장 | 브라우저 권한 → `/sw.js` 등록 → 푸시 구독 → `push_sub_upsert` 로 endpoint·키·`team_ids`(알림 ON 팀)·`all_team_ids`(★ 내 팀 전체 ON+OFF)·`player_labels`(팀 ID → 내 이름 라벨) 저장 |
 | 발송 | `scripts/send_web_push.py` (**매주 화·금 09:00**) | `push_subscriptions` 전부 읽기(service_role) → 그 주 토(영서)·일(북원) 내 팀 경기 **일정 안내**만 Web Push 로 전송(결과 알림 없음 · `1루(홈)`/`3루(원정)` 표기) · 시즌 중(3~12월) 휴식 주는 `이번 주 경기 없음` 안내 · 비시즌(1~2월) 미발송 |
 | 끄기 | 스위치 끄고 저장 | `push_sub_delete` + 브라우저 구독 해제 |
+| 관리자 텔레그램 | `notify-push-sub` Edge Function (Database Webhook) | `⭐ [WONJU.GG] 내 팀 알림 구독 변동!` — `- 팀: WOLVES(ON) > #17 원영식, 라인업(LINE-UP)(OFF) > 미선택` |
 | 구독 현황 | 앱 `🔒 관리자` → `방문 통계` 탭 | 액세스 토큰으로 `get_push_team_counts` 호출 → **팀별 구독 기기 수 · 총 구독 기기 수**(개수만 · endpoint/키/개인정보 0) |

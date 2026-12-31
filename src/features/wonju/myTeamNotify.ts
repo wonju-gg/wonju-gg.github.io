@@ -9,6 +9,8 @@
 //       · 모두 OFF   → 구독 해제(unsubscribePush) 흐름
 //   · push_subscriptions.all_team_ids 에는 ★ 내 팀 전체(ON+OFF · 최대 2팀)를 함께 넘긴다 —
 //       관리자 텔레그램(notify-push-sub)에 ON/OFF 등록 팀을 모두 표시하기 위해서(푸시 발송 대상은 team_ids 뿐).
+//   · push_subscriptions.player_labels 에는 로스터에서 고른 내 이름(팀 ID → `#17 원영식`)을 넘긴다 —
+//       관리자 텔레그램 `WOLVES(ON) > #17 원영식, 라인업(OFF) > 미선택` 표시 전용(고르지 않은 팀은 키 생략).
 //   · send_web_push.py 수정 0 — 발송은 기존 team_ids 구조를 그대로 쓴다.
 //   · 저장소가 막힌 환경에서도 예외 없이 기본값으로 안전 동작한다.
 // ============================================================================
@@ -16,7 +18,8 @@
 import { useEffect, useState } from 'react';
 import { normalizeTeamKey } from './schedule';
 import { MY_TEAMS_KEY, type MyTeam, type StorageLike } from './myTeams';
-import { PUSH_ENABLED_KEY, isPushEnabledLocally } from './webPush';
+import { PUSH_ENABLED_KEY, isPushEnabledLocally, type PushPlayerLabels } from './webPush';
+import { formatMyTeamPlayerChip, myTeamPlayerKey, type MyTeamPlayerMap } from './myTeamPlayer';
 
 export const MY_TEAM_NOTIFY_KEY = 'wgg_my_teams_notify_v1';
 export const MY_TEAM_NOTIFY_EVENT = 'wgg:my-teams-notify-changed';
@@ -159,6 +162,25 @@ export function getAllTeamIds(teams: MyTeam[]): string[] {
   return ids.slice(0, 2);
 }
 
+/**
+ * ★ 내 팀 로스터에서 고른 `내 이름`을 관리자 텔레그램용 라벨 맵으로 변환(순수).
+ *   · key = team_ids 와 같은 규칙(teamAlertId — club_id 우선 · 없으면 팀명) · value = `#17 원영식`(등번호 없으면 이름만)
+ *   · 알림 ON/OFF 와 무관하게 등록된 팀 전부 — 텔레그램엔 `WOLVES(ON) > #17 원영식`, `라인업(OFF) > 미선택` 처럼 보인다
+ *   · 이름을 고르지 않은 팀은 키를 생략한다(= 텔레그램 `미선택`)
+ */
+export function getPlayerLabels(teams: MyTeam[], playerMap?: MyTeamPlayerMap): PushPlayerLabels {
+  const out: PushPlayerLabels = {};
+  if (!playerMap) return out;
+  for (const t of teams || []) {
+    const id = teamAlertId(t);
+    if (!id || Object.prototype.hasOwnProperty.call(out, id)) continue;
+    const picked = playerMap[myTeamPlayerKey(t)];
+    const label = formatMyTeamPlayerChip(picked);
+    if (label) out[id] = label;
+  }
+  return out;
+}
+
 export interface AlertSummary {
   count: number;
   ids: string[];
@@ -201,6 +223,8 @@ export interface PushSyncPlan {
   teamIds: string[];
   /** subscribe/update 시 push_subscriptions.all_team_ids 로 넘길 ★ 내 팀 전체(ON+OFF) · 구독 해제/none 이면 생략 */
   allTeamIds?: string[];
+  /** subscribe/update 시 push_subscriptions.player_labels 로 넘길 팀 ID → 내 이름 라벨(없으면 생략) */
+  playerLabels?: PushPlayerLabels;
   /** 저장할 팀별 알림 맵(켤 수 없는 환경에서 ON 요청이 있으면 모두 OFF 로 정리) */
   notifyMap: TeamNotifyMap;
 }
@@ -222,7 +246,8 @@ function allOffMap(map: TeamNotifyMap): TeamNotifyMap {
 export function planPushSync(
   teams: MyTeam[],
   notifyMap: TeamNotifyMap,
-  pushState: { enabled: boolean; canEnable: boolean }
+  pushState: { enabled: boolean; canEnable: boolean },
+  playerMap?: MyTeamPlayerMap
 ): PushSyncPlan {
   let map = { ...(notifyMap || {}) };
   let ids = getAlertTeamIds(teams, map, false);
@@ -237,19 +262,26 @@ export function planPushSync(
       notifyMap: map
     };
   }
+  const playerLabels = getPlayerLabels(teams, playerMap);
   return {
     action: pushState.enabled ? 'update' : 'subscribe',
     teamIds: ids,
     // ON+OFF 전체 등록 팀 — 관리자 텔레그램(notify-push-sub)이 ON/OFF 를 함께 표시한다
     allTeamIds: getAllTeamIds(teams),
+    // 팀 ID → 내 이름 라벨(고른 팀만) — 텔레그램 `WOLVES(ON) > #17 원영식`, 고르지 않으면 `미선택`
+    playerLabels: Object.keys(playerLabels).length > 0 ? playerLabels : undefined,
     notifyMap: map
   };
 }
 
 export interface PushSyncDeps {
-  /** teamIds = 알림 ON 만(푸시 발송) · allTeamIds = ★ 내 팀 전체(ON+OFF · 관리자 텔레그램 표시용) */
-  subscribe(teamIds: string[], allTeamIds?: string[]): Promise<{ ok: boolean; notice?: string }>;
-  update(teamIds: string[], allTeamIds?: string[]): Promise<boolean>;
+  /** teamIds = 알림 ON 만(푸시 발송) · allTeamIds = ★ 내 팀 전체(ON+OFF · 관리자 텔레그램 표시용) · playerLabels = 팀 ID → 내 이름 라벨 */
+  subscribe(
+    teamIds: string[],
+    allTeamIds?: string[],
+    playerLabels?: PushPlayerLabels
+  ): Promise<{ ok: boolean; notice?: string }>;
+  update(teamIds: string[], allTeamIds?: string[], playerLabels?: PushPlayerLabels): Promise<boolean>;
   unsubscribe(): Promise<boolean>;
   writeMap(map: TeamNotifyMap): void;
 }
@@ -275,24 +307,35 @@ export async function applyPushSync(plan: PushSyncPlan, deps: PushSyncDeps): Pro
   // allTeamIds(ON+OFF 전체)는 있을 때만 두 번째 인자로 넘긴다(구 호출부 · 테스트 호환)
   const allTeamIds =
     plan.allTeamIds && plan.allTeamIds.length > 0 ? plan.allTeamIds : undefined;
+  // playerLabels(내 이름 라벨)도 있을 때만 세 번째 인자로 넘긴다 — 없으면 기존과 똑같은 2인자 호출
+  const playerLabels =
+    plan.playerLabels && Object.keys(plan.playerLabels).length > 0 ? plan.playerLabels : undefined;
+  const runUpdate = () =>
+    playerLabels
+      ? deps.update(plan.teamIds, allTeamIds, playerLabels)
+      : allTeamIds
+        ? deps.update(plan.teamIds, allTeamIds)
+        : deps.update(plan.teamIds);
+  const runSubscribe = () =>
+    playerLabels
+      ? deps.subscribe(plan.teamIds, allTeamIds, playerLabels)
+      : allTeamIds
+        ? deps.subscribe(plan.teamIds, allTeamIds)
+        : deps.subscribe(plan.teamIds);
   if (plan.action === 'update') {
-    const ok = allTeamIds ? await deps.update(plan.teamIds, allTeamIds) : await deps.update(plan.teamIds);
+    const ok = await runUpdate();
     if (ok) {
       deps.writeMap(plan.notifyMap);
       return { ok: true };
     }
-    const res = allTeamIds
-      ? await deps.subscribe(plan.teamIds, allTeamIds)
-      : await deps.subscribe(plan.teamIds);
+    const res = await runSubscribe();
     if (res.ok) {
       deps.writeMap(plan.notifyMap);
       return { ok: true, notice: res.notice };
     }
     return { ok: false, notice: res.notice };
   }
-  const res = allTeamIds
-    ? await deps.subscribe(plan.teamIds, allTeamIds)
-    : await deps.subscribe(plan.teamIds);
+  const res = await runSubscribe();
   if (res.ok) {
     deps.writeMap(plan.notifyMap);
     return { ok: true, notice: res.notice };

@@ -11,7 +11,9 @@ import {
   getPushSetupState,
   isAndroidDevice,
   isMissingUpsertOverload,
+  normalizePlayerLabels,
   normalizePushTeamIds,
+  PUSH_PLAYER_LABEL_MAX_LEN,
   resolvePushSetup,
   sendLocalTestPushNotification,
   subscribeTeamPush,
@@ -253,7 +255,7 @@ describe('webPush — p_team_ids(알림 ON만) vs p_all_team_ids(ON+OFF 전체) 
     expect(calls[0].body.p_all_team_ids).toEqual(['3085', '37461']);
   });
 
-  it('updatePushTeams — 구 SQL(4인자) 환경: PGRST202/404 → p_all_team_ids 없이 1회 안전 폴백', async () => {
+  it('updatePushTeams — 구 SQL(4인자) 환경: PGRST202/404 → 5인자(p_all_team_ids) → 4인자 레거시로 1회씩 안전 폴백', async () => {
     stubExistingSubscription();
     const bodies: Array<Record<string, unknown>> = [];
     vi.stubGlobal(
@@ -269,20 +271,196 @@ describe('webPush — p_team_ids(알림 ON만) vs p_all_team_ids(ON+OFF 전체) 
     );
     const ok = await updatePushTeams(['3085'], ['3085', '37461']);
     expect(ok).toBe(true);
-    expect(bodies).toHaveLength(2);
+    expect(bodies).toHaveLength(3);
     expect(bodies[0].p_team_ids).toEqual(['3085']);
     expect(bodies[0].p_all_team_ids).toEqual(['3085', '37461']);
-    expect('p_all_team_ids' in bodies[1]).toBe(false);
-    expect(bodies[1].p_team_ids).toEqual(['3085']);
+    expect('p_player_labels' in bodies[0]).toBe(true);
+    expect('p_player_labels' in bodies[1]).toBe(false);
+    expect(bodies[1].p_all_team_ids).toEqual(['3085', '37461']);
+    expect('p_all_team_ids' in bodies[2]).toBe(false);
+    expect(bodies[2].p_team_ids).toEqual(['3085']);
+  });
+
+  it('updatePushTeams — 6인자(p_player_labels) 만 없는 5인자 SQL 환경: 6인자 404 → p_player_labels 만 빼고 5인자 1회 재시도', async () => {
+    stubExistingSubscription();
+    const bodies: Array<Record<string, unknown>> = [];
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (_url: string, init: RequestInit) => {
+        const body = JSON.parse(String(init.body)) as Record<string, unknown>;
+        bodies.push(body);
+        if ('p_player_labels' in body) {
+          return fakeResponse(404, '{"code":"PGRST202","message":"Could not find the function public.push_sub_upsert(p_all_team_ids, p_auth, p_endpoint, p_p256dh, p_player_labels, p_team_ids)"}');
+        }
+        return fakeResponse(204);
+      })
+    );
+    const ok = await updatePushTeams(['3085'], ['3085', '37461'], { '3085': '#17 원영식' });
+    expect(ok).toBe(true);
+    expect(bodies).toHaveLength(2);
+    expect(bodies[0].p_player_labels).toEqual({ '3085': '#17 원영식' });
+    expect('p_player_labels' in bodies[1]).toBe(false);
+    expect(bodies[1].p_all_team_ids).toEqual(['3085', '37461']);
   });
 
   it('updatePushTeams — 404 가 아닌 오류(500 등)는 재시도 없이 실패(false)', async () => {
     stubExistingSubscription();
     const fetchSpy = vi.fn(async () => fakeResponse(500, 'oops'));
     vi.stubGlobal('fetch', fetchSpy);
-    const ok = await updatePushTeams(['3085'], ['3085', '37461']);
+    const ok = await updatePushTeams(['3085'], ['3085', '37461'], { '3085': '#17 원영식' });
     expect(ok).toBe(false);
     expect(fetchSpy).toHaveBeenCalledTimes(1);
+  });
+});
+
+// ── p_player_labels(로스터에서 고른 내 이름) — `WOLVES(ON) > #17 원영식` ──────
+describe('webPush — p_player_labels(팀 ID → 내 이름 라벨) 전송 · 길이/개수 제한 · 6→5→4인자 폴백', () => {
+  const FAKE_SUB = {
+    endpoint: 'https://fcm.googleapis.com/fcm/send/abc123',
+    toJSON: () => ({
+      endpoint: 'https://fcm.googleapis.com/fcm/send/abc123',
+      keys: { p256dh: 'p256dh-key', auth: 'auth-key' }
+    })
+  } as unknown as PushSubscription;
+
+  function fakeResponse(status: number, bodyText = ''): Response {
+    return {
+      ok: status >= 200 && status < 300,
+      status,
+      text: async () => bodyText,
+      json: async () => {
+        try {
+          return JSON.parse(bodyText);
+        } catch {
+          return null;
+        }
+      }
+    } as unknown as Response;
+  }
+
+  function stubExistingSubscription(): void {
+    vi.stubGlobal('navigator', {
+      serviceWorker: {
+        getRegistration: async () => ({ pushManager: { getSubscription: async () => FAKE_SUB } })
+      }
+    });
+    vi.stubEnv('VITE_SUPABASE_URL', 'https://abc.supabase.co');
+    vi.stubEnv('VITE_SUPABASE_ANON_KEY', 'anon-key');
+  }
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.unstubAllEnvs();
+  });
+
+  it('normalizePlayerLabels — 공백·제어문자 정리 · 40자 제한 · 최대 2팀 · 빈 값·비문자 버림', () => {
+    expect(normalizePlayerLabels(null)).toEqual({});
+    expect(normalizePlayerLabels(undefined)).toEqual({});
+    expect(normalizePlayerLabels([] as unknown as Record<string, string>)).toEqual({});
+    expect(normalizePlayerLabels({ ' 3085 ': '  #17\n\t원영식  ' })).toEqual({ '3085': '#17 원영식' });
+    // 40자 제한
+    const long = normalizePlayerLabels({ '3085': '가'.repeat(60) });
+    expect(long['3085']).toHaveLength(PUSH_PLAYER_LABEL_MAX_LEN);
+    expect(long['3085']).toBe('가'.repeat(40));
+    // 최대 2팀
+    expect(normalizePlayerLabels({ '3085': 'A', '37461': 'B', '39005': 'C' })).toEqual({ '3085': 'A', '37461': 'B' });
+    // 빈 값 · 비허용 팀 키 · 비문자 값은 버린다
+    expect(normalizePlayerLabels({ '3085': '   ', '37461': '홍길동' }, ['3085', '37461'])).toEqual({ '37461': '홍길동' });
+    expect(normalizePlayerLabels({ '99999': '외부팀', '3085': '원영식' }, ['3085'])).toEqual({ '3085': '원영식' });
+    expect(normalizePlayerLabels({ '3085': { evil: 1 } as unknown as string })).toEqual({});
+  });
+
+  it('buildPushUpsertPayload — p_player_labels 는 등록 팀(p_all_team_ids) 키만 · 이름 미선택이면 {}', () => {
+    const payload = buildPushUpsertPayload(FAKE_SUB, ['3085'], ['3085', '37461'], {
+      '3085': '#17 원영식',
+      '37461': '#9 박선수',
+      '39005': '무시되는 팀'
+    });
+    expect(payload.p_team_ids).toEqual(['3085']);
+    expect(payload.p_all_team_ids).toEqual(['3085', '37461']);
+    expect(payload.p_player_labels).toEqual({ '3085': '#17 원영식', '37461': '#9 박선수' });
+
+    // 팀만 고르고 이름을 안 고르면(키 생략) → 텔레그램엔 `미선택`
+    expect(buildPushUpsertPayload(FAKE_SUB, ['3085'], ['3085', '37461']).p_player_labels).toEqual({});
+    expect(buildPushUpsertPayload(FAKE_SUB, ['3085'], ['3085', '37461'], {}).p_player_labels).toEqual({});
+  });
+
+  it('updatePushTeams — 6인자 SQL: p_team_ids · p_all_team_ids · p_player_labels 를 한 번에 보낸다', async () => {
+    stubExistingSubscription();
+    const calls: Array<{ url: string; body: Record<string, unknown> }> = [];
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string, init: RequestInit) => {
+        calls.push({ url: String(url), body: JSON.parse(String(init.body)) });
+        return fakeResponse(204);
+      })
+    );
+    const ok = await updatePushTeams(['3085'], ['3085', '37461'], { '3085': '#17 원영식' });
+    expect(ok).toBe(true);
+    expect(calls).toHaveLength(1);
+    expect(calls[0].url).toBe('https://abc.supabase.co/rest/v1/rpc/push_sub_upsert');
+    expect(calls[0].body.p_team_ids).toEqual(['3085']);
+    expect(calls[0].body.p_all_team_ids).toEqual(['3085', '37461']);
+    expect(calls[0].body.p_player_labels).toEqual({ '3085': '#17 원영식' });
+  });
+
+  it('updatePushTeams — 6인자 → 5인자 → 4인자 순서로 정확히 한 번씩 폴백한다(모두 PGRST202 일 때)', async () => {
+    stubExistingSubscription();
+    const bodies: Array<Record<string, unknown>> = [];
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (_url: string, init: RequestInit) => {
+        const body = JSON.parse(String(init.body)) as Record<string, unknown>;
+        bodies.push(body);
+        if (bodies.length < 3) return fakeResponse(404, '{"code":"PGRST202","message":"Could not find the function"}');
+        return fakeResponse(204);
+      })
+    );
+    const ok = await updatePushTeams(['3085'], ['3085', '37461'], { '3085': '#17 원영식' });
+    expect(ok).toBe(true);
+    expect(bodies).toHaveLength(3);
+    expect(Object.keys(bodies[0]).sort()).toEqual(
+      ['p_all_team_ids', 'p_auth', 'p_endpoint', 'p_p256dh', 'p_player_labels', 'p_team_ids'].sort()
+    );
+    expect(Object.keys(bodies[1]).sort()).toEqual(
+      ['p_all_team_ids', 'p_auth', 'p_endpoint', 'p_p256dh', 'p_team_ids'].sort()
+    );
+    expect(Object.keys(bodies[2]).sort()).toEqual(['p_auth', 'p_endpoint', 'p_p256dh', 'p_team_ids'].sort());
+  });
+
+  it('subscribeTeamPush — 4인자 레거시 환경에서도 p_player_labels → 5인자 → 4인자 폴백으로 저장에 성공한다', async () => {
+    vi.stubGlobal('navigator', {
+      serviceWorker: {
+        register: async () => ({
+          pushManager: { getSubscription: async () => FAKE_SUB }
+        }),
+        ready: Promise.resolve({})
+      }
+    });
+    vi.stubGlobal('window', { PushManager: function PushManager() {} });
+    vi.stubGlobal('Notification', { permission: 'granted', requestPermission: async () => 'granted' });
+    vi.stubEnv('VITE_SUPABASE_URL', 'https://abc.supabase.co');
+    vi.stubEnv('VITE_SUPABASE_ANON_KEY', 'anon-key');
+    vi.stubEnv('VITE_VAPID_PUBLIC_KEY', 'BEl62iUYgUivxIkv69yViEuiBIa-Ib9-SkvMeAtA3LFgDzkrxZJjSgSnfckjBJuBkr3qBUYIHBQFLXYp5Nksh8U');
+    const bodies: Array<Record<string, unknown>> = [];
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (_url: string, init: RequestInit) => {
+        const body = JSON.parse(String(init.body)) as Record<string, unknown>;
+        bodies.push(body);
+        if ('p_player_labels' in body || 'p_all_team_ids' in body) {
+          return fakeResponse(404, '{"code":"PGRST202","message":"Could not find the function"}');
+        }
+        return fakeResponse(204);
+      })
+    );
+    const res = await subscribeTeamPush(['3085'], ['3085', '37461'], { '3085': '#17 원영식' });
+    expect(res.ok).toBe(true);
+    expect(res.saved).toBe(true);
+    expect(bodies).toHaveLength(3);
+    expect(bodies[0].p_player_labels).toEqual({ '3085': '#17 원영식' });
+    expect('p_player_labels' in bodies[1]).toBe(false);
+    expect('p_all_team_ids' in bodies[2]).toBe(false);
   });
 });
 

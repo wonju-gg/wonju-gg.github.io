@@ -11,7 +11,6 @@ import {
   buildDefenseLeak,
   buildLeagueMetricStats,
   buildMountUsage,
-  buildOpponentScouting,
   buildPositionErrorChips,
   buildRegulationNearMap,
   buildTeamEdgeReport,
@@ -34,17 +33,7 @@ import {
 import { TeamFilterBar } from './TeamFilterBar';
 import { TeamEmblem } from './ScheduleGameCard';
 import { loadGameMlInsights, loadTeamRankingsOfficial, type GameMlInsightsData } from '../math/mathData';
-import { getEmblemManifest, getTeamH2H, getTeamLineage } from '../dataClient';
-import {
-  buildMatchupKeyPlayers,
-  getMatchupRecord,
-  listSameLeagueActiveOpponents,
-  pickDefaultOpponent,
-  resolveCanonicalTeam,
-  resolveTeamNameForYear,
-  type TeamH2HData
-} from '../matchup';
-import { TeamMatchupCard } from './TeamMatchupCard';
+import { getEmblemManifest, getTeamLineage } from '../dataClient';
 import { sameTeam, useMyTeams } from '../myTeams';
 import { useOfficerState, type OfficerApplication } from '../officerAuth';
 import { getLatestSeason } from '../season';
@@ -89,8 +78,7 @@ export default function TeamView({
   ensureYears,
   ensureAllYears,
   onOpenOfficerApply,
-  onOpenOfficerLineup,
-  opponentClubId
+  onOpenOfficerLineup
 }: {
   batters: any[];
   pitchers: any[];
@@ -115,8 +103,6 @@ export default function TeamView({
   onOpenOfficerApply?: (teamName?: string) => void;
   /** 이미 이 팀의 승인된 운영진이면 바로 오더지 관리 화면 열기 */
   onOpenOfficerLineup?: (app: OfficerApplication, initialTab?: 'lineup' | 'members') => void;
-  /** 2027 일정 연동 준비 — 다음 경기 상대 club_id 를 넘기면 매치업 프리뷰 상대를 자동 선택한다(현재 미연결 · 일정 게이트 유지) */
-  opponentClubId?: string | null;
 }) {
   const eraBasis = TEAM_ERA_BASIS;
   const officer = useOfficerState();
@@ -139,13 +125,6 @@ export default function TeamView({
   const [officialRanks, setOfficialRanks] = useState<any | null>(null);
   // 팀 로고(게임원 엠블럼) — 팀 선택 드롭다운·시즌 요약 헤더에 사용. 실패 시 TeamEmblem 이 이니셜 배지로 폴백.
   const [emblemManifest, setEmblemManifest] = useState<EmblemManifest | null>(null);
-  // 매치업 프리뷰(상대 팀 비교) — team_h2h.json 은 매치업 카드가 화면에 들어올 때(IntersectionObserver) 1회만 lazy 로드
-  const [h2h, setH2h] = useState<TeamH2HData | null>(null);
-  const [h2hLoading, setH2hLoading] = useState(false);
-  const [h2hFailed, setH2hFailed] = useState(false);
-  const h2hStartedRef = useRef(false);
-  // 상대 선택은 (보고 있는 팀, 상대) 쌍으로 기억 — 팀을 바꾸면 그 팀의 기본 상대로 돌아간다
-  const [matchupPick, setMatchupPick] = useState<{ team: string; opponent: string } | null>(null);
   // 연도 목록은 인덱스(availableYears)로 완전하게 보여 주고, 실제 시즌 데이터는 선택 연도만 받는다.
   const years = useMemo(() => {
     const fromData = getTeamYears(batters, pitchers);
@@ -593,7 +572,7 @@ export default function TeamView({
     });
   }, [summary, activeYear, yearNum, divisionRows, gameMl, officialOff, officialDef]);
 
-  // 같은 리그 평균 대비 강점·약점 (z-score) — 3줄 스카우팅 + 팀 진단 리포트 + 매치업 프리뷰 상대 분석
+  // 같은 리그 평균 대비 강점·약점 (z-score) — 3줄 스카우팅 + 팀 진단 리포트
   const leagueMetricStats = useMemo(() => buildLeagueMetricStats(divisionRows), [divisionRows]);
   const edgeReport = useMemo(() => {
     if (!summary) return { strengths: [], weaknesses: [], weapon: null, weakness: null, all: [] };
@@ -614,103 +593,6 @@ export default function TeamView({
     () => (summary ? sortPitcherRoster(summary.pitcherRoster, pitcherSort, summary.teamGames) : []),
     [summary, pitcherSort]
   );
-
-  // ── 매치업 프리뷰 (상대 팀 비교) — V3 Phase A ─────────────────────────────
-  // team_h2h.json(약 584KB raw · gzip 약 65KB)은 카드가 화면에 들어올 때 한 번만 받는다.
-  // → 팀 전력 탭 첫 진입(첫 화면) 부트 비용은 그대로(요청 0).
-  const requestMatchupData = useCallback(() => {
-    if (h2hStartedRef.current) return;
-    h2hStartedRef.current = true;
-    setH2hLoading(true);
-    getTeamH2H()
-      .then((d) => {
-        if (d) setH2h(d);
-        else setH2hFailed(true);
-      })
-      .catch(() => setH2hFailed(true))
-      .finally(() => setH2hLoading(false));
-  }, []);
-
-  const matchupTeamKey = useMemo(() => resolveCanonicalTeam(h2h, activeTeam), [h2h, activeTeam]);
-  // 상대 드롭다운은 같은 리그 현역 팀만 — 과거 해체 팀·다른 리그 팀 제외(리그 정보 없으면 전체 목록 폴백)
-  const matchupOpponents = useMemo(
-    () => listSameLeagueActiveOpponents(h2h, matchupTeamKey),
-    [h2h, matchupTeamKey]
-  );
-  const matchupOpponent = useMemo(() => {
-    if (!matchupTeamKey) return null;
-    if (
-      matchupPick &&
-      matchupPick.team === matchupTeamKey &&
-      matchupOpponents.some((o) => o.opponent === matchupPick.opponent)
-    ) {
-      return matchupPick.opponent;
-    }
-    // 2027 일정이 열리면 다음 경기 상대 clubId(opponentClubId)로 자동 선택 — 지금은 아무도 넘기지 않는다.
-    return pickDefaultOpponent(matchupOpponents, { clubId: opponentClubId });
-  }, [matchupTeamKey, matchupPick, matchupOpponents, opponentClubId]);
-  const matchupRecord = useMemo(
-    () => (matchupOpponent ? getMatchupRecord(h2h, activeTeam, matchupOpponent) : null),
-    [h2h, activeTeam, matchupOpponent]
-  );
-  // 선택한 연도에 실제로 기록이 있는 팀 이름 집합 — 개명 구단은 그 해에 쓰던 이름으로 조회한다.
-  const teamNamesInYear = useMemo(() => {
-    if (activeYear === 'ALL') return null;
-    const names = new Set<string>();
-    for (const p of batters) {
-      for (const s of p.seasons || []) {
-        if (String(s.year) === activeYear && s.team) names.add(String(s.team));
-      }
-    }
-    for (const p of pitchers) {
-      for (const s of p.seasons || []) {
-        if (String(s.year) === activeYear && s.team) names.add(String(s.team));
-      }
-    }
-    return names;
-  }, [batters, pitchers, activeYear]);
-  const opponentSeasonName = useMemo(
-    () => (matchupOpponent ? resolveTeamNameForYear(h2h, matchupOpponent, teamNamesInYear) : ''),
-    [h2h, matchupOpponent, teamNamesInYear]
-  );
-  const opponentInCurrentLeague = Boolean(
-    opponentSeasonName && directory.some((d) => d.team === opponentSeasonName)
-  );
-  const opponentSummary = useMemo(() => {
-    if (!opponentSeasonName) return null;
-    const os = buildTeamSummary({
-      batters,
-      pitchers,
-      batterBaselines,
-      pitcherBaselines,
-      team: opponentSeasonName,
-      year: activeYear,
-      eraBasis,
-      leagueFilter: opponentInCurrentLeague ? leagueFilter : '전체 리그'
-    });
-    if (os.batterRoster.length === 0 && os.pitcherRoster.length === 0) return null;
-    return os;
-  }, [
-    opponentSeasonName,
-    opponentInCurrentLeague,
-    leagueFilter,
-    batters,
-    pitchers,
-    batterBaselines,
-    pitcherBaselines,
-    activeYear,
-    eraBasis
-  ]);
-  // 매치업 프리뷰「상대 팀 분석」— 실데이터(리그 평균 대비 z-score · 수비 누수 · 타선 의존도)만 묶는다(새 수치 없음)
-  const opponentScouting = useMemo(() => {
-    if (!opponentSummary) return null;
-    return buildOpponentScouting({
-      edge: buildTeamEdgeReport(buildTeamMetricsFromSummary(opponentSummary), leagueMetricStats),
-      defenseLeak: buildDefenseLeak(opponentSummary),
-      top3: buildTop3Dependency(opponentSummary)
-    });
-  }, [opponentSummary, leagueMetricStats]);
-  const matchupKeyPlayers = useMemo(() => buildMatchupKeyPlayers(opponentSummary), [opponentSummary]);
 
   return (
     <>
@@ -1020,27 +902,6 @@ export default function TeamView({
                 </li>
               </ul>
             </section>
-
-            {/* 매치업 프리뷰 (상대 팀 비교) — 역대 상대전적·상대 팀 분석(조심할 점·공략 포인트)·상대 주의 선수 */}
-            <TeamMatchupCard
-              team={summary.team}
-              teamClubId={matchupTeamKey ? h2h?.teams?.[matchupTeamKey]?.clubId : undefined}
-              opponent={matchupOpponent}
-              opponents={matchupOpponents}
-              record={matchupRecord}
-              scouting={opponentScouting}
-              keyPlayers={matchupKeyPlayers}
-              seasonLabel={activeYear === 'ALL' ? '원주 리그 통산' : `${activeYear} 시즌`}
-              leagueLabel={`${divisionNorm} 리그 평균 대비`}
-              opponentSeasonAvailable={Boolean(opponentSummary)}
-              loading={h2hLoading || (!h2h && !h2hFailed)}
-              emblemManifest={emblemManifest}
-              onSelectOpponent={(opponent) => {
-                if (matchupTeamKey) setMatchupPick({ team: matchupTeamKey, opponent });
-              }}
-              onOpenPlayer={onOpenPlayer}
-              onNeedData={requestMatchupData}
-            />
 
             {/* 팀 헤더 & 2열 대칭 요약 — 공격력 | 팀 마운드 (v2) */}
             <section data-testid="team-power-duo" className="grid grid-cols-1 lg:grid-cols-2 gap-4 items-stretch">

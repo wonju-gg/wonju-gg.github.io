@@ -276,6 +276,19 @@ describe('TeamView 통합 — 팀 전력 탭 안 매치업 카드(새 탭 없음
     expect(duo).toBeGreaterThan(matchup);
   });
 
+  it('team_h2h 는 첫 진입(마운트)에 받지 않는다 — 카드가 화면에 들어올 때(IntersectionObserver) 1회만 lazy 로드', () => {
+    // TeamView 는 마운트 즉시 getTeamH2H 를 부르지 않고, 카드의 onNeedData 로만 요청한다
+    expect(TEAM_VIEW).toContain('const requestMatchupData = useCallback(() => {');
+    expect(TEAM_VIEW).toContain('onNeedData={requestMatchupData}');
+    expect((TEAM_VIEW.match(/getTeamH2H\(\)/g) || []).length).toBe(1);
+    // 마운트 useEffect 안에서 바로 부르는 형태가 아니다
+    expect(TEAM_VIEW).not.toContain('let alive = true;\n    getTeamH2H()');
+    expect(CARD).toContain('new IntersectionObserver');
+    expect(CARD).toContain("rootMargin: '0px 0px'");
+    expect(CARD).toContain('onNeedData');
+    expect(CARD).toContain('data-testid="team-matchup-loading"');
+  });
+
   it('상대 변경 즉시 갱신 — 선택 상태를 (팀, 상대) 쌍으로 기억하고 기본 상대를 다시 계산', () => {
     expect(TEAM_VIEW).toContain('setMatchupPick({ team: matchupTeamKey, opponent })');
     expect(TEAM_VIEW).toContain('pickDefaultOpponent(matchupOpponents, { clubId: opponentClubId })');

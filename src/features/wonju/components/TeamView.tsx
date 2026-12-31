@@ -138,9 +138,11 @@ export default function TeamView({
   const [officialRanks, setOfficialRanks] = useState<any | null>(null);
   // 팀 로고(게임원 엠블럼) — 팀 선택 드롭다운·시즌 요약 헤더에 사용. 실패 시 TeamEmblem 이 이니셜 배지로 폴백.
   const [emblemManifest, setEmblemManifest] = useState<EmblemManifest | null>(null);
-  // 매치업 프리뷰(상대 팀 비교) — team_h2h.json 은 팀 전력 탭을 열 때 1회만 lazy 로드
+  // 매치업 프리뷰(상대 팀 비교) — team_h2h.json 은 매치업 카드가 화면에 들어올 때(IntersectionObserver) 1회만 lazy 로드
   const [h2h, setH2h] = useState<TeamH2HData | null>(null);
-  const [h2hLoading, setH2hLoading] = useState(true);
+  const [h2hLoading, setH2hLoading] = useState(false);
+  const [h2hFailed, setH2hFailed] = useState(false);
+  const h2hStartedRef = useRef(false);
   // 상대 선택은 (보고 있는 팀, 상대) 쌍으로 기억 — 팀을 바꾸면 그 팀의 기본 상대로 돌아간다
   const [matchupPick, setMatchupPick] = useState<{ team: string; opponent: string } | null>(null);
   // 연도 목록은 인덱스(availableYears)로 완전하게 보여 주고, 실제 시즌 데이터는 선택 연도만 받는다.
@@ -612,19 +614,19 @@ export default function TeamView({
   );
 
   // ── 매치업 프리뷰 (상대 팀 비교) — V3 Phase A ─────────────────────────────
-  useEffect(() => {
-    let alive = true;
+  // team_h2h.json(약 584KB raw · gzip 약 65KB)은 카드가 화면에 들어올 때 한 번만 받는다.
+  // → 팀 전력 탭 첫 진입(첫 화면) 부트 비용은 그대로(요청 0).
+  const requestMatchupData = useCallback(() => {
+    if (h2hStartedRef.current) return;
+    h2hStartedRef.current = true;
+    setH2hLoading(true);
     getTeamH2H()
       .then((d) => {
-        if (alive && d) setH2h(d);
+        if (d) setH2h(d);
+        else setH2hFailed(true);
       })
-      .catch(() => undefined)
-      .finally(() => {
-        if (alive) setH2hLoading(false);
-      });
-    return () => {
-      alive = false;
-    };
+      .catch(() => setH2hFailed(true))
+      .finally(() => setH2hLoading(false));
   }, []);
 
   const matchupTeamKey = useMemo(() => resolveCanonicalTeam(h2h, activeTeam), [h2h, activeTeam]);
@@ -1056,12 +1058,13 @@ export default function TeamView({
               keyPlayers={matchupKeyPlayers}
               seasonLabel={activeYear === 'ALL' ? '원주 리그 통산' : `${activeYear} 시즌`}
               opponentSeasonAvailable={Boolean(opponentSummary)}
-              loading={h2hLoading}
+              loading={h2hLoading || (!h2h && !h2hFailed)}
               emblemManifest={emblemManifest}
               onSelectOpponent={(opponent) => {
                 if (matchupTeamKey) setMatchupPick({ team: matchupTeamKey, opponent });
               }}
               onOpenPlayer={onOpenPlayer}
+              onNeedData={requestMatchupData}
             />
 
             {/* 팀 헤더 & 2열 대칭 요약 — 공격력 | 팀 마운드 (v2) */}

@@ -1,3 +1,4 @@
+import { useEffect, useRef } from 'react';
 import { Swords } from 'lucide-react';
 import { formatRate } from '../domain';
 import type { EmblemManifest } from '../schedule';
@@ -39,6 +40,8 @@ export type TeamMatchupCardProps = {
   emblemManifest?: EmblemManifest | null;
   onSelectOpponent: (opponent: string) => void;
   onOpenPlayer: (id: string, type?: 'BATTER' | 'PITCHER') => void;
+  /** 카드가 화면에 들어올 때만 team_h2h.json 을 불러오도록 알린다(lazy · 팀 전력 첫 진입 비용 0). */
+  onNeedData?: () => void;
 };
 
 const RESULT_BADGE: Record<H2HResultCode, string> = {
@@ -90,8 +93,35 @@ export function TeamMatchupCard({
   loading = false,
   emblemManifest = null,
   onSelectOpponent,
-  onOpenPlayer
+  onOpenPlayer,
+  onNeedData
 }: TeamMatchupCardProps) {
+  const cardRef = useRef<HTMLElement | null>(null);
+
+  // lazy 로드 — 이 카드가 실제로 화면에 들어올 때(IntersectionObserver) 한 번만 데이터를 요청한다.
+  // · 팀 전력 탭 첫 진입(첫 화면)에서는 team_h2h.json 요청 0 → 첫 로딩 비용 증가 없음.
+  // · IntersectionObserver 가 없는 환경(구형·SSR)은 바로 요청한다.
+  useEffect(() => {
+    if (!onNeedData) return;
+    const el = cardRef.current;
+    if (!el) return;
+    if (typeof IntersectionObserver === 'undefined') {
+      onNeedData();
+      return;
+    }
+    const io = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((e) => e.isIntersecting)) {
+          onNeedData();
+          io.disconnect();
+        }
+      },
+      { rootMargin: '0px 0px', threshold: 0 }
+    );
+    io.observe(el);
+    return () => io.disconnect();
+  }, [onNeedData]);
+
   const hasOpponent = Boolean(opponent);
   const options = opponents.map((o) => ({
     value: o.opponent,
@@ -113,6 +143,7 @@ export function TeamMatchupCard({
 
   return (
     <section
+      ref={cardRef}
       data-testid="team-matchup-preview"
       aria-labelledby="team-matchup-title"
       className="bg-card border border-line rounded-2xl p-3 sm:p-4 space-y-3 min-w-0"
@@ -156,7 +187,12 @@ export function TeamMatchupCard({
       </div>
 
       {loading && !hasOpponent ? (
-        <p className="text-xs text-ink-3 py-3 text-center">매치업 데이터를 불러오는 중...</p>
+        <div
+          data-testid="team-matchup-loading"
+          className="min-h-[180px] sm:min-h-[220px] flex items-center justify-center rounded-xl bg-card-2/50 border border-line/50"
+        >
+          <p className="text-xs text-ink-3">매치업 데이터를 불러오는 중...</p>
+        </div>
       ) : !hasOpponent ? (
         <p className="text-xs text-ink-3 py-3 text-center">역대 상대 기록이 아직 없어요.</p>
       ) : (

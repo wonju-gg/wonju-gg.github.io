@@ -302,7 +302,9 @@ async function main() {
     const m = await collectCheck(page);
     const bannedAll = {
       ...m.banned,
-      ...(v.id === 'schedule' ? {} : { '2부·3부(일정 전용)': 0 })
+      // 2부·3부 금지는 '진짜 경기일정 화면'에만 적용 — 오픈 게이트 기간에는 schedule 행이 기본 홈(랭킹)으로
+      // 폴백해 랭킹 홈의 정상 표기(GymLeadersHomeCard 의 `북원 (2부)`)이 보이므로 적용하지 않는다.
+      ...(v.id === 'schedule' && season2027Released ? {} : { '2부·3부(일정 전용)': 0 })
     };
     const errors = log.consoleErrors.length + log.pageErrors.length + log.httpErrors.length + log.cspErrors.length;
     const bannedHits = Object.entries(bannedAll).filter(([, n]) => n > 0);

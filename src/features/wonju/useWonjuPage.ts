@@ -29,6 +29,7 @@ import { loadPopularPlayers, mergeFeaturedSearchChips, type PopularPlayer } from
 import { useWonjuData } from './useWonjuData';
 import { getMyTeams } from './myTeams';
 import { SCHEDULE_SEASON } from './schedule';
+import { isSeason2027Released } from './releaseGate';
 import {
   buildRelatedSearchChips,
   clearAllRecentSearches,
@@ -45,6 +46,17 @@ import {
 
 type AppView = 'leaderboard' | 'records' | 'goldglove' | 'team' | 'profile' | 'compare' | 'schedule';
 const VALID_VIEWS = new Set<AppView>(['leaderboard', 'records', 'goldglove', 'team', 'profile', 'compare', 'schedule']);
+
+/**
+ * URL 의 `?view=` 값을 검증하고, 2027 시즌 경기일정 오픈 게이트(2027-03-02 00:00 KST) 전에는
+ * `schedule` 직접 접근을 조용히 기본 홈(`leaderboard`)으로 폴백한다.
+ * (깨진 화면·빈 화면 없이 랭킹 홈이 그대로 보인다)
+ */
+export function resolveInitialView(rawView: string | null, now: number | Date = Date.now()): AppView {
+  const view = rawView && VALID_VIEWS.has(rawView as AppView) ? (rawView as AppView) : 'leaderboard';
+  if (view === 'schedule' && !isSeason2027Released(now)) return 'leaderboard';
+  return view;
+}
 type LeaderboardPos = 'BATTER' | 'PITCHER';
 type TableModeId = 'basic' | 'full' | 'saber';
 type ViewModeId = 'table' | 'cards';
@@ -227,8 +239,8 @@ function readUrlState(): UrlState {
   };
   if (typeof window === 'undefined') return empty;
   const params = new URLSearchParams(window.location.search);
-  const rawView = params.get('view') as AppView | null;
-  const view = rawView && VALID_VIEWS.has(rawView) ? rawView : 'leaderboard';
+  const rawView = params.get('view');
+  const view = resolveInitialView(rawView);
   const rawType = params.get('type');
   const type = rawType === 'PITCHER' || rawType === 'BATTER' ? rawType : null;
   const rawPos = params.get('pos');
@@ -508,7 +520,9 @@ export function useWonjuPage() {
   const urlHydratedRef = useRef({ player: false, compare: false });
   // 프로필 세부 탭은 선수가 바뀔 때만 '요약'으로 리셋한다(URL 로 들어온 첫 선수는 유지).
   const profileTabPlayerRef = useRef(initialUrl.current.player || '');
-  const [activeView, setActiveViewState] = useState<AppView>(initialUrl.current.view);
+  const [rawActiveView, setActiveViewState] = useState<AppView>(initialUrl.current.view);
+  // 2027 시즌 경기일정 오픈 게이트: 오픈 전에는 `schedule` 상태로 전환되어도 항상 기본 홈으로 보인다.
+  const activeView: AppView = rawActiveView === 'schedule' && !isSeason2027Released() ? 'leaderboard' : rawActiveView;
   const [viewMode, setViewMode] = useState<ViewModeId>(() => initialUrl.current.mode || 'table');
   const [tableDetailMode, setTableDetailMode] = useState<TableModeId>(() => initialUrl.current.detail || 'basic');
   const [showGlossary, setShowGlossary] = useState(false);
@@ -861,6 +875,12 @@ export function useWonjuPage() {
   }, [findKnownPlayer]);
 
   const setActiveView = (nextView: AppView) => {
+    // 2027 시즌 경기일정 오픈 전에는 일정 화면 요청을 무시하고 기본 홈을 유지한다.
+    if (nextView === 'schedule' && !isSeason2027Released()) {
+      setActiveViewState('leaderboard');
+      pushUrl({ view: 'leaderboard' });
+      return;
+    }
     setActiveViewState(nextView);
     if (nextView === 'profile') {
       setSelectedPlayerIdState('');
@@ -881,7 +901,9 @@ export function useWonjuPage() {
   };
 
   // 경기일정(A안) — 홈 카드·헤더의 '일정' 버튼에서 호출 (LeaderboardView 는 memo 라 안정 콜백 유지)
+  // 2027-03-02 00:00 KST 오픈 전에는 진입 자체를 막는다(기본 홈 유지).
   const openScheduleView = useCallback(() => {
+    if (!isSeason2027Released()) return;
     setActiveViewState('schedule');
     pushUrl({ view: 'schedule' });
   }, [pushUrl]);

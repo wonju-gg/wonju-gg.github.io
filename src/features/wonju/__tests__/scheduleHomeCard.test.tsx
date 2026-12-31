@@ -1,5 +1,5 @@
 import { readFileSync } from 'node:fs';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
 import ScheduleHomeCard, { buildScheduleHomeSummary } from '../components/ScheduleHomeCard';
 import { pickNextGameForMyTeams, type MyTeam } from '../myTeams';
@@ -172,11 +172,28 @@ describe('ScheduleHomeCard — ★ 내 팀(0팀/1팀/2팀) 다음 경기 요약'
     expect(pickNextGameForMyTeams([WOLVES_SUN], [], TODAY)).toBeNull();
   });
 
-  it('렌더: 일정 진입 카드가 그대로 렌더되고 요약 줄을 표시한다', () => {
-    const html = renderToStaticMarkup(<ScheduleHomeCard onOpenSchedule={() => undefined} />);
-    expect(html).toContain('data-testid="schedule-home-card"');
-    expect(html).toContain('2027 시즌 경기일정');
-    expect(html).toContain('2027 시즌 경기일정 공지 대기 중');
+  it('렌더: 일정 진입 카드가 그대로 렌더되고 요약 줄을 표시한다 (오픈 후 2027-03-02 KST)', () => {
+    // 2027 시즌 경기일정 오픈 게이트: 카드 자체가 2027-03-02 00:00 KST 오픈 후에만 렌더된다
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2027-03-02T00:00:00+09:00'));
+    try {
+      const html = renderToStaticMarkup(<ScheduleHomeCard onOpenSchedule={() => undefined} />);
+      expect(html).toContain('data-testid="schedule-home-card"');
+      expect(html).toContain('2027 시즌 경기일정');
+      expect(html).toContain('2027 시즌 경기일정 공지 대기 중');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('렌더: 오픈 전(2026-12-31)에는 카드가 null — 노출 0건', () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2026-12-31T12:00:00+09:00'));
+    try {
+      expect(renderToStaticMarkup(<ScheduleHomeCard onOpenSchedule={() => undefined} />)).toBe('');
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
 

@@ -1,5 +1,5 @@
 import { readFileSync } from 'node:fs';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
 import ScheduleHomeCard, { buildScheduleHomeSummary } from '../components/ScheduleHomeCard';
 import { SavantPercentileCard } from '../components/SavantPercentileCard';
@@ -72,11 +72,18 @@ describe('1) 경기일정 "2027" 리터럴 동적화', () => {
     expect(buildScheduleHomeSummary(emptySchedule(2028), [], '2028-03-01')).toBe('2028 시즌 경기일정 공지 대기 중');
   });
 
-  it('홈 일정 카드 SSR — 2027 시즌 텍스트·aria-label 유지 (현재 렌더 동일)', () => {
-    const html = renderToStaticMarkup(<ScheduleHomeCard onOpenSchedule={() => undefined} />);
-    expect(html).toContain('aria-label="2027 시즌 경기일정 화면 열기"');
-    expect(html).toContain('>2027 시즌 경기일정</span>');
-    expect(html).toContain('data-testid="schedule-home-card"');
+  it('홈 일정 카드 SSR — 2027 시즌 텍스트·aria-label 유지 (오픈 후 2027-03-02 KST 시각 고정)', () => {
+    // 2027-03-02 00:00 KST 오픈 게이트: 카드 자체가 오픈 후에만 렌더된다 → 시각을 오픈 직후로 고정
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2027-03-02T00:00:00+09:00'));
+    try {
+      const html = renderToStaticMarkup(<ScheduleHomeCard onOpenSchedule={() => undefined} />);
+      expect(html).toContain('aria-label="2027 시즌 경기일정 화면 열기"');
+      expect(html).toContain('>2027 시즌 경기일정</span>');
+      expect(html).toContain('data-testid="schedule-home-card"');
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('ScheduleView — 하드코딩 "2027 시즌" 제거, data.season 우선 + SCHEDULE_SEASON 폴백', () => {

@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { AccordionSection } from './AccordionSection';
 import { formatBasisDate } from '../basis';
+import { isSeason2027Released } from '../releaseGate';
 import {
   MONTHLY_MVP_LEAGUE_ORDER,
   MONTHLY_MVP_MIN_SEASON,
@@ -114,7 +115,7 @@ function LeagueMvpCard({
  *   선수 이름 탭 시 프로필 이동.
  * · 데이터: `public/data/games/monthly_mvp.json` (scripts/build_monthly_mvp.py) — 지연 로드 1회.
  */
-export default function MonthlyMvpCard({ openPlayerProfile, basisDate }: MonthlyMvpCardProps) {
+function MonthlyMvpCardInner({ openPlayerProfile, basisDate }: MonthlyMvpCardProps) {
   const { data } = useMonthlyMvp();
   const [open, setOpen] = useState(false);
   const [selectedMonth, setSelectedMonth] = useState<string | null>(null);
@@ -268,4 +269,13 @@ export default function MonthlyMvpCard({ openPlayerProfile, basisDate }: Monthly
       )}
     </AccordionSection>
   );
+}
+
+/**
+ * 🏅 2027+ 월간 MVP — 오픈 게이트 래퍼.
+ * 2027-03-02 00:00 KST 이전에는 `null` 을 반환해 카드·데이터 요청 모두 0건이다.
+ */
+export default function MonthlyMvpCard(props: MonthlyMvpCardProps) {
+  if (!isSeason2027Released()) return null;
+  return <MonthlyMvpCardInner {...props} />;
 }

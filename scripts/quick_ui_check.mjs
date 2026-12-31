@@ -37,6 +37,19 @@ function argValue(flag) {
 }
 const BASE_FROM_ARG = argValue('--base') || process.env.BASE_URL || null;
 
+// 2027 시즌 경기일정 오픈 게이트(2027-03-02 00:00 KST · src/features/wonju/releaseGate.ts 와 같은 기준)
+//   오픈 전에는 `/?view=schedule` 직접 접근이 기본 홈(랭킹)으로 조용히 폴백한다 → 그에 맞춰 준비 조건을 나눈다.
+const SEASON_2027_RELEASE_AT_MS = Date.parse('2027-03-02T00:00:00+09:00');
+const season2027Released = Date.now() >= SEASON_2027_RELEASE_AT_MS;
+// 대기 함수는 페이지로 직렬화되므로 바깥 변수를 잡지 않는 순수 함수 2종으로 둔다.
+const scheduleReadyOpen = () =>
+  !!document.querySelector('[data-testid="schedule-view"]') &&
+  !document.body.innerText.includes('2027 시즌 경기일정을 불러오는 중');
+const scheduleReadyFellBack = () =>
+  document.body.innerText.includes('타자 TOP 4') &&
+  !document.querySelector('[data-testid="schedule-view"]') &&
+  !document.body.innerText.includes('2027 시즌 경기일정');
+
 const VIEWS = [
   {
     id: 'home',
@@ -66,7 +79,7 @@ const VIEWS = [
   {
     id: 'schedule',
     path: '/?view=schedule',
-    ready: () => !!document.querySelector('[data-testid="schedule-view"]') && !document.body.innerText.includes('2027 시즌 경기일정을 불러오는 중')
+    ready: season2027Released ? scheduleReadyOpen : scheduleReadyFellBack
   }
 ];
 

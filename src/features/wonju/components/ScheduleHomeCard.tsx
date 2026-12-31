@@ -11,6 +11,7 @@ import {
 } from '../schedule';
 import { MY_TEAMS_MAX, pickNextGameForMyTeams, useMyTeams, type MyTeam } from '../myTeams';
 import { getScheduleUpcoming } from '../dataClient';
+import { isSeason2027Released } from '../releaseGate';
 
 // ============================================================================
 // 홈 TOP 4 바로 아래 1줄 진입 카드 (A안) — 📅 일정 버튼 + 2027 시즌 경기일정 요약
@@ -50,7 +51,7 @@ export function buildScheduleHomeSummary(
   return `${data.season} 시즌 일정 ${data.games.length}경기 등록됨`;
 }
 
-export default function ScheduleHomeCard({ onOpenSchedule }: { onOpenSchedule: () => void }) {
+function ScheduleHomeCardInner({ onOpenSchedule }: { onOpenSchedule: () => void }) {
   const [data, setData] = useState<ScheduleUpcomingData | null>(null);
   const myTeams = useMyTeams();
 
@@ -99,4 +100,13 @@ export default function ScheduleHomeCard({ onOpenSchedule }: { onOpenSchedule: (
       </span>
     </button>
   );
+}
+
+/**
+ * 📅 2027 시즌 경기일정 홈 진입 카드 — 오픈 게이트 래퍼.
+ * 2027-03-02 00:00 KST 이전에는 `null` 을 반환해 카드·데이터 요청 모두 0건이다.
+ */
+export default function ScheduleHomeCard(props: { onOpenSchedule: () => void }) {
+  if (!isSeason2027Released()) return null;
+  return <ScheduleHomeCardInner {...props} />;
 }

@@ -34,6 +34,7 @@ import { TierChangeBadge, useTierSnapshot } from './TierChangeBadge';
 import { computeTierChange } from '../tierSnapshot';
 import ScheduleHomeCard from './ScheduleHomeCard';
 import MyTeamsHomeSection from './MyTeamsHomeSection';
+import { isSeason2027Released } from '../releaseGate';
 import {
   crownLeagueFromFilter,
   crownTooltip,
@@ -741,8 +742,9 @@ function LeaderboardView({
               />
             )}
 
-            {/* 📅 2027 경기일정 — 모바일 전용 1줄 진입 카드 (PC(sm+)는 상단 메뉴의 '일정' 버튼으로만 — 중복 제거) */}
-            {onOpenSchedule && (
+            {/* 📅 2027 경기일정 — 모바일 전용 1줄 진입 카드 (PC(sm+)는 상단 메뉴의 '일정' 버튼으로만 — 중복 제거)
+                · 2027-03-02 00:00 KST 오픈 게이트: 그 전에는 카드 자체를 렌더하지 않는다 */}
+            {onOpenSchedule && isSeason2027Released() && (
               <div className="sm:hidden">
                 <ScheduleHomeCard onOpenSchedule={onOpenSchedule} />
               </div>
@@ -881,8 +883,11 @@ function LeaderboardView({
             {/* 시즌 타이틀 — TOP 4 바로 아래 슬림 카드 (북원/영서 · 16개 타이틀) */}
             <GymLeadersHomeCard openPlayerProfile={openPlayerProfile} />
 
-            {/* 🏅 2027+ 월간 MVP — 시즌 타이틀 바로 아래 접이식 스트립 (2027년 3월 개막 전에는 대기 상태) */}
-            <MonthlyMvpCard openPlayerProfile={openPlayerProfile} basisDate={basisDate} />
+            {/* 🏅 2027+ 월간 MVP — 시즌 타이틀 바로 아래 접이식 스트립 (2027년 3월 개막 전에는 대기 상태)
+                · 2027-03-02 00:00 KST 오픈 게이트: 그 전에는 카드 자체를 렌더하지 않아 노출 0건 */}
+            {isSeason2027Released() && (
+              <MonthlyMvpCard openPlayerProfile={openPlayerProfile} basisDate={basisDate} />
+            )}
 
 
             {/* 현역 통산 마일스톤 달성 임박 보드 (북원 2부 / 영서 3부 분리) — 기본 접힘 요약 스트립 */}

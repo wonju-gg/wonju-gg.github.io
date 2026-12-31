@@ -5,6 +5,7 @@ import type { SearchChipItem } from '../searchSuggestions';
 import { useSkyAtmosphere } from '../skyAtmosphere';
 import { prefetchView } from '../prefetchViews';
 import { SCHEDULE_SEASON } from '../schedule';
+import { isSeason2027Released } from '../releaseGate';
 import SkyBackdrop from './SkyBackdrop';
 import { HelpTip, TeamBadge, TierBadge, useDialogA11y } from './Shared';
 
@@ -179,6 +180,9 @@ export function AppHeader({
     return () => document.removeEventListener('keydown', onKeyDown);
   }, [searchOpen, onSearchOpenChange]);
 
+  // 2027 시즌 경기일정 자동 오픈 게이트(2027-03-02 00:00 KST) — 오픈 전에는 헤더 `일정` 버튼을 숨긴다
+  const scheduleReleased = isSeason2027Released();
+
   const searchResultRows = useMemo(
     () =>
       searchResults.map((p) => {
@@ -243,18 +247,20 @@ export function AppHeader({
             {updated && <span className="hidden sm:inline tabular-nums">데이터 기준 {updated}</span>}
             {/* 모바일(<640px)에서는 헤더 폭이 부족해 로고와 겹치므로 숨기고 푸터에 표시한다 */}
             <DailyHitsBadge className="hidden sm:inline-flex" />
-            <button
-              id="header-schedule-button"
-              onClick={() => onChangeView('schedule')}
-              aria-label={`${SCHEDULE_SEASON} 시즌 경기일정 보기`}
-              onPointerDown={() => prefetchView('schedule')}
-              className={`sm:hidden inline-flex items-center gap-1 min-h-[40px] px-1 sm:px-1.5 touch-manipulation transition-colors whitespace-nowrap ${
-                activeView === 'schedule' ? 'text-gold' : 'text-white/95 hover:text-white'
-              }`}
-            >
-              <CalendarDays className="w-3.5 h-3.5 text-gold-soft" aria-hidden="true" />
-              일정
-            </button>
+            {scheduleReleased && (
+              <button
+                id="header-schedule-button"
+                onClick={() => onChangeView('schedule')}
+                aria-label={`${SCHEDULE_SEASON} 시즌 경기일정 보기`}
+                onPointerDown={() => prefetchView('schedule')}
+                className={`sm:hidden inline-flex items-center gap-1 min-h-[40px] px-1 sm:px-1.5 touch-manipulation transition-colors whitespace-nowrap ${
+                  activeView === 'schedule' ? 'text-gold' : 'text-white/95 hover:text-white'
+                }`}
+              >
+                <CalendarDays className="w-3.5 h-3.5 text-gold-soft" aria-hidden="true" />
+                일정
+              </button>
+            )}
             <button
               onClick={onOpenTierGuide}
               className="sm:hidden inline-flex items-center gap-1 min-h-[40px] px-1 sm:px-1.5 text-white/95 hover:text-white touch-manipulation transition-colors whitespace-nowrap"
@@ -663,24 +669,27 @@ export function AppHeader({
               <span>의견 보내기</span>
             </button>
           )}
-          {/* A안: 하단 내비 5칸은 그대로, 일정은 데스크톱 상단 메뉴 오른쪽에 컴팩트 버튼으로 진입 */}
-          <button
-            type="button"
-            id="header-schedule-button-desktop"
-            onClick={() => onChangeView('schedule')}
-            onMouseEnter={() => prefetchView('schedule')}
-            onPointerDown={() => prefetchView('schedule')}
-            aria-label={`${SCHEDULE_SEASON} 시즌 경기일정 보기`}
-            className={`${onOpenFeedback ? '' : 'ml-auto '}relative h-[50px] shrink-0 inline-flex items-center justify-center gap-1.5 px-1 text-sm font-semibold whitespace-nowrap transition-colors ${
-              activeView === 'schedule' ? 'text-white' : 'text-ink-3 hover:text-slate-100'
-            }`}
-          >
-            <CalendarDays className={`w-4 h-4 shrink-0 ${activeView === 'schedule' ? 'text-gold' : 'text-gold-soft'}`} aria-hidden="true" />
-            <span>일정</span>
-            {activeView === 'schedule' && (
-              <span className="absolute left-0 right-0 bottom-0 h-[2px] bg-gold rounded-t-full" />
-            )}
-          </button>
+          {/* A안: 하단 내비 5칸은 그대로, 일정은 데스크톱 상단 메뉴 오른쪽에 컴팩트 버튼으로 진입
+              (2027 시즌 경기일정 오픈 게이트: 2027-03-02 00:00 KST 전에는 버튼 자체를 렌더하지 않는다) */}
+          {scheduleReleased && (
+            <button
+              type="button"
+              id="header-schedule-button-desktop"
+              onClick={() => onChangeView('schedule')}
+              onMouseEnter={() => prefetchView('schedule')}
+              onPointerDown={() => prefetchView('schedule')}
+              aria-label={`${SCHEDULE_SEASON} 시즌 경기일정 보기`}
+              className={`${onOpenFeedback ? '' : 'ml-auto '}relative h-[50px] shrink-0 inline-flex items-center justify-center gap-1.5 px-1 text-sm font-semibold whitespace-nowrap transition-colors ${
+                activeView === 'schedule' ? 'text-white' : 'text-ink-3 hover:text-slate-100'
+              }`}
+            >
+              <CalendarDays className={`w-4 h-4 shrink-0 ${activeView === 'schedule' ? 'text-gold' : 'text-gold-soft'}`} aria-hidden="true" />
+              <span>일정</span>
+              {activeView === 'schedule' && (
+                <span className="absolute left-0 right-0 bottom-0 h-[2px] bg-gold rounded-t-full" />
+              )}
+            </button>
+          )}
         </div>
       </nav>
     </>

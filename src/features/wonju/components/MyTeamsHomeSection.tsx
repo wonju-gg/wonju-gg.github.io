@@ -9,6 +9,7 @@ import {
 import { useMyTeams } from '../myTeams';
 import { buildEffectiveNotifyMap, describeAlertSummary, useTeamNotifyMap } from '../myTeamNotify';
 import { getEmblemManifest, getScheduleUpcoming } from '../dataClient';
+import { isSeason2027Released } from '../releaseGate';
 import { loadTeamRankingsOfficial } from '../math/mathData';
 import {
   SCHEDULE_SEASON,
@@ -111,6 +112,8 @@ export default function MyTeamsHomeSection({
   const [games, setGames] = useState<ScheduleGame[]>([]);
   // 일정 JSON 의 season (로딩 전·실패 시 SCHEDULE_SEASON 폴백) — "개막 대기" 문구에 사용
   const [scheduleSeason, setScheduleSeason] = useState<number>(SCHEDULE_SEASON);
+  // 2027 시즌 경기일정 오픈 게이트(2027-03-02 00:00 KST) — 오픈 전에는 2027 일정 조회·‘다음 경기’ 안내를 숨긴다.
+  const season2027Released = isSeason2027Released();
   const [official, setOfficial] = useState<unknown>(null);
   const [pushState] = usePushSetupState();
   const [connectingTeamId, setConnectingTeamId] = useState<string | null>(null);
@@ -146,14 +149,16 @@ export default function MyTeamsHomeSection({
         alive = false;
       };
     }
-    getScheduleUpcoming()
-      .then((d) => {
-        if (alive) {
-          setGames(d?.games ?? []);
-          if (d?.season) setScheduleSeason(d.season);
-        }
-      })
-      .catch(() => undefined);
+    if (season2027Released) {
+      getScheduleUpcoming()
+        .then((d) => {
+          if (alive) {
+            setGames(d?.games ?? []);
+            if (d?.season) setScheduleSeason(d.season);
+          }
+        })
+        .catch(() => undefined);
+    }
     loadTeamRankingsOfficial()
       .then((d) => {
         if (alive) setOfficial(d);
@@ -162,7 +167,7 @@ export default function MyTeamsHomeSection({
     return () => {
       alive = false;
     };
-  }, [teams.length, officer.approved]);
+  }, [teams.length, officer.approved, season2027Released]);
 
   const cards = useMemo(
     () =>
@@ -343,21 +348,23 @@ export default function MyTeamsHomeSection({
                   </div>
                 )}
 
-                {/* 다음 경기 */}
-                <div
-                  data-testid={`my-team-next-${key}`}
-                  className="mt-2.5 flex items-center gap-1.5 min-w-0 rounded-xl bg-black/20 border border-line/70 px-2.5 py-2"
-                >
-                  <CalendarDays className="w-3.5 h-3.5 text-[#FACC15] shrink-0" aria-hidden="true" />
-                  <span className="shrink-0 text-[11px] font-bold text-ink-3 whitespace-nowrap">다음 경기</span>
-                  <span
-                    className={`min-w-0 truncate text-xs font-bold tabular-nums ${
-                      nextGame ? 'text-slate-100' : 'text-ink-2'
-                    }`}
+                {/* 다음 경기 — 2027 시즌 경기일정 오픈 게이트: 오픈 전에는 통째로 숨긴다 */}
+                {season2027Released && (
+                  <div
+                    data-testid={`my-team-next-${key}`}
+                    className="mt-2.5 flex items-center gap-1.5 min-w-0 rounded-xl bg-black/20 border border-line/70 px-2.5 py-2"
                   >
-                    {nextLine}
-                  </span>
-                </div>
+                    <CalendarDays className="w-3.5 h-3.5 text-[#FACC15] shrink-0" aria-hidden="true" />
+                    <span className="shrink-0 text-[11px] font-bold text-ink-3 whitespace-nowrap">다음 경기</span>
+                    <span
+                      className={`min-w-0 truncate text-xs font-bold tabular-nums ${
+                        nextGame ? 'text-slate-100' : 'text-ink-2'
+                      }`}
+                    >
+                      {nextLine}
+                    </span>
+                  </div>
+                )}
 
                 {/* 등록된 팀원 선수 배지 + 최근 발송된 내 오더 보기 */}
                 {(() => {

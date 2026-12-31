@@ -1,0 +1,382 @@
+import { readFileSync } from 'node:fs';
+import { describe, expect, it } from 'vitest';
+import { renderToStaticMarkup } from 'react-dom/server';
+import {
+  decodeGameBoxscores,
+  formatIp,
+  fullDateText,
+  getGameBoxscore,
+  getPlayerGameLog,
+  inningColumns,
+  isSmallSamplePitcher,
+  MIN_BOXSCORE_SEASON,
+  shortDateText,
+  sumBatterLines,
+  teamHits,
+  weekdayOf,
+  winnerSide,
+  type GameBoxscoresFile
+} from '../gameLog';
+import {
+  GameLogEmpty,
+  GameLogError,
+  GameLogList,
+  GameLogSkeleton,
+  isGameLogSeason as isGameLogSeasonFromCard
+} from '../components/profile/PlayerGameLogCard';
+import { BoxscoreContent } from '../components/profile/GameBoxscoreSheet';
+
+// ============================================================================
+// V3 E-02 — 경기 박스스코어 · 개인 게임로그 (2026 경량 샤드) 회귀 가드 (2026-12-31)
+//   ① 데이터 원천: public/data/games/boxscores_2026.json (2026+ 시즌만 · 1파일)
+//   ② 디코더: 이닝 표기(outs//3 . outs%3 · `.3` 금지) · 경기 요약 · 선수 게임로그(최신순)
+//   ③ 4대 상태 렌더: 로딩 스켈레톤 / 빈 1줄 / 소표본 라벨 / 오류 + 다시 시도
+//   ④ 박스스코어 시트: 최종 스코어(3루(원정)·1루(홈)) · 라인스코어(R H E) · 타자/투수 표 ·
+//      선수 클릭 → 프로필 / 합계 행 / 표본 적음
+//   ⑤ lazy 분리: 프로필 첫 진입 청크에 게임로그·박스스코어 코드·데이터 로더 없음
+// ============================================================================
+
+const read = (rel: string) => readFileSync(rel, 'utf8');
+const rawFile = JSON.parse(read('public/data/games/boxscores_2026.json')) as GameBoxscoresFile;
+const decoded = decodeGameBoxscores(rawFile);
+
+const WON_ID = '1VI4ULP7M2BG000000U840Y'; // 원영식 (WOLVES #17 · 라인업)
+const GID = 1702754; // 2026-03-28 MSC 의대 13 : 14 머스틴스 (영서리그 · 태장2구장)
+
+describe('① 데이터 파일 — 2026 경량 샤드(19시즌 전체 공개 금지)', () => {
+  it('2026 파일만 존재 · meta.season 2026 · games 241 · 선수 580', () => {
+    expect(MIN_BOXSCORE_SEASON).toBe(2026);
+    expect(rawFile.meta.season).toBe(2026);
+    expect(rawFile.games.length).toBe(241);
+    expect(rawFile.players.length).toBe(580);
+    const size = new TextEncoder().encode(read('public/data/games/boxscores_2026.json')).length;
+    expect(size).toBeLessThan(3 * 1024 * 1024); // 번들 예산 raw ≤ 3MB
+    expect(rawFile.meta.fields?.game).toContain('away_innings');
+    expect(rawFile.meta.fields?.bat).toEqual(
+      expect.arrayContaining(['ab', 'pa', 'h', 'hr', 'rbi', 'r', 'bb', 'so', 'sb', 'hbp'])
+    );
+    expect(rawFile.meta.fields?.pit).toEqual(
+      expect.arrayContaining(['outs', 'ip_str', 'er', 'r', 'h', 'bb', 'so', 'dec'])
+    );
+  });
+
+  it('manifest.json 에 계약 game_boxscores 항목이 등록되어 있다', () => {
+    const manifest = JSON.parse(read('public/data/manifest.json'));
+    const entry = manifest.files['games/boxscores_2026.json'];
+    expect(entry).toBeTruthy();
+    expect(entry.contract).toBe('game_boxscores');
+    expect(entry.season).toBe(2026);
+    expect(entry.sha256).toMatch(/^[0-9a-f]{64}$/);
+    expect(manifest.summary.counts['game_boxscores.games']).toBe(241);
+  });
+});
+
+describe('② 디코더 · 이닝 표기 · 게임로그', () => {
+  it('formatIp 는 outs//3 . outs%3 — `.3` 을 절대 만들지 않는다', () => {
+    for (let outs = 0; outs <= 300; outs += 1) {
+      const text = formatIp(outs);
+      expect(text.endsWith('.3')).toBe(false);
+      expect(text).toBe(`${Math.floor(outs / 3)}.${outs % 3}`);
+    }
+    expect(formatIp(5)).toBe('1.2');
+    expect(formatIp(18)).toBe('6.0');
+    expect(formatIp(3 * 69 + 1)).toBe('69.1');
+    expect(formatIp(null)).toBe('0.0');
+  });
+
+  it('모든 투수 라인의 ipText 가 outs 기반 표기와 일치하고 .3 이 없다', () => {
+    let checked = 0;
+    for (const lines of decoded.pitByGame.values()) {
+      for (const line of lines) {
+        expect(line.ipText).toBe(`${Math.floor(line.outs / 3)}.${line.outs % 3}`);
+        expect(line.ipText.endsWith('.3')).toBe(false);
+        checked += 1;
+      }
+    }
+    expect(checked).toBe(950);
+  });
+
+  it('날짜 헬퍼 — 2026-03-28 은 토요일 · 03.28 · 2026.03.28 (토)', () => {
+    expect(weekdayOf('2026-03-28')).toBe('토');
+    expect(shortDateText('2026-03-28')).toBe('03.28');
+    expect(fullDateText('2026-03-28')).toBe('2026.03.28 (토)');
+  });
+
+  it('원영식 2026 타격 게임로그 — 12경기(북원 8 + 영서 4) · 최신순 · 합계 일치', () => {
+    const log = getPlayerGameLog(decoded, WON_ID, 'b');
+    expect(log).toHaveLength(12);
+    // 최신 경기부터
+    expect(log[0].game.date).toBe('2026-07-26');
+    expect(log[0].oppName).toBe('GF로얄스');
+    expect(log[0].side).toBe('home');
+    expect(log[0].result).toBe('승');
+    expect(log[0].teamScore).toBe(13);
+    expect(log[0].oppScore).toBe(7);
+    for (let i = 1; i < log.length; i += 1) {
+      expect(log[i - 1].game.date >= log[i].game.date).toBe(true);
+    }
+    // 1710348 (2026-06-07) WOLVES 원정 vs 치악야구단 — 2홈런 6타점
+    const big = log.find((e) => e.game.gameId === 1710348);
+    expect(big?.side).toBe('away');
+    expect(big?.oppName).toBe('치악야구단');
+    expect(big?.bat?.hr).toBe(2);
+    expect(big?.bat?.rbi).toBe(6);
+    // 12경기 합계 = 타석 39 · 타수 32 · 안타 17 · 홈런 3 · 타점 17 · 득점 18
+    const totals = sumBatterLines(log.map((e) => e.bat!));
+    expect(totals.pa).toBe(39);
+    expect(totals.ab).toBe(32);
+    expect(totals.h).toBe(17);
+    expect(totals.hr).toBe(3);
+    expect(totals.rbi).toBe(17);
+    expect(totals.r).toBe(18);
+  });
+
+  it('투수 게임로그 — 강동하 6경기 · 이닝 표기 .3 없음 · 승패 결정 포함', () => {
+    const pid = rawFile.players.find((p) => p[1] === '강동하')?.[0] as string;
+    const log = getPlayerGameLog(decoded, pid, 'p');
+    expect(log).toHaveLength(6);
+    expect(log[0].game.date).toBe('2026-06-27');
+    expect(log[0].pit?.dec).toBe('패');
+    expect(log[0].pit?.ipText).toBe('2.1');
+    for (const e of log) {
+      expect(e.pit!.ipText.endsWith('.3')).toBe(false);
+      expect(['승', '패', '']).toContain(e.pit!.dec);
+    }
+    // 없는 선수 → 빈 로그
+    expect(getPlayerGameLog(decoded, 'NO_SUCH_PLAYER', 'b')).toEqual([]);
+  });
+
+  it('박스스코어 — 1702754 MSC 의대 13 : 14 머스틴스 · 이닝 스코어 합 = 점수 · R H E', () => {
+    const box = getGameBoxscore(decoded, GID);
+    expect(box).not.toBeNull();
+    expect(box!.game.away).toBe('MSC 의대');
+    expect(box!.game.home).toBe('머스틴스');
+    expect(box!.game.awayScore).toBe(13);
+    expect(box!.game.homeScore).toBe(14);
+    expect(box!.game.forfeit).toBe(false);
+    expect(box!.awayBat).toHaveLength(10);
+    expect(box!.homeBat).toHaveLength(12);
+    expect(box!.awayPit).toHaveLength(2);
+    expect(box!.homePit).toHaveLength(2);
+    expect(winnerSide(box!.game)).toBe('home');
+    expect(inningColumns(box!.game)).toBe(5);
+    expect(box!.game.awayInnings.reduce<number>((a, v) => a + (v ?? 0), 0)).toBe(13);
+    expect(box!.game.homeInnings.reduce<number>((a, v) => a + (v ?? 0), 0)).toBe(14);
+    expect(teamHits(box!, 'away')).toBe(sumBatterLines(box!.awayBat).h);
+    expect(box!.game.awayE).toBe(2);
+    expect(box!.game.homeE).toBe(2);
+    // 투수 — 강동하 1.2이닝 · 최호진 패 · 김민섭 1.1 · 박광희 승
+    expect(box!.awayPit.map((p) => p.ipText)).toEqual(['1.2', '2.1']);
+    expect(box!.homePit.map((p) => p.dec)).toEqual(['', '승']);
+    // 없는 경기 → null
+    expect(getGameBoxscore(decoded, 999)).toBeNull();
+  });
+
+  it('몰수 경기 — ff=1 표시 · 1712390 은 홈 팀 라인만 · 1708925 는 이닝 스코어 없음', () => {
+    const box = getGameBoxscore(decoded, 1712390);
+    expect(box!.game.forfeit).toBe(true);
+    expect(box!.awayBat).toHaveLength(0);
+    expect(box!.homeBat.length).toBeGreaterThan(0);
+    expect(box!.game.awayScore).toBe(0);
+    expect(box!.game.homeScore).toBe(7);
+    const noInn = getGameBoxscore(decoded, 1708925);
+    expect(noInn!.game.forfeit).toBe(true);
+    expect(noInn!.game.awayInnings).toEqual([]);
+    expect(noInn!.game.homeInnings).toEqual([]);
+    expect(noInn!.awayBat).toHaveLength(0);
+    expect(noInn!.homePit).toHaveLength(0);
+  });
+
+  it('시즌 자격 — 2026·2027+ 만 게임로그 표시 · 2025 이하·ALL 은 미표시', () => {
+    for (const fn of [isGameLogSeasonFromCard]) {
+      expect(fn('2026')).toBe(true);
+      expect(fn('2027')).toBe(true);
+      expect(fn('2025')).toBe(false);
+      expect(fn('2008')).toBe(false);
+      expect(fn('ALL')).toBe(false);
+      expect(fn('')).toBe(false);
+    }
+  });
+});
+
+describe('③ 게임로그 4대 상태 렌더', () => {
+  it('로딩 — 스켈레톤 + 스피너 문구', () => {
+    const html = renderToStaticMarkup(<GameLogSkeleton />);
+    expect(html).toContain('data-testid="game-log-loading"');
+    expect(html).toContain('경기별 로그를 불러오는 중');
+  });
+
+  it('빈 — 1줄 카피', () => {
+    const html = renderToStaticMarkup(<GameLogEmpty season="2026" />);
+    expect(html).toContain('data-testid="game-log-empty"');
+    expect(html).toContain('2026 시즌 경기별 기록이 없어요');
+  });
+
+  it('오류 — 문구 + 다시 시도 버튼', () => {
+    const html = renderToStaticMarkup(<GameLogError onRetry={() => undefined} />);
+    expect(html).toContain('data-testid="game-log-error"');
+    expect(html).toContain('경기 기록을 불러오지 못했어요');
+    expect(html).toContain('data-testid="game-log-retry"');
+    expect(html).toContain('다시 시도');
+  });
+
+  it('준비 — 최초 10경기 + 더보기 (+2경기) · 지표 표기(타석·안타·타점·홈런)', () => {
+    const log = getPlayerGameLog(decoded, WON_ID, 'b');
+    const html = renderToStaticMarkup(
+      <GameLogList entries={log} expanded={false} onToggleExpand={() => undefined} onOpenGame={() => undefined} />
+    );
+    expect((html.match(/data-testid="game-log-row"/g) || []).length).toBe(10);
+    expect(html).toContain('data-testid="game-log-more"');
+    expect(html).toContain('더보기 (+2경기)');
+    expect(html).toContain('07.26');
+    expect(html).toContain('GF로얄스');
+    expect(html).toContain('타석');
+    expect(html).toContain('안타');
+    expect(html).toContain('타점');
+    expect(html).toContain('홈런');
+    expect(html).toContain('data-gid="1712419"');
+    // 표본 적음 안내 없음(12경기)
+    expect(html).not.toContain('data-testid="game-log-small-sample"');
+  });
+
+  it('준비 — 펼치면 12경기 전부 · 소표본(1~2경기)은 표본 적음 안내', () => {
+    const log = getPlayerGameLog(decoded, WON_ID, 'b');
+    const full = renderToStaticMarkup(
+      <GameLogList entries={log} expanded onToggleExpand={() => undefined} onOpenGame={() => undefined} />
+    );
+    expect((full.match(/data-testid="game-log-row"/g) || []).length).toBe(12);
+    expect(full).toContain('접기');
+    const small = renderToStaticMarkup(
+      <GameLogList entries={log.slice(0, 1)} expanded={false} onToggleExpand={() => undefined} onOpenGame={() => undefined} />
+    );
+    expect(small).toContain('data-testid="game-log-small-sample"');
+    expect(small).toContain('표본 적음');
+  });
+
+  it('준비 — 투수 게임로그 행은 이닝·실점·삼진·승패', () => {
+    const pid = rawFile.players.find((p) => p[1] === '강동하')?.[0] as string;
+    const log = getPlayerGameLog(decoded, pid, 'p');
+    const html = renderToStaticMarkup(
+      <GameLogList entries={log} expanded onToggleExpand={() => undefined} onOpenGame={() => undefined} />
+    );
+    expect(html).toContain('이닝');
+    expect(html).toContain('1.2이닝');
+    expect(html).toContain('실점');
+    expect(html).toContain('삼진');
+    expect(html).toContain('패');
+    expect(html).toContain('data-testid="game-log-row"');
+  });
+});
+
+describe('④ 박스스코어 시트 내용', () => {
+  it('최종 스코어(3루(원정)·1루(홈)) · 라인스코어 · 타자 표 · 합계 · 선수 클릭 버튼', () => {
+    const box = getGameBoxscore(decoded, GID)!;
+    const html = renderToStaticMarkup(
+      <BoxscoreContent box={box} highlightPlayerId={WON_ID} onOpenPlayer={() => undefined} />
+    );
+    expect(html).toContain('data-testid="boxscore-scoreboard"');
+    expect(html).toContain('3루(원정)');
+    expect(html).toContain('1루(홈)');
+    expect(html).toContain('data-testid="boxscore-score-away"');
+    expect(html).toContain('data-testid="boxscore-score-home"');
+    expect(html).toContain('MSC 의대');
+    expect(html).toContain('머스틴스');
+    expect(html).toContain('data-testid="boxscore-linescore"');
+    expect(html).toContain('data-testid="boxscore-linescore-away"');
+    expect(html).toContain('data-testid="boxscore-linescore-home"');
+    // 기본(원정 타자) 표 — 선수 클릭 버튼(data-pid) + 합계 행
+    expect(html).toContain('data-testid="boxscore-bat-table"');
+    expect(html).toContain('data-testid="boxscore-bat-row"');
+    expect(html).toContain('data-testid="boxscore-bat-total"');
+    expect(html).toContain('data-testid="boxscore-player"');
+    expect(html).toContain('data-pid=');
+    // 표본 적음 라벨(원정 오창기 타석 2)
+    expect(html).toContain('data-testid="boxscore-small-sample"');
+    expect(html).toContain('표본 적음');
+    // 표 안 가로 스크롤 컨테이너
+    expect(html).toContain('data-testid="boxscore-bat-scroll"');
+    // 타자 표 헤더 — 타수 타석 안타 홈런 타점 득점 볼넷 삼진 도루 사구
+    for (const label of ['타수', '타석', '안타', '홈런', '타점', '득점', '볼넷', '삼진', '도루', '사구']) {
+      expect(html).toContain(`>${label}</th>`);
+    }
+  });
+
+  it('게임로그에서 투수로 들어오면 기본 선택이 그 팀 투수 표 — 이닝·결정·투구수', () => {
+    const box = getGameBoxscore(decoded, GID)!;
+    const pitcher = box.homePit[1]; // 박광희 — 승
+    const html = renderToStaticMarkup(
+      <BoxscoreContent box={box} highlightPlayerId={pitcher.pid} onOpenPlayer={() => undefined} />
+    );
+    expect(html).toContain('data-testid="boxscore-pit-table"');
+    expect(html).toContain('data-testid="boxscore-pit-total"');
+    expect(html).toContain('3.2이닝');
+    expect(html).toContain('투구수');
+    expect(html).toContain('data-testid="boxscore-dec"');
+    expect(html).toContain('승');
+    expect(html).toContain('박광희');
+    // 소표본 투수 없음(두 투수 모두 3아웃 이상)
+    expect(html).not.toContain('data-testid="boxscore-small-sample"');
+    expect(isSmallSamplePitcher(box.homePit[0])).toBe(false);
+  });
+
+  it('몰수 경기(선수 기록 0행) — 빈 상태 1줄 + 점수/라인스코어는 그대로', () => {
+    const box = getGameBoxscore(decoded, 1708925)!;
+    const html = renderToStaticMarkup(<BoxscoreContent box={box} onOpenPlayer={() => undefined} />);
+    expect(html).toContain('data-testid="boxscore-empty"');
+    expect(html).toContain('선수 박스스코어가 없어요');
+    expect(html).toContain('data-testid="boxscore-linescore"');
+  });
+
+  it('시트 헤더·상태 문구 — 로딩/오류/경기 없음 (소스 가드)', () => {
+    const src = read('src/features/wonju/components/profile/GameBoxscoreSheet.tsx');
+    expect(src).toContain('data-testid="boxscore-loading"');
+    expect(src).toContain('박스스코어를 불러오는 중');
+    expect(src).toContain('data-testid="boxscore-error"');
+    expect(src).toContain('박스스코어를 불러오지 못했어요');
+    expect(src).toContain('data-testid="boxscore-retry"');
+    expect(src).toContain('다시 시도');
+    expect(src).toContain('경기 정보를 찾을 수 없어요');
+    expect(src).toContain('useDialogA11y');
+    expect(src).toContain('data-testid="boxscore-close"');
+    // 줄 단위 표기·색 — 새 hex 색상 0건 (토큰 클래스만 사용)
+    expect(src.match(/#[0-9a-fA-F]{3,8}/g) || []).toEqual([]);
+  });
+});
+
+describe('⑤ lazy 분리 — 프로필 첫 진입 청크에 게임로그·박스스코어 없음', () => {
+  const profileView = read('src/features/wonju/components/ProfileView.tsx');
+  const recordsTab = read('src/features/wonju/components/profile/ProfileRecordsTab.tsx');
+  const gameLogSrc = read('src/features/wonju/gameLog.ts');
+  const dataClient = read('src/features/wonju/dataClient.ts');
+
+  it('ProfileView 는 ProfileRecordsTab(이미 lazy) 에 openPlayerProfile 만 넘긴다', () => {
+    expect(profileView).toContain('openPlayerProfile={openPlayerProfile}');
+    expect(profileView).not.toContain('GameBoxscoreSheet');
+    expect(profileView).not.toContain('PlayerGameLogCard');
+    expect(profileView).not.toContain('loadGameBoxscoresSeason');
+    expect(profileView).not.toContain('boxscores_');
+  });
+
+  it('ProfileRecordsTab — 게임로그 카드 + 박스스코어 시트 React.lazy', () => {
+    expect(recordsTab).toContain("lazy(() => import('./GameBoxscoreSheet'))");
+    expect(recordsTab).toContain('<PlayerGameLogCard');
+    expect(recordsTab).toContain('isGameLogSeason(season)');
+    expect(recordsTab).toContain('<Suspense fallback={<BoxscoreSheetFallback />}>');
+  });
+
+  it('데이터 로더 — 기록 탭이 열릴 때만 games/boxscores_{연도}.json 1회 (memo 캐시)', () => {
+    expect(dataClient).toContain('export function loadGameBoxscoresSeason');
+    expect(dataClient).toContain('games/boxscores_${year}.json');
+    expect(dataClient).toContain('memo(`gameBoxscores:${year}`');
+    // PlayerGameLogCard 가 마운트될 때만 로더 호출
+    const card = read('src/features/wonju/components/profile/PlayerGameLogCard.tsx');
+    expect(card).toContain('loadGameBoxscoresSeason<GameBoxscoresFile>(String(seasonYear))');
+    // 시즌 자격을 먼저 검사하고, 부적격이면 요청하지 않는다
+    expect(card).toContain('if (!eligible)');
+  });
+
+  it('gameLog.ts — 이닝 표기 공식은 outs%3 만 사용(.3 금지 주석·가드)', () => {
+    expect(gameLogSrc).toContain('safe % 3');
+    expect(gameLogSrc).toContain('`.3`');
+  });
+});

@@ -13,8 +13,9 @@
 //                          (스카우팅·시즌 기록 탭은 lazy 청크로 분리 — 첫 진입 비용만 잰다)
 //   · 홈 첫 진입          : 엔트리 + CSS + 홈 뷰(LeaderboardView) 청크 폐포 +
 //                          index.html + 홈 첫 로드 고정 데이터 + 하늘 배경 1장(최대)  ≤ 700 KB
-//   · 개별 JSON          : public/data 의 대용량 예외(team_h2h·game_ml_insights 등)를 뺀
+//   · 개별 JSON          : public/data 의 대용량 예외(game_ml_insights 등)를 뺀
 //                          일반 JSON 1개 최대 크기(raw)  ≤ 3 MB
+//                          (V3 E-02 games/boxscores_{연도}.json 2026 = 292KB raw / 64KB gz — 예외 불필요)
 //
 // 홈 첫 로드 고정 데이터(2026-12-31 실측 기준 · useWonjuData/홈 카드가 첫 화면에서 받는 것):
 //   data/meta.json · data/web/seasons/index.json · data/web/seasons/{cutoffYear 이상}.json
@@ -55,15 +56,14 @@ export const HOME_DATA_FILES = [
   'data/tier_snapshot_prev.json',
   'data/games/gym_leaders.json'
 ];
-/** 대용량 예외 JSON — 개별 3MB 예산에서 제외(E-02/E-03 등 기존 대용량) */
+/** 대용량 예외 JSON — 개별 3MB 예산에서 제외 */
 export const LARGE_JSON_EXCEPTIONS = new Set([
   'data/web/seasons_archive.json',
   'data/batter_seasons.json',
   'data/games/spray_summary.json',
   'data/playoff_boxscores.json',
   'data/pitcher_seasons.json',
-  'data/math/game_ml_insights.json',
-  'data/games/team_h2h.json'
+  'data/math/game_ml_insights.json'
 ]);
 
 const gzCache = new Map();

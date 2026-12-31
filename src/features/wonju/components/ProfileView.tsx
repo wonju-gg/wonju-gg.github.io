@@ -835,6 +835,7 @@ export default function ProfileView({
                     profilePeriod={profilePeriod}
                     milestones={milestones}
                     mathForecasts={mathForecasts}
+                    openPlayerProfile={openPlayerProfile}
                   />
                 )}
                 </Suspense>

@@ -1382,6 +1382,183 @@ def check_schedule_upcoming() -> None:
 
 
 
+# ---------------------------------------------------------------------------
+# 경기 박스스코어 · 개인 게임로그 경량 샤드 (games/boxscores_{연도}.json) — V3 E-02
+#   · 2026+ 시즌만(19시즌 전체 공개 금지) · 시즌별 1개 파일.
+#   · schema(필드 배열 길이) · meta.season == 파일 연도 · 선수 인덱스 · 사이드 0/1 ·
+#     점수 == 이닝 스코어 합 · ip_str == outs//3 . outs%3(.3 금지) · 원천 재집계(build_game_logs) 완전 일치.
+# ---------------------------------------------------------------------------
+GAME_BOXSCORE_MIN_SEASON = 2026
+
+
+def check_game_boxscores() -> None:
+    paths = sorted(GAMES.glob("boxscores_*.json"))
+    if not paths:
+        fail(
+            "[games/boxscores] 시즌 샤드 파일이 없습니다 — scripts/build_game_logs.py 를 실행하세요"
+        )
+        return
+
+    import build_game_logs as bgl
+
+    for path in paths:
+        label = f"games/{path.name}"
+        m = re.match(r"^boxscores_(\d{4})\.json$", path.name)
+        if not m:
+            fail(f"[{label}] 파일 이름이 boxscores_YYYY.json 형식이 아닙니다")
+            continue
+        year = int(m.group(1))
+        if year < GAME_BOXSCORE_MIN_SEASON:
+            fail(
+                f"[{label}] 시즌 {year} 은 최소 시즌 {GAME_BOXSCORE_MIN_SEASON} 미만입니다 (19시즌 전체 공개 금지)"
+            )
+        if is_excluded_season(year):
+            fail(f"[{label}] 제외 시즌 {year} 샤드가 남아 있습니다")
+
+        data = load_json(path, label)
+        if not isinstance(data, dict):
+            if data is not None:
+                fail(f"[{label}] 최상위가 객체가 아닙니다")
+            continue
+        meta = data.get("meta") if isinstance(data.get("meta"), dict) else {}
+        if str(meta.get("season")) != str(year):
+            fail(f"[{label}] meta.season 이 파일 연도({year})와 다릅니다: {meta.get('season')!r}")
+        fields = meta.get("fields") if isinstance(meta.get("fields"), dict) else {}
+        for key in ("game", "player", "bat", "pit"):
+            if not isinstance(fields.get(key), list) or not fields.get(key):
+                fail(f"[{label}] meta.fields.{key} 가 비어 있습니다")
+        if any(e.startswith(f"[{label}]") for e in errors):
+            continue
+
+        game_fields = [str(x) for x in fields["game"]]
+        player_fields = [str(x) for x in fields["player"]]
+        bat_fields = [str(x) for x in fields["bat"]]
+        pit_fields = [str(x) for x in fields["pit"]]
+        gi = {name: i for i, name in enumerate(game_fields)}
+        bi = {name: i for i, name in enumerate(bat_fields)}
+        pi = {name: i for i, name in enumerate(pit_fields)}
+        need_game = {"game_id", "date", "league", "stadium", "away", "home", "away_score", "home_score", "away_innings", "home_innings", "ff"}
+        need_bat = {"side", "p", "ab", "pa", "h", "hr", "rbi", "r", "bb", "so", "sb", "hbp"}
+        need_pit = {"side", "p", "outs", "ip_str", "er", "r", "h", "bb", "so", "dec"}
+        if not need_game <= set(gi):
+            fail(f"[{label}] game 필드 누락: {sorted(need_game - set(gi))}")
+            continue
+        if not need_bat <= set(bi):
+            fail(f"[{label}] bat 필드 누락: {sorted(need_bat - set(bi))}")
+            continue
+        if not need_pit <= set(pi):
+            fail(f"[{label}] pit 필드 누락: {sorted(need_pit - set(pi))}")
+            continue
+
+        players = data.get("players") if isinstance(data.get("players"), list) else []
+        games = data.get("games") if isinstance(data.get("games"), list) else []
+        bat = data.get("bat") if isinstance(data.get("bat"), dict) else {}
+        pit = data.get("pit") if isinstance(data.get("pit"), dict) else {}
+        if not players or not games:
+            fail(f"[{label}] players/games 가 비어 있습니다")
+            continue
+
+        pids: set[str] = set()
+        for p in players:
+            if not isinstance(p, list) or len(p) != len(player_fields) or not str(p[0] or "").strip():
+                fail(f"[{label}] players 항목 형식이 올바르지 않습니다: {p!r}")
+                break
+            if str(p[0]) in pids:
+                fail(f"[{label}] players 에 중복 player_id: {p[0]}")
+                break
+            pids.add(str(p[0]))
+
+        game_map: dict[str, list] = {}
+        for row in games:
+            if not isinstance(row, list) or len(row) != len(game_fields):
+                fail(f"[{label}] games 행 길이가 필드 수({len(game_fields)})와 다릅니다")
+                break
+            gid = str(row[gi["game_id"]])
+            if gid in game_map:
+                fail(f"[{label}] games 에 중복 game_id: {gid}")
+                break
+            game_map[gid] = row
+            if not str(row[gi["date"]] or ""):
+                fail(f"[{label}] {gid} date 가 비어 있습니다")
+            if not str(row[gi["away"]] or "") or not str(row[gi["home"]] or ""):
+                fail(f"[{label}] {gid} 양 팀 이름이 비어 있습니다")
+            if int(row[gi["ff"]] or 0) not in (0, 1):
+                fail(f"[{label}] {gid} ff 값이 0/1 이 아닙니다: {row[gi['ff']]!r}")
+            for side_key, score_key, inn_key in (
+                ("away", "away_score", "away_innings"),
+                ("home", "home_score", "home_innings"),
+            ):
+                inn = row[gi[inn_key]]
+                if not isinstance(inn, list):
+                    fail(f"[{label}] {gid} {inn_key} 가 배열이 아닙니다")
+                    continue
+                score = row[gi[score_key]]
+                if score is not None and int(score) != sum(int(x) for x in inn if x is not None):
+                    fail(
+                        f"[{label}] {gid} {side_key} 점수({score}) ≠ 이닝 스코어 합"
+                        f"({sum(int(x) for x in inn if x is not None)})"
+                    )
+                if any(x is not None and not isinstance(x, int) for x in inn):
+                    fail(f"[{label}] {gid} {inn_key} 에 정수가 아닌 값이 있습니다")
+
+        def check_rows(group: dict, kind: str, fields_list: list[str], idx: dict[str, int], need: set[str]) -> int:
+            total = 0
+            for gid, rows in group.items():
+                if gid not in game_map:
+                    fail(f"[{label}] {kind}[{gid}] 가 games 에 없는 game_id 입니다")
+                    continue
+                if not isinstance(rows, list):
+                    fail(f"[{label}] {kind}[{gid}] 가 배열이 아닙니다")
+                    continue
+                for row in rows:
+                    total += 1
+                    if not isinstance(row, list) or len(row) != len(fields_list):
+                        fail(f"[{label}] {kind}[{gid}] 행 길이가 필드 수({len(fields_list)})와 다릅니다")
+                        return total
+                    if row[idx["side"]] not in (0, 1):
+                        fail(f"[{label}] {kind}[{gid}] side 값이 0/1 이 아닙니다: {row[idx['side']]!r}")
+                    p = row[idx["p"]]
+                    if not isinstance(p, int) or not (0 <= p < len(players)):
+                        fail(f"[{label}] {kind}[{gid}] 선수 인덱스가 범위 밖입니다: {p!r}")
+                    for key in ("ab", "pa", "h", "hr", "rbi", "r", "bb", "so", "sb", "hbp") if kind == "bat" else ("outs", "er", "r", "h", "bb", "so"):
+                        val = row[idx[key]]
+                        if val is not None and (not isinstance(val, int) or val < 0):
+                            fail(f"[{label}] {kind}[{gid}] {key} 값이 음수·비정수입니다: {val!r}")
+                    if kind == "pit":
+                        outs = row[idx["outs"]]
+                        ip_text = str(row[idx["ip_str"]])
+                        expect = f"{int(outs) // 3}.{int(outs) % 3}"
+                        if ip_text != expect or ip_text.endswith(".3"):
+                            fail(
+                                f"[{label}] pit[{gid}] ip_str({ip_text!r}) 가 outs({outs}) 기반 표기 {expect!r} 와 다릅니다"
+                            )
+            return total
+
+        bat_n = check_rows(bat, "bat", bat_fields, bi, need_bat)
+        pit_n = check_rows(pit, "pit", pit_fields, pi, need_pit)
+
+        counts = meta.get("counts") if isinstance(meta.get("counts"), dict) else {}
+        expect_counts = {"games": len(games), "players": len(players), "bat": bat_n, "pit": pit_n}
+        if counts and any(counts.get(k) != v for k, v in expect_counts.items()):
+            fail(f"[{label}] meta.counts 가 실제와 다릅니다: {counts} ≠ {expect_counts}")
+
+        # 원천(data/out/games) 재집계 결과와 완전 일치 — 파생 데이터가 원천과 어긋나면 실패.
+        try:
+            src = bgl.build_season(year)
+        except Exception as exc:  # noqa: BLE001
+            fail(f"[{label}] 원천 재집계 실패: {exc}")
+            continue
+        for key in ("players", "games", "bat", "pit"):
+            if data.get(key) != src.get(key):
+                fail(f"[{label}] {key} 가 원천 재집계 결과와 다릅니다")
+
+        if not any(e.startswith(f"[{label}]") for e in errors):
+            checked.append(
+                f"{label}: {year} 시즌 {len(games)}경기 · {len(players)}명 · "
+                f"타자 {bat_n}행 · 투수 {pit_n}행 · 원천 재집계 일치 · ip_str OK(0~2)"
+            )
+
+
 def main() -> int:
     check_schedule_upcoming()
     check_gold_glove()
@@ -1394,6 +1571,7 @@ def main() -> int:
     check_game_ml_fixes()
     check_hall_of_fame()
     check_gym_leaders()
+    check_game_boxscores()
 
     if errors:
         print(f"❌ 데이터 무결성 검증 실패 ({len(errors)}건)", file=sys.stderr)

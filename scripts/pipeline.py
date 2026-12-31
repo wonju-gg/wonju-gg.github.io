@@ -11,9 +11,12 @@
   build_web_bundles.py → build_extras.py → build_game_ml.py → build_lineup_defense.py
   → build_gold_glove.py → build_badges.py
   → build_gym_leaders.py → build_monthly_mvp.py → build_player_splits.py
-  → build_recent_form.py → build_hall_of_fame.py
+  → build_recent_form.py → build_game_logs.py → build_hall_of_fame.py
   → (옵트인) build_wrapped_2026.py
   → check_data_integrity.py + contracts → build_manifest() → _check_manifest()
+
+  · build_game_logs.py — V3 E-02 경기 박스스코어·개인 게임로그 경량 샤드
+    (public/data/games/boxscores_{연도}.json · 2026+ 시즌만 · SHARD_CONTRACTS 로 계약·manifest 추적)
 
 참고
 - `build_badges.py`(수비 `def` 배지)와 `build_wrapped_2026.py` 가 `lineup_defense.json` 을
@@ -48,10 +51,13 @@ if str(SCRIPTS) not in sys.path:
 
 from core.contracts import (  # noqa: E402
     CONTRACTS,
+    SHARD_CONTRACTS,
+    SHARD_CONTRACT_BY_KEY,
     contract_counts,
     contract_violations,
     file_schema_version,
     get_path,
+    shard_contract_relpaths,
 )
 from core.loader import DATA, EXCLUDED_SEASONS  # noqa: E402
 
@@ -73,6 +79,7 @@ BUILD_ORDER: tuple[str, ...] = (
     "build_monthly_mvp.py",
     "build_player_splits.py",
     "build_recent_form.py",
+    "build_game_logs.py",
     "build_hall_of_fame.py",
 )
 
@@ -151,6 +158,32 @@ def _manifest_files(now: str) -> tuple[dict[str, Any] | None, list[str], int]:
             "exclusion_rule": contract.exclusion_rule,
             "counts": counts,
         }
+    # 시즌 샤드 계약(SCHEMA: SHARD_CONTRACTS) — 연도별로 늘어나는 파일을 각각 manifest 항목으로 추적한다.
+    # (예: games/boxscores_2026.json · games/boxscores_2027.json — 새 시즌이 생기면 자동 포함)
+    for shard_contract in SHARD_CONTRACTS:
+        if not shard_contract.in_manifest:
+            continue
+        for year, rel, path in shard_contract_relpaths(DATA, shard_contract):
+            data = _loads_strict(path.read_text(encoding="utf-8"))
+            size = path.stat().st_size
+            sha = _sha256(path)
+            total_bytes += size
+            counts: dict[str, int | None] = {}
+            for dotted, _minimum in shard_contract.min_counts:
+                value = get_path(data, dotted)
+                counts[dotted] = len(value) if isinstance(value, (dict, list, tuple, set, str)) else None
+            files[rel] = {
+                "contract": shard_contract.key,
+                "path": f"public/data/{rel}",
+                "season": year,
+                "size_bytes": size,
+                "sha256": sha,
+                "schema_version": file_schema_version(shard_contract, data),
+                "verified_at": now,
+                "excluded_seasons": [],
+                "exclusion_rule": shard_contract.exclusion_rule,
+                "counts": counts,
+            }
     if missing:
         return None, missing, total_bytes
     return files, [], total_bytes
@@ -293,6 +326,34 @@ def _check_manifest() -> list[str]:
             errors.append(
                 f"{label} excluded_seasons 불일치 ({entry.get('excluded_seasons')} ≠ {list(contract.excluded_seasons)})"
             )
+
+    # 시즌 샤드 계약 — 디스크의 모든 샤드가 manifest 에 같은 size·sha256 으로 있어야 한다.
+    shard_rels: set[str] = set()
+    for shard_contract in SHARD_CONTRACTS:
+        if not shard_contract.in_manifest:
+            continue
+        for year, rel, path in shard_contract_relpaths(DATA, shard_contract):
+            shard_rels.add(rel)
+            label = f"[manifest:{shard_contract.key}:{year}]"
+            entry = files.get(rel)
+            if not isinstance(entry, dict):
+                errors.append(f"{label} 항목이 manifest 에 없습니다 ({rel}) — manifest 갱신 필요")
+                continue
+            size = path.stat().st_size
+            if entry.get("size_bytes") != size:
+                errors.append(f"{label} size_bytes 불일치 ({entry.get('size_bytes')} → {size}) — manifest 갱신 필요")
+            sha = _sha256(path)
+            if entry.get("sha256") != sha:
+                errors.append(f"{label} sha256 불일치 — 파일 변경 후 manifest 갱신 필요")
+            if sorted(entry.get("excluded_seasons") or []) != []:
+                errors.append(f"{label} excluded_seasons 는 빈 배열이어야 합니다: {entry.get('excluded_seasons')}")
+    for rel, entry in files.items():
+        if (
+            isinstance(entry, dict)
+            and entry.get("contract") in SHARD_CONTRACT_BY_KEY
+            and rel not in shard_rels
+        ):
+            errors.append(f"[manifest:{entry.get('contract')}] 파일이 없는데 manifest 에 남아 있습니다: {rel}")
     return errors
 
 
@@ -321,9 +382,9 @@ def run_check() -> int:
 
     contract_errors = contract_violations()
     if contract_errors:
-        print(f"  [2/3] contracts ({len(CONTRACTS)}종) : FAIL ({len(contract_errors)}건)")
+        print(f"  [2/3] contracts ({len(CONTRACTS)}종 + 시즌 샤드 {len(SHARD_CONTRACTS)}종) : FAIL ({len(contract_errors)}건)")
     else:
-        print(f"  [2/3] contracts ({len(CONTRACTS)}종) : PASS")
+        print(f"  [2/3] contracts ({len(CONTRACTS)}종 + 시즌 샤드 {len(SHARD_CONTRACTS)}종) : PASS")
 
     manifest_errors = _check_manifest()
     if manifest_errors:
@@ -342,7 +403,7 @@ def run_check() -> int:
 
     print()
     print(
-        f"PASS ✅ pipeline --check — 계약 {len(CONTRACTS)}종 · 무결성 · manifest sha256 일치 "
+        f"PASS ✅ pipeline --check — 계약 {len(CONTRACTS)}종 + 시즌 샤드 {len(SHARD_CONTRACTS)}종 · 무결성 · manifest sha256 일치 "
         f"(excluded_seasons={sorted(EXCLUDED_SEASONS)})"
     )
     return 0
@@ -444,7 +505,7 @@ def run_all(
         for err in contract_errors:
             print(f"  - {err}", file=sys.stderr)
         return 1
-    print(f"  [contracts] PASS ({len(CONTRACTS)}종)")
+    print(f"  [contracts] PASS ({len(CONTRACTS)}종 + 시즌 샤드 {len(SHARD_CONTRACTS)}종)")
 
     if build_manifest() != 0:
         return 1
@@ -455,7 +516,7 @@ def run_all(
         for err in manifest_errors:
             print(f"  - {err}", file=sys.stderr)
         return 1
-    print(f"PASS ✅ pipeline --all — 계약 {len(CONTRACTS)}종 · 무결성 · manifest sha256 일치")
+    print(f"PASS ✅ pipeline --all — 계약 {len(CONTRACTS)}종 + 시즌 샤드 {len(SHARD_CONTRACTS)}종 · 무결성 · manifest sha256 일치")
     return 0
 
 

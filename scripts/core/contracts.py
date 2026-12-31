@@ -1,8 +1,10 @@
 #!/usr/bin/env python3
-"""핵심 공개 데이터 JSON 14종의 계약(contract) 명세와 검사기.
+"""핵심 공개 데이터 JSON 14종 + 연도별 시즌 샤드(2026+ 경기 박스스코어)의 계약(contract) 명세와 검사기.
 
 `scripts/pipeline.py --check` 와 `--manifest` 가 이 명세를 그대로 사용한다.
 각 계약은 ① 경로 ② 필수 최상위 키 ③ 최소 행/키 수 ④ 시즌 범위 규칙을 담는다.
+연도별로 늘어나는 샤드(`games/boxscores_{연도}.json` — V3 E-02)는 `SHARD_CONTRACTS` 가
+패턴에 맞는 모든 파일을 자동으로 검사·manifest 추적한다(2027 시즌이 열리면 코드 수정 0).
 
 시즌 범위 규칙 요약
 - 2008~2026 은 19개 시즌 연속 공식 기록을 보유한다(2010 북원리그·일요리그 포함).
@@ -173,6 +175,109 @@ CONTRACTS: tuple[CoreContract, ...] = (
 
 CONTRACT_BY_KEY: dict[str, CoreContract] = {c.key: c for c in CONTRACTS}
 CONTRACT_BY_PATH: dict[str, CoreContract] = {c.path: c for c in CONTRACTS}
+
+
+@dataclass(frozen=True)
+class ShardContract:
+    """연도별로 늘어나는 경량 샤드 계약 — `{prefix}{연도}{suffix}` 파일 전부를 검사한다.
+
+    예: `games/boxscores_2026.json` · `games/boxscores_2027.json` (V3 E-02 경기 박스스코어·게임로그).
+    새 시즌 파일이 생기면 계약 코드를 고치지 않고도 자동으로 검증·manifest 추적 대상이 된다.
+    """
+
+    key: str
+    prefix: str  # public/data 기준 상대 경로 접두사 (예: "games/boxscores_")
+    suffix: str = ".json"
+    required_keys: tuple[str, ...] = ()
+    min_counts: tuple[tuple[str, int], ...] = ()
+    schema_version: int = 1
+    min_season: int = 2026
+    in_manifest: bool = True
+    exclusion_rule: str = ""
+
+
+SHARD_CONTRACTS: tuple[ShardContract, ...] = (
+    ShardContract(
+        key="game_boxscores",
+        prefix="games/boxscores_",
+        suffix=".json",
+        required_keys=("meta", "players", "games", "bat", "pit"),
+        min_counts=(("games", 100), ("players", 100)),
+        schema_version=1,
+        min_season=2026,
+        exclusion_rule=(
+            "2026+ 시즌별 경량 박스스코어(games/boxscores_{연도}.json) — 정규리그만 · 몰수 경기 포함(ff=1) · "
+            "컵대회/스테이지 제외 · meta.season == 파일 연도 · ip_str 은 outs%3(0~2)만"
+        ),
+    ),
+)
+SHARD_CONTRACT_BY_KEY: dict[str, ShardContract] = {c.key: c for c in SHARD_CONTRACTS}
+
+
+def shard_contract_relpaths(data_dir: Path, contract: ShardContract) -> list[tuple[int, str, Path]]:
+    """`{prefix}{연도}{suffix}` 패턴에 맞는 샤드 파일을 (연도, data_dir 상대 경로, 절대 경로) 로 돌려준다."""
+    folder_rel, _, file_prefix = contract.prefix.rpartition("/")
+    folder = data_dir / folder_rel if folder_rel else data_dir
+    if not folder.exists():
+        return []
+    pat = re.compile(rf"^{re.escape(file_prefix)}(\d{{4}}){re.escape(contract.suffix)}$")
+    out: list[tuple[int, str, Path]] = []
+    for fp in folder.iterdir():
+        if not fp.is_file():
+            continue
+        m = pat.match(fp.name)
+        if not m:
+            continue
+        rel = f"{folder_rel}/{fp.name}" if folder_rel else fp.name
+        out.append((int(m.group(1)), rel, fp))
+    out.sort(key=lambda t: t[0])
+    return out
+
+
+def _shard_contract_violations(base: Path, contract: ShardContract) -> list[str]:
+    """시즌 샤드 계약 — 파일 존재·필수 키·최소 건수·meta.season 일치·최소 시즌·제외 시즌 규칙."""
+    errs: list[str] = []
+    label = f"[{contract.key}]"
+    files = shard_contract_relpaths(base, contract)
+    if not files:
+        return [
+            f"{label} 파일이 없습니다: {contract.prefix}YYYY{contract.suffix} — "
+            "scripts/build_game_logs.py 를 실행하세요"
+        ]
+    for year, rel, path in files:
+        try:
+            data = _read_json(path)
+        except Exception as exc:  # noqa: BLE001 - 파싱 실패도 계약 위반
+            errs.append(f"{label} {rel} JSON 파싱 실패: {exc}")
+            continue
+        if not isinstance(data, dict):
+            errs.append(f"{label} {rel} 최상위가 객체가 아닙니다")
+            continue
+        if year < contract.min_season:
+            errs.append(f"{label} {rel} — 시즌 {year} 은 최소 시즌 {contract.min_season} 미만입니다 (19시즌 전체 공개 금지)")
+        if year in EXCLUDED_SEASONS:
+            errs.append(f"{label} {rel} — 제외 시즌 {year} 입니다")
+        for key in contract.required_keys:
+            if key not in data:
+                errs.append(f"{label} {rel} 필수 키 '{key}' 누락")
+        for dotted, minimum in contract.min_counts:
+            value = get_path(data, dotted)
+            if value is None:
+                errs.append(f"{label} {rel} 계약 경로 '{dotted}' 없음")
+                continue
+            count = _len_of(value)
+            if count < minimum:
+                errs.append(f"{label} {rel} '{dotted}' {count}건 — 최소 {minimum}건 미달")
+        meta = data.get("meta") if isinstance(data.get("meta"), dict) else {}
+        if str(meta.get("season")) != str(year):
+            errs.append(
+                f"{label} {rel} meta.season({meta.get('season')!r}) 이 파일 연도({year})와 다릅니다"
+            )
+        fields = meta.get("fields") if isinstance(meta.get("fields"), dict) else {}
+        for fkey in ("game", "player", "bat", "pit"):
+            if not isinstance(fields.get(fkey), list) or not fields.get(fkey):
+                errs.append(f"{label} {rel} meta.fields.{fkey} 가 비어 있습니다")
+    return errs
 
 
 def get_path(data: Any, dotted: str) -> Any:
@@ -399,7 +504,7 @@ def _player_split_shard_violations(data_dir: Path, players: Any) -> list[str]:
 
 
 def contract_violations(data_dir: Path | None = None) -> list[str]:
-    """핵심 데이터 JSON(CONTRACTS 전종)을 읽어 계약 위반 목록을 돌려준다(파일 수정 없음)."""
+    """핵심 데이터 JSON(CONTRACTS 전종 + 시즌 샤드 SHARD_CONTRACTS)을 읽어 계약 위반 목록을 돌려준다(파일 수정 없음)."""
     base = data_dir or DATA
     errors: list[str] = []
     for contract in CONTRACTS:
@@ -434,11 +539,13 @@ def contract_violations(data_dir: Path | None = None) -> list[str]:
         errors.extend(_check_2010_rule(contract, data))
         if contract.key == "player_splits":
             errors.extend(_player_split_shard_violations(base, data.get("players")))
+    for shard_contract in SHARD_CONTRACTS:
+        errors.extend(_shard_contract_violations(base, shard_contract))
     return errors
 
 
 def contract_counts(data_dir: Path | None = None) -> dict[str, int | None]:
-    """manifest 요약용 계약 카운트(`contract.field` → 건수)."""
+    """manifest 요약용 계약 카운트(`contract.field` → 건수). 시즌 샤드는 시즌 합계."""
     base = data_dir or DATA
     summary: dict[str, int | None] = {}
     for contract in CONTRACTS:
@@ -450,10 +557,25 @@ def contract_counts(data_dir: Path | None = None) -> dict[str, int | None]:
         for dotted, _minimum in contract.min_counts:
             value = get_path(data, dotted) if data is not None else None
             summary[f"{contract.key}.{dotted}"] = _len_of(value) if value is not None else None
+    for shard_contract in SHARD_CONTRACTS:
+        files = shard_contract_relpaths(base, shard_contract)
+        loaded: list[Any] = []
+        for _year, _rel, path in files:
+            try:
+                loaded.append(_read_json(path))
+            except Exception:  # noqa: BLE001
+                loaded.append(None)
+        for dotted, _minimum in shard_contract.min_counts:
+            total = 0
+            for data in loaded:
+                value = get_path(data, dotted) if data is not None else None
+                total += _len_of(value) if value is not None else 0
+            summary[f"{shard_contract.key}.{dotted}"] = total
+        summary[f"{shard_contract.key}.seasons"] = len(files)
     return summary
 
 
-def file_schema_version(contract: CoreContract, data: Any) -> int:
+def file_schema_version(contract: CoreContract | ShardContract, data: Any) -> int:
     """파일 meta.version 이 있으면 그 값을, 없으면 계약 기본값을 쓴다."""
     if isinstance(data, dict):
         meta = data.get("meta")

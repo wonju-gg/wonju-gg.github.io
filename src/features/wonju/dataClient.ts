@@ -167,6 +167,16 @@ export function loadRecentFormSeason<T = any>(year: string): Promise<T | null> {
   return memo(`recentForm:${year}`, () => fetchDataJson<T>(`games/recent_form/${year}.json`));
 }
 
+/**
+ * V3 E-02 — 경기 박스스코어·개인 게임로그 경량 샤드 (games/boxscores_{연도}.json · 2026+ 시즌만)
+ *   · 프로필 「기록」 탭을 열 때만 호출된다(첫 진입 요청 0).
+ *   · 성공 시 Promise 캐시 유지 → 박스스코어 시트를 열어도 추가 요청 0.
+ *   · 실패(null) 시 캐시를 비워 `다시 시도` 에서 재요청할 수 있다.
+ */
+export function loadGameBoxscoresSeason<T = any>(year: string): Promise<T | null> {
+  return memo(`gameBoxscores:${year}`, () => fetchDataJson<T>(`games/boxscores_${year}.json`));
+}
+
 /** 티어 변동 스냅샷(직전 상태) — data/tier_snapshot_prev.json (변동 없으면 배지 0) */
 export function loadTierSnapshotPrev<T = any>(): Promise<T | null> {
   return memo('tierSnapshotPrev', () => fetchDataJson<T>('tier_snapshot_prev.json'));

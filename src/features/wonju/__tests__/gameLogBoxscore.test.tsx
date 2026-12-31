@@ -2,8 +2,10 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
 import {
+  buildSeasonAvgMap,
   decodeGameBoxscores,
   formatIp,
+  formatSeasonAvg,
   fullDateText,
   getGameBoxscore,
   getPlayerGameLog,
@@ -297,8 +299,8 @@ describe('④ 박스스코어 시트 내용', () => {
     expect(html).toContain('data-small="1"');
     // 표 안 가로 스크롤 컨테이너
     expect(html).toContain('data-testid="boxscore-bat-scroll"');
-    // 타자 표 헤더 순서 — 선수 | 타수 | 안타 | 홈런 | 타점 | 득점 | 볼넷 | 삼진 | 도루 | 사구 | 타석
-    const order = ['선수', '타수', '안타', '홈런', '타점', '득점', '볼넷', '삼진', '도루', '사구', '타석'];
+    // 타자 표 헤더 순서 — 선수 | 타수 | 안타 | 홈런 | 타점 | 득점 | 볼넷 | 삼진 | 도루 | 사구 | 타석 | 시즌타율
+    const order = ['선수', '타수', '안타', '홈런', '타점', '득점', '볼넷', '삼진', '도루', '사구', '타석', '시즌타율'];
     const at = order.map((label) => html.indexOf(`>${label}</th>`));
     expect(at.every((i) => i >= 0)).toBe(true);
     expect([...at].sort((a, b) => a - b)).toEqual(at);
@@ -471,6 +473,161 @@ describe('④ 박스스코어 시트 내용', () => {
     expect(src).toContain('번 타순 교체 출전');
     expect(src).not.toContain('batt.sub > 0 ? <span');
     expect(src).toContain('w-[136px] min-w-[136px] max-w-[136px]');
+    // 시즌타율 열 — 새 요청 0(이미 로드된 batters 맵) · 시즌 기록 없으면 `—`
+    expect(src).toContain('>시즌타율</HeadCell>');
+    expect(src).toContain('data-testid="boxscore-season-avg"');
+    expect(src).toContain('buildSeasonAvgMap(batters, season, box.game.league)');
+    expect(src).not.toContain('loadBatterSeasons');
+    expect(src).not.toContain('batter_seasons.json');
+  });
+});
+
+describe('④-b 2026-12-31 — 스코어보드 3열 대칭 · 이닝표 슬림화 · 타자 표 「시즌타율」 열', () => {
+  // ProfileView batters 와 같은 grouped 형태(player_id → seasons: year · league · ab · h)로 2026 시즌 기록을 묶는다
+  const season2026 = JSON.parse(read('public/data/web/seasons/2026.json')) as { b: any[] };
+  const groupedBatters = (() => {
+    const byId = new Map<string, { id: string; seasons: { year: string; league: string; ab: number; h: number }[] }>();
+    for (const r of season2026.b) {
+      if (!byId.has(r.player_id)) byId.set(r.player_id, { id: r.player_id, seasons: [] });
+      byId.get(r.player_id)!.seasons.push({ year: String(r.season), league: r.league_name, ab: r.ab, h: r.h });
+    }
+    return [...byId.values()];
+  })();
+  const avg2026North = buildSeasonAvgMap(groupedBatters, '2026', '북원리그');
+  const cellTexts = (rowHtml: string) => [...rowHtml.matchAll(/<td[^>]*>([^<]*)<\/td>/g)].map((m) => m[1].trim());
+  const rowOf = (html: string, pid: string) =>
+    html.match(new RegExp(`<tr[^>]*data-testid="boxscore-bat-row"[^>]*data-pid="${pid}"[\\s\\S]*?</tr>`))?.[0] || '';
+
+  it('formatSeasonAvg — `.531` · `1.000` · `.000` · 없음 `—`', () => {
+    expect(formatSeasonAvg(0.531)).toBe('.531');
+    expect(formatSeasonAvg(1)).toBe('1.000');
+    expect(formatSeasonAvg(0)).toBe('.000');
+    expect(formatSeasonAvg(14 / 23)).toBe('.609');
+    expect(formatSeasonAvg(null)).toBe('—');
+    expect(formatSeasonAvg(undefined)).toBe('—');
+    expect(formatSeasonAvg(Number.NaN)).toBe('—');
+  });
+
+  it('buildSeasonAvgMap — 경기 연도·리그만 · 다른 리그(영서) 안 섞음 · 타수 0 제외', () => {
+    const players = [
+      {
+        id: 'A',
+        seasons: [
+          { year: '2026', league: '영서리그', ab: 9, h: 3 },
+          { year: '2026', league: '북원리그', ab: 23, h: 14 },
+          { year: '2025', league: '북원리그', ab: 10, h: 5 }
+        ]
+      },
+      { id: 'B', seasons: [{ year: '2026', league: '북원리그', ab: 0, h: 0 }] },
+      { id: 'C', seasons: [{ year: '2026', league: '북원리그', ab: 3, h: 0 }] }
+    ];
+    const map = buildSeasonAvgMap(players, '2026', '북원리그');
+    expect(formatSeasonAvg(map.get('A'))).toBe('.609');
+    expect(map.has('B')).toBe(false);
+    expect(formatSeasonAvg(map.get('C'))).toBe('.000');
+    expect(map.has('D')).toBe(false);
+  });
+
+  it('2026.07.26 GF로얄스 7 : 13 WOLVES — 타자 표 맨 끝 시즌타율 · 원영식 .609 · 합계 행 `—`', () => {
+    const box = getGameBoxscore(decoded, 1712419)!;
+    const html = renderToStaticMarkup(
+      <BoxscoreContent box={box} seasonAvg={avg2026North} highlightPlayerId={WON_ID} onOpenPlayer={() => undefined} />
+    );
+    // 헤더: 시즌타율은 타석 바로 뒤(마지막)
+    expect(html.lastIndexOf('>시즌타율</th>')).toBeGreaterThan(html.indexOf('>타석</th>'));
+    // 기본 선택은 홈(WOLVES — 원영식) 타자 표 — 숫자 11칸, 마지막이 시즌타율
+    const row = rowOf(html, WON_ID);
+    expect(row).toContain('data-testid="boxscore-season-avg"');
+    const nums = cellTexts(row);
+    expect(nums).toHaveLength(11);
+    expect(nums[10]).toBe('.609');
+    // 강조 행의 시즌타율 셀도 불투명 bg-row-hi
+    expect(row.match(/<td[^>]*data-testid="boxscore-season-avg"[^>]*>/)?.[0] || '').toContain('bg-row-hi');
+    // 팀 동료 전원 — 2026 북원리그 h/ab 와 일치
+    for (const l of box.homeBat) {
+      const expected = formatSeasonAvg(avg2026North.get(l.pid));
+      expect(cellTexts(rowOf(html, l.pid))[10]).toBe(expected);
+    }
+    // 합계 행 시즌타율 셀은 `—`
+    const total = html.match(/<tr[^>]*data-testid="boxscore-bat-total"[\s\S]*?<\/tr>/)?.[0] || '';
+    expect(total).toContain('data-testid="boxscore-season-avg"');
+    expect(cellTexts(total).slice(-1)[0]).toBe('—');
+  });
+
+  it('시즌 기록이 없거나 타수 0 이면 `—` — seasonAvg 미전달 표에서도 `—`', () => {
+    // 1702755 한 팬서스 @ 명성S — 이상우는 2026 북원리그 타수 0
+    const zeroBox = getGameBoxscore(decoded, 1702755)!;
+    const zeroMan = zeroBox.awayBat.find((l) => l.name === '이상우')!;
+    const htmlZero = renderToStaticMarkup(
+      <BoxscoreContent box={zeroBox} seasonAvg={avg2026North} highlightPlayerId={zeroMan.pid} onOpenPlayer={() => undefined} />
+    );
+    const zeroRow = rowOf(htmlZero, zeroMan.pid);
+    expect(cellTexts(zeroRow)[10]).toBe('—');
+    expect(zeroRow.match(/<td[^>]*data-testid="boxscore-season-avg"[^>]*>/)?.[0] || '').toContain('data-missing="1"');
+    // 맵 없이 렌더(기존 호출부 서버 테스트)해도 시즌타율은 `—` · 테이블은 그대로
+    const htmlNoMap = renderToStaticMarkup(
+      <BoxscoreContent box={zeroBox} highlightPlayerId={zeroMan.pid} onOpenPlayer={() => undefined} />
+    );
+    expect(cellTexts(rowOf(htmlNoMap, zeroMan.pid))[10]).toBe('—');
+    expect(htmlNoMap).toContain('>시즌타율</th>');
+  });
+
+  it('2026 전체 241경기 — 타자 행 시즌타율 = 해당 연도·리그 h/ab (다른 리그 값 섞임 0)', () => {
+    let checked = 0;
+    let missing = 0;
+    for (const g of decoded.games) {
+      const box = getGameBoxscore(decoded, g.gameId);
+      if (!box) continue;
+      const map = buildSeasonAvgMap(groupedBatters, '2026', g.league);
+      const first = box.homeBat.find((l) => l.pid)?.pid;
+      if (!first) continue;
+      const html = renderToStaticMarkup(
+        <BoxscoreContent box={box} seasonAvg={map} highlightPlayerId={first} onOpenPlayer={() => undefined} />
+      );
+      for (const l of box.homeBat) {
+        const expected = formatSeasonAvg(map.get(l.pid));
+        const got = cellTexts(rowOf(html, l.pid))[10];
+        expect(got).toBe(expected);
+        checked += 1;
+        if (expected === '—') missing += 1;
+      }
+    }
+    expect(checked).toBeGreaterThan(2000);
+    expect(missing).toBeLessThan(checked);
+  }, 30000);
+
+  it('스코어보드 — 3열 대칭(팀 | 7 : 13 | 팀) · 이긴 팀 점수만 골드 · 이닝표는 「원정/홈」 배지로 슬림화', () => {
+    const box = getGameBoxscore(decoded, 1712419)!;
+    const html = renderToStaticMarkup(<BoxscoreContent box={box} onOpenPlayer={() => undefined} />);
+    const board = html.slice(html.indexOf('data-testid="boxscore-scoreboard"'), html.indexOf('<table'));
+    expect(board).toContain('grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)]');
+    // 상단 스코어보드는 3루(원정) · 1루(홈) 배지 그대로 · 팀명 중앙 정렬
+    expect(board).toContain('3루(원정)');
+    expect(board).toContain('1루(홈)');
+    expect(board).toContain('items-center text-center');
+    expect(board).toContain('truncate');
+    // 가운데 스코어 블록: 7 : 13 · 이긴 팀(홈 13)만 골드 · 패한 팀(원정 7)은 밝은 회색
+    expect(board).toContain('data-testid="boxscore-score"');
+    const awayTag = board.match(/<span[^>]*data-testid="boxscore-score-away"[^>]*>/)?.[0] || '';
+    const homeTag = board.match(/<span[^>]*data-testid="boxscore-score-home"[^>]*>/)?.[0] || '';
+    expect(awayTag).toContain('text-3xl');
+    expect(homeTag).toContain('text-gold-soft');
+    expect(awayTag).not.toContain('text-gold-soft');
+    expect(board).toContain('text-xl text-ink-3');
+
+    // 이닝표 — 배지는 「원정」/「홈」 · 셀 슬림(min-w 22px · px-1) · R H E 유지
+    const linescore = html.match(/<table[^>]*data-testid="boxscore-linescore"[\s\S]*?<\/table>/)?.[0] || '';
+    expect(linescore).toContain('>원정</span>');
+    expect(linescore).toContain('>홈</span>');
+    // 배지 글자는 「원정/홈」만 — 3루(원정)·1루(홈) 은 title 툴팁에만 남긴다
+    expect(linescore).not.toContain('3루(원정)</span>');
+    expect(linescore).not.toContain('1루(홈)</span>');
+    expect(linescore).toContain('min-w-[22px] px-1');
+    expect(linescore).toContain('sticky-col-edge');
+    expect(linescore).toContain('bg-card');
+    for (const label of ['R', 'H', 'E']) expect(linescore).toContain(`>${label}</th>`);
+    expect(linescore).toContain('>7<');
+    expect(linescore).toContain('>13<');
   });
 });
 
@@ -493,6 +650,10 @@ describe('⑤ lazy 분리 — 프로필 첫 진입 청크에 게임로그·박�
     expect(recordsTab).toContain('<PlayerGameLogCard');
     expect(recordsTab).toContain('isGameLogSeason(season)');
     expect(recordsTab).toContain('<Suspense fallback={<BoxscoreSheetFallback />}>');
+    // 시즌타율 원천은 ProfileView 가 이미 들고 있는 batters — 추가 로더·요청 없음
+    expect(profileView).toContain('batters={batters}');
+    expect(recordsTab).toContain('batters={batters}');
+    expect(recordsTab).not.toContain('batter_seasons.json');
   });
 
   it('데이터 로더 — 기록 탭이 열릴 때만 games/boxscores_{연도}.json 1회 (memo 캐시)', () => {

@@ -492,3 +492,47 @@ export function isSmallSamplePitcher(line: PitcherLine): boolean {
 
 /** 게임로그에서 박스스코어 시트로 넘기는 최소 식별자. */
 export type GameLogSelection = { season: string; gameId: number; playerId?: string; role?: 'b' | 'p' };
+
+// ============================================================================
+// 박스스코어 타자 표 「시즌타율」 열 (2026-12-31)
+//   · 새 네트워크 요청 0 — ProfileView 가 이미 들고 있는 grouped 선수 목록(batters)에서
+//     경기 연도·리그의 정규리그 기록(ab·h)만 골라 player_id → h/ab 맵을 만든다.
+//   · 같은 해 다른 리그(북원/영서) 기록과 섞지 않는다 — 그 경기가 열린 리그만.
+// ============================================================================
+
+/** 시즌 타율 표기 — `.531` · `1.000` · `.000` (선행 0 생략). 값이 없으면 `—`. */
+export function formatSeasonAvg(avg: number | null | undefined): string {
+  if (avg == null || !Number.isFinite(avg)) return '—';
+  const fixed = avg.toFixed(3);
+  return fixed.startsWith('0.') ? fixed.slice(1) : fixed;
+}
+
+/** 시즌 타율 원천 — grouped 선수(ProfileView batters)의 최소 형태. */
+export type SeasonAvgPlayer = {
+  id?: string;
+  seasons?: ReadonlyArray<{ year?: string | number; league?: string; ab?: number; h?: number }>;
+};
+
+/** 경기 연도·리그의 정규리그 타율 맵(player_id → h/ab). 타수 0 · 기록 없음은 맵에 넣지 않는다(표시 `—`). */
+export function buildSeasonAvgMap(
+  players: ReadonlyArray<SeasonAvgPlayer> | null | undefined,
+  season: string | number,
+  league?: string | null
+): Map<string, number> {
+  const year = String(season);
+  const out = new Map<string, number>();
+  for (const player of players || []) {
+    const id = player?.id ? String(player.id) : '';
+    if (!id) continue;
+    for (const s of player.seasons || []) {
+      if (String(s.year) !== year) continue;
+      if (league && s.league !== league) continue;
+      const ab = Number(s.ab) || 0;
+      const h = Number(s.h) || 0;
+      if (ab <= 0) continue;
+      out.set(id, h / ab);
+      break;
+    }
+  }
+  return out;
+}

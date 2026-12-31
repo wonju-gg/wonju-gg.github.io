@@ -3,7 +3,9 @@ import { createPortal } from 'react-dom';
 import { CornerDownRight, X } from 'lucide-react';
 import { loadGameBoxscoresSeason } from '../../dataClient';
 import {
+  buildSeasonAvgMap,
   decodeGameBoxscores,
+  formatSeasonAvg,
   fullDateText,
   getGameBoxscore,
   inningColumns,
@@ -17,7 +19,8 @@ import {
   type GameBoxscore,
   type GameBoxscoresFile,
   type GameSide,
-  type PitcherLine
+  type PitcherLine,
+  type SeasonAvgPlayer
 } from '../../gameLog';
 import { useDialogA11y } from '../Shared';
 import { openFeedbackModal } from '../FeedbackFab';
@@ -37,6 +40,8 @@ export type GameBoxscoreSheetProps = {
   gameId: number;
   /** 게임로그에서 눌러 들어온 선수 — 해당 행 강조 + 기본 팀/종류 선택 */
   highlightPlayerId?: string;
+  /** 이미 로드된 시즌 기록(ProfileView batters) — 타자 표 「시즌타율」 열용 · 추가 요청 0 */
+  batters?: SeasonAvgPlayer[];
   onClose: () => void;
   onOpenPlayer: (playerId: string) => void;
 };
@@ -141,6 +146,24 @@ function NumCell({
     <td
       className={`h-12 px-2 py-2.5 text-center align-middle font-mono text-xs font-semibold tabular-nums whitespace-nowrap text-slate-100 ${NUM_COL} ${
         total ? 'border-t-2 border-gold/40 bg-card-2' : `border-b border-line/50 ${highlight ? 'bg-row-hi' : 'bg-card'}`
+      }`}
+    >
+      {value}
+    </td>
+  );
+}
+
+// 타자 표 맨 끝 「시즌타율」 — 시즌 기록이 없거나 타수 0이면 `—` · 강조 행은 불투명 bg-row-hi 유지
+function SeasonAvgCell({ value, highlight = false, total = false }: { value: string; highlight?: boolean; total?: boolean }) {
+  const missing = value === '—';
+  return (
+    <td
+      data-testid="boxscore-season-avg"
+      data-missing={missing ? '1' : undefined}
+      className={`h-12 px-2 py-2.5 text-center align-middle font-mono text-xs font-semibold tabular-nums whitespace-nowrap ${NUM_COL} ${
+        total
+          ? 'border-t-2 border-gold/40 bg-card-2 text-ink-3'
+          : `border-b border-line/50 ${highlight ? 'bg-row-hi' : 'bg-card'} ${missing ? 'text-ink-3' : highlight ? 'text-gold-soft' : 'text-slate-100'}`
       }`}
     >
       {value}
@@ -268,11 +291,14 @@ function PlayerCell({
 function BattingTable({
   lines,
   teamName,
+  seasonAvg,
   highlightPlayerId,
   onOpenPlayer
 }: {
   lines: BatterLine[];
   teamName: string;
+  /** player_id → 해당 연도·리그 정규리그 타율 (없으면 `—`) */
+  seasonAvg?: Map<string, number> | null;
   highlightPlayerId?: string;
   onOpenPlayer: (id: string) => void;
 }) {
@@ -284,7 +310,7 @@ function BattingTable({
         className="w-full min-w-max border-separate border-spacing-0 text-xs tabular-nums"
       >
         <caption className="sr-only">
-          {teamName} 타자 박스스코어 — 타수 안타 홈런 타점 득점 볼넷 삼진 도루 사구 타석
+          {teamName} 타자 박스스코어 — 타수 안타 홈런 타점 득점 볼넷 삼진 도루 사구 타석 시즌타율
         </caption>
         <thead>
           <tr>
@@ -299,12 +325,13 @@ function BattingTable({
             <HeadCell>도루</HeadCell>
             <HeadCell>사구</HeadCell>
             <HeadCell>타석</HeadCell>
+            <HeadCell>시즌타율</HeadCell>
           </tr>
         </thead>
         <tbody>
           {lines.length === 0 ? (
             <tr>
-              <td colSpan={11} className="px-3 py-4 text-center text-xs text-ink-2">
+              <td colSpan={12} className="px-3 py-4 text-center text-xs text-ink-2">
                 타자 기록이 없어요.
               </td>
             </tr>
@@ -312,6 +339,7 @@ function BattingTable({
             lines.map((l, idx) => {
               const small = isSmallSampleBatter(l);
               const highlight = Boolean(highlightPlayerId && l.pid === highlightPlayerId);
+              const avg = seasonAvg && l.pid ? seasonAvg.get(l.pid) : undefined;
               return (
                 <tr
                   key={`${l.pid}-${l.slot}-${l.sub}-${idx}`}
@@ -332,6 +360,7 @@ function BattingTable({
                   <NumCell value={l.sb} highlight={highlight} />
                   <NumCell value={l.hbp} highlight={highlight} />
                   <NumCell value={l.pa} highlight={highlight} />
+                  <SeasonAvgCell value={formatSeasonAvg(avg)} highlight={highlight} />
                 </tr>
               );
             })
@@ -356,6 +385,7 @@ function BattingTable({
               <NumCell value={totals.sb} total />
               <NumCell value={totals.hbp} total />
               <NumCell value={totals.pa} total />
+              <SeasonAvgCell value="—" total />
             </tr>
           </tfoot>
         )}
@@ -466,6 +496,12 @@ function PitchingTable({
   );
 }
 
+// 이닝 점수표 — 360px 에서도 5~7이닝 + R H E 가 한 화면에 들어오도록 셀을 조립한다(2026-12-31).
+//   · 이닝표 안의 배지는 「원정」/「홈」으로 줄이고(상단 스코어보드는 3루(원정) · 1루(홈) 그대로),
+//     숫자 셀은 min-w 22px · px-1 — 이닝 숫자 뒤 E 가 빡빡하거나 불필요한 가로 스크롤이 생기지 않게.
+const LS_NUM_TH = 'sticky top-0 z-20 h-9 min-w-[22px] bg-card-2 px-1 py-1.5 text-center align-middle text-[12px] font-bold text-ink-3 whitespace-nowrap';
+const LS_NUM_TD = 'h-11 min-w-[22px] px-1 text-center font-mono text-xs tabular-nums';
+
 function LinescoreTable({ box }: { box: GameBoxscore }) {
   const { game } = box;
   const hasInnings = game.awayInnings.length > 0 || game.homeInnings.length > 0;
@@ -486,13 +522,26 @@ function LinescoreTable({ box }: { box: GameBoxscore }) {
         </caption>
         <thead>
           <tr>
-            <HeadCell sticky>팀</HeadCell>
+            <th
+              scope="col"
+              className="sticky top-0 left-0 z-30 h-9 bg-card-2 px-1.5 py-1.5 text-left align-middle text-[12px] font-bold text-ink-3 whitespace-nowrap sticky-col-edge"
+            >
+              팀
+            </th>
             {Array.from({ length: cols }, (_, i) => (
-              <HeadCell key={i}>{i + 1}</HeadCell>
+              <th key={i} scope="col" className={LS_NUM_TH}>
+                {i + 1}
+              </th>
             ))}
-            <HeadCell>R</HeadCell>
-            <HeadCell>H</HeadCell>
-            <HeadCell>E</HeadCell>
+            <th scope="col" className={LS_NUM_TH}>
+              R
+            </th>
+            <th scope="col" className={LS_NUM_TH}>
+              H
+            </th>
+            <th scope="col" className={LS_NUM_TH}>
+              E
+            </th>
           </tr>
         </thead>
         <tbody>
@@ -502,15 +551,16 @@ function LinescoreTable({ box }: { box: GameBoxscore }) {
               <tr key={row.side} data-testid={`boxscore-linescore-${row.side}`} className="border-t border-line/50">
                 <th
                   scope="row"
-                  className={`sticky left-0 z-10 h-12 bg-card px-2 text-left whitespace-nowrap sticky-col-edge ${
+                  title={`${DUGOUT[row.side]} ${row.name}`}
+                  className={`sticky left-0 z-10 h-11 bg-card px-1.5 py-1 text-left align-middle whitespace-nowrap sticky-col-edge ${
                     isWinner ? 'text-gold-soft' : 'text-slate-100'
                   }`}
                 >
-                  <span className="inline-flex items-center gap-1.5">
-                    <span className="rounded border border-line/70 px-1 text-[12px] font-bold text-ink-2">
-                      {DUGOUT[row.side]}
+                  <span className="inline-flex items-center gap-1">
+                    <span className="shrink-0 rounded border border-line/70 px-1 text-[12px] font-bold leading-snug text-ink-2">
+                      {row.side === 'away' ? '원정' : '홈'}
                     </span>
-                    <span className="max-w-[128px] truncate text-xs font-bold sm:max-w-[220px]">{row.name}</span>
+                    <span className="max-w-[56px] truncate text-[12px] font-bold sm:max-w-[220px]">{row.name}</span>
                   </span>
                 </th>
                 {Array.from({ length: cols }, (_, i) => {
@@ -518,27 +568,21 @@ function LinescoreTable({ box }: { box: GameBoxscore }) {
                   return (
                     <td
                       key={i}
-                      className={`h-11 px-2 text-center font-mono text-xs tabular-nums ${
-                        v == null ? 'text-ink-3' : 'text-slate-100'
-                      }`}
+                      className={`${LS_NUM_TD} ${v == null ? 'text-ink-3' : 'text-slate-100'}`}
                     >
                       {v == null ? '–' : v}
                     </td>
                   );
                 })}
                 <td
-                  className={`h-11 px-2 text-center font-mono text-sm font-black tabular-nums ${
+                  className={`${LS_NUM_TD} text-sm font-black ${
                     isWinner ? 'text-gold-soft' : 'text-slate-100'
                   }`}
                 >
                   {row.r == null ? '—' : row.r}
                 </td>
-                <td className="h-11 px-2 text-center font-mono text-xs font-semibold tabular-nums text-slate-100">
-                  {row.h}
-                </td>
-                <td className="h-11 px-2 text-center font-mono text-xs font-semibold tabular-nums text-slate-100">
-                  {row.e == null ? '—' : row.e}
-                </td>
+                <td className={`${LS_NUM_TD} font-semibold text-slate-100`}>{row.h}</td>
+                <td className={`${LS_NUM_TD} font-semibold text-slate-100`}>{row.e == null ? '—' : row.e}</td>
               </tr>
             );
           })}
@@ -551,10 +595,13 @@ function LinescoreTable({ box }: { box: GameBoxscore }) {
 /** 시트 내부 — 상태별 표시는 부모가 결정한다. SSR 테스트용으로도 export. */
 export function BoxscoreContent({
   box,
+  seasonAvg,
   highlightPlayerId,
   onOpenPlayer
 }: {
   box: GameBoxscore;
+  /** player_id → 경기 연도·리그 정규리그 타율 (이미 로드된 시즌 기록으로 계산 · 없으면 `—`) */
+  seasonAvg?: Map<string, number> | null;
   highlightPlayerId?: string;
   onOpenPlayer: (id: string) => void;
 }) {
@@ -585,56 +632,55 @@ export function BoxscoreContent({
 
   return (
     <div className="space-y-3.5">
-      {/* 최종 스코어 — 원정(초공)=3루 · 홈(말공)=1루 */}
+      {/* 최종 스코어 — 3열 대칭(팀 | 점수 | 팀) · 위=팀명(중앙 정렬) · 가운데 `7 : 13` 크게 */}
       <div
         data-testid="boxscore-scoreboard"
-        className="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-2 rounded-2xl border border-line/70 bg-card-2/60 px-3 py-3"
+        className="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-x-2 rounded-2xl border border-line/70 bg-card-2/60 px-3 py-3"
       >
-        <div className="min-w-0 text-left">
-          <div className="flex justify-start">
-            <span className="inline-flex items-center rounded-md border border-sky-400/35 bg-sky-500/12 px-1.5 py-0.5 text-[12px] font-bold leading-none text-sky-200">
-              {DUGOUT.away}
-            </span>
-          </div>
+        <div className="flex min-w-0 flex-col items-center text-center">
+          <span className="inline-flex items-center rounded-md border border-sky-400/35 bg-sky-500/12 px-1.5 py-0.5 text-[12px] font-bold leading-none whitespace-nowrap text-sky-200">
+            {DUGOUT.away}
+          </span>
           <p
-            className={`mt-1.5 text-sm font-extrabold leading-snug break-words ${
+            title={game.away}
+            className={`mt-1.5 w-full truncate text-[13px] font-extrabold leading-snug sm:text-sm ${
               winner === 'away' ? 'text-gold-soft' : 'text-white'
             }`}
           >
             {game.away}
           </p>
-          <p
+        </div>
+        <div
+          data-testid="boxscore-score"
+          className="flex items-center justify-center gap-1 font-mono font-black leading-none tabular-nums"
+        >
+          <span
             data-testid="boxscore-score-away"
-            className={`mt-0.5 font-mono text-3xl font-black tabular-nums leading-none ${
-              winner === 'away' ? 'text-gold-soft' : 'text-slate-100'
-            }`}
+            className={`text-3xl sm:text-4xl ${winner === 'away' ? 'text-gold-soft' : 'text-slate-100'}`}
           >
             {game.awayScore == null ? '—' : game.awayScore}
-          </p>
+          </span>
+          <span aria-hidden="true" className="text-xl text-ink-3 sm:text-2xl">
+            :
+          </span>
+          <span
+            data-testid="boxscore-score-home"
+            className={`text-3xl sm:text-4xl ${winner === 'home' ? 'text-gold-soft' : 'text-slate-100'}`}
+          >
+            {game.homeScore == null ? '—' : game.homeScore}
+          </span>
         </div>
-        <span aria-hidden="true" className="text-lg font-black text-ink-3">
-          :
-        </span>
-        <div className="min-w-0 text-right">
-          <div className="flex justify-end">
-            <span className="inline-flex items-center rounded-md border border-gold/35 bg-gold/12 px-1.5 py-0.5 text-[12px] font-bold leading-none text-gold-soft">
-              {DUGOUT.home}
-            </span>
-          </div>
+        <div className="flex min-w-0 flex-col items-center text-center">
+          <span className="inline-flex items-center rounded-md border border-gold/35 bg-gold/12 px-1.5 py-0.5 text-[12px] font-bold leading-none whitespace-nowrap text-gold-soft">
+            {DUGOUT.home}
+          </span>
           <p
-            className={`mt-1.5 text-sm font-extrabold leading-snug break-words ${
+            title={game.home}
+            className={`mt-1.5 w-full truncate text-[13px] font-extrabold leading-snug sm:text-sm ${
               winner === 'home' ? 'text-gold-soft' : 'text-white'
             }`}
           >
             {game.home}
-          </p>
-          <p
-            data-testid="boxscore-score-home"
-            className={`mt-0.5 font-mono text-3xl font-black tabular-nums leading-none ${
-              winner === 'home' ? 'text-gold-soft' : 'text-slate-100'
-            }`}
-          >
-            {game.homeScore == null ? '—' : game.homeScore}
           </p>
         </div>
       </div>
@@ -724,6 +770,7 @@ export function BoxscoreContent({
                 key={`bat-${team}`}
                 lines={batLines}
                 teamName={teamName}
+                seasonAvg={seasonAvg}
                 highlightPlayerId={highlightPlayerId}
                 onOpenPlayer={onOpenPlayer}
               />
@@ -746,6 +793,7 @@ export function BoxscoreContent({
 export default function GameBoxscoreSheet({
   season,
   gameId,
+  batters,
   highlightPlayerId,
   onClose,
   onOpenPlayer
@@ -783,6 +831,12 @@ export default function GameBoxscoreSheet({
     if (!file) return null;
     return getGameBoxscore(decodeGameBoxscores(file), gameId);
   }, [file, gameId]);
+
+  // 타자 표 「시즌타율」 — 이미 로드된 시즌 기록(ProfileView batters)에서 경기 연도·리그만 추린다(추가 요청 0).
+  const seasonAvg = useMemo(() => {
+    if (!box || !batters || batters.length === 0) return null;
+    return buildSeasonAvgMap(batters, season, box.game.league);
+  }, [box, batters, season]);
 
   const gameForHeader = box?.game || null;
   const titleMeta = gameForHeader
@@ -908,7 +962,12 @@ export default function GameBoxscoreSheet({
           )}
 
           {status === 'ready' && box && (
-            <BoxscoreContent box={box} highlightPlayerId={highlightPlayerId} onOpenPlayer={onOpenPlayer} />
+            <BoxscoreContent
+              box={box}
+              seasonAvg={seasonAvg}
+              highlightPlayerId={highlightPlayerId}
+              onOpenPlayer={onOpenPlayer}
+            />
           )}
         </div>
 

@@ -31,6 +31,8 @@ import { CustomSelectSheet } from './CustomSelectSheet';
 import { getGoldGlove } from '../dataClient';
 import { FALLBACK_LATEST_SEASON, getLatestSeason } from '../season';
 import { HelpTip, MethodologyDetails, TeamBadge } from './Shared';
+import SkyBackdrop from './SkyBackdrop';
+import { useSkyAtmosphere } from '../skyAtmosphere';
 
 import { GoldGloveSkeleton } from './Skeleton';
 type Props = {
@@ -154,6 +156,9 @@ export default function GoldGloveView({ onOpenPlayer }: Props) {
   const [showAllLeaders, setShowAllLeaders] = useState(false);
   const [reloadNonce, setReloadNonce] = useState(0);
   const showcaseRef = useRef<HTMLElement | null>(null);
+  // 2026-12-31: 프로필·기록실·1:1 비교와 같은 시간대별 태장3구장 하늘 배경 — 루트에 한 번만 깔아
+  //   리그·시즌·모드(시즌별·연도별)·보기 방식(그라운드·표)을 오가도 배경이 그대로 유지된다.
+  const sky = useSkyAtmosphere();
 
   useEffect(() => {
     let alive = true;
@@ -259,14 +264,40 @@ export default function GoldGloveView({ onOpenPlayer }: Props) {
   const selectedWinner = selectedPos && seasonData ? seasonData.pos[selectedPos]?.[0] || null : null;
 
   return (
-    <>
-      {/* ── 시상식 헤더 (나이트 스타디움 · 샴페인 골드) ─────────────────────── */}
-      <section className="relative overflow-hidden border-b border-amber-300/20">
-        <div className="absolute inset-0 bg-[radial-gradient(115%_95%_at_50%_-20%,rgba(251,191,36,0.22),rgba(6,12,16,0)_56%),linear-gradient(180deg,#0b1420_0%,#0a0f14_58%,#0a0f0d_100%)]" />
-        <div className="pointer-events-none absolute -top-24 left-1/2 -translate-x-1/2 w-[720px] max-w-[130%] h-64 rounded-full bg-amber-300/10 blur-3xl" />
-        <div className="pointer-events-none absolute -bottom-24 left-1/2 -translate-x-1/2 w-[520px] max-w-[120%] h-48 rounded-full bg-emerald-500/10 blur-3xl" />
+    <div
+      className="relative isolate"
+      data-testid="gg-sky-root"
+      data-sky-phase={sky?.phase ?? ''}
+    >
+      {/* ① 시간대별 태장3구장 하늘 배경 — 프로필·기록실과 같은 rounded-2xl 안쪽 클리핑 패널.
+            기존 시상식 정적 그라데이션 히어로를 대신해 이 하늘을 히어로 메인 배경으로 쓰고, 하단은
+            SkyBackdrop 자체 그라데이션으로 #0B1120 에 자연스럽게 녹아든다.
+            overflow-hidden 은 루트가 아니라 이 배경 패널에만 건다 — 연도 드롭다운·툴팁이 잘리지 않도록.
+            콘텐츠 폭(max-w 1500 · px-3/sm:px-4)에 맞춰 정렬. */}
+      {sky && (
+        <div
+          aria-hidden="true"
+          data-testid="gg-sky-backdrop"
+          className="pointer-events-none absolute inset-x-0 top-0 -z-10 mx-auto w-full max-w-[1500px] px-3 sm:px-4"
+        >
+          <div className="relative h-[400px] sm:h-[520px] overflow-hidden rounded-2xl">
+            <SkyBackdrop phase={sky.phase} raining={sky.raining} variant="banner" />
+            {/* 히어로 상단 글자 대비를 위한 얇은 스크림 (하늘 감성은 유지) — 프로필·기록실과 동일 값 */}
+            <div
+              data-testid="gg-sky-scrim"
+              className="absolute inset-0"
+              style={{
+                background:
+                  'linear-gradient(180deg, rgba(11,17,32,0.34) 0%, rgba(11,17,32,0.2) 42%, rgba(11,17,32,0) 72%)'
+              }}
+            />
+          </div>
+        </div>
+      )}
 
-        <div className="relative max-w-[1500px] mx-auto px-4 pt-3 pb-3 sm:pt-4 sm:pb-5">
+      {/* 시상식 히어로 — 하늘 배경 위에 제목·자체 산정 배지·리그 배지 (정적 일러스트 없음) */}
+      <section className="relative sky-header-text-shadow">
+        <div className="relative max-w-[1500px] mx-auto px-3 sm:px-4 pt-3 pb-3 sm:pt-4 sm:pb-5">
           <p className="text-[10px] sm:text-[11px] font-black tracking-[0.26em] text-amber-300/90">
             WONJU.GG · GOLDEN GLOVE AWARDS
           </p>
@@ -1227,6 +1258,6 @@ export default function GoldGloveView({ onOpenPlayer }: Props) {
           </>
         )}
       </main>
-    </>
+    </div>
   );
 }

@@ -9,6 +9,8 @@ export type ProfileTabBarProps = {
   selectedPlayer: { type: string };
   eraBasis: number;
   setEraBasis: (b: number) => void;
+  /** 탭 버튼에 손을 대는 순간(onPointerDown·onMouseEnter·onTouchStart) 그 탭의 lazy 청크를 미리 받는다 */
+  onPrefetchTab?: (tab: 'summary' | 'scout' | 'records') => void;
 };
 
 /**
@@ -24,7 +26,8 @@ export function ProfileTabBar({
   profileData,
   selectedPlayer,
   eraBasis,
-  setEraBasis
+  setEraBasis,
+  onPrefetchTab
 }: ProfileTabBarProps) {
   return (
     <div
@@ -47,6 +50,9 @@ export function ProfileTabBar({
             role="tab"
             aria-selected={profileTab === id}
             onClick={() => setProfileTab(id)}
+            onPointerDown={() => onPrefetchTab?.(id)}
+            onMouseEnter={() => onPrefetchTab?.(id)}
+            onTouchStart={() => onPrefetchTab?.(id)}
             className={`h-8 sm:h-10 px-1.5 sm:px-4 rounded-lg text-[13px] sm:text-sm font-semibold whitespace-nowrap transition-colors ${
               profileTab === id
                 ? 'bg-slate-100 text-slate-900 shadow-sm'

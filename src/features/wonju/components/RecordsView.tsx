@@ -20,6 +20,7 @@ import {
 } from '../records';
 import { Pill } from './Chrome';
 import SkyBackdrop from './SkyBackdrop';
+import { skyScrimTone } from '../skyAtmosphere';
 import { useSkyAtmosphere } from '../skyAtmosphere';
 import { FAMILY_META, type Mode } from './records/recordsMeta';
 import { buildEnvTimeline } from './records/envTimeline';
@@ -302,14 +303,11 @@ export default function RecordsView({
         >
           <div className="relative h-[400px] sm:h-[520px] overflow-hidden rounded-2xl">
             <SkyBackdrop phase={sky.phase} raining={sky.raining} variant="banner" />
-            {/* 히어로 상단 글자 대비를 위한 얇은 스크림 (하늘 감성은 유지) — 프로필과 동일 값 */}
+            {/* 히어로 상단 글자 대비를 위한 스크림 (하늘 감성은 유지) — day·dawn 강 / sunset 중 / night 기존값 · style.css 토큰 */}
             <div
               data-testid="records-sky-scrim"
-              className="absolute inset-0"
-              style={{
-                background:
-                  'linear-gradient(180deg, rgba(11,17,32,0.34) 0%, rgba(11,17,32,0.2) 42%, rgba(11,17,32,0) 72%)'
-              }}
+              data-sky-scrim={skyScrimTone(sky.phase)}
+              className="sky-hero-text-scrim"
             />
           </div>
         </div>

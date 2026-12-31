@@ -109,6 +109,14 @@ export function getSkyPhase(nowMs: number, sunriseMs: number, sunsetMs: number):
   return 'night';
 }
 
+/** 하늘 위 텍스트 보호 스크림 톤(2026-12-31 UI 감사 1차) — day·dawn=강(bright) · sunset=중(sunset) · night=없음(night) */
+export type SkyScrimTone = 'bright' | 'sunset' | 'night';
+export function skyScrimTone(phase: SkyPhase): SkyScrimTone {
+  if (phase === 'day' || phase === 'dawn') return 'bright';
+  if (phase === 'sunset') return 'sunset';
+  return 'night';
+}
+
 /** WMO weather_code → 비/소나기/천둥번개 여부 (51~67 · 80~82 · 95~99) */
 export function isRainingWeatherCode(code: number | null | undefined): boolean {
   if (typeof code !== 'number' || !Number.isFinite(code)) return false;

@@ -790,7 +790,7 @@ export function PageHero({
           : 'hero-banner border-b border-line/70'
       }
     >
-      {heroSky && <SkyBackdrop phase={heroSky.phase} raining={heroSky.raining} variant="banner" />}
+      {heroSky && <SkyBackdrop phase={heroSky.phase} raining={heroSky.raining} variant="banner" compact />}
       {/* 모바일 히어로 슬림화 (2026-12-24): 상하 여백·제목·부제를 컴팩트하게 줄여 첫 화면에 핵심 지표가 더 빨리 올라온다 */}
       <div
         className={`relative max-w-[1500px] mx-auto px-4 ${

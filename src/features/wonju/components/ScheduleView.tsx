@@ -158,7 +158,7 @@ export default function ScheduleView({ onOpenMyTeams }: { onOpenMyTeams?: () => 
         data-sky-rain={sky?.raining ? 'true' : 'false'}
         className="relative isolate overflow-hidden border-b border-line/70 min-h-[110px] sm:min-h-[140px] flex items-center bg-canvas"
       >
-        {sky && <SkyBackdrop phase={sky.phase} raining={sky.raining} variant="banner" />}
+        {sky && <SkyBackdrop phase={sky.phase} raining={sky.raining} variant="banner" compact />}
         <div className="relative w-full max-w-[1500px] mx-auto px-4 py-4 sm:py-5">
           <h1 className="text-[22px] sm:text-[30px] font-bold text-white tracking-tight leading-tight">
             {season} 시즌 경기일정

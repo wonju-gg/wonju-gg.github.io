@@ -70,13 +70,17 @@ export type SkyBackdropVariant = 'header' | 'banner';
 export default function SkyBackdrop({
   phase,
   raining,
-  variant = 'header'
+  variant = 'header',
+  compact = false
 }: {
   phase: SkyPhase;
   raining: boolean;
   variant?: SkyBackdropVariant;
+  /** 짧은 배너(PageHero·일정 82~232px)용 — 부제까지 AA 4.5:1 을 지키도록 스크림 하단 바닥값을 올린다 */
+  compact?: boolean;
 }) {
   const isHeader = variant === 'header';
+  const isBanner = variant === 'banner';
   const isNight = phase === 'night';
   // 2026-12-29: 낮·새벽 밝은 하늘에서는 상단 스트립 글자·아이콘이 밝은 하늘색에 파묻히므로
   // 헤더 상단에만 얇은 다크 스크림을 깐다(낮 하늘 감성은 그대로 · 노을은 더 옅게 · 밤은 스크림 없음).
@@ -113,6 +117,15 @@ export default function SkyBackdrop({
               : 'linear-gradient(180deg, rgba(11,17,32,0.14) 0%, rgba(11,17,32,0.28) 48%, rgba(11,17,32,0.74) 84%, #0B1120 100%)'
         }}
       />
+      {/* banner 텍스트 보호 스크림(2026-12-31 · UI 감사 1차) — 밝은 낮·새벽 하늘 위 흰 제목 실측 2.50~2.65:1 → AA 4.5:1 이상.
+          day·dawn = 강(bright) · sunset = 중(sunset) · night = 없음(밤 하늘은 그대로). 값은 style.css 토큰 1곳에서 관리. */}
+      {isBanner && !isNight && (
+        <div
+          data-testid="sky-banner-scrim"
+          data-sky-scrim={isBrightSky ? 'bright' : 'sunset'}
+          className={`sky-banner-text-scrim${compact ? ' sky-banner-text-scrim-compact' : ''}`}
+        />
+      )}
       {/* 상단 가독성 스크림(2026-12-29) — 헤더 스트립(일정 · 티어 기준 · 용어 · 💬 · ★ 내 팀)의 글자·아이콘 대비 보강 */}
       {isHeader && !isNight && (
         <div

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { lazy, startTransition, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowLeft, UserX } from 'lucide-react';
 import { type BatterBaselines, type PitcherBaselines } from '../domain';
 import { getPlayerTitleAwards } from '../records';
@@ -7,8 +7,6 @@ import { loadGameMlInsights, loadMathForecasts, loadPlayersMeta, type GameMlInsi
 import { decodeWrappedPlayer, shouldShowSavantCard } from '../wrapped2026';
 import { TopListCard } from './Chrome';
 import { PlayerSearchSelect } from './Shared';
-import { ProfileMathLabCard } from './ProfileMathLabCard';
-import { SprayChartCard } from './SprayChartCard';
 import { SavantPercentileCard } from './SavantPercentileCard';
 import { PlayerBadgesBar } from './PlayerBadgesBar';
 import { Wrapped2026Modal } from './Wrapped2026Modal';
@@ -23,19 +21,46 @@ import { ProfileHeroCard } from './profile/ProfileHeroCard';
 import { ProfileCareerSummary, ProfileCareerTrend } from './profile/ProfileCareerTrend';
 import { ProfileSplitsBlock } from './profile/ProfileSplitsBlock';
 import { ProfileStatBars } from './profile/ProfileStatBars';
-import { ProfileMlInsightsSection } from './profile/ProfileMlInsightsSection';
-import { ProfileEligibilityCard } from './profile/ProfileEligibilityCard';
-import { ProfileMilestonesCard } from './profile/ProfileMilestonesCard';
-import { ProfileSeasonTable } from './profile/ProfileSeasonTable';
 import { ProfileRecentFormCard } from './profile/ProfileRecentFormCard';
 import { useTierSnapshot } from './TierChangeBadge';
 import { computeTierChange } from '../tierSnapshot';
 import type { ProfileRivalInfo } from './profile/ProfileHeroCard';
 import { computeProfileRank } from '../profileRank';
 import SkyBackdrop from './SkyBackdrop';
-import { useSkyAtmosphere } from '../skyAtmosphere';
+import { skyScrimTone, useSkyAtmosphere } from '../skyAtmosphere';
 
-import { ProfileSkeleton } from './Skeleton';
+import { ProfileSkeleton, Skeleton } from './Skeleton';
+
+// ── 탭 lazy 분할 (2026-12-31 · UI 감사 1차) ─────────────────────────────
+// · 스카우팅 탭(SprayChartCard 1,001줄 + ProfileMathLabCard 1,087줄 + ML 인사이트)과
+//   시즌 기록 탭(ProfileSeasonTable 805줄 + 마일스톤 + 출전 자격)을 별도 청크로 분리.
+// · 프로필 첫 진입(요약 탭)은 ProfileView 청크만 받고, 다른 두 탭 청크는
+//   탭 버튼에 손을 대는 순간(intent) + 유휴 시간(requestIdleCallback)에 미리 받아
+//   탭을 눌렀을 때 네트워크 대기·깜짝빔 없이 즉시 전환된다. 실패는 조용히 삼킨다(다음에 재시도).
+const loadScoutTab = () => import('./profile/ProfileScoutTab');
+const loadRecordsTab = () => import('./profile/ProfileRecordsTab');
+const ProfileScoutTab = lazy(loadScoutTab);
+const ProfileRecordsTab = lazy(loadRecordsTab);
+const prefetchProfileTab = (tab: 'summary' | 'scout' | 'records') => {
+  if (tab === 'scout') void loadScoutTab().catch(() => undefined);
+  else if (tab === 'records') void loadRecordsTab().catch(() => undefined);
+};
+
+/** 탭 청크 로딩 중 스켈레톤 — 직전 탭 높이 유지(min-height) 위에 잠시 보이고 내용으로 바로 바뀐다 */
+function ProfileTabFallback() {
+  return (
+    <div data-testid="profile-tab-loading" aria-busy="true" className="space-y-4 sm:space-y-5">
+      <div className="bg-card border border-line/70 rounded-2xl p-4 sm:p-5 space-y-3">
+        <Skeleton className="h-4 w-28" />
+        <Skeleton className="h-9 w-full" />
+      </div>
+      <div className="bg-card border border-line/70 rounded-2xl p-4 sm:p-5 space-y-2.5">
+        <Skeleton className="h-4 w-36" />
+        <Skeleton className="h-20 w-full" />
+      </div>
+    </div>
+  );
+}
 const POS_LABEL_MAP: Record<string, string> = {
   투: '투수',
   포: '포수',
@@ -145,6 +170,25 @@ export default function ProfileView({
   useEffect(() => {
     setMoreOpen(false);
   }, [selectedPlayer?.id]);
+  // 탭 청크 조용한 예열 — 첫 렌더(요약 탭) 뒤 유휴 시간에 스카우팅·기록 탭 청크를 미리 받아 둔다.
+  // · 첫 진입 청크(ProfileView) 경량화는 그대로 · 탭 전환 시 네트워크 대기·깜짝빔 없음.
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const w = window as unknown as {
+      requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => number;
+      cancelIdleCallback?: (id: number) => void;
+    };
+    const warm = () => {
+      prefetchProfileTab('scout');
+      prefetchProfileTab('records');
+    };
+    if (typeof w.requestIdleCallback === 'function') {
+      const id = w.requestIdleCallback(warm, { timeout: 3000 });
+      return () => w.cancelIdleCallback?.(id);
+    }
+    const timer = window.setTimeout(warm, 1200);
+    return () => window.clearTimeout(timer);
+  }, []);
   // 스크롤 규칙 (2026-12-31 1차 재배치):
   // · 다른 선수 진입 · 타자/투수 전환 시에만 맨 위(top 0)로 리셋한다.
   // · 같은 선수·같은 타입에서 탭만 바뀌면 히어로로 튕기지 않는다.
@@ -225,7 +269,9 @@ export default function ProfileView({
     if (id === profileTab) return;
     const wrap = contentWrapRef.current;
     if (wrap) setHeldContentHeight(Math.round(wrap.getBoundingClientRect().height));
-    setProfileTab(id);
+    // 탭 청크(lazy)가 처음 쓰일 때 React.lazy 가 한 틱 suspend 한다 — startTransition 으로 감싸면
+    // 준비되는 동안 직전 탭 화면을 그대로 유지하고(스켈레톤 깜빡임 0) 준비된 순간 바꾼다.
+    startTransition(() => setProfileTab(id));
   };
   const [wrappedRaw, setWrappedRaw] = useState<Wrapped2026RawData | null>(null);
   const [wrappedOpen, setWrappedOpen] = useState(false);
@@ -627,14 +673,11 @@ export default function ProfileView({
           className="pointer-events-none absolute inset-x-0 top-0 -z-10 overflow-hidden rounded-2xl h-[520px] sm:h-[640px]"
         >
           <SkyBackdrop phase={sky.phase} raining={sky.raining} variant="banner" />
-          {/* 히어로 상단 글자 대비를 위한 얇은 스크림 (하늘 감성은 유지) */}
+          {/* 히어로 상단 글자 대비를 위한 스크림 (하늘 감성은 유지) — day·dawn 강 / sunset 중 / night 기존값 · style.css 토큰 */}
           <div
             data-testid="profile-sky-scrim"
-            className="absolute inset-0"
-            style={{
-              background:
-                'linear-gradient(180deg, rgba(11,17,32,0.34) 0%, rgba(11,17,32,0.2) 42%, rgba(11,17,32,0) 72%)'
-            }}
+            data-sky-scrim={skyScrimTone(sky.phase)}
+            className="sky-hero-text-scrim"
           />
         </div>
       )}
@@ -695,6 +738,7 @@ export default function ProfileView({
               selectedPlayer={selectedPlayer}
               eraBasis={eraBasis}
               setEraBasis={setEraBasis}
+              onPrefetchTab={prefetchProfileTab}
             />
 
             <div
@@ -702,6 +746,10 @@ export default function ProfileView({
               style={heldContentHeight ? { minHeight: `${heldContentHeight}px` } : undefined}
             >
               <div ref={contentInnerRef} className="space-y-4 sm:space-y-5 [&>*]:scroll-mt-[72px] sm:[&>*]:scroll-mt-[124px]">
+                {/* 탭 콘텐츠 Suspense 경계 1개(탭 분기 바깥) — 탭 전환은 startTransition 이라 새 탭 청크(lazy)가
+                    준비되는 동안 직전 탭 화면을 그대로 유지한다(스켈레톤 깜빡임 0).
+                    직접 URL 진입(tab=scout·records)은 이 경계의 ProfileTabFallback 스켈레톤을 잠깐 보여 준다. */}
+                <Suspense fallback={<ProfileTabFallback />}>
                 {profileTab === 'summary' && (
                   <>
                     {/* ① 백분위 — 5툴 백분위가 본문, 공식 지표 백분위·능력치 종합은 카드 안 펼침으로 흡수.
@@ -764,48 +812,32 @@ export default function ProfileView({
                 )}
 
                 {profileTab === 'scout' && (
-                  <>
-                {/* 박스스코어 타구 방향 스프레이 차트 & 수비 시프트 제안 */}
-                <SprayChartCard
-                  playerId={selectedPlayer.id}
-                  playerName={selectedPlayer.name}
-                  playerType={selectedPlayer.type}
-                  period={profilePeriod}
-                />
-
-                {/* Math Lab 고급 카드: 예상 성적 → 표본 보정 기대·닮은꼴(슬롯) → 추세·진단 → 신뢰도·방법론(접힘) */}
-                <ProfileMathLabCard
-                  playerId={selectedPlayer.id}
-                  playerType={selectedPlayer.type}
-                  batters={batters}
-                  pitchers={pitchers}
-                  onOpenPlayer={openPlayerProfile}
-                  isPlayerYearsComplete={isPlayerYearsComplete}
-                  playerDirectoryInfo={playerDirectoryInfo}
-                  afterExpected={
-                    <ProfileMlInsightsSection
-                      selectedPlayer={selectedPlayer}
-                      mlInsights={mlInsights}
-                      gameMlForPrediction={gameMlForPrediction}
-                      predictionSourceChecked={predictionSourceChecked}
-                      profileData={profileData}
-                      openPlayerProfile={openPlayerProfile}
-                    />
-                  }
-                />
-                  </>
+                  <ProfileScoutTab
+                    selectedPlayer={selectedPlayer}
+                    profileData={profileData}
+                    profilePeriod={profilePeriod}
+                    batters={batters}
+                    pitchers={pitchers}
+                    mlInsights={mlInsights}
+                    gameMlForPrediction={gameMlForPrediction}
+                    predictionSourceChecked={predictionSourceChecked}
+                    openPlayerProfile={openPlayerProfile}
+                    isPlayerYearsComplete={isPlayerYearsComplete}
+                    playerDirectoryInfo={playerDirectoryInfo}
+                  />
                 )}
 
                 {profileTab === 'records' && (
-                  <>
-                    {/* 3차 재배치: 연도별 표 → 마일스톤 → 출전 자격 */}
-                    <ProfileSeasonTable selectedPlayer={selectedPlayer} profileData={profileData} eraBasis={eraBasis} />
-
-                    <ProfileMilestonesCard milestones={milestones} mathForecasts={mathForecasts} selectedPlayer={selectedPlayer} />
-
-                    <ProfileEligibilityCard selectedPlayer={selectedPlayer} profileData={profileData} profilePeriod={profilePeriod} />
-                  </>
+                  <ProfileRecordsTab
+                    selectedPlayer={selectedPlayer}
+                    profileData={profileData}
+                    eraBasis={eraBasis}
+                    profilePeriod={profilePeriod}
+                    milestones={milestones}
+                    mathForecasts={mathForecasts}
+                  />
                 )}
+                </Suspense>
               </div>
             </div>
             {wrappedEntry && (

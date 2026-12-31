@@ -139,19 +139,22 @@ describe('① 스프레이 집계 (sprayMath)', () => {
 
 describe('② AI 스카우팅 리포트 — 예상 성적·닮은꼴 앞 · 신뢰도/방법론 접힘', () => {
   const view = read('src/features/wonju/components/ProfileView.tsx');
-  const scoutStart = view.indexOf("{profileTab === 'scout' && (");
-  const scoutBlock = view.slice(scoutStart, view.indexOf("{profileTab === 'records' && (", scoutStart));
+  // 2026-12-31 UI 감사 1차: 스카우팅 탭은 lazy 청크(ProfileScoutTab)로 분리 — 순서 검사는 그 파일 기준
+  const scout = read('src/features/wonju/components/profile/ProfileScoutTab.tsx');
   const math = read('src/features/wonju/components/ProfileMathLabCard.tsx');
   const ml = read('src/features/wonju/components/profile/ProfileMlInsightsSection.tsx');
 
-  it('스카우팅 탭: 스프레이 → AI 리포트(예상 성적 + afterExpected 슬롯에 표본보정·닮은꼴)', () => {
-    expect(scoutBlock.indexOf('<SprayChartCard')).toBeGreaterThan(-1);
-    expect(scoutBlock.indexOf('<ProfileMathLabCard')).toBeGreaterThan(
-      scoutBlock.indexOf('<SprayChartCard')
+  it('스카우팅 탭은 lazy 청크(ProfileScoutTab)로 분리 · 스프레이 → AI 리포트(예상 성적 + afterExpected 슬롯에 표본보정·닮은꼴)', () => {
+    expect(view).toContain("const loadScoutTab = () => import('./profile/ProfileScoutTab');");
+    expect(view).toContain('const ProfileScoutTab = lazy(loadScoutTab);');
+    expect(view).toMatch(/\{profileTab === 'scout' && \(\s*<ProfileScoutTab/);
+    expect(scout.indexOf('<SprayChartCard')).toBeGreaterThan(-1);
+    expect(scout.indexOf('<ProfileMathLabCard')).toBeGreaterThan(
+      scout.indexOf('<SprayChartCard')
     );
-    expect(scoutBlock).toContain('afterExpected={');
-    expect(scoutBlock.indexOf('<ProfileMlInsightsSection')).toBeGreaterThan(
-      scoutBlock.indexOf('afterExpected={')
+    expect(scout).toContain('afterExpected={');
+    expect(scout.indexOf('<ProfileMlInsightsSection')).toBeGreaterThan(
+      scout.indexOf('afterExpected={')
     );
   });
 
@@ -193,12 +196,15 @@ describe('② AI 스카우팅 리포트 — 예상 성적·닮은꼴 앞 · 신�
 
 describe('③④ 시즌 기록 탭 · 연도별 표', () => {
   const view = read('src/features/wonju/components/ProfileView.tsx');
-  const recordsStart = view.indexOf("{profileTab === 'records' && (");
-  const recordsBlock = view.slice(recordsStart, view.indexOf('</div>', view.indexOf('<ProfileEligibilityCard', recordsStart)));
+  // 2026-12-31 UI 감사 1차: 시즌 기록 탭은 lazy 청크(ProfileRecordsTab)로 분리 — 순서 검사는 그 파일 기준
+  const recordsTab = read('src/features/wonju/components/profile/ProfileRecordsTab.tsx');
 
-  it('시즌 기록 탭 순서: 연도별 표 → 마일스톤 → 출전 자격', () => {
+  it('시즌 기록 탭은 lazy 청크(ProfileRecordsTab)로 분리 · 순서: 연도별 표 → 마일스톤 → 출전 자격', () => {
+    expect(view).toContain("const loadRecordsTab = () => import('./profile/ProfileRecordsTab');");
+    expect(view).toContain('const ProfileRecordsTab = lazy(loadRecordsTab);');
+    expect(view).toMatch(/\{profileTab === 'records' && \(\s*<ProfileRecordsTab/);
     const order = ['<ProfileSeasonTable', '<ProfileMilestonesCard', '<ProfileEligibilityCard'].map(
-      (tag) => recordsBlock.indexOf(tag)
+      (tag) => recordsTab.indexOf(tag)
     );
     order.forEach((i) => expect(i).toBeGreaterThan(-1));
     expect(order).toEqual([...order].sort((a, b) => a - b));

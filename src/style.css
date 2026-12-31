@@ -295,6 +295,58 @@ tbody tr:hover > .sticky-col {
   border-color: rgba(229, 184, 75, 0.45);
 }
 
+/* ==========================================================================
+   하늘 위 텍스트 보호 스크림 (2026-12-31 · UI 감사 1차 — 실측 2.50~2.65:1 → AA 4.5:1 이상)
+   · day·dawn = 강(bright) · sunset = 중(sunset) · night = 배너 없음 / hero 는 기존 값 유지
+   · banner         : 기록실·골든글러브·1:1 비교·프로필의 400~640px 하늘 패널(제목이 상단 2~16%)
+   · banner-compact : PageHero(팀 전력)·일정처럼 짧은 배너(82~232px) — 부제 ink-2 까지 AA 를 지키도록 하단 바닥값 유지
+   · hero           : 프로필·비교·기록실·골든글러브 상단 스크림(인라인 그라데이션 4벌 → 클래스 1개)
+   · backdrop-filter 없음 · pointer-events: none
+   ========================================================================== */
+:root {
+  --sky-text-scrim-banner-bright: rgba(8, 20, 38, 0.62) 0%, rgba(8, 20, 38, 0.46) 32%,
+    rgba(8, 20, 38, 0.18) 62%, rgba(8, 20, 38, 0) 86%;
+  --sky-text-scrim-banner-sunset: rgba(8, 20, 38, 0.4) 0%, rgba(8, 20, 38, 0.24) 32%,
+    rgba(8, 20, 38, 0.08) 62%, rgba(8, 20, 38, 0) 86%;
+  --sky-text-scrim-banner-compact-bright: rgba(8, 20, 38, 0.62) 0%, rgba(8, 20, 38, 0.48) 32%,
+    rgba(8, 20, 38, 0.42) 68%, rgba(8, 20, 38, 0.4) 100%;
+  --sky-text-scrim-banner-compact-sunset: rgba(8, 20, 38, 0.48) 0%, rgba(8, 20, 38, 0.38) 32%,
+    rgba(8, 20, 38, 0.36) 68%, rgba(8, 20, 38, 0.36) 100%;
+  --sky-text-scrim-hero-bright: rgba(8, 20, 38, 0.42) 0%, rgba(8, 20, 38, 0.26) 42%,
+    rgba(8, 20, 38, 0) 72%;
+  --sky-text-scrim-hero-sunset: rgba(8, 20, 38, 0.3) 0%, rgba(8, 20, 38, 0.18) 42%,
+    rgba(8, 20, 38, 0) 72%;
+  --sky-text-scrim-hero-night: rgba(11, 17, 32, 0.34) 0%, rgba(11, 17, 32, 0.2) 42%,
+    rgba(11, 17, 32, 0) 72%;
+}
+.sky-banner-text-scrim,
+.sky-hero-text-scrim {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+.sky-banner-text-scrim {
+  background: linear-gradient(180deg, var(--sky-text-scrim-banner-bright));
+}
+.sky-banner-text-scrim[data-sky-scrim="sunset"] {
+  background: linear-gradient(180deg, var(--sky-text-scrim-banner-sunset));
+}
+.sky-banner-text-scrim.sky-banner-text-scrim-compact {
+  background: linear-gradient(180deg, var(--sky-text-scrim-banner-compact-bright));
+}
+.sky-banner-text-scrim.sky-banner-text-scrim-compact[data-sky-scrim="sunset"] {
+  background: linear-gradient(180deg, var(--sky-text-scrim-banner-compact-sunset));
+}
+.sky-hero-text-scrim {
+  background: linear-gradient(180deg, var(--sky-text-scrim-hero-bright));
+}
+.sky-hero-text-scrim[data-sky-scrim="sunset"] {
+  background: linear-gradient(180deg, var(--sky-text-scrim-hero-sunset));
+}
+.sky-hero-text-scrim[data-sky-scrim="night"] {
+  background: linear-gradient(180deg, var(--sky-text-scrim-hero-night));
+}
+
 /* 커스텀 스크롤바 */
 ::-webkit-scrollbar {
   width: 8px;

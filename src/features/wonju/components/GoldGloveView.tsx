@@ -32,6 +32,7 @@ import { getGoldGlove } from '../dataClient';
 import { FALLBACK_LATEST_SEASON, getLatestSeason } from '../season';
 import { HelpTip, MethodologyDetails, TeamBadge } from './Shared';
 import SkyBackdrop from './SkyBackdrop';
+import { skyScrimTone } from '../skyAtmosphere';
 import { useSkyAtmosphere } from '../skyAtmosphere';
 
 import { GoldGloveSkeleton } from './Skeleton';
@@ -282,14 +283,11 @@ export default function GoldGloveView({ onOpenPlayer }: Props) {
         >
           <div className="relative h-[400px] sm:h-[520px] overflow-hidden rounded-2xl">
             <SkyBackdrop phase={sky.phase} raining={sky.raining} variant="banner" />
-            {/* 히어로 상단 글자 대비를 위한 얇은 스크림 (하늘 감성은 유지) — 프로필·기록실과 동일 값 */}
+            {/* 히어로 상단 글자 대비를 위한 스크림 (하늘 감성은 유지) — 프로필·기록실과 같은 토큰 값 */}
             <div
               data-testid="gg-sky-scrim"
-              className="absolute inset-0"
-              style={{
-                background:
-                  'linear-gradient(180deg, rgba(11,17,32,0.34) 0%, rgba(11,17,32,0.2) 42%, rgba(11,17,32,0) 72%)'
-              }}
+              data-sky-scrim={skyScrimTone(sky.phase)}
+              className="sky-hero-text-scrim"
             />
           </div>
         </div>

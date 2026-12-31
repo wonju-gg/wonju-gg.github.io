@@ -14,6 +14,7 @@
     "data:manifest": "python3 scripts/pipeline.py --manifest",
     "test": "vitest run",
     "check:ui": "node scripts/quick_ui_check.mjs",
+    "check:bundle": "node scripts/check_bundle_budget.mjs",
     "preview": "vite preview",
     "format": "prettier --write \"src/**/*.{ts,tsx,css}\" \"*.{json,ts,md}\" \".github/**/*.yml\"",
     "format:check": "prettier --check \"src/**/*.{ts,tsx,css}\" \"*.{json,ts,md}\" \".github/**/*.yml\""

@@ -10,12 +10,15 @@ import {
   h2hPairKey,
   H2H_RESULT_LABEL,
   listMatchupOpponents,
+  listSameLeagueActiveOpponents,
+  latestMatchupSeason,
   pickDefaultOpponent,
   resolveCanonicalTeam,
   resolveTeamNameForYear,
   type TeamH2HData
 } from '../matchup';
 import { TeamMatchupCard } from '../components/TeamMatchupCard';
+import { buildOpponentScouting, buildTeamEdgeReport, TEAM_METRIC_TIPS } from '../teamAnalysis';
 
 // ── V3 Phase A · 매치업 프리뷰(상대 팀 비교) 회귀 가드 ─────────────────────────
 //   ① team_h2h.json 해석: 별칭·개명 구단 → 기준 팀명, 쌍 키 가나다순, 팀 관점 반전
@@ -132,6 +135,83 @@ describe('matchup — 상대 목록·기본 상대·연도별 이름', () => {
   });
 });
 
+describe('matchup — 상대 드롭다운: 같은 리그 현역 팀만', () => {
+  const latest = latestMatchupSeason(h2h)!;
+  const activeTeams = Object.entries(h2h.teams).filter(([, t]) => Number(t.lastSeason) === latest);
+  const activeNames = new Set(activeTeams.map(([name]) => name));
+
+  it('최신 시즌 = 2026 · 현역 32팀(북원 17 · 영서 15)', () => {
+    expect(latest).toBe(2026);
+    expect(activeTeams.length).toBe(32);
+    const north = activeTeams.filter(([, t]) => t.league === '북원');
+    const west = activeTeams.filter(([, t]) => t.league === '영서');
+    expect(north.length).toBe(17);
+    expect(west.length).toBe(15);
+  });
+
+  it('WOLVES(북원) → 현역 북원 16팀만(본인 제외) · 과거 해체 팀·영서 팀 0', () => {
+    const list = listSameLeagueActiveOpponents(h2h, 'WOLVES');
+    expect(list.length).toBe(16);
+    expect(list.every((o) => o.sameLeague && o.league === '북원' && activeNames.has(o.opponent))).toBe(true);
+    expect(list.some((o) => o.opponent === 'WOLVES')).toBe(false);
+    // 과거 해체 팀·타 리그 팀은 제외된다
+    for (const gone of ['BIG WAVES', 'KT QOOKs Baseball Club', '원주엘리트베이스볼아카데미', 'MSC 의대', '원야회S']) {
+      expect(list.some((o) => o.opponent === gone)).toBe(false);
+    }
+    // 기본 상대는 그대로 원야회(최근 만남 1위) · 맞대결 0경기 현역 팀(레드베릴)도 맨 뒤에 포함
+    expect(list[0]).toMatchObject({ opponent: '원야회', games: 19, lastMeetingDate: '2026-10-11' });
+    expect(pickDefaultOpponent(list)).toBe('원야회');
+    const last = list[list.length - 1];
+    expect(last.opponent).toBe('레드베릴(RedBeryl)');
+    expect(last.games).toBe(0);
+    expect(last.lastMeetingDate).toBe('');
+  });
+
+  it('영서 팀(MSC 의대) → 현역 영서 14팀만(본인 제외) · 북원 팀 0', () => {
+    const list = listSameLeagueActiveOpponents(h2h, 'MSC 의대');
+    expect(list.length).toBe(14);
+    expect(list.every((o) => o.sameLeague && o.league === '영서' && activeNames.has(o.opponent))).toBe(true);
+    expect(list.some((o) => o.opponent === 'MSC 의대')).toBe(false);
+    expect(list.some((o) => o.league === '북원')).toBe(false);
+    expect(pickDefaultOpponent(list)).not.toBeNull();
+  });
+
+  it('모든 현역 32팀: 같은 리그 현역 (리그 팀수 - 1) 팀 · 본인 제외 · 기본 상대 존재', () => {
+    for (const [name, t] of activeTeams) {
+      const list = listSameLeagueActiveOpponents(h2h, name);
+      const expected = (t.league === '북원' ? 17 : 15) - 1;
+      expect(list.length).toBe(expected);
+      expect(list.every((o) => o.sameLeague && o.league === t.league && activeNames.has(o.opponent))).toBe(true);
+      expect(list.some((o) => o.opponent === name)).toBe(false);
+      expect(pickDefaultOpponent(list)).not.toBeNull();
+    }
+  });
+
+  it('개명 구단 별칭(원주만도사회인야구단)도 WOLVES 와 같은 16팀 목록', () => {
+    const byAlias = listSameLeagueActiveOpponents(h2h, '원주만도사회인야구단');
+    const byName = listSameLeagueActiveOpponents(h2h, 'WOLVES');
+    expect(byAlias.map((o) => o.opponent)).toEqual(byName.map((o) => o.opponent));
+  });
+
+  it('리그 정보가 특수한 팀(2011 토요리그)은 빈 목록 대신 기존 전체 목록으로 안전 폴백', () => {
+    const special = '원주치타스야구단';
+    const list = listSameLeagueActiveOpponents(h2h, special);
+    const all = listMatchupOpponents(h2h, special);
+    expect(all.length).toBeGreaterThan(0);
+    expect(list.map((o) => o.opponent)).toEqual(all.map((o) => o.opponent));
+  });
+
+  it('알 수 없는 팀·데이터 없음은 빈 목록', () => {
+    expect(listSameLeagueActiveOpponents(h2h, '없는팀')).toEqual([]);
+    expect(listSameLeagueActiveOpponents(null, 'WOLVES')).toEqual([]);
+    expect(latestMatchupSeason(null)).toBeNull();
+  });
+
+  it('기존 전체 상대 목록(listMatchupOpponents)은 그대로 48팀 — 드롭다운만 현역·같은 리그로 좁힌다', () => {
+    expect(listMatchupOpponents(h2h, 'WOLVES').length).toBe(48);
+  });
+});
+
 describe('matchup — 주의 선수(상대 핵심 타자·투수)', () => {
   const summary = {
     batterRoster: [
@@ -177,14 +257,21 @@ describe('matchup — 표기 헬퍼', () => {
   });
 });
 
-describe('TeamMatchupCard — 매치업 프리뷰 카드 렌더', () => {
-  const opponents = listMatchupOpponents(h2h, 'WOLVES');
+describe('TeamMatchupCard — 매치업 프리뷰 카드 렌더(개편: 전적 요약·상대 분석·주의 선수)', () => {
+  const opponents = listSameLeagueActiveOpponents(h2h, 'WOLVES');
   const record = getMatchupRecord(h2h, 'WOLVES', '원야회')!;
   const keyPlayers = buildMatchupKeyPlayers({
     batterRoster: [
       { player: { id: 'b1', name: '강타자' }, stats: { pa: 40, ops: 1.234, avg: 0.412, hr: 4 }, tier: 'S' }
     ],
     pitcherRoster: [{ player: { id: 'p1', name: '에이스' }, stats: { outs: 60, eraSafe: 2.15, so: 21 }, tier: 'S' }]
+  });
+  const scouting = buildOpponentScouting({
+    edge: buildTeamEdgeReport(
+      { era: 5.87, ops: 0.824, kRate: 0.162 },
+      { era: { mean: 8.1, sd: 1.0 }, ops: { mean: 0.9, sd: 0.05 }, kRate: { mean: 0.124, sd: 0.02 } }
+    ),
+    defenseLeak: { ra7: 7.5, era: 6.2, leak: 1.3, unearned: 9, level: 'high' }
   });
 
   const html = renderToStaticMarkup(
@@ -194,37 +281,42 @@ describe('TeamMatchupCard — 매치업 프리뷰 카드 렌더', () => {
       opponent="원야회"
       opponents={opponents}
       record={record}
-      teamStats={{ elo: 1809.8, ops: 0.912, era: 4.21 }}
-      opponentStats={{ elo: 1650.2, ops: 0.812, era: 5.03 }}
+      scouting={scouting}
       keyPlayers={keyPlayers}
       seasonLabel="2026 시즌"
+      leagueLabel="북원 리그 평균 대비"
       emblemManifest={null}
       onSelectOpponent={() => {}}
       onOpenPlayer={() => {}}
     />
   );
 
-  it('전적(18승 1패 0무)·최근 5경기(승/패 배지+날짜+스코어+구장)·전력 비교·주의 선수', () => {
+  it('역대 상대전적 한 줄 요약·상대 팀 분석(조심할 점·공략 포인트)·주의 선수', () => {
     expect(html).toContain('data-testid="team-matchup-preview"');
     expect(html).toContain('매치업 프리뷰');
     expect(html).toContain('18승 1패 0무');
     expect(html).toContain('통산 19경기');
+    expect(html).toContain('득점 230 / 실점 59');
     expect(html).toContain('최근 만남');
     expect(html).toContain('2026.10.11');
-    expect(html).toContain('12 - 4');
-    expect(html).toContain('data-result="W"');
-    expect(html).toContain('data-result="L"');
     expect(html).toContain('data-testid="team-matchup-opponent-select"');
-    expect(html).toContain('data-testid="team-matchup-compare"');
-    expect(html).toContain('Elo');
-    expect(html).toContain('공격력 OPS');
-    expect(html).toContain('수비력 ERA');
-    expect(html).toContain('1810');
-    expect(html).toContain('.912');
-    expect(html).toContain('4.21');
-    expect(html).toContain('1650');
-    expect(html).toContain('.812');
-    expect(html).toContain('5.03');
+    expect(html).toContain('상대 팀 분석');
+    expect(html).toContain('조심할 점');
+    expect(html).toContain('공략 포인트');
+    expect(html).toContain('2026 시즌');
+    expect(html).toContain('북원 리그 평균 대비');
+    // 강점: 마운드 ERA 우위 + 근거 수치(리그 평균 8.10 대비 −2.23) + 조심할 점 팁
+    expect(html).toContain('data-testid="team-matchup-strengths"');
+    expect(html).toContain('마운드 ERA 우위');
+    expect(html).toContain('팀 ERA 5.87 · 리그 평균 8.10 대비 −2.23');
+    expect(html).toContain(TEAM_METRIC_TIPS.era.strength);
+    // 약점: 삼진 과다·팀 OPS 열세·수비 누수 큼(비자책) + 공략 팁
+    expect(html).toContain('data-testid="team-matchup-weaknesses"');
+    expect(html).toContain('삼진 과다');
+    expect(html).toContain('팀 삼진율 16.2% · 리그 평균 12.4% 대비 +3.8%p');
+    expect(html).toContain(TEAM_METRIC_TIPS.kRate.weakness);
+    expect(html).toContain('수비 누수 큼');
+    expect(html).toContain('7이닝 환산 실점 7.50 vs 팀 ERA 6.20 · 비자책 실점 9점');
     expect(html).toContain('data-testid="team-matchup-keyplayers"');
     expect(html).toContain('강타자');
     expect(html).toContain('에이스');
@@ -233,9 +325,16 @@ describe('TeamMatchupCard — 매치업 프리뷰 카드 렌더', () => {
     expect(html).toContain('21K');
   });
 
-  it('확률·% 텍스트 0건 · 운영 종료 태장1구장 노출 0건', () => {
-    expect(html).not.toContain('%');
+  it('최근 5경기·Elo/OPS/ERA 단순 전력 비교 표는 제거 — 예측·확률 문구 0건 · 태장1구장 0건', () => {
+    expect(html).not.toContain('최근 5경기');
+    expect(html).not.toContain('12 - 4');
+    expect(html).not.toContain('data-testid="team-matchup-recent"');
+    expect(html).not.toContain('data-testid="team-matchup-compare"');
+    expect(html).not.toContain('Elo');
+    expect(html).not.toContain('공격력 OPS');
+    expect(html).not.toContain('수비력 ERA');
     expect(html).not.toContain('확률');
+    expect(html).not.toContain('예측 확률');
     expect(html).not.toContain('우승 확률');
     expect(html).not.toContain('태장1');
   });
@@ -247,8 +346,7 @@ describe('TeamMatchupCard — 매치업 프리뷰 카드 렌더', () => {
         opponent="없는팀"
         opponents={opponents}
         record={null}
-        teamStats={null}
-        opponentStats={null}
+        scouting={null}
         keyPlayers={{ batters: [], pitchers: [] }}
         seasonLabel="2026 시즌"
         emblemManifest={null}
@@ -258,14 +356,36 @@ describe('TeamMatchupCard — 매치업 프리뷰 카드 렌더', () => {
     );
     expect(empty).toContain('아직 맞대결 기록이 없어요.');
     expect(empty).toContain('이 시즌 핵심 선수 표본이 아직 없어요.');
+    expect(empty).toContain('data-testid="team-matchup-analysis-empty"');
     expect(empty).not.toContain('0승 0패');
+  });
+
+  it('분석 데이터가 있어도 강점·약점이 모두 없으면 빈 안내 문구 (지어내지 않는다)', () => {
+    const none = buildOpponentScouting({ edge: buildTeamEdgeReport({}, {}) });
+    const emptyHtml = renderToStaticMarkup(
+      <TeamMatchupCard
+        team="WOLVES"
+        opponent="원야회"
+        opponents={opponents}
+        record={record}
+        scouting={none}
+        keyPlayers={{ batters: [], pitchers: [] }}
+        seasonLabel="2026 시즌"
+        onSelectOpponent={() => {}}
+        onOpenPlayer={() => {}}
+      />
+    );
+    expect(emptyHtml).toContain('리그 평균과 비교할 지표가 아직 없어요.');
+    expect(emptyHtml).not.toContain('data-testid="team-matchup-strength-item"');
   });
 });
 
 describe('TeamView 통합 — 팀 전력 탭 안 매치업 카드(새 탭 없음)', () => {
   it('3줄 스카우팅 다음·공격력/마운드 앞에 매치업 프리뷰 카드 + h2h lazy 로드', () => {
     expect(TEAM_VIEW).toContain("import { getEmblemManifest, getTeamH2H, getTeamLineage } from '../dataClient';");
-    expect(TEAM_VIEW).toContain("import { TeamMatchupCard, type MatchupSideStats } from './TeamMatchupCard';");
+    expect(TEAM_VIEW).toContain("import { TeamMatchupCard } from './TeamMatchupCard';");
+    expect(TEAM_VIEW).toContain('buildOpponentScouting');
+    expect(TEAM_VIEW).toContain('scouting={opponentScouting}');
     expect(TEAM_VIEW).toContain('<TeamMatchupCard');
     expect(TEAM_VIEW).toContain('getTeamH2H()');
     const scouting = TEAM_VIEW.indexOf('data-testid="team-scouting-card"');
@@ -287,6 +407,12 @@ describe('TeamView 통합 — 팀 전력 탭 안 매치업 카드(새 탭 없음
     expect(CARD).toContain("rootMargin: '0px 0px'");
     expect(CARD).toContain('onNeedData');
     expect(CARD).toContain('data-testid="team-matchup-loading"');
+  });
+
+  it('상대 드롭다운은 같은 리그 현역 팀만 쓰도록 TeamView 가 listSameLeagueActiveOpponents 를 쓴다', () => {
+    expect(TEAM_VIEW).toContain('listSameLeagueActiveOpponents(h2h, matchupTeamKey)');
+    expect(TEAM_VIEW).not.toContain('listMatchupOpponents');
+    expect(CARD).toContain('맞대결 기록 없음');
   });
 
   it('상대 변경 즉시 갱신 — 선택 상태를 (팀, 상대) 쌍으로 기억하고 기본 상대를 다시 계산', () => {

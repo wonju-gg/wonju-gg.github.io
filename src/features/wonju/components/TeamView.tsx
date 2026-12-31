@@ -11,6 +11,7 @@ import {
   buildDefenseLeak,
   buildLeagueMetricStats,
   buildMountUsage,
+  buildOpponentScouting,
   buildPositionErrorChips,
   buildRegulationNearMap,
   buildTeamEdgeReport,
@@ -37,13 +38,13 @@ import { getEmblemManifest, getTeamH2H, getTeamLineage } from '../dataClient';
 import {
   buildMatchupKeyPlayers,
   getMatchupRecord,
-  listMatchupOpponents,
+  listSameLeagueActiveOpponents,
   pickDefaultOpponent,
   resolveCanonicalTeam,
   resolveTeamNameForYear,
   type TeamH2HData
 } from '../matchup';
-import { TeamMatchupCard, type MatchupSideStats } from './TeamMatchupCard';
+import { TeamMatchupCard } from './TeamMatchupCard';
 import { sameTeam, useMyTeams } from '../myTeams';
 import { useOfficerState, type OfficerApplication } from '../officerAuth';
 import { getLatestSeason } from '../season';
@@ -592,11 +593,12 @@ export default function TeamView({
     });
   }, [summary, activeYear, yearNum, divisionRows, gameMl, officialOff, officialDef]);
 
-  // 같은 리그 평균 대비 강점·약점 (z-score) — 3줄 스카우팅 + 팀 진단 리포트
+  // 같은 리그 평균 대비 강점·약점 (z-score) — 3줄 스카우팅 + 팀 진단 리포트 + 매치업 프리뷰 상대 분석
+  const leagueMetricStats = useMemo(() => buildLeagueMetricStats(divisionRows), [divisionRows]);
   const edgeReport = useMemo(() => {
     if (!summary) return { strengths: [], weaknesses: [], weapon: null, weakness: null, all: [] };
-    return buildTeamEdgeReport(buildTeamMetricsFromSummary(summary), buildLeagueMetricStats(divisionRows));
-  }, [summary, divisionRows]);
+    return buildTeamEdgeReport(buildTeamMetricsFromSummary(summary), leagueMetricStats);
+  }, [summary, leagueMetricStats]);
   const top3Dependency = useMemo(() => (summary ? buildTop3Dependency(summary) : null), [summary]);
   const mountUsage = useMemo(() => (summary ? buildMountUsage(summary) : null), [summary]);
   const defenseLeak = useMemo(() => (summary ? buildDefenseLeak(summary) : null), [summary]);
@@ -630,8 +632,9 @@ export default function TeamView({
   }, []);
 
   const matchupTeamKey = useMemo(() => resolveCanonicalTeam(h2h, activeTeam), [h2h, activeTeam]);
+  // 상대 드롭다운은 같은 리그 현역 팀만 — 과거 해체 팀·다른 리그 팀 제외(리그 정보 없으면 전체 목록 폴백)
   const matchupOpponents = useMemo(
-    () => listMatchupOpponents(h2h, matchupTeamKey),
+    () => listSameLeagueActiveOpponents(h2h, matchupTeamKey),
     [h2h, matchupTeamKey]
   );
   const matchupOpponent = useMemo(() => {
@@ -698,43 +701,15 @@ export default function TeamView({
     activeYear,
     eraBasis
   ]);
-  const eloOfTeam = useCallback(
-    (seasonName: string, canonical: string): number | null => {
-      const yr = activeYear !== 'ALL' ? String(activeYear) : null;
-      const seasonElo = yr ? gameMl?.seasonTeamPower?.[yr]?.[seasonName]?.elo : undefined;
-      const baseElo = gameMl?.teamPower?.[canonical]?.elo ?? gameMl?.teamPower?.[seasonName]?.elo;
-      const v = seasonElo ?? baseElo;
-      return typeof v === 'number' && Number.isFinite(v) ? v : null;
-    },
-    [gameMl, activeYear]
-  );
-  const teamMatchupStats = useMemo<MatchupSideStats | null>(() => {
-    if (!summary) return null;
-    return {
-      elo: eloOfTeam(summary.team, matchupTeamKey || summary.team),
-      ops: Number.isFinite(Number(summary.teamBatting?.ops)) ? Number(summary.teamBatting.ops) : null,
-      era:
-        summary.teamPitching?.eraSafe != null && Number.isFinite(Number(summary.teamPitching.eraSafe))
-          ? Number(summary.teamPitching.eraSafe)
-          : null
-    };
-  }, [summary, matchupTeamKey, eloOfTeam]);
-  const opponentMatchupStats = useMemo<MatchupSideStats | null>(() => {
+  // 매치업 프리뷰「상대 팀 분석」— 실데이터(리그 평균 대비 z-score · 수비 누수 · 타선 의존도)만 묶는다(새 수치 없음)
+  const opponentScouting = useMemo(() => {
     if (!opponentSummary) return null;
-    return {
-      elo: matchupOpponent
-        ? eloOfTeam(opponentSummary.team, matchupOpponent)
-        : eloOfTeam(opponentSummary.team, opponentSummary.team),
-      ops: Number.isFinite(Number(opponentSummary.teamBatting?.ops))
-        ? Number(opponentSummary.teamBatting.ops)
-        : null,
-      era:
-        opponentSummary.teamPitching?.eraSafe != null &&
-        Number.isFinite(Number(opponentSummary.teamPitching.eraSafe))
-          ? Number(opponentSummary.teamPitching.eraSafe)
-          : null
-    };
-  }, [opponentSummary, matchupOpponent, eloOfTeam]);
+    return buildOpponentScouting({
+      edge: buildTeamEdgeReport(buildTeamMetricsFromSummary(opponentSummary), leagueMetricStats),
+      defenseLeak: buildDefenseLeak(opponentSummary),
+      top3: buildTop3Dependency(opponentSummary)
+    });
+  }, [opponentSummary, leagueMetricStats]);
   const matchupKeyPlayers = useMemo(() => buildMatchupKeyPlayers(opponentSummary), [opponentSummary]);
 
   return (
@@ -1046,17 +1021,17 @@ export default function TeamView({
               </ul>
             </section>
 
-            {/* 매치업 프리뷰 (상대 팀 비교) — 역대 상대전적·최근 5경기·시즌 전력 비교·상대 주의 선수 */}
+            {/* 매치업 프리뷰 (상대 팀 비교) — 역대 상대전적·상대 팀 분석(조심할 점·공략 포인트)·상대 주의 선수 */}
             <TeamMatchupCard
               team={summary.team}
               teamClubId={matchupTeamKey ? h2h?.teams?.[matchupTeamKey]?.clubId : undefined}
               opponent={matchupOpponent}
               opponents={matchupOpponents}
               record={matchupRecord}
-              teamStats={teamMatchupStats}
-              opponentStats={opponentMatchupStats}
+              scouting={opponentScouting}
               keyPlayers={matchupKeyPlayers}
               seasonLabel={activeYear === 'ALL' ? '원주 리그 통산' : `${activeYear} 시즌`}
+              leagueLabel={`${divisionNorm} 리그 평균 대비`}
               opponentSeasonAvailable={Boolean(opponentSummary)}
               loading={h2hLoading || (!h2h && !h2hFailed)}
               emblemManifest={emblemManifest}

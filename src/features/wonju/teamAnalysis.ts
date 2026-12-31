@@ -468,6 +468,152 @@ export function buildMountUsage(summary: any): MountUsage {
   return { top3Outs, totalOuts, top3Share, kbb, kbbText: formatKbb(so, bb) };
 }
 
+// ── 10) 매치업 프리뷰 — 상대 팀 분석 · 공략 포인트 ───────────────────────────
+
+/**
+ * 지표별 상대 팀 분석 한 줄 팁 — 수치는 TeamEdge(리그 평균 대비 실데이터)가 제공하고,
+ * 여기는 그 지표를 보고「조심할 점」(상대 강점) / 「공략 포인트」(상대 약점)만 한 줄로 적는다.
+ * · 새 수치·추측 없음: 지표 정의(TEAM_METRIC_DEFS)와 짝을 이루는 정성적 안내만.
+ */
+export const TEAM_METRIC_TIPS: Record<TeamMetricKey, { strength: string; weakness: string }> = {
+  ops: {
+    strength: '출루와 장타가 모두 강한 타선 — 몸쪽·테두리 승부로 큰 타구를 막기',
+    weakness: '타선 전체가 리그 평균 아래 — 초반부터 스트라이크 승부로 리드를 잡기'
+  },
+  obp: {
+    strength: '출루율이 높아 공을 오래 보는 타선 — 존을 넓히지 말고 정면 승부',
+    weakness: '출루율이 낮은 타선 — 볼넷을 늘리지 말고 초구부터 스트라이크를 잡기'
+  },
+  slg: {
+    strength: '장타율이 높은 타선 — 실투 금지, 외야 전진 수비로 장타 차단',
+    weakness: '장타율이 낮은 타선 — 외야 수비 정상 위치, 단타 처리에 집중'
+  },
+  iso: {
+    strength: '장타력(ISO)이 좋은 타선 — 몸쪽·높은 코스 승부, 한가운데 실투 금지',
+    weakness: '장타력(ISO)이 부족한 타선 — 짧은 안타 위주, 내야 수비와 병살 처리에 집중'
+  },
+  bbRate: {
+    strength: '볼넷을 골라내는 선구안 — 존 확대 금지, 스트라이크 승부',
+    weakness: '볼넷이 적은 타선 — 적극적으로 스트라이크 존을 공략'
+  },
+  kRate: {
+    strength: '삼진이 적은 타선 — 공을 맞혀 내는 팀이라 정면 승부로 수 싸움을 줄이기',
+    weakness: '삼진이 많은 타선 — 2스트라이크에서 떨어지는 유인구로 승부'
+  },
+  rpg: {
+    strength: '경기당 득점이 많은 팀 — 초반 리드를 내주지 않게 실점 관리',
+    weakness: '득점 생산력이 떨어지는 팀 — 실점을 줄여 흐름을 가져오기'
+  },
+  era: {
+    strength: '마운드 ERA가 좋은 팀 — 초구 공략과 적극적인 주루로 투수 교체를 앞당기기',
+    weakness: '마운드 ERA가 나쁜 팀 — 초반부터 적극 공격, 출루 후 주루 압박'
+  },
+  whip: {
+    strength: 'WHIP가 좋은 마운드 — 주자 출루가 적어 볼넷·출루를 최소화하며 승부',
+    weakness: 'WHIP가 나쁜 마운드 — 볼넷·안타 허용이 많아 초구부터 적극 공격'
+  },
+  fip: {
+    strength: 'FIP가 좋은 마운드(탈삼진·볼넷 억제) — 장타·홈런을 노린 승부',
+    weakness: 'FIP가 나쁜 마운드 — 볼넷·장타 허용이 많아 초구부터 적극 공격'
+  },
+  kbb: {
+    strength: '탈삼진/볼넷 비율이 좋은 마운드 — 인내심 있게 투구 수를 늘리기',
+    weakness: '탈삼진/볼넷 비율이 나쁜 마운드 — 공을 오래 보고 출루 후 적극 주루'
+  },
+  k7: {
+    strength: '탈삼진 능력이 좋은 마운드 — 짧고 단단한 스윙으로 승부',
+    weakness: '탈삼진 능력이 떨어지는 마운드 — 공을 맞히는 승부, 2스트라이크 전 승부'
+  },
+  bb7: {
+    strength: '볼넷 허용이 적은 마운드 — 공격적으로 초구를 노리기',
+    weakness: '볼넷 허용이 많은 마운드 — 초구부터 노려 공략, 출루 후 주루 압박'
+  },
+  rapg: {
+    strength: '실점 억제가 좋은 팀 — 한 점도 내주지 않는 작전, 득점 기회를 끝까지 살리기',
+    weakness: '실점이 많은 팀 — 초반부터 적극 공격으로 득점 기회를 넓히기'
+  }
+};
+
+export type OpponentScoutingPoint = {
+  key: string;
+  /** 짧은 진단 (예: '삼진 과다' · '수비 누수 큼' · '상위 3인 의존형') */
+  title: string;
+  /** 실데이터 근거 한 줄 (예: '팀 삼진율 16.2% · 리그 평균 12.4% 대비 +3.8%p') */
+  detail: string;
+  /** 조심할 점 / 공략 한 줄 팁 */
+  note: string;
+};
+
+export type OpponentScouting = {
+  /** 상대의 강점 — 조심할 점 (리그 평균 대비 뚜렷이 좋은 지표) */
+  strengths: OpponentScoutingPoint[];
+  /** 상대의 약점 — 공략 포인트 (리그 평균 대비 뚜렷이 약한 지표 · 수비 누수 · 타선 의존도) */
+  weaknesses: OpponentScoutingPoint[];
+  /** 리그 평균과 비교할 수 있었던 지표 수 (0이면 분석 불가) */
+  metricCount: number;
+};
+
+/**
+ * 매치업 프리뷰「상대 팀 분석」— 이미 있는 실데이터 헬퍼를 묶기만 한다(새 수치 없음).
+ * · strengths  : buildTeamEdgeReport 의 z ≥ 0.35 지표 상위 limit(기본 3)개 — 조심할 점.
+ * · weaknesses : 같은 보고서의 z ≤ −0.35 지표 상위 limit 개 — 공략 포인트.
+ *   남는 자리가 있으면 ·수비 누수(비자책, buildDefenseLeak high)· ·타선 상위 3인 의존형(buildTop3Dependency)
+ *   같은 실데이터 특징을 같은 limit 안에서 덧붙인다.
+ */
+export function buildOpponentScouting(params: {
+  edge: TeamEdgeReport | null | undefined;
+  defenseLeak?: DefenseLeak | null;
+  top3?: Top3Dependency | null;
+  limit?: number;
+}): OpponentScouting {
+  const limit = Math.max(1, Math.floor(params.limit ?? 3));
+  const edge = params.edge;
+  const strengths: OpponentScoutingPoint[] = (edge?.strengths || []).slice(0, limit).map((e) => ({
+    key: e.key,
+    title: e.title,
+    detail: e.detail,
+    note: TEAM_METRIC_TIPS[e.key].strength
+  }));
+  const weaknesses: OpponentScoutingPoint[] = (edge?.weaknesses || []).slice(0, limit).map((e) => ({
+    key: e.key,
+    title: e.title,
+    detail: e.detail,
+    note: TEAM_METRIC_TIPS[e.key].weakness
+  }));
+
+  const leak = params.defenseLeak;
+  if (leak && leak.level === 'high' && weaknesses.length < limit) {
+    weaknesses.push({
+      key: 'defenseLeak',
+      title: '수비 누수 큼',
+      detail: `7이닝 환산 실점 ${leak.ra7.toFixed(2)} vs 팀 ERA ${leak.era.toFixed(2)} · 비자책 실점 ${leak.unearned}점`,
+      note: '비자책 실점이 많아요 — 강한 타구와 주루 압박으로 수비 실책을 유도'
+    });
+  }
+
+  const top3 = params.top3;
+  if (
+    top3 &&
+    top3.tag === '상위 3인 의존형' &&
+    top3.hitsShare != null &&
+    top3.hitsShare >= 0.4 &&
+    weaknesses.length < limit
+  ) {
+    const names = top3.top
+      .map((t) => t.name)
+      .filter(Boolean)
+      .join('·');
+    weaknesses.push({
+      key: 'top3Dependency',
+      title: '상위 3인 의존형',
+      detail: `상위 3인(${names})이 팀 안타 ${top3.teamHits}개 중 ${Math.round(top3.hitsShare * 100)}% 차지`,
+      note: '중심 3인과의 정면 승부를 피하고 뒤 타자와 승부'
+    });
+  }
+
+  return { strengths, weaknesses, metricCount: edge?.all?.length ?? 0 };
+}
+
 // ── 9) 로스터 정렬 ─────────────────────────────────────────────────────────
 
 export type BatterSortMode = 'tier' | 'pa' | 'ops';

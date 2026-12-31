@@ -169,6 +169,73 @@ export function listMatchupOpponents(
 }
 
 /**
+ * team_h2h 의 최신 시즌(마지막 기록 연도) — 이 시즌에 마지막으로 뛴 팀을 "현역"으로 본다.
+ * · 비어 있으면 meta.seasons 의 최댓값으로 대체 · 둘 다 없으면 null.
+ */
+export function latestMatchupSeason(h2h: TeamH2HData | null | undefined): number | null {
+  if (!h2h) return null;
+  let latest = 0;
+  for (const t of Object.values(h2h.teams || {})) {
+    const y = Number(t?.lastSeason);
+    if (Number.isFinite(y) && y > latest) latest = y;
+  }
+  if (latest > 0) return latest;
+  const seasons = Array.isArray((h2h.meta as any)?.seasons) ? ((h2h.meta as any).seasons as unknown[]) : [];
+  for (const s of seasons) {
+    const y = Number(s);
+    if (Number.isFinite(y) && y > latest) latest = y;
+  }
+  return latest > 0 ? latest : null;
+}
+
+/**
+ * 같은 리그 "현역" 상대 목록 — 보고 있는 팀과 같은 리그의 현역 팀만(과거 해체 팀·다른 리그 팀 제외).
+ * · 현역 = team_h2h 최신 시즌(lastSeason === 최신 시즌)에 뛴 팀 → 2026 기준 북원 17팀·영서 15팀.
+ * · 본인 제외 · 맞대결 기록이 없는 같은 리그 현역 팀도 games 0 으로 포함한다(예: WOLVES ↔ 레드베릴).
+ * · 정렬: 기록 있는 팀 먼저 → 최근 만남 최신순 → 경기 수 많은 순 → 이름순(기본 상대는 그대로 최근 만남 1위).
+ * · 선택 팀의 리그 정보가 없거나 후보가 0인 특수 케이스는 기존 전체 목록으로 안전하게 폴백(빈 목록 금지).
+ */
+export function listSameLeagueActiveOpponents(
+  h2h: TeamH2HData | null | undefined,
+  team: string | null | undefined
+): MatchupOpponent[] {
+  const all = listMatchupOpponents(h2h, team);
+  if (!h2h) return [];
+  const me = resolveCanonicalTeam(h2h, team);
+  if (!me) return all;
+  const teams = h2h.teams || {};
+  const myLeague = String(teams[me]?.league || '').trim();
+  const latest = latestMatchupSeason(h2h);
+  if (!myLeague || latest == null) return all;
+  const withRecord = new Map(all.map((o) => [o.opponent, o]));
+  const out: MatchupOpponent[] = [];
+  for (const [name, t] of Object.entries(teams)) {
+    if (name === me) continue;
+    if (String(t?.league || '').trim() !== myLeague) continue;
+    if (Number(t?.lastSeason) !== latest) continue;
+    out.push(
+      withRecord.get(name) ?? {
+        opponent: name,
+        clubId: t?.clubId || '',
+        league: myLeague,
+        games: 0,
+        lastMeetingDate: '',
+        sameLeague: true
+      }
+    );
+  }
+  if (out.length === 0) return all;
+  out.sort(
+    (x, y) =>
+      Number(y.games > 0) - Number(x.games > 0) ||
+      y.lastMeetingDate.localeCompare(x.lastMeetingDate) ||
+      y.games - x.games ||
+      x.opponent.localeCompare(y.opponent, 'ko')
+  );
+  return out;
+}
+
+/**
  * 기본 상대 — 2027 일정이 열리면 넘겨줄 `opponentClubId` 가 있으면 그 상대,
  * 없으면 같은 리그에서 가장 최근에 맞붙은 상대(목록 정렬 첫 번째).
  */

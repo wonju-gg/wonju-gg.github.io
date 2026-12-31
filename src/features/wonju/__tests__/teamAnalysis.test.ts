@@ -5,6 +5,7 @@ import {
   buildEloRanking,
   buildLeagueMetricStats,
   buildMountUsage,
+  buildOpponentScouting,
   buildPositionErrorChips,
   buildRegulationNearMap,
   buildRunsPerGame,
@@ -789,5 +790,80 @@ describe('teamAnalysis — 팀 로고(TeamEmblem) 선택 바·시즌 요약 헤�
     expect(resolveEmblemSrc(manifest, '레드베릴(RedBeryl)')).toMatch(/^\/emblems\/\d+\.webp$/);
     expect(resolveEmblemSrc(manifest, '평창쉬리야구단')).toMatch(/^\/emblems\/\d+\.webp$/);
     expect(resolveEmblemSrc(null, '원주크레인스')).toBeNull();
+  });
+});
+
+describe('teamAnalysis — 매치업 프리뷰 상대 팀 분석(buildOpponentScouting)', () => {
+  it('상대 강점은 z ≥ 0.35 지표 + 조심할 점 팁, 약점은 z ≤ −0.35 지표 + 공략 팁으로 묶는다', () => {
+    const edge = buildTeamEdgeReport(
+      { era: 5.87, ops: 0.824, kRate: 0.162 },
+      { era: { mean: 8.1, sd: 1.0 }, ops: { mean: 0.9, sd: 0.05 }, kRate: { mean: 0.124, sd: 0.02 } }
+    );
+    const s = buildOpponentScouting({ edge });
+    expect(s.metricCount).toBe(3);
+    expect(s.strengths.map((p) => p.key)).toEqual(['era']);
+    expect(s.strengths[0]).toMatchObject({
+      title: '마운드 ERA 우위',
+      detail: '팀 ERA 5.87 · 리그 평균 8.10 대비 −2.23',
+      note: '마운드 ERA가 좋은 팀 — 초구 공략과 적극적인 주루로 투수 교체를 앞당기기'
+    });
+    expect(s.weaknesses.map((p) => p.key)).toEqual(['kRate', 'ops']);
+    expect(s.weaknesses[0]).toMatchObject({
+      title: '삼진 과다',
+      detail: '팀 삼진율 16.2% · 리그 평균 12.4% 대비 +3.8%p',
+      note: '삼진이 많은 타선 — 2스트라이크에서 떨어지는 유인구로 승부'
+    });
+    expect(s.weaknesses[1].title).toBe('팀 OPS 열세');
+  });
+
+  it('수비 누수(high)·타선 상위 3인 의존형은 약점 자리가 남을 때만 실데이터 근거로 덧붙인다', () => {
+    const edge = buildTeamEdgeReport(
+      { ops: 0.824 },
+      { ops: { mean: 0.9, sd: 0.05 } }
+    );
+    const leak = { ra7: 7.5, era: 6.2, leak: 1.3, unearned: 9, level: 'high' as const };
+    const top3 = {
+      top: [
+        { id: 'b1', name: '강타자', h: 30, rbi: 25 },
+        { id: 'b2', name: '둘째', h: 25, rbi: 20 },
+        { id: 'b3', name: '셋째', h: 20, rbi: 18 }
+      ],
+      teamHits: 180,
+      teamRbi: 120,
+      hitsShare: 0.42,
+      rbiShare: 0.5,
+      tag: '상위 3인 의존형' as const
+    };
+    const both = buildOpponentScouting({ edge, defenseLeak: leak, top3 });
+    expect(both.weaknesses.map((p) => p.key)).toEqual(['ops', 'defenseLeak', 'top3Dependency']);
+    expect(both.weaknesses[1]).toMatchObject({
+      title: '수비 누수 큼',
+      detail: '7이닝 환산 실점 7.50 vs 팀 ERA 6.20 · 비자책 실점 9점'
+    });
+    expect(both.weaknesses[2]).toMatchObject({
+      title: '상위 3인 의존형',
+      detail: '상위 3인(강타자·둘째·셋째)이 팀 안타 180개 중 42% 차지'
+    });
+    // limit(기본 3)을 넘는 항목은 붙이지 않는다
+    const full = buildOpponentScouting({
+      edge: buildTeamEdgeReport(
+        { ops: 0.8, slg: 0.4, obp: 0.3, kRate: 0.2, bbRate: 0.05 },
+        { ops: { mean: 0.9, sd: 0.05 }, slg: { mean: 0.55, sd: 0.05 }, obp: { mean: 0.4, sd: 0.03 }, kRate: { mean: 0.12, sd: 0.02 }, bbRate: { mean: 0.12, sd: 0.02 } }
+      ),
+      defenseLeak: leak,
+      top3
+    });
+    expect(full.weaknesses.length).toBe(3);
+    expect(full.weaknesses.every((p) => p.key !== 'defenseLeak' && p.key !== 'top3Dependency')).toBe(true);
+  });
+
+  it('수비 누수가 mid/low 이거나 의존형이 아니면 덧붙이지 않는다 · 지표 없으면 빈 목록', () => {
+    const s = buildOpponentScouting({
+      edge: buildTeamEdgeReport({}, {}),
+      defenseLeak: { ra7: 6.5, era: 6.2, leak: 0.3, unearned: 2, level: 'low' },
+      top3: { top: [], teamHits: 100, teamRbi: 60, hitsShare: 0.3, rbiShare: 0.3, tag: '분산형' }
+    });
+    expect(s).toEqual({ strengths: [], weaknesses: [], metricCount: 0 });
+    expect(buildOpponentScouting({ edge: null })).toEqual({ strengths: [], weaknesses: [], metricCount: 0 });
   });
 });

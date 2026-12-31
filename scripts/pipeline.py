@@ -8,7 +8,8 @@
   python3 scripts/pipeline.py --all --skip-officers    # 네트워크 없이(임원 크롤러 건너뜀)
 
 `--all` 의존성 순서
-  build_game_ml.py → build_lineup_defense.py → build_gold_glove.py → build_badges.py
+  build_web_bundles.py → build_extras.py → build_team_h2h.py → build_game_ml.py → build_lineup_defense.py
+  → build_gold_glove.py → build_badges.py
   → build_gym_leaders.py → build_monthly_mvp.py → build_player_splits.py
   → build_recent_form.py → build_hall_of_fame.py
   → (옵트인) build_wrapped_2026.py
@@ -64,6 +65,7 @@ SCRIPT_TIMEOUT_SEC = 300
 BUILD_ORDER: tuple[str, ...] = (
     "build_web_bundles.py",
     "build_extras.py",
+    "build_team_h2h.py",
     "build_game_ml.py",
     "build_lineup_defense.py",
     "build_gold_glove.py",

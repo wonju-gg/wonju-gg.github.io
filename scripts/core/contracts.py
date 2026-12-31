@@ -169,6 +169,14 @@ CONTRACTS: tuple[CoreContract, ...] = (
         exclusion_rule="season != 2010 (2027 시즌 일정) · games[*].date 에 2010 없음",
         in_manifest=False,  # fetch_upcoming_schedule.py 가 별도 갱신 — manifest 해시 추적 제외
     ),
+    CoreContract(
+        key="team_h2h",
+        path="games/team_h2h.json",
+        required_keys=("meta", "teams", "pairs"),
+        min_counts=(("teams", 80), ("pairs", 1000)),
+        schema_version=1,
+        exclusion_rule="정규리그만 · 몰수(is_forfeit_candidate) 제외 · 0행 경기 제외 · EXCLUDED_SEASONS 제외(현재 없음 · 2010 북원 공식 기록 포함)",
+    ),
 )
 
 CONTRACT_BY_KEY: dict[str, CoreContract] = {c.key: c for c in CONTRACTS}
@@ -301,6 +309,14 @@ def _check_2010_rule(contract: CoreContract, data: Any) -> list[str]:
     elif key == "schedule_upcoming":
         if str(data.get("season")) == restored:
             errs.append(f"{label} season 이 제외 시즌 2010 입니다")
+    elif key == "team_h2h":
+        seasons = {str(s) for s in (meta.get("seasons") or [])}
+        if restored not in seasons:
+            errs.append(f"{label} meta.seasons 에 2010 이 없습니다 (2010 공식 기록 포함 원칙)")
+        if seasons & excluded_strs:
+            errs.append(f"{label} meta.seasons 에 제외 시즌이 있습니다")
+        if restored in {str(x) for x in (meta.get("excludedSeasons") or [])}:
+            errs.append(f"{label} meta.excludedSeasons 에 2010 이 남아 있습니다")
 
     return errs
 

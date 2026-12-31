@@ -4,7 +4,8 @@ import type { BatSplits, BatStadiumStats, BatTimeStats, H2hStats, PitSplits, Pit
 
 type OpenPlayer = (id: string, type?: 'BATTER' | 'PITCHER') => void;
 
-const STADIUMS = ['태장1', '태장2', '태장3', '태장4'] as const;
+/** 노출·집계는 현재 운영 중인 태장 2·3·4구장만 — 운영 종료된 태장 1구장은 원본 기록만 보존하고 화면에 내보내지 않는다 */
+const STADIUMS = ['태장2', '태장3', '태장4'] as const;
 const INNING_META = [
   { key: 'early', label: '초반', sub: '1~2회' },
   { key: 'mid', label: '중반', sub: '3~4회' },
@@ -150,7 +151,7 @@ function BatStadiumCard({ stadiums, baseline }: { stadiums?: BatSplits['stadiums
   return (
     <SubCard
       icon={<MapPin className="w-3.5 h-3.5" />}
-      title="태장 1~4구장"
+      title="태장 2~4구장"
       scope={`${baselineNote('OPS', baseline)} · 구장별 출전 표본`}
     >
       <div className="space-y-3">
@@ -531,7 +532,7 @@ function PitStadiumCard({ stadiums, baseline }: { stadiums?: PitSplits['stadiums
   return (
     <SubCard
       icon={<MapPin className="w-3.5 h-3.5" />}
-      title="태장 1~4구장"
+      title="태장 2~4구장"
       scope={`${baselineNote('ERA7', baseline, 2)} · 낮을수록 우수 · 구장별 등판 표본`}
     >
       <div className="space-y-3">
@@ -552,7 +553,7 @@ function PitStadiumCard({ stadiums, baseline }: { stadiums?: PitSplits['stadiums
           />
         ))}
       </div>
-      {!hasAny && <p className="mt-2 text-[11px] text-ink-3">태장 1~4구장 등판 표본이 아직 없어요.</p>}
+      {!hasAny && <p className="mt-2 text-[11px] text-ink-3">태장 2~4구장 등판 표본이 아직 없어요.</p>}
     </SubCard>
   );
 }

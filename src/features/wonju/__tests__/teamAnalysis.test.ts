@@ -738,7 +738,7 @@ describe('teamAnalysis — 팀 전력 v2 (다이어트·2열 대칭·진단 접�
 
 describe('teamAnalysis — 팀 로고(TeamEmblem) 선택 바·시즌 요약 헤더 직관화', () => {
   it('TeamView — 팀 선택 바에 엠블럼 매니페스트를 내려주고 시즌 요약 헤더에 TeamEmblem 36px + 팀명 + 리그 부제', () => {
-    expect(TEAM_VIEW).toContain("import { getEmblemManifest, getTeamLineage } from '../dataClient';");
+    expect(TEAM_VIEW).toContain("import { getEmblemManifest, getTeamH2H, getTeamLineage } from '../dataClient';");
     expect(TEAM_VIEW).toContain("import { TeamEmblem } from './ScheduleGameCard';");
     expect(TEAM_VIEW).toContain('const [emblemManifest, setEmblemManifest] = useState<EmblemManifest | null>(null);');
     expect(TEAM_VIEW).toContain('getEmblemManifest()');

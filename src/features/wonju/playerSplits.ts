@@ -134,7 +134,8 @@ export type PlayerSplitsIndex = {
 };
 
 const RATE_FIELDS = new Set(['AVG', 'OBP', 'SLG', 'OPS', 'ERA7']);
-const STADIUM_KEYS = ['태장1', '태장2', '태장3', '태장4'] as const;
+// 현재 운영 중인 태장 2·3·4구장만 디코드·노출한다(태장 1구장 원본 값은 샤드에 보존, 미노출).
+const STADIUM_KEYS = ['태장2', '태장3', '태장4'] as const;
 
 function decodeRow(fields: string[], arr: any[], scale: number): any {
   const row: Record<string, number> = {};

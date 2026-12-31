@@ -74,6 +74,10 @@ def norm_club_key(cid: str | None, name: str | None) -> str:
     return f"N:{n}" if n else ""
 
 
+#: 현재 운영 중인 구장 — bestPark·파크팩터 집계는 태장 2·3·4구장만 쓴다(태장 1구장은 운영 종료 · 원본 기록 보존).
+ACTIVE_STADIUMS = {"태장2구장", "태장3구장", "태장4구장"}
+
+
 def norm_stadium_alias(s: str | None) -> str:
     raw = re.sub(r"\s+", "", s or "").strip()
     aliases = {
@@ -385,7 +389,7 @@ def build_park_and_time_factors(schedule_games: list[dict[str, Any]]) -> dict[st
     PRIOR_G = 40.0
     stadiums = {}
     for stad, (obs, exp, cnt) in sorted(park_acc.items(), key=lambda x: -x[1][2]):
-        if cnt < 25:
+        if cnt < 25 or stad not in ACTIVE_STADIUMS:
             continue
         avg_exp = exp / cnt
         pf = ((obs + PRIOR_G * avg_exp) / (exp + PRIOR_G * avg_exp)) * 100.0
@@ -1657,7 +1661,6 @@ def build_win_expectancy(
 # ----------------------------------------------------------------------------
 # 7. Boxscore Batter Scouting ML (GMM DNA + Peers, Inning/Slot, Park/Time, Rest)
 # ----------------------------------------------------------------------------
-ACTIVE_STADIUMS = {"태장1구장", "태장2구장", "태장3구장"}
 PA_OUTCOME_WOBA = {
     "BB": 0.72,
     "HBP": 0.72,

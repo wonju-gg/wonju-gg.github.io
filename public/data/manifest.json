@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "generated_at": "2026-12-31T08:48:00+09:00",
+  "generated_at": "2026-12-31T17:14:25+09:00",
   "generated_by": "scripts/pipeline.py --manifest",
   "excluded_seasons": [],
   "contract_version": "2026-12-24",
@@ -11,7 +11,7 @@
       "size_bytes": 198645,
       "sha256": "6ac9377b54b8389b7f0848b0f6ab8ee84debe38b8f6d22e596e01740fcc04712",
       "schema_version": 2,
-      "verified_at": "2026-12-31T08:48:00+09:00",
+      "verified_at": "2026-12-31T17:14:25+09:00",
       "excluded_seasons": [],
       "exclusion_rule": "meta.seasons 2008~2026 19시즌(2010 포함) · leagues.bukwon.seasons 에 2010 포함 · 영서에 2010 없음 · excludedSeasons 에 2010 없음",
       "counts": {
@@ -25,7 +25,7 @@
       "size_bytes": 178816,
       "sha256": "eed8208b2a218a994d2fdc7b12bd47e9722ba40e524c0b3ec35fe9665f426f62",
       "schema_version": 1,
-      "verified_at": "2026-12-31T08:48:00+09:00",
+      "verified_at": "2026-12-31T17:14:25+09:00",
       "excluded_seasons": [],
       "exclusion_rule": "meta.excludedSeasons 에 2010 없음 · 2010 시즌 배지 포함",
       "counts": {
@@ -39,7 +39,7 @@
       "size_bytes": 2354171,
       "sha256": "a03723156ad54cbb39a33416dee63dc5bbfb094dba97c4d623124d3acd176602",
       "schema_version": 1,
-      "verified_at": "2026-12-31T08:48:00+09:00",
+      "verified_at": "2026-12-31T17:14:25+09:00",
       "excluded_seasons": [],
       "exclusion_rule": "meta.excludedSeasons 에 2010 없음 · meta.seasonRange 시작 <= 2010",
       "counts": {
@@ -52,7 +52,7 @@
       "size_bytes": 157038,
       "sha256": "ba99e14ade258cf30ad84ec522e3c09d07776fca0bd44a7a8f606ad149f13dce",
       "schema_version": 2,
-      "verified_at": "2026-12-31T08:48:00+09:00",
+      "verified_at": "2026-12-31T17:14:25+09:00",
       "excluded_seasons": [],
       "exclusion_rule": "meta.seasons(최근 3시즌) 에 제외 시즌 없음",
       "counts": {
@@ -65,7 +65,7 @@
       "size_bytes": 176300,
       "sha256": "eac761378755af94f8f7c913f087124502249f40ed5a3c47bbb0660893202614",
       "schema_version": 1,
-      "verified_at": "2026-12-31T08:48:00+09:00",
+      "verified_at": "2026-12-31T17:14:25+09:00",
       "excluded_seasons": [],
       "exclusion_rule": "meta.season == 2026",
       "counts": {
@@ -79,7 +79,7 @@
       "size_bytes": 18544,
       "sha256": "6d20187b05c07116d38d8d7420ab3392e19980419943563100b1c44888f8a275",
       "schema_version": 1,
-      "verified_at": "2026-12-31T08:48:00+09:00",
+      "verified_at": "2026-12-31T17:14:25+09:00",
       "excluded_seasons": [],
       "exclusion_rule": "championships · runnerUps 는 2011~2026 포스트시즌 기준 (2010 포스트시즌 없음)",
       "counts": {
@@ -92,7 +92,7 @@
       "size_bytes": 305129,
       "sha256": "e378a0f38c0467ab21442a61d7438711d7b226b8797b3f2cbddee63b965f95e7",
       "schema_version": 1,
-      "verified_at": "2026-12-31T08:48:00+09:00",
+      "verified_at": "2026-12-31T17:14:25+09:00",
       "excluded_seasons": [],
       "exclusion_rule": "선수 정적 속성 맵(시즌 집계 아님) — 시즌 범위 규칙 해당 없음",
       "counts": {
@@ -105,7 +105,7 @@
       "size_bytes": 79131,
       "sha256": "190f0e2f02b231339d221b605869c2d0b12981880661cca0fbb012b6d0ba6534",
       "schema_version": 1,
-      "verified_at": "2026-12-31T08:48:00+09:00",
+      "verified_at": "2026-12-31T17:14:25+09:00",
       "excluded_seasons": [],
       "exclusion_rule": "champions 시즌에 2010 없음 (2011~2026 포스트시즌)",
       "counts": {
@@ -118,7 +118,7 @@
       "size_bytes": 733006,
       "sha256": "ee1112d28b75b365f1ab4aba0b92fb62fd83e55ff6b692883e565c25f426cf03",
       "schema_version": 1,
-      "verified_at": "2026-12-31T08:48:00+09:00",
+      "verified_at": "2026-12-31T17:14:25+09:00",
       "excluded_seasons": [],
       "exclusion_rule": "협회 공식 팀 순위 원문 — 2008~2026 19시즌(2010 원주북원리그 일요리그 포함) 보존",
       "counts": {
@@ -129,10 +129,10 @@
     "math/game_ml_insights.json": {
       "contract": "game_ml_insights",
       "path": "public/data/math/game_ml_insights.json",
-      "size_bytes": 3331475,
-      "sha256": "87c7e128fc7727b9bc1be52eca7b25610924b2efc2f196af4c1e37212d0bfb3b",
+      "size_bytes": 3324120,
+      "sha256": "6bcc683d5e78d2b6cc1955e9f5008bb28f11232875bf959d7a7d3367342773a8",
       "schema_version": 1,
-      "verified_at": "2026-12-31T08:48:00+09:00",
+      "verified_at": "2026-12-31T17:14:25+09:00",
       "excluded_seasons": [],
       "exclusion_rule": "seasonTeamPower 에 '2010' 키 포함 · xwobaCv.pairsTested 에 2010 쌍 포함 · 2010 단독 선수도 batterQuality/pitcherLoad 에 포함",
       "counts": {
@@ -148,7 +148,7 @@
       "size_bytes": 46917,
       "sha256": "e61b393ce484c55ec7f3b3b9a5da49dd3676efffca88834549a75b651ea299f6",
       "schema_version": 1,
-      "verified_at": "2026-12-31T08:48:00+09:00",
+      "verified_at": "2026-12-31T17:14:25+09:00",
       "excluded_seasons": [],
       "exclusion_rule": "meta.seasons 에 2010 포함(2008~2026 19시즌) · meta.excludedSeasons 에 2010 없음",
       "counts": {
@@ -163,7 +163,7 @@
       "size_bytes": 19042,
       "sha256": "c8f664409b90b39762f357039e3924dd5c2016f000dbd1deafa6a221822fb74d",
       "schema_version": 1,
-      "verified_at": "2026-12-31T08:48:00+09:00",
+      "verified_at": "2026-12-31T17:14:25+09:00",
       "excluded_seasons": [],
       "exclusion_rule": "meta.season·prevSeason 은 최신 시즌(2010 아님) · meta.excludedSeasons 에 2010 없음",
       "counts": {
@@ -176,15 +176,29 @@
       "size_bytes": 1695,
       "sha256": "d86ade802917517489e5579a2041045df06d2bc72cb22e5b9643f03e5a8f5dd5",
       "schema_version": 1,
-      "verified_at": "2026-12-31T08:48:00+09:00",
+      "verified_at": "2026-12-31T17:14:25+09:00",
       "excluded_seasons": [],
       "exclusion_rule": "minSeason >= 2011 (2027+ 월간 MVP) · months[*].month 에 2010- 없음",
       "counts": {}
+    },
+    "games/team_h2h.json": {
+      "contract": "team_h2h",
+      "path": "public/data/games/team_h2h.json",
+      "size_bytes": 597945,
+      "sha256": "a0fe8fbf1eb6a88f24bdb4490db563f35b210441fecf588674ccfc53770b9926",
+      "schema_version": 1,
+      "verified_at": "2026-12-31T17:14:25+09:00",
+      "excluded_seasons": [],
+      "exclusion_rule": "정규리그만 · 몰수(is_forfeit_candidate) 제외 · 0행 경기 제외 · EXCLUDED_SEASONS 제외(현재 없음 · 2010 북원 공식 기록 포함)",
+      "counts": {
+        "teams": 93,
+        "pairs": 1524
+      }
     }
   },
   "summary": {
-    "file_count": 13,
-    "total_bytes": 7599909,
+    "file_count": 14,
+    "total_bytes": 8190499,
     "counts": {
       "gold_glove.leagues": 2,
       "gold_glove.meta.seasons": 19,
@@ -206,7 +220,9 @@
       "hall_of_fame.legends.batters": 10,
       "hall_of_fame.legends.pitchers": 10,
       "hall_of_fame.clubs": 39,
-      "gym_leaders.leagues": 2
+      "gym_leaders.leagues": 2,
+      "team_h2h.teams": 93,
+      "team_h2h.pairs": 1524
     }
   }
 }

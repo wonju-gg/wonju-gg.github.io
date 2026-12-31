@@ -1381,7 +1381,94 @@ def check_schedule_upcoming() -> None:
             checked.append(f"{label}: {SCHEDULE_SEASON} 일정 공지 대기(0경기) · 스키마 OK")
 
 
+# ---------------------------------------------------------------------------
+# 팀 쌍별 역대 상대전적 (games/team_h2h.json) — V3 Phase A · 매치업 프리뷰
+#   · 원천 games_* 에서 다시 집계한 결과(build_team_h2h SSOT)와 완전 일치해야 한다.
+#   · 승+패+무=경기 수 · 최근 5경기 날짜 내림차순 · 구장은 운영 중 태장 2~4구장만.
+# ---------------------------------------------------------------------------
+def check_team_h2h() -> None:
+    label = "games/team_h2h.json"
+    path = GAMES / "team_h2h.json"
+    data = load_json(path, label)
+    if not isinstance(data, dict):
+        if data is not None:
+            fail(f"[{label}] 최상위가 객체가 아닙니다")
+        return
+
+    import build_team_h2h as h2h_build
+
+    meta = data.get("meta") if isinstance(data.get("meta"), dict) else {}
+    teams = data.get("teams") if isinstance(data.get("teams"), dict) else {}
+    pairs = data.get("pairs") if isinstance(data.get("pairs"), dict) else {}
+    if not teams or not pairs:
+        fail(f"[{label}] teams/pairs 가 비어 있습니다")
+        return
+
+    active = set(h2h_build.ACTIVE_STADIUMS)
+    for key, rec in pairs.items():
+        if not isinstance(rec, dict):
+            fail(f"[{label}] {key} 항목이 객체가 아닙니다")
+            continue
+        parts = str(key).split("|")
+        if len(parts) != 2 or parts[0] not in teams or parts[1] not in teams or parts[0] == parts[1]:
+            fail(f"[{label}] 잘못된 팀 쌍 키입니다: {key}")
+            continue
+        if parts[0] > parts[1]:
+            fail(f"[{label}] 팀 쌍 키 정렬이 어긋났습니다: {key}")
+        games_n = int(rec.get("games") or 0)
+        w = int(rec.get("wins") or 0)
+        l = int(rec.get("losses") or 0)
+        d = int(rec.get("draws") or 0)
+        if w + l + d != games_n or games_n <= 0:
+            fail(f"[{label}] {key} 승+패+무({w + l + d}) ≠ 경기 수({games_n})")
+        recent = rec.get("recent_5") or []
+        if not isinstance(recent, list) or len(recent) != min(5, games_n):
+            fail(f"[{label}] {key} recent_5 길이가 min(5, 경기 수)와 다릅니다: {len(recent) if isinstance(recent, list) else recent!r}")
+            continue
+        dates = [str(g.get("date") or "") for g in recent if isinstance(g, dict)]
+        if dates != sorted(dates, reverse=True):
+            fail(f"[{label}] {key} recent_5 가 최신순이 아닙니다: {dates}")
+        if rec.get("last_meeting_date") != (dates[0] if dates else None):
+            fail(f"[{label}] {key} last_meeting_date 가 recent_5 첫 경기와 다릅니다")
+        for g in recent:
+            if not isinstance(g, dict):
+                continue
+            if g.get("result") not in ("W", "L", "D"):
+                fail(f"[{label}] {key} recent_5 result 값이 W/L/D 가 아닙니다: {g.get('result')!r}")
+            stad = g.get("stadium")
+            if stad is not None and stad not in active:
+                fail(f"[{label}] {key} recent_5 구장이 운영 구장(태장 2~4구장)이 아닙니다: {stad!r}")
+
+    # 원천 games_* 재집계 결과와 완전 일치(몰수·0행·정규리그·개명 계보 매핑 SSOT 검증)
+    games_src, stats = h2h_build.load_valid_games()
+    exp_teams, canon = h2h_build.build_teams(games_src)
+    exp_pairs = h2h_build.aggregate_pairs(games_src, canon)
+    if teams != exp_teams:
+        fail(f"[{label}] teams 가 원천 재집계와 다릅니다(파일 {len(teams)}팀 ≠ 재집계 {len(exp_teams)}팀)")
+    if pairs != exp_pairs:
+        only_file = len(set(pairs) - set(exp_pairs))
+        only_src = len(set(exp_pairs) - set(pairs))
+        changed = sum(1 for k in set(pairs) & set(exp_pairs) if pairs[k] != exp_pairs[k])
+        fail(f"[{label}] pairs 가 원천 재집계와 다릅니다(파일만 {only_file} · 재집계만 {only_src} · 값 불일치 {changed})")
+    if meta.get("gamesIncluded") != sum(int(p.get("games") or 0) for p in exp_pairs.values()):
+        fail(f"[{label}] meta.gamesIncluded 가 쌍별 경기 수 합계와 다릅니다")
+    if meta.get("pairs") != len(exp_pairs):
+        fail(f"[{label}] meta.pairs 가 실제 쌍 수와 다릅니다")
+    if meta.get("gamesExcluded", {}).get("forfeit") != stats["forfeit"]:
+        fail(f"[{label}] meta.gamesExcluded.forfeit 가 원천 몰수 경기 수와 다릅니다")
+
+    if "태장1" in path.read_text(encoding="utf-8"):
+        fail(f"[{label}] 운영 종료된 '태장1구장' 표기가 남아 있습니다")
+
+    if not any(e.startswith(f"[{label}]") for e in errors):
+        checked.append(
+            f"{label}: {len(teams)}팀 · {len(pairs)}쌍 · {meta.get('gamesIncluded')}경기 재집계 일치 · "
+            f"승+패+무=경기 수 · 태장 2~4구장만 · 2010 포함"
+        )
+
+
 def main() -> int:
+    check_team_h2h()
     check_schedule_upcoming()
     check_gold_glove()
     check_player_badges()

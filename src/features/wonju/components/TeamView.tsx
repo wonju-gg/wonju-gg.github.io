@@ -33,7 +33,17 @@ import {
 import { TeamFilterBar } from './TeamFilterBar';
 import { TeamEmblem } from './ScheduleGameCard';
 import { loadGameMlInsights, loadTeamRankingsOfficial, type GameMlInsightsData } from '../math/mathData';
-import { getEmblemManifest, getTeamLineage } from '../dataClient';
+import { getEmblemManifest, getTeamH2H, getTeamLineage } from '../dataClient';
+import {
+  buildMatchupKeyPlayers,
+  getMatchupRecord,
+  listMatchupOpponents,
+  pickDefaultOpponent,
+  resolveCanonicalTeam,
+  resolveTeamNameForYear,
+  type TeamH2HData
+} from '../matchup';
+import { TeamMatchupCard, type MatchupSideStats } from './TeamMatchupCard';
 import { sameTeam, useMyTeams } from '../myTeams';
 import { useOfficerState, type OfficerApplication } from '../officerAuth';
 import { getLatestSeason } from '../season';
@@ -78,7 +88,8 @@ export default function TeamView({
   ensureYears,
   ensureAllYears,
   onOpenOfficerApply,
-  onOpenOfficerLineup
+  onOpenOfficerLineup,
+  opponentClubId
 }: {
   batters: any[];
   pitchers: any[];
@@ -103,6 +114,8 @@ export default function TeamView({
   onOpenOfficerApply?: (teamName?: string) => void;
   /** 이미 이 팀의 승인된 운영진이면 바로 오더지 관리 화면 열기 */
   onOpenOfficerLineup?: (app: OfficerApplication, initialTab?: 'lineup' | 'members') => void;
+  /** 2027 일정 연동 준비 — 다음 경기 상대 club_id 를 넘기면 매치업 프리뷰 상대를 자동 선택한다(현재 미연결 · 일정 게이트 유지) */
+  opponentClubId?: string | null;
 }) {
   const eraBasis = TEAM_ERA_BASIS;
   const officer = useOfficerState();
@@ -125,6 +138,11 @@ export default function TeamView({
   const [officialRanks, setOfficialRanks] = useState<any | null>(null);
   // 팀 로고(게임원 엠블럼) — 팀 선택 드롭다운·시즌 요약 헤더에 사용. 실패 시 TeamEmblem 이 이니셜 배지로 폴백.
   const [emblemManifest, setEmblemManifest] = useState<EmblemManifest | null>(null);
+  // 매치업 프리뷰(상대 팀 비교) — team_h2h.json 은 팀 전력 탭을 열 때 1회만 lazy 로드
+  const [h2h, setH2h] = useState<TeamH2HData | null>(null);
+  const [h2hLoading, setH2hLoading] = useState(true);
+  // 상대 선택은 (보고 있는 팀, 상대) 쌍으로 기억 — 팀을 바꾸면 그 팀의 기본 상대로 돌아간다
+  const [matchupPick, setMatchupPick] = useState<{ team: string; opponent: string } | null>(null);
   // 연도 목록은 인덱스(availableYears)로 완전하게 보여 주고, 실제 시즌 데이터는 선택 연도만 받는다.
   const years = useMemo(() => {
     const fromData = getTeamYears(batters, pitchers);
@@ -593,6 +611,130 @@ export default function TeamView({
     [summary, pitcherSort]
   );
 
+  // ── 매치업 프리뷰 (상대 팀 비교) — V3 Phase A ─────────────────────────────
+  useEffect(() => {
+    let alive = true;
+    getTeamH2H()
+      .then((d) => {
+        if (alive && d) setH2h(d);
+      })
+      .catch(() => undefined)
+      .finally(() => {
+        if (alive) setH2hLoading(false);
+      });
+    return () => {
+      alive = false;
+    };
+  }, []);
+
+  const matchupTeamKey = useMemo(() => resolveCanonicalTeam(h2h, activeTeam), [h2h, activeTeam]);
+  const matchupOpponents = useMemo(
+    () => listMatchupOpponents(h2h, matchupTeamKey),
+    [h2h, matchupTeamKey]
+  );
+  const matchupOpponent = useMemo(() => {
+    if (!matchupTeamKey) return null;
+    if (
+      matchupPick &&
+      matchupPick.team === matchupTeamKey &&
+      matchupOpponents.some((o) => o.opponent === matchupPick.opponent)
+    ) {
+      return matchupPick.opponent;
+    }
+    // 2027 일정이 열리면 다음 경기 상대 clubId(opponentClubId)로 자동 선택 — 지금은 아무도 넘기지 않는다.
+    return pickDefaultOpponent(matchupOpponents, { clubId: opponentClubId });
+  }, [matchupTeamKey, matchupPick, matchupOpponents, opponentClubId]);
+  const matchupRecord = useMemo(
+    () => (matchupOpponent ? getMatchupRecord(h2h, activeTeam, matchupOpponent) : null),
+    [h2h, activeTeam, matchupOpponent]
+  );
+  // 선택한 연도에 실제로 기록이 있는 팀 이름 집합 — 개명 구단은 그 해에 쓰던 이름으로 조회한다.
+  const teamNamesInYear = useMemo(() => {
+    if (activeYear === 'ALL') return null;
+    const names = new Set<string>();
+    for (const p of batters) {
+      for (const s of p.seasons || []) {
+        if (String(s.year) === activeYear && s.team) names.add(String(s.team));
+      }
+    }
+    for (const p of pitchers) {
+      for (const s of p.seasons || []) {
+        if (String(s.year) === activeYear && s.team) names.add(String(s.team));
+      }
+    }
+    return names;
+  }, [batters, pitchers, activeYear]);
+  const opponentSeasonName = useMemo(
+    () => (matchupOpponent ? resolveTeamNameForYear(h2h, matchupOpponent, teamNamesInYear) : ''),
+    [h2h, matchupOpponent, teamNamesInYear]
+  );
+  const opponentInCurrentLeague = Boolean(
+    opponentSeasonName && directory.some((d) => d.team === opponentSeasonName)
+  );
+  const opponentSummary = useMemo(() => {
+    if (!opponentSeasonName) return null;
+    const os = buildTeamSummary({
+      batters,
+      pitchers,
+      batterBaselines,
+      pitcherBaselines,
+      team: opponentSeasonName,
+      year: activeYear,
+      eraBasis,
+      leagueFilter: opponentInCurrentLeague ? leagueFilter : '전체 리그'
+    });
+    if (os.batterRoster.length === 0 && os.pitcherRoster.length === 0) return null;
+    return os;
+  }, [
+    opponentSeasonName,
+    opponentInCurrentLeague,
+    leagueFilter,
+    batters,
+    pitchers,
+    batterBaselines,
+    pitcherBaselines,
+    activeYear,
+    eraBasis
+  ]);
+  const eloOfTeam = useCallback(
+    (seasonName: string, canonical: string): number | null => {
+      const yr = activeYear !== 'ALL' ? String(activeYear) : null;
+      const seasonElo = yr ? gameMl?.seasonTeamPower?.[yr]?.[seasonName]?.elo : undefined;
+      const baseElo = gameMl?.teamPower?.[canonical]?.elo ?? gameMl?.teamPower?.[seasonName]?.elo;
+      const v = seasonElo ?? baseElo;
+      return typeof v === 'number' && Number.isFinite(v) ? v : null;
+    },
+    [gameMl, activeYear]
+  );
+  const teamMatchupStats = useMemo<MatchupSideStats | null>(() => {
+    if (!summary) return null;
+    return {
+      elo: eloOfTeam(summary.team, matchupTeamKey || summary.team),
+      ops: Number.isFinite(Number(summary.teamBatting?.ops)) ? Number(summary.teamBatting.ops) : null,
+      era:
+        summary.teamPitching?.eraSafe != null && Number.isFinite(Number(summary.teamPitching.eraSafe))
+          ? Number(summary.teamPitching.eraSafe)
+          : null
+    };
+  }, [summary, matchupTeamKey, eloOfTeam]);
+  const opponentMatchupStats = useMemo<MatchupSideStats | null>(() => {
+    if (!opponentSummary) return null;
+    return {
+      elo: matchupOpponent
+        ? eloOfTeam(opponentSummary.team, matchupOpponent)
+        : eloOfTeam(opponentSummary.team, opponentSummary.team),
+      ops: Number.isFinite(Number(opponentSummary.teamBatting?.ops))
+        ? Number(opponentSummary.teamBatting.ops)
+        : null,
+      era:
+        opponentSummary.teamPitching?.eraSafe != null &&
+        Number.isFinite(Number(opponentSummary.teamPitching.eraSafe))
+          ? Number(opponentSummary.teamPitching.eraSafe)
+          : null
+    };
+  }, [opponentSummary, matchupOpponent, eloOfTeam]);
+  const matchupKeyPlayers = useMemo(() => buildMatchupKeyPlayers(opponentSummary), [opponentSummary]);
+
   return (
     <>
       <PageHero
@@ -901,6 +1043,26 @@ export default function TeamView({
                 </li>
               </ul>
             </section>
+
+            {/* 매치업 프리뷰 (상대 팀 비교) — 역대 상대전적·최근 5경기·시즌 전력 비교·상대 주의 선수 */}
+            <TeamMatchupCard
+              team={summary.team}
+              teamClubId={matchupTeamKey ? h2h?.teams?.[matchupTeamKey]?.clubId : undefined}
+              opponent={matchupOpponent}
+              opponents={matchupOpponents}
+              record={matchupRecord}
+              teamStats={teamMatchupStats}
+              opponentStats={opponentMatchupStats}
+              keyPlayers={matchupKeyPlayers}
+              seasonLabel={activeYear === 'ALL' ? '원주 리그 통산' : `${activeYear} 시즌`}
+              opponentSeasonAvailable={Boolean(opponentSummary)}
+              loading={h2hLoading}
+              emblemManifest={emblemManifest}
+              onSelectOpponent={(opponent) => {
+                if (matchupTeamKey) setMatchupPick({ team: matchupTeamKey, opponent });
+              }}
+              onOpenPlayer={onOpenPlayer}
+            />
 
             {/* 팀 헤더 & 2열 대칭 요약 — 공격력 | 팀 마운드 (v2) */}
             <section data-testid="team-power-duo" className="grid grid-cols-1 lg:grid-cols-2 gap-4 items-stretch">

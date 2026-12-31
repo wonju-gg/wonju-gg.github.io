@@ -27,6 +27,7 @@ import {
 } from './schedule';
 import { dataFileUrl } from './dataCache';
 import { normalizeTeamOfficers, type TeamOfficersData } from './teamOfficers';
+import type { TeamH2HData } from './matchup';
 
 /** public/data/manifest.json — scripts/pipeline.py --manifest 산출 */
 export interface DataManifestFile {
@@ -189,6 +190,11 @@ export function getTeamOfficers(): Promise<TeamOfficersData | null> {
       raw == null ? null : normalizeTeamOfficers(raw)
     )
   );
+}
+
+/** 팀 쌍별 역대 상대전적 (games/team_h2h.json) — 팀 전력 매치업 프리뷰 카드에서 lazy 로드 */
+export function getTeamH2H(): Promise<TeamH2HData | null> {
+  return memo('teamH2H', () => fetchDataJson<TeamH2HData>('games/team_h2h.json'));
 }
 
 /** 게임원 팀 엠블럼 자체 저장 매핑 (public/emblems/manifest.json) — 실패 시 null → 이니셜 배지 폴백 */

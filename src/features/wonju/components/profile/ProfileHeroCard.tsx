@@ -15,6 +15,7 @@ import {
   type GymCrownBadge,
 } from "../../gymLeaders";
 import {
+  formatTopPercent,
   profileRankBarPct,
   profileRankPositionText,
   profileRankProgressText,
@@ -165,7 +166,24 @@ export function ProfileHeroCard({
   // 랭킹 홈의 '공식' 표기(예: 2026 북원 공식)는 히어로에서 짧게 '2026 북원'으로,
   // 합산 범위(예: 2026 북원+영서 합산)는 어느 리그를 합친 것인지 그대로 보여 준다.
   const basisShort = rawBasis.includes("합산") ? rawBasis : rawBasis.replace(" 공식", "");
-  const scoreTip = `${tierDesc} · 티어 점수(W-Score) ${profileData.tierScore}점 · 스카우팅 ${profileData.scout2080}/80 · 표본 반영률(신뢰도) ${profileData.reliability}% · 티어 기준 ${tierBasisLabel}`;
+  // 티어 점수·백분위는 랭킹 홈과 같은 단일 척도(W-Score 0~100)를 쓴다. 20~80 스카우팅 환산 표기는
+  // 80 에서 잘리는 천장 때문에 '누구나 만점'처럼 보여 2026-12-31 에 걷어(히어로·랭킹·공유 카드·도움말 전수).
+  const topPercentText = formatTopPercent(rankInfo?.topPercent);
+  const scorePoolText = rankInfo?.wScorePool
+    ? `${rankInfo.wScorePool.season} ${rankInfo.wScorePool.league} 규정 ${
+        selectedPlayer.type === "PITCHER" ? "투수" : "타자"
+      } ${rankInfo.wScorePool.total}명 중 ${rankInfo.wScorePool.rank}위`
+    : "";
+  const scoreTip = [
+    tierDesc,
+    `W-Score(티어 점수) ${profileData.tierScore} / 100`,
+    topPercentText ? `${topPercentText}${scorePoolText ? ` (${scorePoolText})` : ""}` : "",
+    `표본 반영률(신뢰도) ${profileData.reliability}%`,
+    `티어 기준 ${tierBasisLabel}`
+  ]
+    .filter(Boolean)
+    .join(" · ");
+  const scoreHelp = `${scoreTip} · W-Score는 0~100점이고 50점이 규정 풀 평균입니다.`;
 
   const isBatter = selectedPlayer.type === "BATTER";
   const ranked = profileData.tier !== "UNRANKED";
@@ -248,7 +266,7 @@ export function ProfileHeroCard({
           </div>
         </div>
 
-        {/* 우측 고정 — `···` 더보기 · 티어 배지 · 티어 점수 · 스카우팅 */}
+        {/* 우상단 고정 — `···` 더보기 · 티어 배지 · W-Score(/100) */}
         <div className="shrink-0 flex flex-col items-end gap-1.5 text-right">
           {onToggleMore && (
             <button
@@ -277,13 +295,21 @@ export function ProfileHeroCard({
               >
                 {profileData.tierScore}
               </span>
-              <span className="inline-flex items-center gap-1 text-[11px] text-ink-3 tabular-nums whitespace-nowrap leading-none">
-                티어 · 스카우팅 {profileData.scout2080}/80
-                <HelpTip
-                  text={`${scoreTip} · 티어 점수는 0~100점입니다.`}
-                  label="티어 점수 설명"
-                  align="right"
-                />
+              {/* 단일 척도 — W-Score / 100 (+ 같은 시즌·리그 규정 풀 백분위가 있을 때만 상위 X%) */}
+              <span
+                data-testid="profile-wscore-scale"
+                className="inline-flex items-center gap-1 text-[11px] text-ink-3 tabular-nums whitespace-nowrap leading-none"
+              >
+                <span>/ 100</span>
+                {topPercentText && (
+                  <>
+                    <Dot />
+                    <span className="font-bold text-gold-soft" data-testid="profile-top-percent">
+                      {topPercentText}
+                    </span>
+                  </>
+                )}
+                <HelpTip text={scoreHelp} label="티어 점수 설명" align="right" />
               </span>
             </>
           )}

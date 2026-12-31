@@ -351,6 +351,8 @@ export default function ProfileView({
   const gymScopeNote = profilePeriod === 'ALL' && gymSeason ? `${gymSeason} 시즌 기준` : '';
   // OPS(타자)·ERA(투수) 현재 순위 + 바로 위 순위까지 거리 — 실제 시즌·리그 데이터에서 계산.
   // 통산(ALL) · 규정 타석/이닝 미달 · 기록 없음 → null(표시 안 함).
+  // 같은 풀에서 W-Score(티어 점수) 백분위도 함께 계산한다 — 히어로에 표시 중인 점수(wScore)를
+  // 그대로 넘겨 '보이는 점수'와 '상위 X%'가 같은 숫자를 가리키게 한다.
   const profileRank = useMemo(() => {
     if (!selectedPlayer || profilePeriod === 'ALL') return null;
     return computeProfileRank({
@@ -362,9 +364,10 @@ export default function ProfileView({
       pitchers,
       batterBaselines,
       pitcherBaselines,
-      eraBasis
+      eraBasis,
+      wScore: profileData?.tierScore ?? null
     });
-  }, [selectedPlayer, profilePeriod, batters, pitchers, batterBaselines, pitcherBaselines, eraBasis]);
+  }, [selectedPlayer, profilePeriod, batters, pitchers, batterBaselines, pitcherBaselines, eraBasis, profileData?.tierScore]);
 
   // 선택 기간(시즌)의 주 소속 기록 — 그 시즌에 복수 팀/리그 기록이 있으면 홈 랭킹·티어와 같은 기준(경기 많은 순)의 첫 기록.
   // 과거 시즌 조회 시 히어로 소속팀·리그·공유 카드·탭 제목이 최신 시즌 팀으로 남지 않도록 이 기록을 기준으로 맞춘다.

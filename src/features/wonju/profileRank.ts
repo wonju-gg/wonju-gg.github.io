@@ -7,10 +7,19 @@
 //     랭킹 홈의 '전체 리그'와 같은 합산 기준으로 순위를 매긴다.
 //   · 통산(ALL) · 규정 미달 · 기록 없음 → null (화면에서 자연스럽게 숨김)
 //   · 가짜 숫자를 만들지 않는다 — 전부 실제 시즌 레코드에서 계산한다.
+//
+// 2026-12-31 — W-Score(티어 점수) 백분위 `topPercent` 추가
+//   · 같은 시즌 규정 충족 풀에서 그 선수의 W-Score보다 높은 점수를 센다(동점은 같은 순위).
+//   · 티어 점수는 주 소속(primary) 리그 공식 기록으로 계산하므로, 백분위 풀도 같은 근거의
+//     리그 풀을 쓴다(복수 리그 선수는 '전체 리그' 합산 풀이 아니라 주 소속 리그 풀).
+//     — 점수와 백분위가 서로 다른 기록을 가리키지 않게 하기 위함이다.
+//   · 통산(ALL) · 규정 미달 · 기록 없음 → topPercent null (숫자를 지어내지 않는다).
 // ============================================================================
 import {
   compareWithTieBreakers,
+  computeBatterComposite,
   computeBatterStats,
+  computePitcherComposite,
   computePitcherStats,
   isBatterQualified,
   isPitcherQualified,
@@ -45,7 +54,24 @@ export type ProfileRankInfo = {
   ahead: ProfileRankNeighbor | null;
   /** 바로 아래 순위(2위) — rank === 1 일 때만 */
   behind: ProfileRankNeighbor | null;
+  /** W-Score(티어 점수) 백분위 — '상위 X.X%' (0.1~99.9). 풀이 없으면 null */
+  topPercent: number | null;
+  /** 백분위 계산 근거 — 점수와 같은 기록 기준(주 소속 리그)의 규정 풀 */
+  wScorePool: { season: string; league: string; total: number; rank: number } | null;
 };
+
+/** `상위 2.5%` 표기 — 값이 없으면 빈 문자열 */
+export function formatTopPercent(topPercent: number | null | undefined): string {
+  if (topPercent == null || !Number.isFinite(topPercent)) return '';
+  return `상위 ${topPercent.toFixed(1)}%`;
+}
+
+/** 백분위(순위/인원) → 0.1~99.9% 로 자른 소수 1자리 값 */
+export function topPercentFromRank(rank: number, total: number): number | null {
+  if (!Number.isFinite(rank) || !Number.isFinite(total) || total < 2 || rank < 1) return null;
+  const pct = (rank / total) * 100;
+  return Math.max(0.1, Math.min(99.9, Math.round(pct * 10) / 10));
+}
 
 type SeasonRecord = { year?: string | number; league?: string; leagueGroupCode?: string | number };
 
@@ -80,6 +106,8 @@ export type ComputeProfileRankArgs = {
   batterBaselines?: BatterBaselines;
   pitcherBaselines?: PitcherBaselines;
   eraBasis?: number;
+  /** 히어로에 표시 중인 W-Score(티어 점수) — 주면 이 값을 백분위 기준으로 쓴다(표시 숫자와 일치) */
+  wScore?: number | null;
 };
 
 export function computeProfileRank({
@@ -91,7 +119,8 @@ export function computeProfileRank({
   pitchers,
   batterBaselines,
   pitcherBaselines,
-  eraBasis = 7
+  eraBasis = 7,
+  wScore = null
 }: ComputeProfileRankArgs): ProfileRankInfo | null {
   if (!playerId || !season || season === 'ALL' || !/^\d{4}$/.test(season)) return null;
   const periodRecords = (records || []).filter((r) => String(r.year) === season);
@@ -100,7 +129,12 @@ export function computeProfileRank({
   const source = role === 'BATTER' ? batters : pitchers;
   if (!Array.isArray(source) || source.length === 0) return null;
 
-  const rows: { player: any; stats: any; team: string }[] = [];
+  const scoreOf = (stats: any): number =>
+    role === 'BATTER'
+      ? computeBatterComposite(stats, false).score
+      : computePitcherComposite(stats, false, eraBasis).score;
+
+  const rows: { player: any; stats: any; team: string; score: number }[] = [];
   for (const p of source) {
     if (!p) continue;
     const recs = (p.seasons || []).filter(
@@ -113,7 +147,7 @@ export function computeProfileRank({
         : computePitcherStats(recs, eraBasis, pitcherBaselines);
     const qualified = role === 'BATTER' ? isBatterQualified(stats, false) : isPitcherQualified(stats, false);
     if (!qualified) continue;
-    rows.push({ player: p, stats, team: String(recs[0]?.team || '') });
+    rows.push({ player: p, stats, team: String(recs[0]?.team || ''), score: scoreOf(stats) });
   }
   rows.sort((a, b) =>
     role === 'BATTER'
@@ -155,6 +189,44 @@ export function computeProfileRank({
     }
   }
 
+  // ── W-Score 백분위 — 티어 점수와 같은 기록 기준(주 소속 리그)의 규정 풀 ──────────
+  // 단일 리그 풀(합산 아님)은 위에서 만든 rows 가 곧 그 풀이라 점수를 그대로 쓴다.
+  // 복수 리그(합산) 선수만 주 소속 리그 풀을 한 번 더 만든다(합산 점수와 섞지 않는다).
+  const primaryLeague = String(periodRecords[0]?.league || '');
+  let scorePool: { id: string; score: number }[] = [];
+  if (leagueFilter !== PROFILE_RANK_LEAGUE_ALL) {
+    scorePool = rows.map((r) => ({ id: String(r.player.id), score: r.score }));
+  } else if (primaryLeague) {
+    for (const p of source) {
+      if (!p) continue;
+      const recs = (p.seasons || []).filter(
+        (s: any) => String(s.year) === season && matchesLeagueFilter(s, primaryLeague)
+      );
+      if (recs.length === 0) continue;
+      const stats =
+        role === 'BATTER'
+          ? computeBatterStats(recs, batterBaselines)
+          : computePitcherStats(recs, eraBasis, pitcherBaselines);
+      const qualified = role === 'BATTER' ? isBatterQualified(stats, false) : isPitcherQualified(stats, false);
+      if (!qualified) continue;
+      scorePool.push({ id: String(p.id), score: scoreOf(stats) });
+    }
+  }
+  const myScore = wScore != null && Number.isFinite(wScore) ? wScore : rows[idx].score;
+  // 동점은 같은 순위 — '나보다 점수가 높은 선수'만 센다(내 행은 제외).
+  const higher = scorePool.filter((r) => r.id !== playerId && r.score > myScore).length;
+  const scoreRank = higher + 1;
+  const topPercent = scorePool.length >= 2 ? topPercentFromRank(scoreRank, scorePool.length) : null;
+  const wScorePool =
+    topPercent == null
+      ? null
+      : {
+          season,
+          league: leagueFilter !== PROFILE_RANK_LEAGUE_ALL ? leagueFilter : primaryLeague || leagueFilter,
+          total: scorePool.length,
+          rank: scoreRank
+        };
+
   return {
     role,
     season,
@@ -163,7 +235,9 @@ export function computeProfileRank({
     total: rows.length,
     value: myValue,
     ahead,
-    behind
+    behind,
+    topPercent,
+    wScorePool
   };
 }
 

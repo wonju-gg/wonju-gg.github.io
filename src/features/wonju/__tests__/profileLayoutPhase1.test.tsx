@@ -101,7 +101,8 @@ const heroProps = (over: Partial<Parameters<typeof ProfileHeroCard>[0]> = {}) =>
     eraBasis: 7,
     rankInfo: {
       role: 'BATTER', season: '2026', leagueFilter: '북원리그', rank: 2, total: 122, value: 1.917,
-      ahead: { rank: 1, value: 1.933, diff: 0.016, name: '이현우' }, behind: null
+      ahead: { rank: 1, value: 1.933, diff: 0.016, name: '이현우' }, behind: null,
+      topPercent: 1.6, wScorePool: { season: '2026', league: '북원리그', total: 122, rank: 2 }
     },
     skyBackdrop: false,
     tierChange: null,
@@ -161,7 +162,8 @@ describe('② 히어로 — 카드 저장 제거 · 라이벌 비교 버튼 제�
           selectedPlayer: { ...heroProps().selectedPlayer, type: 'PITCHER' },
           rankInfo: {
             role: 'PITCHER', season: '2026', leagueFilter: '북원리그', rank: 3, total: 60, value: 3.21,
-            ahead: { rank: 2, value: 3.05, diff: 0.16, name: '김투수' }, behind: null
+            ahead: { rank: 2, value: 3.05, diff: 0.16, name: '김투수' }, behind: null,
+            topPercent: 5, wScorePool: { season: '2026', league: '북원리그', total: 60, rank: 3 }
           }
         })}
       />

@@ -47,7 +47,10 @@ export type ShareCardPayload = {
   league: string;
   tier: string;
   wScore: number;
-  scout2080: number;
+  /** @deprecated 2026-12-31 — 20~80 스카우팅 환산(천장 80)은 화면·카드에서 걷어냈다. W-Score 단일 척도로 통일. */
+  scout2080?: number;
+  /** 같은 시즌·리그 규정 풀에서의 W-Score 백분위('상위 X.X%') — 없으면 표기 생략 */
+  topPercent?: number | null;
   archetype: string;
   metrics: { label: string; value: string }[];
   milestonesSummary?: string | null;
@@ -250,14 +253,18 @@ export function renderProfileShareCard(payload: ShareCardPayload): GeneratedShar
   ctx.fillStyle = '#f8fafc';
   ctx.font = '800 17px monospace';
   ctx.fillText(
-    payload.tier === 'UNRANKED' ? '표본 수집중' : `W-Score ${payload.wScore.toFixed(1)}점`,
+    payload.tier === 'UNRANKED' ? '표본 수집중' : `W-Score ${payload.wScore.toFixed(1)} / 100`,
     W - 144,
     178
   );
   ctx.fillStyle = '#94a3b8';
   ctx.font = '700 13px monospace';
   ctx.fillText(
-    payload.tier === 'UNRANKED' ? '공식 규정 미만' : `20-80 스카우팅 ${payload.scout2080}/80`,
+    payload.tier === 'UNRANKED'
+      ? '공식 규정 미만'
+      : payload.topPercent != null && Number.isFinite(payload.topPercent)
+        ? `상위 ${payload.topPercent.toFixed(1)}%`
+        : '0~100 단일 척도 · 평균 50',
     W - 144,
     202
   );

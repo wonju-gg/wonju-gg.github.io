@@ -1566,7 +1566,7 @@ function LeaderboardView({
                         </tr>
                       ) : (
                         pagedRows.map((row: any, idx: number) => {
-                          const { player, team, league, leagueGroupCode, stats, tier, tierScore, scout2080 } = row;
+                          const { player, team, league, leagueGroupCode, stats, tier, tierScore } = row;
                           const rank = (safePage - 1) * pageSize + idx + 1;
                           return (
                             <tr
@@ -1630,7 +1630,7 @@ function LeaderboardView({
                               </td>
 
                               <td className="hidden sm:table-cell py-3 px-1 text-center">
-                                <div className="inline-flex flex-col items-center gap-0.5" title={`티어 점수 ${tierScore}점 · 미국 스카우팅 ${scout2080}/80`}>
+                                <div className="inline-flex flex-col items-center gap-0.5" title={`W-Score ${tierScore} / 100`}>
                                   <TierBadge tier={tier} size="sm" type={positionTab} />
                                   <TierChangeBadge change={tierChangeFor(player.id, tier)} />
                                   {tier !== 'UNRANKED' && (
@@ -1827,7 +1827,7 @@ function LeaderboardView({
                   </div>
                 ) : (
                   pagedRows.map((row: any, idx: number) => {
-                    const { player, team, league, leagueGroupCode, stats, tier, tierScore, scout2080 } = row;
+                    const { player, team, league, leagueGroupCode, stats, tier, tierScore } = row;
                     const rank = (safePage - 1) * pageSize + idx + 1;
                     const allBars = computePkmnStatBars(player, stats, eraBasis);
                     const miniBars = allBars.slice(0, 3);

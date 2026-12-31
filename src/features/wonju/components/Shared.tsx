@@ -1196,8 +1196,9 @@ export function TierGuideModal({
                 <p className="font-bold text-slate-200">점수 계산 (W-Score 100)</p>
                 <p>
                   원주시 2008~2026 규정 충족 선수 분포를 기준으로, 타자·투수 모두 <strong className="text-white">규정 풀 평균 = 50.0점</strong>이
-                  되도록 표준화한 0~100점 점수입니다. 미국식 스카우팅 <strong className="text-white">20–80 스케일</strong>은 50 + (점수 − 50) × 0.9로
-                  환산합니다.
+                  되도록 표준화한 <strong className="text-white">0~100점 단일 척도(W-Score)</strong>입니다. 점수가 높을수록 같은 시즌·리그에서
+                  더 위이고, 선수 도감에는 그 풀에서의 자리를 <strong className="text-white">상위 X.X%</strong>로 함께 적습니다
+                  (예: 규정 타자 122명 중 3위 → 상위 2.5%).
                 </p>
                 <p>
                   <strong className="text-slate-300">반짝 성적 거품 방지(표본 수축)</strong>: 타자 PA/(PA+25·통산 60), 투수 아웃/(아웃+36·통산 90)으로

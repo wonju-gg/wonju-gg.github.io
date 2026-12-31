@@ -219,7 +219,8 @@ describe('② 히어로 — 카운팅 그리드 · 도루 단독 줄 0건 · 라
     eraBasis: 7,
     rankInfo: {
       role: 'BATTER' as const, season: '2026', leagueFilter: '북원리그', rank: 42, total: 122, value: 1.173,
-      ahead: { rank: 41, value: 1.175, diff: 0.002, name: '이재준' }, behind: null
+      ahead: { rank: 41, value: 1.175, diff: 0.002, name: '이재준' }, behind: null,
+      topPercent: 28.7, wScorePool: { season: '2026', league: '북원리그', total: 122, rank: 35 }
     },
     skyBackdrop: true,
     moreOpen: false,

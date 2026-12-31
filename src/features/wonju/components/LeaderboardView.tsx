@@ -739,6 +739,7 @@ function LeaderboardView({
                 onOpenOfficerApply={onOpenOfficerApply}
                 onOpenOfficerLineup={onOpenOfficerLineup}
                 onOpenMemberLineup={onOpenMemberLineup}
+                onOpenPlayer={openPlayerProfile}
               />
             )}
 

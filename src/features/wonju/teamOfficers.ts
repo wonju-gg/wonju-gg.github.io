@@ -152,3 +152,27 @@ export function selectRosterOfficers(
 export function applyRoleForOfficerLabel(roleLabel: string): OfficerRole | null {
   return ROLE_LABEL_TO_APPLY_ROLE[cleanText(roleLabel, 10)] ?? null;
 }
+
+/**
+ * 팀의 락커룸 등록 감독·단장 명단에서 이름이 정확히 일치하는 1명을 찾는다(공백 정리 후 완전 일치).
+ * · 목록에 없는 이름·빈 이름은 null — 화면에는 이 함수의 결과 유무만 쓰고 명단 자체는 출력하지 않는다.
+ */
+export function matchTeamOfficerName(
+  team: TeamOfficersTeam | null | undefined,
+  name: string | null | undefined
+): TeamOfficer | null {
+  const target = cleanText(name, 30);
+  if (!target || !team || !Array.isArray(team.staff)) return null;
+  const staff = selectRosterOfficers(team, null);
+  return staff.find((o) => o.name === target) ?? null;
+}
+
+/** 팀(club_id · 팀명)의 락커룸 감독·단장 명단과 이름이 일치하는지 — 매칭된 임원 반환(없으면 null) */
+export function findOfficerMatch(
+  data: TeamOfficersData | null | undefined,
+  clubId: string | null | undefined,
+  teamName: string | null | undefined,
+  name: string | null | undefined
+): TeamOfficer | null {
+  return matchTeamOfficerName(findTeamOfficers(data, clubId, teamName), name);
+}

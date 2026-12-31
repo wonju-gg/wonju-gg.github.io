@@ -65,11 +65,13 @@ import {
 } from '../officerAuth';
 import { buildKakaoExternalUrl } from '../kakaoInApp';
 import { getMyTeams, setMyTeams, type MyTeam } from '../myTeams';
+import { getMyTeamPlayer } from '../myTeamPlayer';
 import { ensurePushSubscription } from '../webPush';
 import { getEmblemManifest, getTeamOfficers } from '../dataClient';
 import {
   applyRoleForOfficerLabel,
   findTeamOfficers,
+  matchTeamOfficerName,
   selectRosterOfficers,
   type TeamOfficer,
   type TeamOfficersData
@@ -223,6 +225,10 @@ export default function OfficerApplyModal({
     }
     return list;
   }, [rosterChips]);
+  // 락커룸에 감독·단장이 1명 이상 등록된 팀 — `내 이름` 입력칸을 잠그고 등록 이름 칩에서만 고르게 한다
+  const rosterAll = useMemo(() => selectRosterOfficers(rosterTeam, null), [rosterTeam]);
+  const rosterLocked = rosterAll.length > 0;
+  const rosterRoleEmpty = Boolean(role && rosterLocked && rosterNames.length === 0);
 
   const kakaoLoginUrl = useMemo(() => buildKakaoLoginUrl(), []);
 
@@ -331,6 +337,8 @@ export default function OfficerApplyModal({
   const chooseTeam = useCallback((team: RosterTeam) => {
     userPickedTeamRef.current = true;
     setTeamName(team.name);
+    // 팀을 바꾸면 이전 팀에서 고른 이름은 지운다 — 새 팀 로스터·`★ 내 팀` 내 이름 기준으로 다시 고른다
+    setApplicantName('');
     setSubmitMessage(null);
     setMyTeamNote(null);
     setPickerOpen(false);
@@ -491,6 +499,17 @@ export default function OfficerApplyModal({
       alive = false;
     };
   }, [open, session]);
+
+  // `★ 내 팀`에서 고른 내 이름이 이 팀의 락커룸 감독·단장과 일치하면 이름(과 직책)을 미리 선택해 둔다
+  useEffect(() => {
+    if (!open || !session || !rosterTeam) return;
+    const stored = getMyTeamPlayer({ clubId: selectedTeam?.clubId, name: teamName });
+    if (!stored) return;
+    const hit = matchTeamOfficerName(rosterTeam, stored.name);
+    if (!hit) return;
+    setApplicantName((prev) => (prev.trim() ? prev : hit.name));
+    setRole((prev) => prev || applyRoleForOfficerLabel(hit.role) || '');
+  }, [open, session, rosterTeam, selectedTeam, teamName]);
 
   // 팀명 → team_id(게임원 club_id) 매핑용 — 엠블럼 매니페스트는 열릴 때 한 번만(실패해도 안전).
   useEffect(() => {
@@ -1332,6 +1351,16 @@ export default function OfficerApplyModal({
                           onClick={() => {
                             setRole(r);
                             setSubmitMessage(null);
+                            // 등록 임원이 있는 팀은 그 직책에 등록된 이름만 고를 수 있다 — 안 맞는 이름 비우기
+                            if (rosterLocked) {
+                              const allowed = selectRosterOfficers(
+                                rosterTeam,
+                                OFFICER_ROLE_LABELS[r]
+                              ).map((o) => o.name);
+                              setApplicantName((prev) =>
+                                allowed.includes(prev.trim()) ? prev : ''
+                              );
+                            }
                           }}
                           className={`flex min-h-[52px] min-w-0 items-center justify-center gap-1 rounded-xl border-2 px-1 text-[16px] font-black transition-colors active:scale-[0.98] motion-reduce:active:scale-100 ${
                             active
@@ -1356,15 +1385,38 @@ export default function OfficerApplyModal({
                       type="text"
                       maxLength={40}
                       autoComplete="name"
+                      readOnly={rosterLocked}
+                      aria-readonly={rosterLocked || undefined}
                       value={applicantName}
                       onChange={(e) => {
                         setApplicantName(e.target.value);
                         setSubmitMessage(null);
                       }}
-                      placeholder="이름"
-                      className="min-h-[54px] w-full min-w-0 rounded-xl border-2 border-line bg-canvas/60 px-3 text-[17px] font-bold text-white outline-none placeholder:text-ink-3 focus:border-gold/60"
+                      placeholder={rosterLocked ? '아래 이름에서 선택' : '이름'}
+                      className={`min-h-[54px] w-full min-w-0 rounded-xl border-2 border-line px-3 text-[17px] font-bold text-white outline-none placeholder:text-ink-3 focus:border-gold/60 ${
+                        rosterLocked ? 'bg-canvas/40 cursor-default' : 'bg-canvas/60'
+                      }`}
                     />
                   </label>
+                  {/* 등록 임원 팀: 입력칸 잠금 안내 · 미등록 팀: 이름을 적어 신청 가능 안내 */}
+                  {rosterLocked && (
+                    <p
+                      data-testid="officer-name-lock-note"
+                      className="text-[12px] leading-snug font-bold text-ink-3"
+                    >
+                      {rosterRoleEmpty
+                        ? `${rosterRoleLabel}로 등록된 이름이 락커룸에 없어요. 다른 직책을 골라 주세요.`
+                        : '락커룸에 등록된 감독·단장 이름에서 골라 주세요.'}
+                    </p>
+                  )}
+                  {!rosterLocked && Boolean(teamName) && Boolean(officersData) && (
+                    <p
+                      data-testid="officer-name-free-note"
+                      className="text-[12px] leading-snug font-bold text-ink-3"
+                    >
+                      이 팀은 락커룸에 감독·단장 이름이 없어요. 내 이름을 적어 주세요.
+                    </p>
+                  )}
                   {/* 조용한 이름 선택 — 해당 팀·직책 등록 이름만(등번호·강조 없음) */}
                   {rosterNames.length > 0 && (
                     <div

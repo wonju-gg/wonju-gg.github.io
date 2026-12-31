@@ -8,7 +8,9 @@ import {
 } from '../myTeams';
 import { useMyTeams } from '../myTeams';
 import { buildEffectiveNotifyMap, describeAlertSummary, useTeamNotifyMap } from '../myTeamNotify';
-import { getEmblemManifest, getScheduleUpcoming } from '../dataClient';
+import { formatMyTeamPlayerChip, myTeamPlayerKey, useMyTeamPlayers } from '../myTeamPlayer';
+import { findOfficerMatch, type TeamOfficersData } from '../teamOfficers';
+import { getEmblemManifest, getScheduleUpcoming, getTeamOfficers } from '../dataClient';
 import { isSeason2027Released } from '../releaseGate';
 import { loadTeamRankingsOfficial } from '../math/mathData';
 import {
@@ -91,7 +93,8 @@ export default function MyTeamsHomeSection({
   onOpenModal,
   onOpenOfficerApply,
   onOpenOfficerLineup,
-  onOpenMemberLineup
+  onOpenMemberLineup,
+  onOpenPlayer
 }: {
   onOpenTeam: (team: string) => void;
   onOpenModal: () => void;
@@ -101,9 +104,12 @@ export default function MyTeamsHomeSection({
   onOpenOfficerLineup?: (app: OfficerApplication, initialTab?: 'lineup' | 'members') => void;
   /** 팀원이 최근 발송된 우리 팀 오더지 열기 */
   onOpenMemberLineup?: (lineup: TeamLineupRecord) => void;
+  /** ★ 내 팀에서 고른 `내 이름` 선수의 프로필로 직행 */
+  onOpenPlayer?: (playerId: string) => void;
 }) {
   const teams = useMyTeams().slice(0, MY_TEAMS_MAX);
   const notifyStore = useTeamNotifyMap();
+  const players = useMyTeamPlayers();
   // 승인된 감독·단장·총무 세션이면 하단 1줄이 골드 배지(`✅ {직책} · 권한 확인`)로 바뀐다.
   // 세션이 없으면 네트워크 요청 0 — 일반 방문자는 조용한 1줄 링크만 본다.
   const officer = useOfficerState();
@@ -115,6 +121,8 @@ export default function MyTeamsHomeSection({
   // 2027 시즌 경기일정 오픈 게이트(2027-03-02 00:00 KST) — 오픈 전에는 2027 일정 조회·‘다음 경기’ 안내를 숨긴다.
   const season2027Released = isSeason2027Released();
   const [official, setOfficial] = useState<unknown>(null);
+  // 게임원 락커룸 감독·단장 — 내 이름이 있는 팀이 있을 때만 조용히 비교용으로 불러온다(명단은 DOM 출력 0)
+  const [officersData, setOfficersData] = useState<TeamOfficersData | null>(null);
   const [pushState] = usePushSetupState();
   const [connectingTeamId, setConnectingTeamId] = useState<string | null>(null);
 
@@ -169,14 +177,47 @@ export default function MyTeamsHomeSection({
     };
   }, [teams.length, officer.approved, season2027Released]);
 
+  // 내 이름(★ 내 팀에서 고른 선수 또는 로그인 팀원 이름)이 있는 팀이 있을 때만 락커룸 감독·단장 명단을 조용히 비교용으로 불러온다.
+  // · 명단 자체는 화면에 출력하지 않고, 일치 여부(운영진 권한 신청 버튼 노출)만 판단한다.
+  const hasCandidateName = teams.some(
+    (t) =>
+      Boolean(players[myTeamPlayerKey(t)]) ||
+      memberships.some((m) => sameTeam({ name: m.teamName, clubId: m.teamId }, t))
+  );
+  useEffect(() => {
+    if (!hasCandidateName || officersData) return;
+    let alive = true;
+    getTeamOfficers()
+      .then((d) => {
+        if (alive) setOfficersData(d);
+      })
+      .catch(() => undefined);
+    return () => {
+      alive = false;
+    };
+  }, [hasCandidateName, officersData]);
+
   const cards = useMemo(
     () =>
-      teams.map((team) => ({
-        team,
-        stat: pickTeamSeasonStats(official, team),
-        nextGame: pickNextGameForTeam(games, team)
-      })),
-    [teams, official, games]
+      teams.map((team) => {
+        const myPlayer = players[myTeamPlayerKey(team)] ?? null;
+        const member =
+          memberships.find((m) => sameTeam({ name: m.teamName, clubId: m.teamId }, team)) ?? null;
+        const candidateName = myPlayer?.name || member?.playerName || '';
+        // 미신청 팀의 `운영진 권한 신청 ›` 은 내 이름이 락커룸 감독·단장과 정확히 일치할 때만 노출
+        const officerMatch = candidateName
+          ? findOfficerMatch(officersData, team.clubId, team.name, candidateName)
+          : null;
+        return {
+          team,
+          stat: pickTeamSeasonStats(official, team),
+          nextGame: pickNextGameForTeam(games, team),
+          myPlayer,
+          member,
+          officerMatch
+        };
+      }),
+    [teams, official, games, players, memberships, officersData]
   );
 
   if (teams.length === 0 && !officer.approved) return null;
@@ -221,7 +262,7 @@ export default function MyTeamsHomeSection({
           </p>
 
           <div className={gridCls}>
-        {cards.map(({ team, stat, nextGame }) => {
+        {cards.map(({ team, stat, nextGame, myPlayer, member, officerMatch }) => {
           const key = team.clubId || team.name;
           const teamOfficer = findTeamOfficerState(officer.applications, team);
           const league =
@@ -366,11 +407,36 @@ export default function MyTeamsHomeSection({
                   </div>
                 )}
 
+                {/* ★ 내 팀에서 고른 `내 이름` — 1탭 프로필 직행 (로그인 팀원 member 가 있으면 그 배지를 우선 · 중복 금지) */}
+                {myPlayer && !member && (
+                  <div className="mt-2 flex flex-wrap items-center gap-1.5">
+                    {onOpenPlayer && myPlayer.playerId ? (
+                      <button
+                        type="button"
+                        data-testid={`my-team-my-player-profile-${key}`}
+                        aria-label={`${team.name} ${formatMyTeamPlayerChip(myPlayer)} 내 기록 보기`}
+                        onClick={() => onOpenPlayer(myPlayer.playerId as string)}
+                        className="pointer-events-auto relative z-10 inline-flex min-h-[34px] min-w-0 max-w-full touch-manipulation items-center gap-1 rounded-lg border border-[#FACC15]/45 bg-[#FACC15]/10 px-2.5 py-1 text-[12px] font-extrabold text-[#FACC15] transition-colors hover:bg-[#FACC15]/20 active:scale-[0.98] motion-reduce:active:scale-100"
+                      >
+                        <span className="min-w-0 truncate">⚾ {formatMyTeamPlayerChip(myPlayer)}</span>
+                        <span className="shrink-0 whitespace-nowrap">· 내 기록 보기</span>
+                        <ChevronRight className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                      </button>
+                    ) : (
+                      <span
+                        data-testid={`my-team-my-player-${key}`}
+                        className="inline-flex min-w-0 max-w-full items-center gap-1 rounded-lg border border-[#FACC15]/35 bg-[#FACC15]/10 px-2 py-1 text-[11px] font-bold text-[#FACC15]"
+                      >
+                        <span className="truncate">
+                          ⚾ 내 선수: {formatMyTeamPlayerChip(myPlayer)}
+                        </span>
+                      </span>
+                    )}
+                  </div>
+                )}
+
                 {/* 등록된 팀원 선수 배지 + 최근 발송된 내 오더 보기 */}
                 {(() => {
-                  const member = memberships.find((m) =>
-                    sameTeam({ name: m.teamName, clubId: m.teamId }, team)
-                  );
                   const sentLineup = latestLineups.find((l) =>
                     sameTeam({ name: l.teamName, clubId: l.teamId }, team)
                   );
@@ -428,8 +494,10 @@ export default function MyTeamsHomeSection({
                   </span>
                 </div>
 
-                {/* 팀별 운영진 영역 (카드 테두리 안 · 2026-12-30) — 구분선 + 1줄 높이 정리 */}
-                {(onOpenOfficerApply || onOpenOfficerLineup) && (
+                {/* 팀별 운영진 영역 (카드 테두리 안 · 2026-12-30) — 구분선 + 1줄 높이 정리
+                    · 미신청 팀은 내 이름이 락커룸 감독·단장과 일치(officerMatch)할 때만 노출 — 아니면 영역 자체를 숨긴다 */}
+                {(onOpenOfficerApply || onOpenOfficerLineup) &&
+                  (teamOfficer.kind !== 'none' || Boolean(officerMatch)) && (
                   <div
                     data-testid={`my-team-officer-area-${key}`}
                     data-officer-state={teamOfficer.kind}
@@ -503,7 +571,7 @@ export default function MyTeamsHomeSection({
                           </button>
                         )}
                       </div>
-                    ) : onOpenOfficerApply ? (
+                    ) : onOpenOfficerApply && officerMatch ? (
                       <div className="flex min-h-[34px] items-center justify-end">
                         <button
                           type="button"
@@ -599,7 +667,7 @@ export default function MyTeamsHomeSection({
                   )}
                 </div>
               ))
-            ) : (
+            ) : teams.length === 0 ? (
               <button
                 type="button"
                 onClick={() => onOpenOfficerApply()}
@@ -608,7 +676,7 @@ export default function MyTeamsHomeSection({
               >
                 {OFFICER_HOME_QUIET_LINK}
               </button>
-            )}
+            ) : null}
           </div>
         );
       })()}

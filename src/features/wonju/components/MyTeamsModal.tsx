@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Bell, BellOff, Check, Search, Star, X } from 'lucide-react';
+import { Bell, BellOff, Check, ChevronRight, Search, Star, X } from 'lucide-react';
 import {
   buildTeamChoices,
   countMyTeamsByLeague,
@@ -23,7 +23,18 @@ import {
   teamNotifyKey,
   type TeamNotifyMap
 } from '../myTeamNotify';
-import { getEmblemManifest } from '../dataClient';
+import { getEmblemManifest, getTeamOfficers } from '../dataClient';
+import {
+  findRosterForTeam,
+  formatMyTeamPlayerChip,
+  getMyTeamPlayerMap,
+  myTeamPlayerKey,
+  saveMyTeamPlayersForTeams,
+  toMyTeamPlayer,
+  type MyTeamPlayerMap
+} from '../myTeamPlayer';
+import type { RosterPlayer, RosterTeam } from '../adminLineup';
+import { findOfficerMatch, type TeamOfficersData } from '../teamOfficers';
 import { loadTeamRankingsOfficial } from '../math/mathData';
 import {
   getPushSetupState,
@@ -62,10 +73,13 @@ export default function MyTeamsModal({
   open,
   onClose,
   onOpenOfficerApply,
-  onOpenOfficerLineup
+  onOpenOfficerLineup,
+  rosters
 }: {
   open: boolean;
   onClose: () => void;
+  /** 최신 시즌 팀별 로스터(선수 이름·등번호) — `나 선택` 목록에만 쓴다 */
+  rosters?: RosterTeam[];
   /** 감독·단장·총무 권한 신청 모달 열기 (미승인 시 하단 작은 링크 1줄) */
   onOpenOfficerApply?: () => void;
   /** 이미 승인된 운영진이면 권한 신청 대신 오더지 관리 바로 열기 */
@@ -88,6 +102,13 @@ export default function MyTeamsModal({
   const [notifyDraft, setNotifyDraft] = useState<TeamNotifyMap>({});
   const [noticeOverride, setNoticeOverride] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+  // 팀별 `나(내 선수)` 초안(팀키 → MyTeamPlayer) — 저장 버튼을 누를 때 localStorage 에 반영
+  const [playerDraft, setPlayerDraft] = useState<MyTeamPlayerMap>({});
+  // 이름 선택 목록을 펼친 팀(팀키) · 이름/등번호 검색어
+  const [pickTeamKey, setPickTeamKey] = useState<string | null>(null);
+  const [playerQuery, setPlayerQuery] = useState('');
+  // 게임원 락커룸 감독·단장 — 내 이름을 고른 팀이 있을 때만 조용히 비교용으로 불러온다(DOM 출력 0)
+  const [officersData, setOfficersData] = useState<TeamOfficersData | null>(null);
 
   const [pushState, refreshPush] = usePushSetupState();
   // 2026-12-29: 카카오톡 인앱 브라우저에서는 Web Push 구독이 막혀 외부 브라우저 1탭 탈출 버튼을 띄운다.
@@ -106,8 +127,11 @@ export default function MyTeamsModal({
     setSaving(false);
     const push = getPushSetupState();
     refreshPush();
-    // 기존 사용자 승계: 저장된 팀별 값이 없으면 전체 푸시가 켜져 있던 팀만 기본 ON
-    setNotifyDraft(buildEffectiveNotifyMap(saved, getStoredNotifyMap(), push.enabled));
+    // 알림은 무조건 default ON — 사용자가 직접 끈 저장값(OFF)만 그대로 유지하고, 저장값이 없는 팀은 ON
+    setNotifyDraft(buildEffectiveNotifyMap(saved, getStoredNotifyMap(), true));
+    setPlayerDraft(getMyTeamPlayerMap());
+    setPickTeamKey(null);
+    setPlayerQuery('');
     const firstLeague = saved.find((t) => t.league === '영서') ? (saved.some((t) => t.league === '북원') || saved.every((t) => t.league !== '영서') ? '북원' : '영서') : '북원';
     setTab(firstLeague);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -177,17 +201,81 @@ export default function MyTeamsModal({
     // 리그당 1팀 — 같은 리그의 다른 팀을 누르면 기존 팀이 새 팀으로 교체된다
     const next = pickMyTeamInList(selected, toMyTeam(choice));
     setSelected(next);
-    // 새로 추가된 팀은 저장값 → 없으면 전체 푸시가 켜져 있을 때만 ON, 아니면 OFF
+    // 새로 추가된 팀은 알림 default ON (사용자가 직접 끈 기존 OFF 값만 유지)
     setNotifyDraft((prev) =>
-      buildEffectiveNotifyMap(next, { ...getStoredNotifyMap(), ...prev }, getPushSetupState().enabled)
+      buildEffectiveNotifyMap(next, { ...getStoredNotifyMap(), ...prev }, true)
     );
   };
 
   // 드래프트에서만 제외 — 하단 '저장' 을 눌러야 최종 반영되고, 닫으면 저장된 상태 그대로 유지된다
   const removeChoice = (team: MyTeam) => {
     setNoticeOverride(null);
+    const removedKey = myTeamPlayerKey(team);
     setSelected((prev) => removeMyTeamFromList(prev, team));
+    if (pickTeamKey === removedKey) setPickTeamKey(null);
   };
+
+  // ── 팀별 `나 선택` — 로스터에서 내 이름 고르기/변경/해제 (드래프트 · 저장 시 반영) ──
+  const openPlayerPicker = (team: MyTeam) => {
+    const key = myTeamPlayerKey(team);
+    setPickTeamKey((prev) => (prev === key ? null : key));
+    setPlayerQuery('');
+  };
+
+  const pickPlayer = (team: MyTeam, player: RosterPlayer) => {
+    const key = myTeamPlayerKey(team);
+    setPlayerDraft((prev) => ({ ...prev, [key]: toMyTeamPlayer(team, player) }));
+    setPickTeamKey(null);
+    setPlayerQuery('');
+  };
+
+  const clearPlayer = (team: MyTeam) => {
+    const key = myTeamPlayerKey(team);
+    setPlayerDraft((prev) => {
+      const next = { ...prev };
+      delete next[key];
+      return next;
+    });
+  };
+
+  // 내 이름을 고른 팀이 있을 때만 락커룸 감독·단장 데이터를 조용히 비교용으로 불러온다(명단은 화면에 출력하지 않음)
+  const hasPickedPlayer = selected.some((t) => Boolean(playerDraft[myTeamPlayerKey(t)]));
+  useEffect(() => {
+    if (!open || !hasPickedPlayer || officersData) return;
+    let alive = true;
+    getTeamOfficers()
+      .then((d) => {
+        if (alive) setOfficersData(d);
+      })
+      .catch(() => undefined);
+    return () => {
+      alive = false;
+    };
+  }, [open, hasPickedPlayer, officersData]);
+
+  // 선택된 팀의 `내 이름`이 실제 락커룸 감독·단장과 일치할 때만 권한 신청 링크를 보여 준다
+  const officerEligible = useMemo(() => {
+    if (!officersData) return false;
+    return selected.some((t) => {
+      const picked = playerDraft[myTeamPlayerKey(t)];
+      if (!picked) return false;
+      return Boolean(findOfficerMatch(officersData, t.clubId, t.name, picked.name));
+    });
+  }, [officersData, selected, playerDraft]);
+
+  // 이름 선택을 펼친 팀 · 그 팀 로스터(검색 필터 포함)
+  const pickTeam = pickTeamKey ? selected.find((t) => myTeamPlayerKey(t) === pickTeamKey) ?? null : null;
+  const pickRoster = useMemo(() => (pickTeam ? findRosterForTeam(rosters, pickTeam) : null), [pickTeam, rosters]);
+  const pickPlayers = useMemo(() => {
+    const list = pickRoster?.players ?? [];
+    const q = playerQuery.trim().toLowerCase();
+    if (!q) return list;
+    return list.filter(
+      (p) =>
+        p.name.toLowerCase().includes(q) || String(p.backNumber ?? '').includes(q.replace(/^#/, ''))
+    );
+  }, [pickRoster, playerQuery]);
+  const pickCurrent = pickTeam ? playerDraft[myTeamPlayerKey(pickTeam)] ?? null : null;
 
   // 팀별 🔔 알림 ON/OFF — 켜려는데 켤 수 없는 환경이면 안내만 띄우고 OFF 유지
   const toggleTeamNotify = (team: MyTeam) => {
@@ -211,6 +299,8 @@ export default function MyTeamsModal({
     setSaving(true);
     const nextTeams = selected.map((t) => ({ ...t }));
     setMyTeams(nextTeams);
+    // 팀별 내 선수도 함께 저장 — 선택된 팀의 항목만 남기고 빠진 팀은 지운다
+    setPlayerDraft(saveMyTeamPlayersForTeams(nextTeams, playerDraft));
     const effMap = buildEffectiveNotifyMap(nextTeams, notifyDraft, false);
     const push = getPushSetupState();
     const plan = planPushSync(nextTeams, effMap, { enabled: push.enabled, canEnable: push.canEnable });
@@ -444,61 +534,207 @@ export default function MyTeamsModal({
                 const key = teamNotifyKey(team);
                 const tid = team.clubId || team.name;
                 const on = resolveTeamNotifyOn(team, notifyDraft, false);
+                const picked = playerDraft[myTeamPlayerKey(team)] ?? null;
+                const playerLabel = formatMyTeamPlayerChip(picked);
+                const pickerOpen = pickTeamKey === myTeamPlayerKey(team);
                 return (
                   <div
                     key={tid}
                     data-testid={`my-team-alert-row-${tid}`}
                     data-notify-on={on ? 'true' : 'false'}
-                    className="flex items-center gap-1.5 min-h-[40px] sm:min-h-[42px] rounded-lg bg-white/[0.03] border border-line/60 pl-2 pr-1.5 py-0 sm:py-0.5"
+                    className="rounded-lg bg-white/[0.03] border border-line/60 px-1.5 py-1 space-y-1"
                   >
-                    <TeamEmblem name={team.name} clubId={team.clubId} manifest={manifest} size={26} />
-                    <span className="min-w-0 flex-1 truncate text-[12px] font-extrabold leading-tight">
-                      {team.league && (
-                        <span
-                          data-testid={`my-team-alert-league-${tid}`}
-                          className={team.league === '북원' ? 'text-[#FACC15]' : 'text-sky-300'}
-                        >
-                          {team.league}:{' '}
-                        </span>
-                      )}
-                      <span className="text-white">{team.name}</span>
-                    </span>
-                    <button
-                      type="button"
-                      role="switch"
-                      aria-checked={on}
-                      aria-label={`${team.name} 알림 ${on ? '끄기' : '켜기'}`}
-                      data-testid={`my-team-alert-toggle-${tid}`}
-                      onClick={() => toggleTeamNotify(team)}
-                      className={`shrink-0 inline-flex items-center gap-1 h-9 min-h-[36px] px-2 rounded-lg border text-[11px] font-extrabold whitespace-nowrap touch-manipulation transition-colors active:scale-[0.98] motion-reduce:active:scale-100 ${
-                        on
-                          ? 'border-[#FACC15]/55 bg-[#FACC15]/15 text-[#FACC15]'
-                          : 'border-line/80 bg-white/[0.04] text-slate-300 hover:border-[#FACC15]/45 hover:text-white'
-                      }`}
-                    >
-                      {on ? (
-                        <Bell className="w-3.5 h-3.5" aria-hidden="true" />
+                    <div className="flex items-center gap-1.5 min-h-[40px] sm:min-h-[42px] sm:py-0.5">
+                      <TeamEmblem name={team.name} clubId={team.clubId} manifest={manifest} size={26} />
+                      <span className="min-w-0 flex-1 truncate text-[12px] font-extrabold leading-tight">
+                        {team.league && (
+                          <span
+                            data-testid={`my-team-alert-league-${tid}`}
+                            className={team.league === '북원' ? 'text-[#FACC15]' : 'text-sky-300'}
+                          >
+                            {team.league}:{' '}
+                          </span>
+                        )}
+                        <span className="text-white">{team.name}</span>
+                      </span>
+                      <button
+                        type="button"
+                        role="switch"
+                        aria-checked={on}
+                        aria-label={`${team.name} 알림 ${on ? '끄기' : '켜기'}`}
+                        data-testid={`my-team-alert-toggle-${tid}`}
+                        onClick={() => toggleTeamNotify(team)}
+                        className={`shrink-0 inline-flex items-center gap-1 h-9 min-h-[36px] px-2 rounded-lg border text-[11px] font-extrabold whitespace-nowrap touch-manipulation transition-colors active:scale-[0.98] motion-reduce:active:scale-100 ${
+                          on
+                            ? 'border-[#FACC15]/55 bg-[#FACC15]/15 text-[#FACC15]'
+                            : 'border-line/80 bg-white/[0.04] text-slate-300 hover:border-[#FACC15]/45 hover:text-white'
+                        }`}
+                      >
+                        {on ? (
+                          <Bell className="w-3.5 h-3.5" aria-hidden="true" />
+                        ) : (
+                          <BellOff className="w-3.5 h-3.5" aria-hidden="true" />
+                        )}
+                        {on ? '알림 ON' : '알림 OFF'}
+                      </button>
+                      <button
+                        type="button"
+                        aria-label={`${team.league ? `${team.league} ` : ''}${team.name} 삭제`}
+                        data-testid={`my-team-remove-${tid}`}
+                        onClick={() => removeChoice(team)}
+                        className="shrink-0 inline-flex items-center justify-center gap-0.5 h-9 min-h-[36px] px-2 rounded-lg border border-rose-400/45 bg-rose-500/10 text-[11px] font-extrabold text-rose-200 whitespace-nowrap touch-manipulation transition-colors hover:bg-rose-500/20 hover:text-white active:scale-[0.98] motion-reduce:active:scale-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-300/60"
+                      >
+                        <X className="w-3.5 h-3.5" aria-hidden="true" strokeWidth={2.6} />
+                        삭제
+                      </button>
+                    </div>
+                    {/* 나 선택 — 로스터에서 내 이름 고르기/변경 (선택 사항 · 그냥 저장해도 기존과 동일) */}
+                    <div className="flex items-center gap-1.5 min-w-0">
+                      {picked ? (
+                        <>
+                          <button
+                            type="button"
+                            data-testid={`my-team-player-chip-${tid}`}
+                            aria-label={`${team.name} 내 이름 ${playerLabel} — 변경`}
+                            aria-expanded={pickerOpen}
+                            onClick={() => openPlayerPicker(team)}
+                            className="min-w-0 flex-1 inline-flex items-center gap-1 min-h-[34px] px-2 rounded-lg border border-[#FACC15]/45 bg-[#FACC15]/10 text-[12px] font-extrabold text-[#FACC15] touch-manipulation transition-colors hover:bg-[#FACC15]/20 active:scale-[0.98] motion-reduce:active:scale-100"
+                          >
+                            <span className="min-w-0 truncate">⚾ 나: {playerLabel}</span>
+                            <ChevronRight className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                          </button>
+                          <button
+                            type="button"
+                            data-testid={`my-team-player-clear-${tid}`}
+                            aria-label={`${team.name} 내 이름 선택 해제`}
+                            onClick={() => clearPlayer(team)}
+                            className="shrink-0 min-h-[34px] px-2 rounded-lg text-[11.5px] font-bold text-ink-3 hover:text-white touch-manipulation transition-colors"
+                          >
+                            해제
+                          </button>
+                        </>
                       ) : (
-                        <BellOff className="w-3.5 h-3.5" aria-hidden="true" />
+                        <button
+                          type="button"
+                          data-testid={`my-team-player-pick-${tid}`}
+                          aria-label={`${team.name} 로스터에서 내 이름 선택`}
+                          aria-expanded={pickerOpen}
+                          onClick={() => openPlayerPicker(team)}
+                          className="min-h-[34px] inline-flex items-center gap-0.5 px-2 -ml-0.5 rounded-lg text-[12px] font-bold text-ink-2 hover:text-white hover:bg-white/[0.05] touch-manipulation transition-colors"
+                        >
+                          나 선택
+                          <ChevronRight className="w-3.5 h-3.5" aria-hidden="true" />
+                        </button>
                       )}
-                      {on ? '알림 ON' : '알림 OFF'}
-                    </button>
-                    <button
-                      type="button"
-                      aria-label={`${team.league ? `${team.league} ` : ''}${team.name} 삭제`}
-                      data-testid={`my-team-remove-${tid}`}
-                      onClick={() => removeChoice(team)}
-                      className="shrink-0 inline-flex items-center justify-center gap-0.5 h-9 min-h-[36px] px-2 rounded-lg border border-rose-400/45 bg-rose-500/10 text-[11px] font-extrabold text-rose-200 whitespace-nowrap touch-manipulation transition-colors hover:bg-rose-500/20 hover:text-white active:scale-[0.98] motion-reduce:active:scale-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-300/60"
-                    >
-                      <X className="w-3.5 h-3.5" aria-hidden="true" strokeWidth={2.6} />
-                      삭제
-                    </button>
+                    </div>
                   </div>
                 );
               })}
             </div>
           )}
 
+          {/* 팀 로스터에서 내 이름 고르기 — 등번호/이름 순 · 이름·등번호 검색 */}
+          {pickTeam && (
+            <div
+              data-testid="my-team-player-picker"
+              data-team={pickTeam.name}
+              className="rounded-xl bg-card-2/90 border border-[#FACC15]/40 p-2 space-y-2"
+            >
+              <div className="flex items-center justify-between gap-2">
+                <p className="min-w-0 flex-1 truncate text-[12px] font-extrabold text-white">
+                  ⚾ {pickTeam.name} 로스터에서 내 이름 고르기
+                </p>
+                <button
+                  type="button"
+                  aria-label="이름 선택 닫기"
+                  data-testid="my-team-player-picker-close"
+                  onClick={() => {
+                    setPickTeamKey(null);
+                    setPlayerQuery('');
+                  }}
+                  className="shrink-0 inline-flex items-center justify-center w-9 h-9 rounded-lg text-ink-2 hover:text-white hover:bg-white/[0.06] touch-manipulation"
+                >
+                  <X className="w-4 h-4" aria-hidden="true" />
+                </button>
+              </div>
+              <div className="relative">
+                <Search
+                  className="w-4 h-4 text-ink-3 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none"
+                  aria-hidden="true"
+                />
+                <input
+                  type="text"
+                  inputMode="search"
+                  value={playerQuery}
+                  onChange={(e) => setPlayerQuery(e.target.value)}
+                  placeholder="이름·등번호 검색"
+                  aria-label="로스터 이름 검색"
+                  data-testid="my-team-player-search"
+                  className="w-full h-10 bg-[#0B1120] border border-line/80 focus:border-[#FACC15]/70 rounded-lg pl-8 pr-2 text-[15px] sm:text-sm text-white placeholder:text-ink-3 outline-none"
+                />
+              </div>
+              {!pickRoster ? (
+                <p
+                  data-testid="my-team-player-empty"
+                  className="py-2 text-center text-[12px] font-bold text-ink-2"
+                >
+                  이 팀 로스터를 불러오지 못했어요. 잠시 후 다시 시도해 주세요.
+                </p>
+              ) : pickPlayers.length === 0 ? (
+                <p
+                  data-testid="my-team-player-empty"
+                  className="py-2 text-center text-[12px] font-bold text-ink-2"
+                >
+                  {playerQuery.trim()
+                    ? `'${playerQuery.trim()}'에 맞는 선수가 없어요.`
+                    : '이 팀 로스터가 비어 있어요.'}
+                </p>
+              ) : (
+                <div
+                  data-testid="my-team-player-list"
+                  role="listbox"
+                  aria-label={`${pickTeam.name} 로스터 선수`}
+                  className="grid grid-cols-2 gap-1.5 max-h-[150px] sm:max-h-[188px] overflow-y-auto overscroll-contain pr-0.5"
+                >
+                  {pickPlayers.map((p) => {
+                    const pid = p.playerId || `${p.name}${p.backNumber ? `-${p.backNumber}` : ''}`;
+                    const active =
+                      pickCurrent?.name === p.name &&
+                      (pickCurrent?.backNumber ?? '') === (p.backNumber ?? '');
+                    return (
+                      <button
+                        key={pid}
+                        type="button"
+                        role="option"
+                        aria-selected={active}
+                        data-testid={`my-team-player-choice-${pid}`}
+                        data-player-name={p.name}
+                        onClick={() => pickPlayer(pickTeam, p)}
+                        className={`min-h-[44px] min-w-0 inline-flex items-center gap-1.5 rounded-lg border px-2 py-1 text-left touch-manipulation transition-colors active:scale-[0.98] motion-reduce:active:scale-100 ${
+                          active
+                            ? 'border-[#FACC15] bg-[#FACC15]/15'
+                            : 'border-line/70 bg-white/[0.03] hover:border-white/25 hover:bg-white/[0.06]'
+                        }`}
+                      >
+                        {p.backNumber && (
+                          <span className="shrink-0 text-[11px] font-extrabold text-ink-3 tabular-nums">
+                            #{p.backNumber}
+                          </span>
+                        )}
+                        <span className="min-w-0 flex-1 truncate text-[13px] font-extrabold text-white">
+                          {p.name}
+                        </span>
+                        {active && <Check className="w-3.5 h-3.5 shrink-0 text-[#FACC15]" aria-hidden="true" />}
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* 이름 선택 중에는 안내 박스를 잠시 숨겨 로스터 목록에 공간을 내준다 */}
+          {!pickTeam && (
           <div className="rounded-xl bg-card-2/80 border border-line/70 px-2.5 py-1.5 sm:px-3 sm:py-2 space-y-0.5">
             <p data-testid="my-teams-push-schedule" className="text-[11px] leading-snug text-ink-2">
               매주 화·금 09:00 · 구장/시간/1·3루(홈/원정) 안내 · 결과 알림 없음
@@ -525,6 +761,7 @@ export default function MyTeamsModal({
               </p>
             )}
           </div>
+          )}
 
           {kakaoInApp && (
             <div
@@ -570,7 +807,7 @@ export default function MyTeamsModal({
             >
               ⚾ {officer.approved.teamName} 오더지 쓰기 · 팀원 관리 →
             </button>
-          ) : onOpenOfficerApply && !officer.approved ? (
+          ) : onOpenOfficerApply && !officer.approved && officerEligible ? (
             <button
               type="button"
               data-testid="my-teams-officer-apply-link"

@@ -613,6 +613,7 @@ export default function App() {
         onClose={closeMyTeams}
         onOpenOfficerApply={openOfficerApply}
         onOpenOfficerLineup={openOfficerLineup}
+        rosters={feedbackRosters}
       />
       {officerApplyOpen && (
         <Suspense fallback={null}>

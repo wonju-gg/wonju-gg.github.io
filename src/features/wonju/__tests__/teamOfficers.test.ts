@@ -127,6 +127,43 @@ describe('teamOfficers — 게임원 락커룸 구단 임원(감독·단장) 해
     expect(JSON.stringify(raw)).not.toContain('총무');
     expect(selectRosterOfficers(wolves, '총무')).toEqual([]);
   });
+
+  it('실제 public/data/team_officers.json — 2027 참가신청 공식 댓글(post_idx=861235) 13팀 반영', () => {
+    const raw = JSON.parse(readFileSync('public/data/team_officers.json', 'utf8'));
+    const doc = normalizeTeamOfficers(raw) as TeamOfficersData;
+    const expected: Record<string, string[]> = {
+      '7990': ['감독:정해창:#5', '단장:정해창:#5'],
+      '3427': ['감독:오창기:#97', '단장:오창기:#97'],
+      '16776': ['감독:이성주:#10', '단장:김태현:#22'],
+      '42267': ['감독:조성신:#74', '단장:박혁순:#16'],
+      '3290': ['감독:함호식:#16', '단장:김형규:#33'],
+      '42133': ['감독:김진원:#46', '단장:임영민:#2'],
+      '42204': ['감독:구본웅:#0', '단장:최광준:#2'],
+      '8091': ['감독:황희중:#7', '단장:이창기:#24'],
+      '39876': ['감독:이장희:#18', '단장:이석희:#17'],
+      '19215': ['감독:유웅선:#2', '단장:홍선호:#41'],
+      '1435': ['감독:임병선:#47', '단장:김형일:#33'],
+      '37216': ['감독:윤석영:#22', '단장:이학수:#63'],
+      '32698': ['감독:임성수:#22', '단장:김용근:#47']
+    };
+    for (const [cid, lines] of Object.entries(expected)) {
+      const team = doc.teams[cid];
+      expect(team, cid).toBeTruthy();
+      expect(team.source, cid).toBe('manual_override_2027');
+      expect(
+        team.staff.map((o) => `${o.role}:${o.name}:#${o.back_number ?? ''}`),
+        cid
+      ).toEqual(lines);
+    }
+    // 오버라이드는 WOLVES + 13팀 = 14팀, 나머지 18팀은 기존 락커룸 데이터 그대로
+    const overrideTeams = Object.values(doc.teams).filter((t) => t.source === 'manual_override_2027');
+    expect(overrideTeams.length).toBe(14);
+    for (const unchanged of ['37461', '42361', '32538', '14602', '12335', '3505', '3372', '39005', '466']) {
+      expect(doc.teams[unchanged].source, unchanged).toBe('gameone_locker_room');
+    }
+    // 전화번호 패턴 0건
+    expect(JSON.stringify(raw)).not.toMatch(/01\d[\s-]?\d{3,4}[\s-]?\d{4}/);
+  });
 });
 
 describe('신청 직책 — 감독·단장 2개만 (총무 제거 · 기존 secretary 표시 호환)', () => {

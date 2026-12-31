@@ -266,6 +266,124 @@ class OverrideTests(unittest.TestCase):
         ])
 
 
+#: 2027 공식 참가신청 공지(post_idx=861235) 댓글 대조(2026-12-31)로 바뀐 13팀 — 감독 → 단장 순.
+EXPECTED_2027_REGISTRATION_13: dict[str, tuple[str, list[tuple[str, str, str]]]] = {
+    "7990": ("강원 풀베이스", [("감독", "정해창", "5"), ("단장", "정해창", "5")]),
+    "3427": ("MSC 의대", [("감독", "오창기", "97"), ("단장", "오창기", "97")]),
+    "16776": ("싹쓰리 야구단", [("감독", "이성주", "10"), ("단장", "김태현", "22")]),
+    "42267": ("파파특공대", [("감독", "조성신", "74"), ("단장", "박혁순", "16")]),
+    "3290": ("평창쉬리야구단", [("감독", "함호식", "16"), ("단장", "김형규", "33")]),
+    "42133": ("원주크레인스", [("감독", "김진원", "46"), ("단장", "임영민", "2")]),
+    "42204": ("SexyGuys", [("감독", "구본웅", "0"), ("단장", "최광준", "2")]),
+    "8091": ("ROTC 다이아몬즈", [("감독", "황희중", "7"), ("단장", "이창기", "24")]),
+    "39876": ("노블레스", [("감독", "이장희", "18"), ("단장", "이석희", "17")]),
+    "19215": ("명성S 야구단", [("감독", "유웅선", "2"), ("단장", "홍선호", "41")]),
+    "1435": ("명성 야구단", [("감독", "임병선", "47"), ("단장", "김형일", "33")]),
+    "37216": ("원주 가디언즈", [("감독", "윤석영", "22"), ("단장", "이학수", "63")]),
+    "32698": ("GF로얄스", [("감독", "임성수", "22"), ("단장", "김용근", "47")]),
+}
+
+#: 댓글=락커룸 일치로 기존 데이터를 그대로 두는 8팀(+ WOLVES 3085 오버라이드) · 미댓글 10팀
+UNCHANGED_LOCKER_TEAMS = (
+    "37461", "42361", "32538", "14602", "12335", "3505", "3372", "39005",
+    "466", "1319", "2557", "3217", "11752", "14225", "16157", "24648", "35150", "37244",
+)
+
+
+class Registration2027OverrideTests(unittest.TestCase):
+    def test_overrides_contain_13_registration_teams_plus_wolves_only_role_name_number(self):
+        self.assertEqual(set(cto.MANUAL_OVERRIDES), set(EXPECTED_2027_REGISTRATION_13) | {"3085"})
+        for cid, (team_name, expected_staff) in EXPECTED_2027_REGISTRATION_13.items():
+            spec = cto.MANUAL_OVERRIDES[cid]
+            self.assertEqual(spec["source"], "manual_override_2027", cid)
+            self.assertEqual(spec["team_name"], team_name, cid)
+            self.assertEqual(
+                [(o["role"], o["name"], o.get("back_number")) for o in spec["staff"]],
+                expected_staff,
+                cid,
+            )
+            for officer in spec["staff"]:
+                self.assertTrue(set(officer) <= set(cto.ALLOWED_STAFF_KEYS), cid)
+                self.assertIn(officer["role"], ("감독", "단장"), cid)
+                self.assertRegex(officer.get("back_number", ""), r"^\d{1,3}$", cid)
+        # 전화번호 패턴·총무 없음
+        raw = json.dumps(cto.MANUAL_OVERRIDES, ensure_ascii=False)
+        self.assertNotRegex(raw, r"01\d[\s-]?\d{3,4}[\s-]?\d{4}")
+        self.assertNotIn("총무", raw)
+
+    def test_weekly_crawl_old_locker_room_data_is_blocked_by_the_13_overrides(self):
+        """주간 배치가 락커룸 구데이터(예전 감독·빈칸)를 다시 긁어와도 오버라이드가 이긴다."""
+        crawled = {
+            cid: {
+                "team_name": team_name,
+                "source": cto.SOURCE_CRAWL,
+                "staff": [{"role": "감독", "name": "락커룸옛감독", "back_number": "99"}],
+            }
+            for cid, (team_name, _staff) in EXPECTED_2027_REGISTRATION_13.items()
+        }
+        crawled["3085"] = {
+            "team_name": "WOLVES",
+            "source": cto.SOURCE_CRAWL,
+            "staff": [{"role": "총무", "name": "옛총무", "back_number": "7"}],
+        }
+        all_teams = {cid: name for cid, (name, _s) in EXPECTED_2027_REGISTRATION_13.items()}
+        all_teams["3085"] = "WOLVES"
+        out = cto.apply_manual_overrides(crawled, all_teams)
+        for cid, (team_name, expected_staff) in EXPECTED_2027_REGISTRATION_13.items():
+            self.assertEqual(out[cid]["source"], "manual_override_2027", cid)
+            self.assertEqual(out[cid]["team_name"], team_name, cid)
+            self.assertEqual(
+                [(o["role"], o["name"], o.get("back_number")) for o in out[cid]["staff"]],
+                expected_staff,
+                cid,
+            )
+        self.assertEqual(
+            [(o["role"], o["name"], o.get("back_number")) for o in out["3085"]["staff"]],
+            [("감독", "이준석", "1"), ("단장", "김원섭", "52")],
+        )
+
+    def test_crawl_all_with_fake_session_returns_official_values_for_the_13_teams(self):
+        """실제 crawl_all 흐름(필터 → 오버라이드)에서도 13팀 공식 값이 최종 저장된다."""
+        html_by_club = {
+            cid: (
+                f"<html><head><title>{name}</title></head><body><ul class=\"player_list\">"
+                + _player_li("감독", "구감독(11)", "11.구감독")
+                + "</ul></body></html>"
+            )
+            for cid, (name, _staff) in EXPECTED_2027_REGISTRATION_13.items()
+        }
+        session = _FakeSession(html_by_club)
+        with tempfile.TemporaryDirectory() as td:
+            tmp = Path(td)
+            patches = [
+                mock.patch.object(cto, "PUB_PATH", tmp / "public" / "team_officers.json"),
+                mock.patch.object(cto, "OUT_PATH", tmp / "out" / "team_officers.json"),
+                mock.patch.object(cto, "OUT_DIR", tmp / "out"),
+                mock.patch.object(cto, "PUBLIC_DATA", tmp / "public"),
+                mock.patch.object(cto, "resolve_active_season", return_value=2026),
+                mock.patch.object(
+                    cto, "resolve_active_teams", return_value={cid: name for cid, (name, _s) in EXPECTED_2027_REGISTRATION_13.items()}
+                ),
+                mock.patch.object(cto.time, "sleep", lambda *_a, **_k: None),
+            ]
+            for p in patches:
+                p.start()
+            try:
+                payload, stats = cto.crawl_all(2026, session=session, log=lambda _m: None)
+            finally:
+                for p in reversed(patches):
+                    p.stop()
+        self.assertEqual(stats["ok"], 13)
+        for cid, (team_name, expected_staff) in EXPECTED_2027_REGISTRATION_13.items():
+            entry = payload["teams"][cid]
+            self.assertEqual(entry["source"], "manual_override_2027", cid)
+            self.assertEqual(
+                [(o["role"], o["name"], o.get("back_number")) for o in entry["staff"]],
+                expected_staff,
+                cid,
+            )
+
+
 class CrawlAllTests(unittest.TestCase):
     def _patch_paths(self, tmp: Path):
         return [
@@ -420,7 +538,7 @@ class SeasonTests(unittest.TestCase):
         self.assertEqual(cto.summarize(payload), {"teams": 3, "감독": 2, "단장": 1, "any": 2})
 
     def test_real_public_json_contract(self):
-        """저장된 실제 team_officers.json 계약 — 감독·단장만 · WOLVES 오버라이드 2명 · 민감필드 0."""
+        """저장된 실제 team_officers.json 계약 — 감독·단장만 · 2027 댓글 13팀 + WOLVES 오버라이드 · 민감필드 0."""
         path = SCRIPTS.parent / "public" / "data" / "team_officers.json"
         if not path.exists():
             self.skipTest("team_officers.json 없음")
@@ -438,7 +556,31 @@ class SeasonTests(unittest.TestCase):
             [(o["role"], o["name"], o["back_number"]) for o in wolves["staff"]],
             [("감독", "이준석", "1"), ("단장", "김원섭", "52")],
         )
-        self.assertNotIn("총무", path.read_text(encoding="utf-8"))
+        # 2027 참가신청 공식 댓글 반영 13팀
+        for cid, (team_name, expected_staff) in EXPECTED_2027_REGISTRATION_13.items():
+            entry = doc["teams"][cid]
+            self.assertEqual(entry["team_name"], team_name, cid)
+            self.assertEqual(entry["source"], "manual_override_2027", cid)
+            self.assertEqual(
+                [(o["role"], o["name"], o.get("back_number")) for o in entry["staff"]],
+                expected_staff,
+                cid,
+            )
+        # 댓글=락커룸 일치 8팀 + 미댓글 10팀은 기존 락커룸 데이터 그대로
+        for cid in UNCHANGED_LOCKER_TEAMS:
+            self.assertEqual(doc["teams"][cid]["source"], "gameone_locker_room", cid)
+        self.assertEqual(
+            sum(1 for e in doc["teams"].values() if e["source"] == "manual_override_2027"), 14
+        )
+        text = path.read_text(encoding="utf-8")
+        self.assertNotIn("총무", text)
+        # 전화번호 패턴 0건 (이름·직책만 저장)
+        self.assertNotRegex(text, r"01\d[\s-]?\d{3,4}[\s-]?\d{4}")
+        # pretty 데이터도 같은 내용
+        out_path = SCRIPTS.parent / "data" / "out" / "team_officers.json"
+        if out_path.exists():
+            out_doc = json.loads(out_path.read_text(encoding="utf-8"))
+            self.assertEqual(out_doc["teams"], doc["teams"])
 
 
 if __name__ == "__main__":

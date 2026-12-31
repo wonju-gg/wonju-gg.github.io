@@ -11,6 +11,9 @@
 - 실패한 팀은 경고 로그만 남기고, 기존 `public/data/team_officers.json` 에 그 팀 데이터가 있으면 보존한다.
   (전체 배치를 깨뜨리지 않는 non-fatal 종료 — 기존 데이터가 있으면 일부 실패여도 exit 0)
 - `MANUAL_OVERRIDES` 에 지정된 팀은 크롤링 결과와 무관하게 지정 임원만 노출한다 (2027 기준 수동 오버라이드).
+  · WOLVES(3085): 2026-12-30 사용자 지시(감독 이준석 · 단장 김원섭)
+  · 13팀: 2027 공식 참가신청 공지(post_idx=861235) 댓글 대조 결과(2026-12-31) — 락커룸 구데이터와 달라
+    주간 배치가 재크롤링해도 되돌리지 않도록 보호한다.
 
 사용
   python3 scripts/crawl_team_officers.py                # 최신 활성 시즌 전체 팀 갱신
@@ -91,9 +94,17 @@ MAX_ROLE_LEN = 20
 MAX_NAME_LEN = 30
 SOURCE_CRAWL = "gameone_locker_room"
 
-#: 2027 기준 수동 오버라이드 — 사용자 지시(2026-12-30):
-#:   "2026년 기준인데 27년도 지금 울브스는 내가 알거든 감독 이준석, 단장 김원섭만 할 수 있게 해주세요 총무 제거"
-#:   → WOLVES(3085)는 감독 이준석 · 단장 김원섭 2명만 노출.
+#: 2027 기준 수동 오버라이드
+#:  ① WOLVES(3085) — 사용자 지시(2026-12-30):
+#:     "2026년 기준인데 27년도 지금 울브스는 내가 알거든 감독 이준석, 단장 김원섭만 할 수 있게 해주세요 총무 제거"
+#:     → 감독 이준석 · 단장 김원섭 2명만 노출.
+#:  ② 13팀 — 사용자 지시(2026-12-31): "기존 락커룸 데이터하고 댓글 내용 확인해서 대조해서 일치하면 기존으로,
+#:     변경 있으면 변경해서 넣어줘" → 2027 공식 참가신청 공지(post_idx=861235) 댓글의 단장·감독과
+#:     락커룸 크롤링이 달랐던/비어 있던 13팀을 2027 공식 값으로 고정한다. 나머지 9팀(댓글=락커룸 일치)과
+#:     미댓글 10팀은 기존 락커룸 데이터를 그대로 둔다.
+#:     · 직책은 감독·단장만(총무 제외). 이름·직책만 저장하고 전화번호는 절대 저장하지 않는다.
+#:     · back_number: 락커룸에 같은 이름이 이미 있으면 기존 등번호 유지, 새 이름은 2026 로스터
+#:       `public/data/web/seasons/2026.json` 에서 같은 club_id + 같은 이름이 정확히 일치할 때만 그 값.
 #:   게임원 락커룸이 2027 기준으로 정리되면 이 항목을 지우면 크롤링 원문으로 자동 복귀한다.
 MANUAL_OVERRIDES: dict[str, dict[str, Any]] = {
     "3085": {
@@ -103,7 +114,112 @@ MANUAL_OVERRIDES: dict[str, dict[str, Any]] = {
             {"role": "감독", "name": "이준석", "back_number": "1"},
             {"role": "단장", "name": "김원섭", "back_number": "52"},
         ],
-    }
+    },
+    # ── 2027 참가신청 공식 댓글(post_idx=861235) 반영 13팀 ─────────────────────────
+    "7990": {  # 영서 · 강원 풀베이스 (락커룸: 감독 김성호#55 · 단장 없음)
+        "source": "manual_override_2027",
+        "team_name": "강원 풀베이스",
+        "staff": [
+            {"role": "감독", "name": "정해창", "back_number": "5"},
+            {"role": "단장", "name": "정해창", "back_number": "5"},
+        ],
+    },
+    "3427": {  # 영서 · MSC 의대 (락커룸: 비어 있음)
+        "source": "manual_override_2027",
+        "team_name": "MSC 의대",
+        "staff": [
+            {"role": "감독", "name": "오창기", "back_number": "97"},
+            {"role": "단장", "name": "오창기", "back_number": "97"},
+        ],
+    },
+    "16776": {  # 영서 · 싹쓰리 야구단 (락커룸: 감독 이성모#11 · 단장 없음)
+        "source": "manual_override_2027",
+        "team_name": "싹쓰리 야구단",
+        "staff": [
+            {"role": "감독", "name": "이성주", "back_number": "10"},
+            {"role": "단장", "name": "김태현", "back_number": "22"},
+        ],
+    },
+    "42267": {  # 영서 · 파파특공대 (락커룸: 감독 김동민#25 · 단장 박혁순#16 유지)
+        "source": "manual_override_2027",
+        "team_name": "파파특공대",
+        "staff": [
+            {"role": "감독", "name": "조성신", "back_number": "74"},
+            {"role": "단장", "name": "박혁순", "back_number": "16"},
+        ],
+    },
+    "3290": {  # 북원 · 평창쉬리야구단 (락커룸: 비어 있음)
+        "source": "manual_override_2027",
+        "team_name": "평창쉬리야구단",
+        "staff": [
+            {"role": "감독", "name": "함호식", "back_number": "16"},
+            {"role": "단장", "name": "김형규", "back_number": "33"},
+        ],
+    },
+    "42133": {  # 북원 · 원주크레인스 (락커룸: 감독 박종윤#1 · 단장 임영민#2 유지)
+        "source": "manual_override_2027",
+        "team_name": "원주크레인스",
+        "staff": [
+            {"role": "감독", "name": "김진원", "back_number": "46"},
+            {"role": "단장", "name": "임영민", "back_number": "2"},
+        ],
+    },
+    "42204": {  # 북원 · SexyGuys (락커룸: 감독 구본웅#0 유지 · 단장 없음)
+        "source": "manual_override_2027",
+        "team_name": "SexyGuys",
+        "staff": [
+            {"role": "감독", "name": "구본웅", "back_number": "0"},
+            {"role": "단장", "name": "최광준", "back_number": "2"},
+        ],
+    },
+    "8091": {  # 영서 · ROTC 다이아몬즈 (락커룸: 단장 이창기#24 유지 · 감독 없음)
+        "source": "manual_override_2027",
+        "team_name": "ROTC 다이아몬즈",
+        "staff": [
+            {"role": "감독", "name": "황희중", "back_number": "7"},
+            {"role": "단장", "name": "이창기", "back_number": "24"},
+        ],
+    },
+    "39876": {  # 북원 · 노블레스 (락커룸: 감독 이장희#18 유지 · 단장 없음)
+        "source": "manual_override_2027",
+        "team_name": "노블레스",
+        "staff": [
+            {"role": "감독", "name": "이장희", "back_number": "18"},
+            {"role": "단장", "name": "이석희", "back_number": "17"},
+        ],
+    },
+    "19215": {  # 영서 · 명성S 야구단 (락커룸: 감독 김두산#17 · 단장 없음)
+        "source": "manual_override_2027",
+        "team_name": "명성S 야구단",
+        "staff": [
+            {"role": "감독", "name": "유웅선", "back_number": "2"},
+            {"role": "단장", "name": "홍선호", "back_number": "41"},
+        ],
+    },
+    "1435": {  # 북원 · 명성 야구단 (락커룸: 감독 김두산#17 · 단장 없음)
+        "source": "manual_override_2027",
+        "team_name": "명성 야구단",
+        "staff": [
+            {"role": "감독", "name": "임병선", "back_number": "47"},
+            {"role": "단장", "name": "김형일", "back_number": "33"},
+        ],
+    },
+    "37216": {  # 영서 · 원주 가디언즈 (락커룸: 감독 윤석영#22 유지 · 단장 곽경돈#17)
+        "source": "manual_override_2027",
+        "team_name": "원주 가디언즈",
+        "staff": [
+            {"role": "감독", "name": "윤석영", "back_number": "22"},
+            {"role": "단장", "name": "이학수", "back_number": "63"},
+        ],
+    },
+    "32698": {  # 북원 · GF로얄스 (락커룸: 감독 심정석#63 · 단장 김용근#47 유지)
+        "source": "manual_override_2027",
+        "team_name": "GF로얄스",
+        "staff": [
+            {"role": "감독", "name": "임성수", "back_number": "22"},
+            {"role": "단장", "name": "김용근", "back_number": "47"},
+        ],
+    },
 }
 
 

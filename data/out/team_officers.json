@@ -1,5 +1,5 @@
 {
-  "updated_at": "2026-12-30T18:28:51+09:00",
+  "updated_at": "2026-12-31T16:25:38+09:00",
   "season": 2026,
   "teams": {
     "466": {
@@ -36,12 +36,17 @@
     },
     "1435": {
       "team_name": "명성 야구단",
-      "source": "gameone_locker_room",
+      "source": "manual_override_2027",
       "staff": [
         {
           "role": "감독",
-          "name": "김두산",
-          "back_number": "17"
+          "name": "임병선",
+          "back_number": "47"
+        },
+        {
+          "role": "단장",
+          "name": "김형일",
+          "back_number": "33"
         }
       ]
     },
@@ -85,8 +90,19 @@
     },
     "3290": {
       "team_name": "평창쉬리야구단",
-      "source": "gameone_locker_room",
-      "staff": []
+      "source": "manual_override_2027",
+      "staff": [
+        {
+          "role": "감독",
+          "name": "함호식",
+          "back_number": "16"
+        },
+        {
+          "role": "단장",
+          "name": "김형규",
+          "back_number": "33"
+        }
+      ]
     },
     "3372": {
       "team_name": "원주스타즈",
@@ -106,8 +122,19 @@
     },
     "3427": {
       "team_name": "MSC 의대",
-      "source": "gameone_locker_room",
-      "staff": []
+      "source": "manual_override_2027",
+      "staff": [
+        {
+          "role": "감독",
+          "name": "오창기",
+          "back_number": "97"
+        },
+        {
+          "role": "단장",
+          "name": "오창기",
+          "back_number": "97"
+        }
+      ]
     },
     "3505": {
       "team_name": "원주 블루몬스터",
@@ -127,19 +154,29 @@
     },
     "7990": {
       "team_name": "강원 풀베이스",
-      "source": "gameone_locker_room",
+      "source": "manual_override_2027",
       "staff": [
         {
           "role": "감독",
-          "name": "김성호",
-          "back_number": "55"
+          "name": "정해창",
+          "back_number": "5"
+        },
+        {
+          "role": "단장",
+          "name": "정해창",
+          "back_number": "5"
         }
       ]
     },
     "8091": {
       "team_name": "ROTC 다이아몬즈",
-      "source": "gameone_locker_room",
+      "source": "manual_override_2027",
       "staff": [
+        {
+          "role": "감독",
+          "name": "황희중",
+          "back_number": "7"
+        },
         {
           "role": "단장",
           "name": "이창기",
@@ -224,23 +261,33 @@
     },
     "16776": {
       "team_name": "싹쓰리 야구단",
-      "source": "gameone_locker_room",
+      "source": "manual_override_2027",
       "staff": [
         {
           "role": "감독",
-          "name": "이성모",
-          "back_number": "11"
+          "name": "이성주",
+          "back_number": "10"
+        },
+        {
+          "role": "단장",
+          "name": "김태현",
+          "back_number": "22"
         }
       ]
     },
     "19215": {
       "team_name": "명성S 야구단",
-      "source": "gameone_locker_room",
+      "source": "manual_override_2027",
       "staff": [
         {
           "role": "감독",
-          "name": "김두산",
-          "back_number": "17"
+          "name": "유웅선",
+          "back_number": "2"
+        },
+        {
+          "role": "단장",
+          "name": "홍선호",
+          "back_number": "41"
         }
       ]
     },
@@ -278,12 +325,12 @@
     },
     "32698": {
       "team_name": "GF로얄스",
-      "source": "gameone_locker_room",
+      "source": "manual_override_2027",
       "staff": [
         {
           "role": "감독",
-          "name": "심정석",
-          "back_number": "63"
+          "name": "임성수",
+          "back_number": "22"
         },
         {
           "role": "단장",
@@ -305,7 +352,7 @@
     },
     "37216": {
       "team_name": "원주 가디언즈",
-      "source": "gameone_locker_room",
+      "source": "manual_override_2027",
       "staff": [
         {
           "role": "감독",
@@ -314,8 +361,8 @@
         },
         {
           "role": "단장",
-          "name": "곽경돈",
-          "back_number": "17"
+          "name": "이학수",
+          "back_number": "63"
         }
       ]
     },
@@ -358,23 +405,28 @@
     },
     "39876": {
       "team_name": "노블레스",
-      "source": "gameone_locker_room",
+      "source": "manual_override_2027",
       "staff": [
         {
           "role": "감독",
           "name": "이장희",
           "back_number": "18"
+        },
+        {
+          "role": "단장",
+          "name": "이석희",
+          "back_number": "17"
         }
       ]
     },
     "42133": {
       "team_name": "원주크레인스",
-      "source": "gameone_locker_room",
+      "source": "manual_override_2027",
       "staff": [
         {
           "role": "감독",
-          "name": "박종윤",
-          "back_number": "1"
+          "name": "김진원",
+          "back_number": "46"
         },
         {
           "role": "단장",
@@ -385,23 +437,28 @@
     },
     "42204": {
       "team_name": "SexyGuys",
-      "source": "gameone_locker_room",
+      "source": "manual_override_2027",
       "staff": [
         {
           "role": "감독",
           "name": "구본웅",
           "back_number": "0"
+        },
+        {
+          "role": "단장",
+          "name": "최광준",
+          "back_number": "2"
         }
       ]
     },
     "42267": {
       "team_name": "파파특공대",
-      "source": "gameone_locker_room",
+      "source": "manual_override_2027",
       "staff": [
         {
           "role": "감독",
-          "name": "김동민",
-          "back_number": "25"
+          "name": "조성신",
+          "back_number": "74"
         },
         {
           "role": "단장",

@@ -351,6 +351,99 @@ describe('④ 박스스코어 시트 내용', () => {
     expect(html).toContain('data-testid="boxscore-linescore"');
   });
 
+  it('교체 출전 표기 — 2026.03.28 원영식(3번) · 2026.06.07 안민호(6번): ↳ 화살표 + 「교체」 배지, 「3교·6교」 0건', () => {
+    const wonBox = getGameBoxscore(decoded, 1702761)!; // 2026-03-28 라인업 2 : 9 청춘야구단 — 원영식 3번 교체 출전(포지션 없음)
+    const won = wonBox.homeBat.find((l) => l.pid === WON_ID)!;
+    expect(won.slot).toBe(3);
+    expect(won.sub).toBe(1);
+    expect(won.pos).toBe('');
+    const wonHtml = renderToStaticMarkup(
+      <BoxscoreContent box={wonBox} highlightPlayerId={WON_ID} onOpenPlayer={() => undefined} />
+    );
+    const wonRow = wonHtml.match(/<tr[^>]*data-testid="boxscore-bat-row"[^>]*data-pid="1VI4ULP7M2BG000000U840Y"[\s\S]*?<\/tr>/)?.[0] || '';
+    expect(wonRow).toContain('data-sub="1"');
+    expect(wonRow).toContain('data-testid="boxscore-sub-arrow"');
+    expect(wonRow).toContain('aria-label="3번 타순 교체 출전"');
+    expect(wonRow).toContain('title="교체 출전"');
+    expect(wonRow).toContain('data-testid="boxscore-sub-badge"');
+    expect(wonRow).toContain('>교체<');
+    expect(wonRow.replace(/<[^>]+>/g, ' ')).not.toMatch(/\d교/);
+    expect(wonHtml).not.toContain('3교');
+
+    const box0607 = getGameBoxscore(decoded, 1710348)!; // 2026-06-07 WOLVES vs 치악야구단 — 안민호 6번 교체 출전
+    const an = box0607.awayBat.find((l) => l.name === '안민호')!;
+    expect(an.slot).toBe(6);
+    expect(an.sub).toBe(1);
+    const anHtml = renderToStaticMarkup(
+      <BoxscoreContent box={box0607} highlightPlayerId={an.pid} onOpenPlayer={() => undefined} />
+    );
+    const anRow = anHtml.match(new RegExp(`<tr[^>]*data-testid="boxscore-bat-row"[^>]*data-pid="${an.pid}"[\\s\\S]*?</tr>`))?.[0] || '';
+    expect(anRow).toContain('aria-label="6번 타순 교체 출전"');
+    expect(anRow).toContain('>교체<');
+    expect(anRow.replace(/<[^>]+>/g, ' ')).not.toMatch(/\d교/);
+    expect(anHtml).not.toContain('6교');
+  });
+
+  it('포지션까지 있는 교체 선수(이성모 · 9번 · 유) — 한 배지에 「유」+ 「교」 · 일반 선발 행은 타순 숫자 그대로', () => {
+    const box = getGameBoxscore(decoded, 1702758)!; // 2026-03-28 싹쓰리 야구단 3 : 24 원주다저스 — 이성모 9번 교체 출전(유)
+    const lee = box.awayBat.find((l) => l.name === '이성모')!;
+    expect(lee.sub).toBe(1);
+    expect(lee.slot).toBe(9);
+    expect(lee.pos).toBe('유');
+    const html = renderToStaticMarkup(
+      <BoxscoreContent box={box} highlightPlayerId={lee.pid} onOpenPlayer={() => undefined} />
+    );
+    const subRow = html.match(new RegExp(`<tr[^>]*data-testid="boxscore-bat-row"[^>]*data-pid="${lee.pid}"[\\s\\S]*?</tr>`))?.[0] || '';
+    expect(subRow).toContain('aria-label="9번 타순 교체 출전"');
+    expect(subRow).toContain('data-testid="boxscore-sub-badge"');
+    expect(subRow).toContain('>유</span><span>교</span>');
+    expect(subRow).not.toContain('>교체<');
+    // 선발 행(1번 김정우)은 타순 숫자만 — 화살표·교체 배지 없음
+    const starter = box.awayBat.find((l) => l.sub === 0)!;
+    const starterRow = html.match(new RegExp(`<tr[^>]*data-testid="boxscore-bat-row"[^>]*data-pid="${starter.pid}"[\\s\\S]*?</tr>`))?.[0] || '';
+    expect(starterRow).not.toContain('boxscore-sub-arrow');
+    expect(starterRow).not.toContain('boxscore-sub-badge');
+    expect(starterRow).toContain(`tabular-nums">${starter.slot}</span>`);
+  });
+
+  it('2026 시즌 전체 — 교체 출전 타자 835행 모두 ↳ 화살표 + 교체 배지 · 「N교」 0건 · 136px 선수 열 폭 클래스 유지', () => {
+    let checked = 0;
+    const renderSide = (box: NonNullable<ReturnType<typeof getGameBoxscore>>, side: 'away' | 'home') => {
+      const lines = side === 'away' ? box.awayBat : box.homeBat;
+      const first = lines.find((l) => l.pid)?.pid;
+      if (!first) return null;
+      return { lines, html: renderToStaticMarkup(<BoxscoreContent box={box} highlightPlayerId={first} onOpenPlayer={() => undefined} />) };
+    };
+    for (const g of decoded.games) {
+      const box = getGameBoxscore(decoded, g.gameId);
+      if (!box) continue;
+      for (const side of ['away', 'home'] as const) {
+        const rendered = renderSide(box, side);
+        if (!rendered || !rendered.lines.some((l) => l.sub > 0)) continue;
+        const rows = [...rendered.html.matchAll(/<tr[^>]*data-testid="boxscore-bat-row"[^>]*>[\s\S]*?<\/tr>/g)].map((m) => m[0]);
+        expect(rows.length).toBe(rendered.lines.length);
+        rendered.lines.forEach((l, i) => {
+          const row = rows[i];
+          if (l.sub > 0) {
+            expect(row).toContain(`data-sub="${l.sub}"`);
+            expect(row).toContain('data-testid="boxscore-sub-arrow"');
+            expect(row).toContain(`aria-label="${l.slot}번 타순 교체 출전"`);
+            expect(row).toContain('title="교체 출전"');
+            expect(row).toContain('data-testid="boxscore-sub-badge"');
+            if (l.pos) expect(row).toContain(`>${l.pos}</span><span>교</span>`);
+            else expect(row).toContain('>교체<');
+            expect(row.replace(/<[^>]+>/g, ' ')).not.toMatch(/\d교/);
+            checked += 1;
+          } else {
+            expect(row).not.toContain('boxscore-sub-arrow');
+            expect(row).not.toContain('boxscore-sub-badge');
+          }
+        });
+      }
+    }
+    expect(checked).toBe(835);
+  }, 30000);
+
   it('시트 헤더·상태 문구 — 로딩/오류/경기 없음 (소스 가드)', () => {
     const src = read('src/features/wonju/components/profile/GameBoxscoreSheet.tsx');
     expect(src).toContain('data-testid="boxscore-loading"');
@@ -371,6 +464,13 @@ describe('④ 박스스코어 시트 내용', () => {
     expect(src).not.toContain('표본 적음');
     expect(src).not.toContain('bg-gold/[0.10]');
     expect(src).not.toContain('표본 적음 포함');
+    // 교체 출전 표기 — ↳ 화살표 + 교체/교 배지 (2026-12-31 · 「N교」 표기 제거)
+    expect(src).toContain('data-testid="boxscore-sub-arrow"');
+    expect(src).toContain('data-testid="boxscore-sub-badge"');
+    expect(src).toContain('title="교체 출전"');
+    expect(src).toContain('번 타순 교체 출전');
+    expect(src).not.toContain('batt.sub > 0 ? <span');
+    expect(src).toContain('w-[136px] min-w-[136px] max-w-[136px]');
   });
 });
 

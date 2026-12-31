@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { X } from 'lucide-react';
+import { CornerDownRight, X } from 'lucide-react';
 import { loadGameBoxscoresSeason } from '../../dataClient';
 import {
   decodeGameBoxscores,
@@ -61,10 +61,12 @@ function ResultChip({ res }: { res: string }) {
 }
 
 // ── 표 공통 치수 ─────────────────────────────────────────────────────────────
-//   · 첫 열(선수)은 고정 폭 136px — 이름·등번호·포지션 1줄(긴 이름만 말줄임).
+//   · 첫 열(선수)은 고정 폭 136px — 타순(또는 ↳ 교체 화살표)·이름·등번호·포지션(또는 교체 배지) 1줄(긴 이름만 말줄임).
 //   · 숫자 열은 최소 42px · 360px 첫 화면에 「선수 · 타수 · 안타 · 홈런 · 타점」 5열이 온전히 들어온다.
 //   · 모든 sticky 셀은 100% 불투명 배경(bg-card / bg-row-hi / bg-card-2) + sticky-col-edge(구분선·그림자).
+//   · 선수 셀은 왼쪽 여백 8px(다른 열·헤더와 정렬 유지) · 오른쪽 여백 2px — 교체 배지까지 136px 안에 들어오게.
 const PLAYER_COL = 'w-[136px] min-w-[136px] max-w-[136px]';
+const PLAYER_TH_PAD = 'pl-2 pr-0.5';
 const NUM_COL = 'min-w-[42px]';
 
 /** 가로 스크롤 상태 — 우측 페이드 · 안내 1줄 표시용 */
@@ -159,6 +161,41 @@ function HeadCell({ children, sticky = false }: { children: React.ReactNode; sti
   );
 }
 
+// 교체 출전 표기 — KBO·네이버 스포츠 스타일
+//   · 타순 열: 타순 숫자 대신 들여쓴 화살표(↳) — title 「교체 출전」 · aria-label 「N번 타순 교체 출전」
+//   · 이름 옆: 포지션이 없으면 「교체」 배지 · 포지션이 있으면 포지션+「교」 를 한 배지로 묶어 136px 안에 들어오게 한다.
+function SubArrow({ slot }: { slot: number }) {
+  return (
+    <span
+      data-testid="boxscore-sub-arrow"
+      role="img"
+      aria-label={`${slot}번 타순 교체 출전`}
+      title="교체 출전"
+      className="flex w-[26px] shrink-0 items-center justify-end self-center"
+    >
+      <CornerDownRight aria-hidden="true" className="h-3.5 w-3.5 text-ink-3" />
+    </span>
+  );
+}
+
+function SubBadge({ pos }: { pos: string }) {
+  return (
+    <span
+      data-testid="boxscore-sub-badge"
+      className="inline-flex shrink-0 items-center gap-0.5 rounded border border-white/15 bg-white/5 px-0.5 text-[12px] leading-snug whitespace-nowrap text-ink-3"
+    >
+      {pos ? (
+        <>
+          <span className="font-semibold text-ink-2">{pos}</span>
+          <span>교</span>
+        </>
+      ) : (
+        '교체'
+      )}
+    </span>
+  );
+}
+
 function PlayerCell({
   line,
   highlight,
@@ -171,24 +208,30 @@ function PlayerCell({
   const batt = line as BatterLine;
   const pich = line as PitcherLine;
   const pos = 'pos' in line ? batt.pos : '';
+  const sub = 'slot' in line ? batt.sub : 0;
+  const isSub = sub > 0;
   return (
     <th
       scope="row"
-      className={`sticky left-0 z-10 h-12 px-2 py-2.5 text-left align-middle font-normal whitespace-nowrap sticky-col-edge border-b ${PLAYER_COL} ${
+      data-sub={isSub ? String(sub) : undefined}
+      className={`sticky left-0 z-10 h-12 py-2.5 text-left align-middle font-normal whitespace-nowrap sticky-col-edge border-b ${PLAYER_TH_PAD} ${PLAYER_COL} ${
         highlight ? 'border-gold/30 bg-row-hi' : 'border-line/50 bg-card'
       }`}
     >
       <span className="flex items-center gap-1 overflow-hidden">
-        <span className="flex w-[26px] shrink-0 items-baseline gap-0 font-mono text-[12px] font-bold leading-none text-ink-3 tabular-nums">
-          {'slot' in line ? (
-            <>
-              {batt.slot}
-              {batt.sub > 0 ? <span className="text-[12px] text-ink-3">교</span> : null}
-            </>
+        {'slot' in line ? (
+          isSub ? (
+            <SubArrow slot={batt.slot} />
           ) : (
+            <span className="flex w-[26px] shrink-0 items-baseline font-mono text-[12px] font-bold leading-none text-ink-3 tabular-nums">
+              {batt.slot}
+            </span>
+          )
+        ) : (
+          <span className="flex w-[26px] shrink-0 items-baseline gap-0 font-mono text-[12px] font-bold leading-none text-ink-3 tabular-nums">
             <span>{pich.starter ? '선발' : '구원'}</span>
-          )}
-        </span>
+          </span>
+        )}
         {line.pid ? (
           <button
             type="button"
@@ -210,11 +253,13 @@ function PlayerCell({
             {line.name}
           </span>
         )}
-        {pos && (
+        {isSub ? (
+          <SubBadge pos={pos} />
+        ) : pos ? (
           <span className="shrink-0 rounded border border-line/70 px-1 text-[12px] leading-snug text-ink-3">
             {pos}
           </span>
-        )}
+        ) : null}
       </span>
     </th>
   );

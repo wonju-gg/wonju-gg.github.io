@@ -17,8 +17,9 @@ type EligibilityItem = {
 };
 
 /**
- * 시즌 규정 · 7강(PO) 출전 자격 체크 (2026-12-31 3차)
- * — 여러 타일 대신 한 줄 요약 카드로 축소: 항목을 칩으로 나열하고 충족 여부 배지를 강조한다.
+ * 시즌 출전 자격 카드 (2026-12-31 4차 정리)
+ * — 전 항목을 100% 폭 · 2줄 구조(항목명 + 충족 배지 / 핵심 수치)로 통일하고 문구를 슬림화했다.
+ * — 계산 로직(정식경기 1/3 · ×2 규정타석·규정이닝 · 1/2 등판)은 변경하지 않는다.
  */
 export function ProfileEligibilityCard({ selectedPlayer, profileData, profilePeriod }: ProfileEligibilityCardProps) {
   return (
@@ -34,9 +35,7 @@ export function ProfileEligibilityCard({ selectedPlayer, profileData, profilePer
         const isMultiTeam = yrRecs.length > 1;
         const officialGames = Math.max(...gamesVals);
         const poDiv = LEAGUE_RULES.gameRules.playoffMinGameDivisor || 3;
-        const poFloor = Math.floor(officialGames / poDiv);
         const poCeil = Math.ceil(officialGames / poDiv);
-        const poHasGap = officialGames % poDiv !== 0;
         const curG = Number(profileData.activeStats.g || 0);
         const poRemain = Math.max(0, poCeil - curG);
 
@@ -57,54 +56,42 @@ export function ProfileEligibilityCard({ selectedPlayer, profileData, profilePer
         const fmtRemOuts = (o: number) =>
           `${Math.floor(o / 3)}${o % 3 === 1 ? '.1' : o % 3 === 2 ? '.2' : '.0'}`;
 
-        // 요강 개정 연도(현재 2026-02-28)를 과거 시즌 화면에 그대로 붙이면
-        // "2012 시즌인데 2026 요강"처럼 보이므로, 현행 개정 연도 시즌에만 개정일을 표기하고
-        // 과거 시즌은 '당해 시즌 요강 기준'으로 정리한다.
-        const rulesRevision = String(LEAGUE_RULES.gameRules.rulesRevision || '');
-        const rulesYear = /^\d{4}/.test(rulesRevision) ? rulesRevision.slice(0, 4) : '';
-        const rulesNote =
-          rulesYear && String(profilePeriod) === rulesYear
-            ? `WBSA 요강(${rulesRevision})`
-            : '당해 시즌 요강 기준';
-
         const items: EligibilityItem[] = [
           {
             key: 'po',
-            label: 'PO(7강) 최소 출전 (제9조)',
+            label: 'PO(7강) 최소 출전',
             met: poRemain === 0,
             badgeText: poRemain === 0 ? '✓ 충족' : `${poRemain}경기 남음`,
-            detail: `현재 ${curG}경기 / ${
-              poHasGap ? `${poFloor}~${poCeil}경기 (안전 ${poCeil})` : `${poCeil}경기`
-            }`,
-            tip: '플레이오프(7강) 출전을 위한 최소 정규리그 출전 경기 수 (리그 규정 제9조)'
+            detail: `현재 ${curG}경기 / 기준 ${poCeil}경기`,
+            tip: '플레이오프(7강) 출전을 위한 최소 정규리그 출전 경기 수 (정식경기의 1/3 이상)'
           }
         ];
 
         if (selectedPlayer.type === 'BATTER') {
           items.push({
             key: 'pa',
-            label: '타자 규정타석 (제10조)',
+            label: '타자 규정타석',
             met: paRemain === 0,
             badgeText: paRemain === 0 ? '✓ 충족' : `${paRemain}타석 남음`,
-            detail: `현재 ${curPa}타석 / ${reqPa}타석`,
-            tip: '팀 정식경기 × 2 타석을 채워야 규정타석으로 인정 (리그 규정 제10조)'
+            detail: `현재 ${curPa}타석 / 기준 ${reqPa}타석`,
+            tip: '팀 정식경기 × 2 타석을 채워야 규정타석으로 인정'
           });
         } else {
           items.push(
             {
               key: 'ip',
-              label: '투수 규정이닝 (제10조)',
+              label: '투수 규정이닝',
               met: outsRemain === 0,
               badgeText: outsRemain === 0 ? '✓ 충족' : `${fmtRemOuts(outsRemain)}이닝 남음`,
-              detail: `현재 ${profileData.activeStats.ipDisplay}이닝 / ${officialGames * mult}.0이닝`,
-              tip: '팀 정식경기 × 2 이닝을 채워야 규정이닝으로 인정 (리그 규정 제10조)'
+              detail: `현재 ${profileData.activeStats.ipDisplay}이닝 / 기준 ${officialGames * mult}.0이닝`,
+              tip: '팀 정식경기 × 2 이닝을 채워야 규정이닝으로 인정'
             },
             {
               key: 'eraG',
-              label: '평균자책 1위 등판 1/2+ (버림)',
+              label: '평균자책 1위 등판 1/2+',
               met: eraGRemain === 0,
-              badgeText: eraGRemain === 0 ? '✓ 충족' : `${eraGRemain}경기 더 등판`,
-              detail: `현재 ${curG}경기 / ${reqEraG}경기 이상`,
+              badgeText: eraGRemain === 0 ? '✓ 충족' : `${eraGRemain}경기 남음`,
+              detail: `현재 ${curG}경기 / 기준 ${reqEraG}경기`,
               tip: '평균자책 1위 후보가 되려면 팀 정식경기의 1/2 이상 등판해야 함 (버림)'
             }
           );
@@ -113,50 +100,52 @@ export function ProfileEligibilityCard({ selectedPlayer, profileData, profilePer
         return (
           <section
             data-testid="profile-eligibility-card"
-            className="bg-card border border-line/70 rounded-2xl px-3.5 py-3 sm:px-5 sm:py-3.5 space-y-2"
+            className="bg-card border border-line/70 rounded-2xl px-3.5 py-3 sm:px-5 sm:py-3.5 space-y-2.5"
           >
-            <div className="flex flex-wrap items-center justify-between gap-1.5">
-              <h2 className="inline-flex items-center gap-1.5 text-xs sm:text-sm font-extrabold text-white">
+            <div className="space-y-0.5">
+              <h2 className="flex items-center gap-1.5 text-xs sm:text-sm font-extrabold text-white">
                 <BadgeCheck className="w-4 h-4 text-cyan-300 shrink-0" />
-                {profilePeriod} 시즌 규정 · 7강(PO) 출전 자격 체크
+                {profilePeriod} 시즌 출전 자격
               </h2>
-              <span
+              <p
                 data-testid="profile-eligibility-rules"
-                className="text-[11px] font-mono text-ink-2 tabular-nums"
+                className="text-[11px] sm:text-xs text-ink-2 tabular-nums"
               >
-                정식경기 {officialGames}경기 기준 · {rulesNote}
-              </span>
+                정식경기 {officialGames}경기 기준
+              </p>
             </div>
 
-            <div data-testid="eligibility-summary" className="flex flex-wrap items-center gap-1.5 sm:gap-2">
+            <div data-testid="eligibility-summary" className="flex flex-col gap-1.5 sm:gap-2">
               {items.map((it) => (
                 <div
                   key={it.key}
                   data-testid={`eligibility-item-${it.key}`}
                   title={it.tip}
-                  className={`inline-flex max-w-full flex-wrap items-center gap-x-1.5 gap-y-0.5 rounded-lg border px-2 py-1.5 ${
+                  className={`w-full rounded-lg border px-3 py-2 ${
                     it.met
                       ? 'bg-emerald-500/[0.08] border-emerald-400/35'
                       : 'bg-amber-500/[0.08] border-amber-400/35'
                   }`}
                 >
-                  <span className="text-[11px] sm:text-xs font-bold text-slate-100 whitespace-nowrap">
-                    {it.label}
-                  </span>
-                  <span
-                    data-testid={`eligibility-badge-${it.key}`}
-                    data-met={it.met ? 'true' : 'false'}
-                    className={`inline-flex items-center px-1.5 py-0.5 rounded-md text-[11px] font-black whitespace-nowrap ${
-                      it.met
-                        ? 'bg-emerald-400 text-emerald-950'
-                        : 'bg-amber-400 text-amber-950'
-                    }`}
-                  >
-                    {it.badgeText}
-                  </span>
-                  <span className="text-[10px] sm:text-[11px] font-mono text-ink-2 tabular-nums leading-snug">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="min-w-0 font-semibold text-xs sm:text-sm text-white leading-snug">
+                      {it.label}
+                    </span>
+                    <span
+                      data-testid={`eligibility-badge-${it.key}`}
+                      data-met={it.met ? 'true' : 'false'}
+                      className={`ml-auto shrink-0 inline-flex items-center px-1.5 py-0.5 rounded-md text-[11px] font-black whitespace-nowrap ${
+                        it.met
+                          ? 'bg-emerald-400 text-emerald-950'
+                          : 'bg-amber-400 text-amber-950'
+                      }`}
+                    >
+                      {it.badgeText}
+                    </span>
+                  </div>
+                  <p className="mt-0.5 text-[11px] sm:text-xs text-ink-2 tabular-nums leading-snug whitespace-nowrap">
                     {it.detail}
-                  </span>
+                  </p>
                 </div>
               ))}
             </div>

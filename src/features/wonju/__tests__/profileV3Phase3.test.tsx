@@ -14,7 +14,7 @@ import type { PitcherBipBucket, SprayBucket } from '../math/mathData';
 //   ② AI 스카우팅: 예상 성적 → (표본 보정 기대·닮은꼴) → 추세·진단 → 신뢰도·방법론 접힘
 //   ③ 시즌 기록 탭 순서: 연도별 표 → 마일스톤 → 출전 자격
 //   ④ 시즌 표: 핵심 열 순서(타자/투수) · 시즌 열 sticky left · thead sticky · 통산 행 하단 + 골드 구분선
-//   ⑤ 마일스톤: 남은 개수 크게 + 진행 바 · 출전 자격: 한 줄 요약 카드 + 충족 배지
+//   ⑤ 마일스톤: 남은 개수 크게 + 진행 바 · 출전 자격: 100% 폭 2줄 통일 카드(항목명+배지 / 수치) + 충족 배지
 
 const read = (rel: string) => readFileSync(rel, 'utf8');
 
@@ -518,24 +518,31 @@ describe('⑤ 마일스톤 · 출전 자격 요약 카드', () => {
     expect(html).not.toContain('이닝 이닝');
   });
 
-  it('출전 자격(타자): 한 줄 요약 카드 — 항목 칩 + 충족 배지(강조)', () => {
+  it('출전 자격(타자): 100% 폭 2줄 통일 카드 — 항목명 + 충족 배지 / 현재·기준 수치 · 조문 표기 0건', () => {
     const html = renderToStaticMarkup(
       <ProfileEligibilityCard
         selectedPlayer={{ type: 'BATTER', seasons: [{ year: '2026', teamGames: 14 }] }}
-        profileData={{ activeStats: { g: 12, pa: 39, requiredPa: 28 } }}
+        profileData={{ activeStats: { g: 11, pa: 33, requiredPa: 28 } }}
         profilePeriod="2026"
       />
     );
     expect(html).toContain('data-testid="profile-eligibility-card"');
     expect(html).toContain('data-testid="eligibility-summary"');
+    expect(html).toContain('2026 시즌 출전 자격');
+    expect(html).toContain('정식경기 14경기 기준');
     expect(html).toContain('data-testid="eligibility-badge-po"');
     expect(html).toMatch(/data-testid="eligibility-badge-po"[^>]*data-met="true"/);
     expect(html).toContain('✓ 충족');
-    expect(html).toContain('PO(7강) 최소 출전 (제9조)');
-    expect(html).toContain('타자 규정타석 (제10조)');
-    expect(html).toContain('현재 12경기 / 4~5경기 (안전 5)');
-    // 칩은 넘칠 때 줄바꿈 허용(가로 삐져나옴 방지)
-    expect(html).toMatch(/data-testid="eligibility-item-po"[^>]*class="[^"]*flex-wrap/);
+    expect(html).toContain('PO(7강) 최소 출전');
+    expect(html).toContain('타자 규정타석');
+    expect(html).toContain('현재 11경기 / 기준 5경기');
+    expect(html).toContain('현재 33타석 / 기준 28타석');
+    // 전 항목 가로 100% 폭 · 동일한 2줄 구조(항목명+배지 줄 / 수치 줄)
+    expect(html).toMatch(/data-testid="eligibility-item-po"[^>]*class="[^"]*w-full/);
+    expect(html).toMatch(/data-testid="eligibility-item-pa"[^>]*class="[^"]*w-full/);
+    expect(html).not.toContain('제9조');
+    expect(html).not.toContain('제10조');
+    expect(html).not.toContain('WBSA 요강');
   });
 
   it('출전 자격(투수): 미충족 항목은 남은 이닝/경기 배지 + data-met="false"', () => {
@@ -548,13 +555,18 @@ describe('⑤ 마일스톤 · 출전 자격 요약 카드', () => {
     );
     expect(html).toMatch(/data-testid="eligibility-badge-ip"[^>]*data-met="false"/);
     expect(html).toContain('8.0이닝 남음');
-    expect(html).toContain('투수 규정이닝 (제10조)');
-    expect(html).toContain('평균자책 1위 등판 1/2+ (버림)');
-    expect(html).toContain('3경기 더 등판');
+    expect(html).toContain('투수 규정이닝');
+    expect(html).toContain('평균자책 1위 등판 1/2+');
+    expect(html).toContain('3경기 남음');
     expect(html).toContain('1경기 남음');
+    expect(html).toContain('현재 20.0이닝 / 기준 28.0이닝');
+    expect(html).toContain('현재 4경기 / 기준 7경기');
+    expect(html).toMatch(/data-testid="eligibility-item-ip"[^>]*class="[^"]*w-full/);
+    expect(html).toMatch(/data-testid="eligibility-item-eraG"[^>]*class="[^"]*w-full/);
+    expect(html).not.toContain('제10조');
   });
 
-  it('출전 자격 카드: 과거 시즌은 당해 시즌 요강 기준 · 통산(ALL)에서는 미노출', () => {
+  it('출전 자격 카드: 과거 시즌도 동일 기준 문구 · 조문/요강 표기 0건 · 통산(ALL)에서는 미노출', () => {
     const past = renderToStaticMarkup(
       <ProfileEligibilityCard
         selectedPlayer={{ type: 'BATTER', seasons: [{ year: '2012', teamGames: 21 }] }}
@@ -562,7 +574,10 @@ describe('⑤ 마일스톤 · 출전 자격 요약 카드', () => {
         profilePeriod="2012"
       />
     );
-    expect(past).toContain('당해 시즌 요강 기준');
+    expect(past).toContain('2012 시즌 출전 자격');
+    expect(past).toContain('정식경기 21경기 기준');
+    expect(past).not.toContain('WBSA 요강');
+    expect(past).not.toContain('제9조');
     const all = renderToStaticMarkup(
       <ProfileEligibilityCard
         selectedPlayer={{ type: 'BATTER', seasons: [{ year: '2026', teamGames: 14 }] }}

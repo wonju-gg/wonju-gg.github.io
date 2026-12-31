@@ -59,7 +59,6 @@ export function resolveInitialView(rawView: string | null, now: number | Date = 
 }
 type LeaderboardPos = 'BATTER' | 'PITCHER';
 type TableModeId = 'basic' | 'full' | 'saber';
-type ViewModeId = 'table' | 'cards';
 type ProfileTabId = 'summary' | 'scout' | 'records';
 
 // 리그 필터 옵션은 항상 같으므로 모듈 상수로 두어 매 렌더 새 배열을 만들지 않는다 (React.memo 비교에도 유리).
@@ -82,7 +81,7 @@ function latestSeasonForPlayer(player: any): string {
 
 // ── URL 상태 동기화 (2026-12-26) ──────────────────────────────────────────────
 //   새로고침(F5)해도 현재 화면(view)·필터·탭이 유지되도록 핵심 상태를 쿼리에 반영한다.
-//   · leaderboard : season · league · pos · tier · mode · detail · qual · sort · dir
+//   · leaderboard : season · league · pos · tier · detail · qual · sort · dir
 //   · profile     : player · type · tab(요약/스타일/기록) · pperiod(조회 기간)
 //   · compare     : a · b · cseason(비교 기간, 최신 시즌이 아닐 때만)
 //   · team        : team · year
@@ -122,7 +121,6 @@ type UrlState = {
   league: string | null;
   pos: LeaderboardPos | null;
   tier: string | null;
-  mode: ViewModeId | null;
   detail: TableModeId | null;
   qual: boolean | null;
   sort: string | null;
@@ -144,7 +142,6 @@ type UrlSnapshot = {
   league: string;
   pos: LeaderboardPos;
   tier: string;
-  mode: ViewModeId;
   detail: TableModeId;
   qual: boolean;
   sort: string;
@@ -228,7 +225,6 @@ function readUrlState(): UrlState {
     league: null,
     pos: null,
     tier: null,
-    mode: null,
     detail: null,
     qual: null,
     sort: null,
@@ -245,8 +241,6 @@ function readUrlState(): UrlState {
   const type = rawType === 'PITCHER' || rawType === 'BATTER' ? rawType : null;
   const rawPos = params.get('pos');
   const pos = rawPos === 'PITCHER' || rawPos === 'BATTER' ? rawPos : null;
-  const rawMode = params.get('mode');
-  const mode = rawMode === 'table' || rawMode === 'cards' ? rawMode : null;
   const rawDetail = params.get('detail');
   const detail = rawDetail === 'basic' || rawDetail === 'full' || rawDetail === 'saber' ? rawDetail : null;
   const rawQual = params.get('qual');
@@ -276,7 +270,6 @@ function readUrlState(): UrlState {
     league: params.get('league'),
     pos,
     tier: params.get('tier'),
-    mode,
     detail,
     qual,
     sort,
@@ -305,7 +298,6 @@ function applyUrlSnapshot(snapshot: UrlSnapshot, latestSeason: string, mode: 'pu
     if (snapshot.league && snapshot.league !== '북원리그') params.set('league', snapshot.league);
     if (snapshot.pos === 'PITCHER') params.set('pos', 'PITCHER');
     if (snapshot.tier && snapshot.tier !== 'ALL') params.set('tier', snapshot.tier);
-    if (snapshot.mode === 'cards') params.set('mode', 'cards');
     if (snapshot.detail !== 'basic') params.set('detail', snapshot.detail);
     if (!snapshot.qual) params.set('qual', '0');
     const def = defaultSortFor(snapshot.pos);
@@ -523,7 +515,6 @@ export function useWonjuPage() {
   const [rawActiveView, setActiveViewState] = useState<AppView>(initialUrl.current.view);
   // 2027 시즌 경기일정 오픈 게이트: 오픈 전에는 `schedule` 상태로 전환되어도 항상 기본 홈으로 보인다.
   const activeView: AppView = rawActiveView === 'schedule' && !isSeason2027Released() ? 'leaderboard' : rawActiveView;
-  const [viewMode, setViewMode] = useState<ViewModeId>(() => initialUrl.current.mode || 'table');
   const [tableDetailMode, setTableDetailMode] = useState<TableModeId>(() => initialUrl.current.detail || 'basic');
   const [showGlossary, setShowGlossary] = useState(false);
   const [showTierGuide, setShowTierGuide] = useState(false);
@@ -773,7 +764,7 @@ export function useWonjuPage() {
 
   useEffect(() => {
     setPage(1);
-  }, [positionTab, period, leagueFilter, tierFilter, tableQuery, qualifiedOnly, sortConfig, viewMode]);
+  }, [positionTab, period, leagueFilter, tierFilter, tableQuery, qualifiedOnly, sortConfig]);
 
   useEffect(() => {
     window.scrollTo({ top: 0, behavior: 'auto' });
@@ -795,7 +786,6 @@ export function useWonjuPage() {
     league: leagueFilter,
     pos: positionTab,
     tier: tierFilter,
-    mode: viewMode,
     detail: tableDetailMode,
     qual: qualifiedOnly,
     sort: sortConfig.key,
@@ -831,7 +821,6 @@ export function useWonjuPage() {
     leagueFilter,
     positionTab,
     tierFilter,
-    viewMode,
     tableDetailMode,
     qualifiedOnly,
     sortConfig.key,
@@ -862,7 +851,6 @@ export function useWonjuPage() {
       setLeagueFilter(next.league && LEAGUE_OPTIONS.includes(next.league) ? next.league : '북원리그');
       setPositionTab(next.pos || 'BATTER');
       setTierFilter(next.tier && (TIER_LIST as readonly string[]).includes(next.tier) ? (next.tier as TierGrade) : 'ALL');
-      setViewMode(next.mode || 'table');
       setTableDetailMode(next.detail || 'basic');
       setQualifiedOnly(next.qual ?? true);
       setSortConfig(sortStateFromUrl(next));
@@ -1199,8 +1187,8 @@ export function useWonjuPage() {
 
   // 페이지네이션
   // 표는 페이지당 10명 — 내부 68vh 스크롤을 없앤 뒤 "총 N명 · 1–10명 표시" 안내와 실제 렌더 행 수를 일치시키고,
-  // 모바일 한 화면 흐름(스크롤 높이)을 줄인다. (카드 도감은 24장 색인 유지)
-  const pageSize = viewMode === 'cards' ? 24 : 10;
+  // 모바일 한 화면 흐름(스크롤 높이)을 줄인다.
+  const pageSize = 10;
   const totalPages = Math.max(1, Math.ceil(leaderboardRows.length / pageSize));
   const safePage = Math.min(page, totalPages);
   const pagedRows = useMemo(
@@ -1746,8 +1734,6 @@ export function useWonjuPage() {
     activeView,
     setActiveView,
     openScheduleView,
-    viewMode,
-    setViewMode,
     tableDetailMode,
     setTableDetailMode,
     showGlossary,

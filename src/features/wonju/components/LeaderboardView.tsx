@@ -8,23 +8,10 @@ import {
   ChevronUp,
   Crown,
   Flag,
-  HelpCircle,
-  Info,
-  LayoutGrid,
   Search,
-  SlidersHorizontal,
-  Table2,
   X
 } from 'lucide-react';
-import {
-  TIER_LIST,
-  type TierGrade,
-  computePkmnStatBars,
-  formatInnings,
-  formatRate,
-  getDexBarColor,
-  getDexValueColor
-} from '../domain';
+import { TIER_LIST, type TierGrade, formatRate } from '../domain';
 import { buildUpcomingMilestonesBoard } from '../milestones';
 import { Pill, RankNumber, TopListCard } from './Chrome';
 import { AccordionSection } from './AccordionSection';
@@ -89,19 +76,13 @@ export type LeaderboardViewProps = {
   tableQuery: string;
   setTableQuery: (q: string) => void;
   qualifiedOnly: boolean;
-  setQualifiedOnly: (v: boolean) => void;
   eraBasis: number;
-  setEraBasis: (b: number) => void;
-  viewMode: 'table' | 'cards';
-  setViewMode: (m: 'table' | 'cards') => void;
   tableDetailMode: 'basic' | 'full' | 'saber';
   setTableDetailMode: (m: 'basic' | 'full' | 'saber') => void;
   sortConfig: { key: string; dir: string };
   handleSort: (k: string) => void;
   showTierInfo?: boolean;
   setShowTierInfo?: (v: any) => void;
-  setShowGlossary: (v: boolean) => void;
-  setShowTierGuide: (v: boolean) => void;
   seasonOptions: string[];
   seasonSpanLabel: string;
   quickSeasons: string[];
@@ -139,21 +120,6 @@ export type LeaderboardViewProps = {
   /** 데이터 기준일(meta.json lastUpdated) */
   basisDate?: string | null;
 };
-
-/** 검색창이 '세부 필터' 버튼과 한 줄을 나눠 쓰는 좁은 모바일(≤389px)에서만 짧은 안내문을 쓴다.
- *  모바일 input 은 iOS 자동확대 방지를 위해 16px 로 고정되어 있어, 360px 에서는 전체 문구가 잘린다. */
-function useNarrowSearchPlaceholder() {
-  const [narrow, setNarrow] = useState(() =>
-    typeof window === 'undefined' ? false : window.matchMedia('(max-width: 389px)').matches
-  );
-  useEffect(() => {
-    const mq = window.matchMedia('(max-width: 389px)');
-    const onChange = () => setNarrow(mq.matches);
-    mq.addEventListener('change', onChange);
-    return () => mq.removeEventListener('change', onChange);
-  }, []);
-  return narrow;
-}
 
 type MobileStatGroup = 'core' | 'g1' | 'g2';
 
@@ -291,17 +257,11 @@ function LeaderboardView({
   tableQuery,
   setTableQuery,
   qualifiedOnly,
-  setQualifiedOnly,
   eraBasis,
-  setEraBasis,
-  viewMode,
-  setViewMode,
   tableDetailMode,
   setTableDetailMode,
   sortConfig,
   handleSort,
-  setShowGlossary,
-  setShowTierGuide,
   seasonOptions,
   seasonSpanLabel,
   quickSeasons,
@@ -329,7 +289,6 @@ function LeaderboardView({
   const changeTopLeague = (id: string) => setLeagueFilter(id === '영서' ? '영서리그' : '북원리그');
   const [milestoneTab, setMilestoneTab] = useState<'북원' | '영서'>('북원');
   const [milestoneOpen, setMilestoneOpen] = useState(false);
-  const [mobileFiltersOpen, setMobileFiltersOpen] = useState(false);
   // 모바일 표 지표 칩 그룹 — core(핵심) / g1 / g2 (타자·투수 공통 3그룹 인덱스)
   const [mobileStatGroup, setMobileStatGroup] = useState<MobileStatGroup>('core');
   // 모바일(<1024px) TOP 4 — [타자 TOP 4 | 투수 TOP 4] 탭 1장으로 통합 (PC는 기존 2열 유지)
@@ -352,7 +311,6 @@ function LeaderboardView({
     });
   // 랭킹 표 — 내부 68vh 스크롤 제거(자연 스크롤)에 따라 페이지 이동 시 표 시작점으로 올라간다
   const tableSectionRef = useRef<HTMLElement | null>(null);
-  const narrowSearch = useNarrowSearchPlaceholder();
   const tableScrollRef = useRef<HTMLDivElement | null>(null);
   const tableScrollResetArmedRef = useRef(false);
   // PC 가로 스크롤 안내문은 실제로 표가 넘칠 때만 표시한다 (1440px 상세 표는 0px → 안내문 미노출)
@@ -373,7 +331,7 @@ function LeaderboardView({
       ro?.disconnect();
       window.removeEventListener('resize', measure);
     };
-  }, [safePage, positionTab, period, leagueFilter, tierFilter, qualifiedOnly, sortConfig.key, sortConfig.dir, tableQuery, tableDetailMode, viewMode, eraBasis]);
+  }, [safePage, positionTab, period, leagueFilter, tierFilter, qualifiedOnly, sortConfig.key, sortConfig.dir, tableQuery, tableDetailMode, eraBasis]);
 
   useEffect(() => {
     // 마운트 직후에는 표가 항상 맨 위(scrollTop 0)이고, 이 시점에 scrollTop 을 "읽기만 해도"
@@ -394,10 +352,6 @@ function LeaderboardView({
     prevPageRef.current = safePage;
     tableSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
   }, [safePage]);
-
-  const activeSecondaryFilterCount =
-    (tierFilter !== 'ALL' ? 1 : 0) +
-    (!qualifiedOnly ? 1 : 0);
 
   const topTabs = [
     { id: '북원', label: '북원 (2부)' },
@@ -729,7 +683,7 @@ function LeaderboardView({
           ]
         };
 
-  // 홈 하단 페이지네이션(2026-12-31) — 표 보기는 랭킹 표 카드 하단에 밀착(슬림 1줄 바), 카드 도감은 그리드 아래 카드
+  // 홈 하단 페이지네이션(2026-12-31) — 랭킹 표 카드 하단에 밀착(슬림 1줄 바)
   const pagination =
     leaderboardRows.length > pageSize ? (
       <RankingPagination
@@ -974,981 +928,714 @@ function LeaderboardView({
               </AccordionSection>
             )}
 
-            {/* 필터 툴바 */}
-            <section className="bg-card rounded-2xl p-4 sm:p-5 space-y-4">
-              {/* 1행: 포지션 + 리그 + 통합 시즌 스텝퍼 + 뷰 모드 */}
-              <div className="flex flex-wrap gap-2 sm:flex-col sm:flex-nowrap sm:gap-3 lg:flex-row lg:items-center lg:justify-between">
-                <div className="contents sm:flex sm:flex-wrap sm:items-center sm:gap-2">
-                  {/* 타자/투수 탭 */}
-                  <div className="order-1 grid w-full grid-cols-2 bg-card-2/70 border border-line/70 p-1 rounded-xl sm:order-none sm:inline-flex sm:w-auto">
-                    <button
-                      onClick={() => handlePositionTabChange('BATTER')}
-                      className={`h-11 flex-1 sm:flex-initial px-4 rounded-lg text-sm font-semibold transition-all ${
-                        positionTab === 'BATTER' ? 'bg-slate-100 text-slate-900 shadow-sm' : 'text-ink-2 hover:text-white'
-                      }`}
-                    >
-                      타자
-                    </button>
-                    <button
-                      onClick={() => handlePositionTabChange('PITCHER')}
-                      className={`h-11 flex-1 sm:flex-initial px-4 rounded-lg text-sm font-semibold transition-all ${
-                        positionTab === 'PITCHER' ? 'bg-slate-100 text-slate-900 shadow-sm' : 'text-ink-2 hover:text-white'
-                      }`}
-                    >
-                      투수
-                    </button>
-                  </div>
-
-                  {/* 북원(2부) / 영서(3부) 리그 전환 (항상 표시) */}
-                  <div className="order-2 grid w-full grid-cols-2 items-center gap-1 bg-card-2/70 border border-line/70 p-1 rounded-xl sm:order-none sm:inline-flex sm:w-auto">
-                    {leagueOptions.map((lg) => {
-                      const div = getLeagueDivisionBadge(lg);
-                      const active = leagueFilter === lg;
-                      return (
-                        <button
-                          key={lg}
-                          type="button"
-                          onClick={() => setLeagueFilter(lg)}
-                          className={`h-11 flex-1 sm:flex-initial px-3.5 rounded-lg text-sm font-semibold transition-all whitespace-nowrap ${
-                            active
-                              ? 'bg-slate-100 text-slate-900 shadow-sm'
-                              : 'text-ink-2 hover:text-white'
-                          }`}
-                        >
-                          {lg.replace('리그', '')} ({div})
-                        </button>
-                      );
-                    })}
-                  </div>
-
-                  {/* 통합 시즌 선택: [통산] [◀] [시즌별/연도 ▾] [▶] */}
-                  {(() => {
-                    const yearOptions = seasonOptions.filter((s) => s !== 'ALL');
-                    const curIdx = yearOptions.indexOf(period);
-                    const olderTarget =
-                      period === 'ALL'
-                        ? (yearOptions[0] ?? null)
-                        : curIdx >= 0 && curIdx < yearOptions.length - 1
-                          ? yearOptions[curIdx + 1]
-                          : null;
-                    const newerTarget = period !== 'ALL' && curIdx > 0 ? yearOptions[curIdx - 1] : null;
-                    return (
-                      <div
-                        className="order-3 flex w-full items-center gap-1 bg-card-2/70 border border-line/70 p-1 rounded-xl sm:order-none sm:inline-flex sm:w-auto"
-                        role="group"
-                        aria-label="시즌 기간 선택"
-                      >
-                        <button
-                          type="button"
-                          onClick={() => setPeriod('ALL')}
-                          title={seasonSpanLabel ? `리그 통산 (${seasonSpanLabel})` : '리그 통산'}
-                          className={`h-11 px-3 sm:px-3.5 rounded-lg text-sm font-semibold transition-all whitespace-nowrap ${
-                            period === 'ALL'
-                              ? 'bg-slate-100 text-slate-900 shadow-sm'
-                              : 'text-ink-2 hover:text-white hover:bg-white/[0.06]'
-                          }`}
-                        >
-                          리그 통산
-                        </button>
-                        <span className="h-5 w-px bg-white/10 mx-0.5" aria-hidden="true" />
-                        <button
-                          type="button"
-                          onClick={() => olderTarget && setPeriod(olderTarget)}
-                          disabled={!olderTarget}
-                          aria-label="이전 시즌"
-                          title={olderTarget ? `${olderTarget} 시즌으로` : '가장 오래된 시즌'}
-                          className={`inline-flex items-center justify-center w-9 h-11 rounded-lg transition-colors ${
-                            olderTarget
-                              ? 'text-ink-2 hover:text-white hover:bg-white/[0.06]'
-                              : 'text-ink-3/40 cursor-not-allowed'
-                          }`}
-                        >
-                          <ChevronLeft className="w-4 h-4" />
-                        </button>
-                        <CustomSelectSheet
-                          value={period}
-                          onChange={setPeriod}
-                          ariaLabel="연도별 시즌 선택"
-                          sheetTitle="시즌 선택"
-                          align="center"
-                          options={seasonOptions.map((s) => ({
-                            value: s,
-                            label: s === 'ALL' ? '시즌별' : `${s}`
-                          }))}
-                          className={`h-11 flex-1 min-w-0 px-2.5 sm:px-3 rounded-lg text-sm font-semibold cursor-pointer transition-colors sm:flex-initial ${
-                            period !== 'ALL'
-                              ? 'bg-slate-100 text-slate-900 shadow-sm'
-                              : 'bg-card-2 text-ink-2 hover:text-white'
-                          }`}
-                        />
-                        <button
-                          type="button"
-                          onClick={() => newerTarget && setPeriod(newerTarget)}
-                          disabled={!newerTarget}
-                          aria-label="다음 시즌"
-                          title={newerTarget ? `${newerTarget} 시즌으로` : '최신 시즌'}
-                          className={`inline-flex items-center justify-center w-9 h-11 rounded-lg transition-colors ${
-                            newerTarget
-                              ? 'text-ink-2 hover:text-white hover:bg-white/[0.06]'
-                              : 'text-ink-3/40 cursor-not-allowed'
-                          }`}
-                        >
-                          <ChevronRight className="w-4 h-4" />
-                        </button>
-                      </div>
-                    );
-                  })()}
-
+            {/* 필터 툴바 — 3줄 슬림: ① 타자/투수 · 북원/영서 ② 리그 통산 | < 2026 ▾ > ③ 이름·팀 찾기 풀폭 (lg 이상은 한 줄) */}
+            <section
+              className="bg-card rounded-2xl p-3 flex flex-col gap-2 lg:flex-row lg:items-center"
+              aria-label="랭킹 필터"
+            >
+              {/* 1줄: 포지션 [타자 | 투수] + 리그 [북원 | 영서] */}
+              <div className="flex items-center gap-2 lg:shrink-0">
+                <div
+                  className="grid flex-1 min-w-0 grid-cols-2 bg-card-2/70 border border-line/70 p-1 rounded-xl lg:flex lg:flex-none"
+                  role="group"
+                  aria-label="타자·투수 선택"
+                >
                   <button
                     type="button"
-                    onClick={() => setMobileFiltersOpen((v) => !v)}
-                    className={`sm:hidden order-5 inline-flex shrink-0 items-center justify-center gap-1.5 h-11 min-h-[44px] px-3 rounded-xl text-sm font-semibold border transition-colors ${
-                      activeSecondaryFilterCount > 0 || mobileFiltersOpen
-                        ? 'bg-white/10 text-white border-white/25'
-                        : 'bg-card-2/70 text-slate-200 border-line'
+                    onClick={() => handlePositionTabChange('BATTER')}
+                    className={`h-10 flex-1 lg:flex-initial px-3 rounded-lg text-sm font-semibold whitespace-nowrap transition-all ${
+                      positionTab === 'BATTER' ? 'bg-slate-100 text-slate-900 shadow-sm' : 'text-ink-2 hover:text-white'
                     }`}
                   >
-                    <SlidersHorizontal className="w-4 h-4 text-ink-2" />
-                    세부 필터
-                    {activeSecondaryFilterCount > 0 && (
-                      <span className="px-1.5 rounded-full bg-gold text-slate-950 text-[11px] font-bold leading-4">
-                        {activeSecondaryFilterCount}
-                      </span>
-                    )}
-                    {mobileFiltersOpen ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
+                    타자
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handlePositionTabChange('PITCHER')}
+                    className={`h-10 flex-1 lg:flex-initial px-3 rounded-lg text-sm font-semibold whitespace-nowrap transition-all ${
+                      positionTab === 'PITCHER' ? 'bg-slate-100 text-slate-900 shadow-sm' : 'text-ink-2 hover:text-white'
+                    }`}
+                  >
+                    투수
                   </button>
                 </div>
 
-                {/* 우측: 검색(1벌) + 간단/상세 + 테이블/도감카드 */}
-                <div className="contents sm:flex sm:w-full sm:flex-wrap sm:items-center sm:justify-end sm:gap-2 lg:w-auto">
-                  <div className="relative order-4 min-w-0 flex-1 sm:order-none sm:flex-initial sm:w-48 lg:w-52">
-                    <Search className="w-3.5 h-3.5 text-ink-3 absolute left-2.5 sm:left-3 top-1/2 -translate-y-1/2" />
-                    <input
-                      type="text"
-                      value={tableQuery ?? ''}
-                      onChange={(e) => setTableQuery(e.target.value)}
-                      placeholder={narrowSearch ? '이름·팀 찾기...' : '목록 내 이름·팀 찾기...'}
-                      aria-label="목록 내 이름·팀 검색"
-                      className="w-full h-11 bg-card-2/70 border border-line focus:border-gold/60 focus:ring-2 focus:ring-gold/10 rounded-xl pl-7 pr-8 sm:pl-9 text-sm text-white placeholder:text-ink-3 outline-none transition-colors"
-                    />
-                    {tableQuery && (
+                {/* 북원(2부) / 영서(3부) 리그 전환 — 360px에서는 '북원'·'영서'만, 여유 폭(sm+)부터 부수 라벨 표시 */}
+                <div
+                  className="grid flex-1 min-w-0 grid-cols-2 items-center bg-card-2/70 border border-line/70 p-1 rounded-xl lg:flex lg:flex-none"
+                  role="group"
+                  aria-label="리그 선택"
+                >
+                  {leagueOptions.map((lg) => {
+                    const div = getLeagueDivisionBadge(lg);
+                    const active = leagueFilter === lg;
+                    return (
                       <button
+                        key={lg}
                         type="button"
-                        onClick={() => setTableQuery('')}
-                        aria-label="목록 검색어 지우기"
-                        className="absolute right-2 top-1/2 -translate-y-1/2 p-1 text-ink-3 hover:text-slate-300"
+                        onClick={() => setLeagueFilter(lg)}
+                        className={`h-10 flex-1 lg:flex-initial px-2 sm:px-3.5 rounded-lg text-sm font-semibold transition-all whitespace-nowrap ${
+                          active ? 'bg-slate-100 text-slate-900 shadow-sm' : 'text-ink-2 hover:text-white'
+                        }`}
                       >
-                        <X className="w-3.5 h-3.5" />
+                        {lg.replace('리그', '')}
+                        <span className="hidden sm:inline"> ({div})</span>
                       </button>
-                    )}
-                  </div>
-
-                  {viewMode === 'table' && (
-                    <div className="hidden sm:inline-flex sm:w-auto bg-card-2/70 border border-line/70 p-1 rounded-xl" role="group" aria-label="표 보기 범위">
-                      {([
-                        ['basic', '기본'],
-                        ['full', '상세'],
-                        ['saber', '세이버']
-                      ] as [string, string][]).map(([mode, label]) => {
-                        const active = tableDetailMode === mode;
-                        return (
-                          <button
-                            key={mode}
-                            onClick={() => setTableDetailMode(mode as 'basic' | 'full' | 'saber')}
-                            className={`h-10 sm:h-11 flex-1 sm:flex-initial px-3 rounded-lg text-sm font-semibold transition-colors ${
-                              active ? 'bg-slate-100 text-slate-900 shadow-sm' : 'text-ink-2 hover:text-white'
-                            }`}
-                          >
-                            {label}
-                          </button>
-                        );
-                      })}
-                    </div>
-                  )}
-
-                  <div className="order-7 grid w-full grid-cols-2 bg-card-2/70 border border-line/70 p-1 rounded-xl sm:order-none sm:inline-flex sm:w-auto">
-                    <button
-                      onClick={() => setViewMode('table')}
-                      className={`inline-flex items-center justify-center gap-1.5 h-10 sm:h-11 flex-1 sm:flex-initial px-3 rounded-lg text-sm font-semibold transition-colors ${
-                        viewMode === 'table' ? 'bg-slate-100 text-slate-900 shadow-sm' : 'text-ink-3 hover:text-slate-100'
-                      }`}
-                    >
-                      <Table2 className="w-4 h-4" />
-                      표 보기
-                    </button>
-                    <button
-                      onClick={() => setViewMode('cards')}
-                      className={`inline-flex items-center justify-center gap-1.5 h-10 sm:h-11 flex-1 sm:flex-initial px-3 rounded-lg text-sm font-semibold transition-colors ${
-                        viewMode === 'cards' ? 'bg-slate-100 text-slate-900 shadow-sm' : 'text-ink-3 hover:text-slate-100'
-                      }`}
-                    >
-                      <LayoutGrid className="w-4 h-4" />
-                      카드 도감
-                    </button>
-                  </div>
+                    );
+                  })}
                 </div>
               </div>
 
-              {/* 2행: 티어 + 규정 충족 + 이닝 기준 + 안내 */}
-              <div className={`${mobileFiltersOpen ? 'flex' : 'hidden sm:flex'} flex-wrap items-center justify-between gap-3 pt-3 border-t border-line/80`}>
-                <div className="flex flex-wrap items-center gap-2">
-                  <div className="inline-flex flex-wrap items-center gap-1 bg-card-2/70 border border-line/70 p-1 rounded-xl">
-                    {(['ALL', ...TIER_LIST] as const).map((t) => (
-                      <button
-                        key={t}
-                        onClick={() => setTierFilter(t)}
-                        className={`h-10 px-2.5 rounded-lg text-xs font-semibold transition-colors ${
-                          tierFilter === t
-                            ? 'bg-slate-100 text-slate-900 shadow-sm'
-                            : 'text-ink-2 hover:text-white'
-                        }`}
-                      >
-                        {t === 'ALL' ? '전체' : t}
-                      </button>
-                    ))}
-                  </div>
-
-                  <label
-                    className="inline-flex items-center gap-2 cursor-pointer select-none min-h-[44px] bg-card-2/70 border border-line/70 px-3 rounded-xl"
-                    title={
-                      period === 'ALL'
-                        ? positionTab === 'BATTER'
-                          ? '역대 기록실과 동일한 통산 최소 300타석 이상 타자만 표시'
-                          : '역대 기록실과 동일한 통산 최소 60.0이닝(180아웃) 이상 투수만 표시'
-                        : positionTab === 'BATTER'
-                          ? '협회 규정타석(팀 정식경기 × 2) 충족자만 표시'
-                          : '협회 규정이닝(팀 정식경기 × 2) 및 정식경기 1/2 이상 등판 충족자만 표시'
-                    }
+              {/* 2줄: 통합 시즌 선택 [리그 통산] [◀] [시즌별/연도 ▾] [▶] */}
+              {(() => {
+                const yearOptions = seasonOptions.filter((s) => s !== 'ALL');
+                const curIdx = yearOptions.indexOf(period);
+                const olderTarget =
+                  period === 'ALL'
+                    ? (yearOptions[0] ?? null)
+                    : curIdx >= 0 && curIdx < yearOptions.length - 1
+                      ? yearOptions[curIdx + 1]
+                      : null;
+                const newerTarget = period !== 'ALL' && curIdx > 0 ? yearOptions[curIdx - 1] : null;
+                return (
+                  <div
+                    className="flex w-full items-center gap-1 bg-card-2/70 border border-line/70 p-1 rounded-xl lg:w-auto lg:shrink-0"
+                    role="group"
+                    aria-label="시즌 기간 선택"
                   >
-                    <input
-                      type="checkbox"
-                      checked={qualifiedOnly}
-                      onChange={(e) => setQualifiedOnly(e.target.checked)}
-                      className="accent-gold w-4 h-4 rounded"
+                    <button
+                      type="button"
+                      onClick={() => setPeriod('ALL')}
+                      title={seasonSpanLabel ? `리그 통산 (${seasonSpanLabel})` : '리그 통산'}
+                      className={`h-9 px-3 rounded-lg text-sm font-semibold transition-all whitespace-nowrap ${
+                        period === 'ALL'
+                          ? 'bg-slate-100 text-slate-900 shadow-sm'
+                          : 'text-ink-2 hover:text-white hover:bg-white/[0.06]'
+                      }`}
+                    >
+                      리그 통산
+                    </button>
+                    <span className="h-5 w-px bg-white/10 mx-0.5" aria-hidden="true" />
+                    <button
+                      type="button"
+                      onClick={() => olderTarget && setPeriod(olderTarget)}
+                      disabled={!olderTarget}
+                      aria-label="이전 시즌"
+                      title={olderTarget ? `${olderTarget} 시즌으로` : '가장 오래된 시즌'}
+                      className={`inline-flex items-center justify-center w-9 h-9 rounded-lg transition-colors ${
+                        olderTarget
+                          ? 'text-ink-2 hover:text-white hover:bg-white/[0.06]'
+                          : 'text-ink-3/40 cursor-not-allowed'
+                      }`}
+                    >
+                      <ChevronLeft className="w-4 h-4" />
+                    </button>
+                    <CustomSelectSheet
+                      value={period}
+                      onChange={setPeriod}
+                      ariaLabel="연도별 시즌 선택"
+                      sheetTitle="시즌 선택"
+                      align="center"
+                      options={seasonOptions.map((s) => ({
+                        value: s,
+                        label: s === 'ALL' ? '시즌별' : `${s}`
+                      }))}
+                      className={`h-9 flex-1 min-w-0 px-2.5 sm:px-3 rounded-lg text-sm font-semibold cursor-pointer transition-colors lg:w-32 lg:flex-none ${
+                        period !== 'ALL'
+                          ? 'bg-slate-100 text-slate-900 shadow-sm'
+                          : 'bg-card-2 text-ink-2 hover:text-white'
+                      }`}
                     />
-                    <span className="text-xs text-slate-200 font-semibold">
-                      {period === 'ALL'
-                        ? positionTab === 'BATTER'
-                          ? '원주 리그 통산 300타석+만'
-                          : '원주 리그 통산 60이닝+만'
-                        : positionTab === 'BATTER'
-                          ? '규정 타석 충족만'
-                          : '규정 이닝·등판만'}
-                    </span>
-                  </label>
+                    <button
+                      type="button"
+                      onClick={() => newerTarget && setPeriod(newerTarget)}
+                      disabled={!newerTarget}
+                      aria-label="다음 시즌"
+                      title={newerTarget ? `${newerTarget} 시즌으로` : '최신 시즌'}
+                      className={`inline-flex items-center justify-center w-9 h-9 rounded-lg transition-colors ${
+                        newerTarget
+                          ? 'text-ink-2 hover:text-white hover:bg-white/[0.06]'
+                          : 'text-ink-3/40 cursor-not-allowed'
+                      }`}
+                    >
+                      <ChevronRight className="w-4 h-4" />
+                    </button>
+                  </div>
+                );
+              })()}
 
-                  {positionTab === 'PITCHER' && (
-                    <div className="inline-flex items-center gap-1 bg-card-2/70 border border-line/70 p-1 rounded-xl">
-                      <span className="text-xs text-ink-2 px-2 font-semibold">자책 기준</span>
-                      {[7, 9].map((basis) => (
-                        <button
-                          key={basis}
-                          onClick={() => setEraBasis(basis)}
-                          className={`h-9 px-3 rounded-lg text-xs font-semibold transition-colors ${
-                            eraBasis === basis ? 'bg-slate-100 text-slate-900 shadow-sm' : 'text-ink-2 hover:text-white'
-                          }`}
-                        >
-                          {basis}이닝
-                        </button>
-                      ))}
-                    </div>
-                  )}
-                </div>
-
-                <div className="flex items-center gap-4">
+              {/* 3줄: 이름·팀 찾기 — 모바일은 풀폭(w-full), lg 이상은 남는 폭 전체 */}
+              <div className="relative w-full min-w-0 lg:flex-1">
+                <Search className="w-4 h-4 text-ink-3 absolute left-2.5 top-1/2 -translate-y-1/2" />
+                <input
+                  type="text"
+                  value={tableQuery ?? ''}
+                  onChange={(e) => setTableQuery(e.target.value)}
+                  placeholder="이름·팀 찾기..."
+                  aria-label="목록 내 이름·팀 검색"
+                  className="w-full h-10 bg-card-2/70 border border-line focus:border-gold/60 focus:ring-2 focus:ring-gold/10 rounded-xl pl-8 pr-8 text-sm text-white placeholder:text-ink-3 outline-none transition-colors"
+                />
+                {tableQuery && (
                   <button
-                    onClick={() => setShowGlossary(true)}
-                    className="inline-flex items-center gap-1 text-xs font-semibold text-slate-200 hover:text-gold-soft transition-colors"
+                    type="button"
+                    onClick={() => setTableQuery('')}
+                    aria-label="목록 검색어 지우기"
+                    className="absolute right-2 top-1/2 -translate-y-1/2 p-1 text-ink-3 hover:text-slate-300"
                   >
-                    <HelpCircle className="w-3.5 h-3.5" />
-                    용어가 헷갈리나요?
+                    <X className="w-3.5 h-3.5" />
                   </button>
-                  <button
-                    onClick={() => setShowTierGuide(true)}
-                    className="inline-flex items-center gap-1 text-xs font-semibold text-ink-2 hover:text-white transition-colors"
-                  >
-                    <Info className="w-3.5 h-3.5" />
-                    티어·규정 기준
-                  </button>
-                </div>
+                )}
               </div>
             </section>
 
-            {/* 표 보기 vs 카드 도감 */}
-            {viewMode === 'table' ? (
-              <section ref={tableSectionRef} className="bg-card rounded-2xl overflow-hidden scroll-mt-2">
-                {/* 현재 정렬 기준 1줄 — 활성 열 헤더(골드 밑줄)와 함께 어떤 지표로 줄 세우는지 명확히 보여준다 */}
-                <div className="px-3 sm:px-4 py-1.5 bg-gold/[0.07] border-b border-line/70 flex items-center justify-between gap-2 text-[11px] sm:text-xs">
-                  <span data-testid="sort-indicator" className="font-bold text-gold-soft whitespace-nowrap">
-                    정렬: {sortLabelFor(sortConfig.key, positionTab, eraBasis)} ·{' '}
-                    {sortConfig.dir === 'asc' ? '낮은 순 ↑' : '높은 순 ↓'}
+            {/* 랭킹 표 — 홈 랭킹은 항상 표 보기 */}
+            <section ref={tableSectionRef} className="bg-card rounded-2xl overflow-hidden scroll-mt-2">
+              {/* 현재 정렬 기준 1줄 — 활성 열 헤더(골드 밑줄)와 함께 어떤 지표로 줄 세우는지 명확히 보여준다 */}
+              <div className="px-3 sm:px-4 py-1.5 bg-gold/[0.07] border-b border-line/70 flex items-center justify-between gap-2 text-[11px] sm:text-xs">
+                <span data-testid="sort-indicator" className="font-bold text-gold-soft whitespace-nowrap">
+                  정렬: {sortLabelFor(sortConfig.key, positionTab, eraBasis)} ·{' '}
+                  {sortConfig.dir === 'asc' ? '낮은 순 ↑' : '높은 순 ↓'}
+                </span>
+                <span className="hidden sm:inline text-ink-3 truncate">열 머리글을 누르면 그 지표로 정렬</span>
+              </div>
+              <div className="px-3 sm:px-4 py-2.5 bg-card-2/80 border-b border-line/80 flex flex-wrap items-center justify-between gap-2 text-xs text-ink-2">
+                <span className="sm:hidden">항목 칩으로 지표 전환 · 선수 탭 시 상세</span>
+                <div className="hidden sm:flex flex-wrap items-center gap-x-2 gap-y-0.5">
+                  <span>
+                    {tableDetailMode === 'basic'
+                      ? positionTab === 'BATTER'
+                        ? '기본 핵심 지표만 표시 중입니다. 2루타·3루타·득점·볼넷·도루 등은 [상세]에서 볼 수 있습니다.'
+                        : '기본 핵심 지표만 표시 중입니다. 볼넷·피안타·FIP·ERA− 등은 [상세]에서 볼 수 있습니다.'
+                      : tableDetailMode === 'saber' && positionTab === 'BATTER'
+                      ? '세이버 지표 보기입니다. 가중출루율·조정득점창출력은 리그 기록 기반 추정치이며 연도·리그 평균으로 보정했습니다.'
+                      : tableOverflow
+                      ? '전체 세부 한글 기록을 표시 중입니다. 좌우로 스크롤해 확인하세요.'
+                      : '전체 세부 한글 기록을 표시 중입니다.'}
                   </span>
-                  <span className="hidden sm:inline text-ink-3 truncate">열 머리글을 누르면 그 지표로 정렬</span>
-                </div>
-                <div className="px-3 sm:px-4 py-2.5 bg-card-2/80 border-b border-line/80 flex flex-wrap items-center justify-between gap-2 text-xs text-ink-2">
-                  <span className="sm:hidden">항목 칩으로 지표 전환 · 선수 탭 시 상세</span>
-                  <div className="hidden sm:flex flex-wrap items-center gap-x-2 gap-y-0.5">
-                    <span>
-                      {tableDetailMode === 'basic'
-                        ? positionTab === 'BATTER'
-                          ? '기본 핵심 지표만 표시 중입니다. 2루타·3루타·득점·볼넷·도루 등은 [상세]에서 볼 수 있습니다.'
-                          : '기본 핵심 지표만 표시 중입니다. 볼넷·피안타·FIP·ERA− 등은 [상세]에서 볼 수 있습니다.'
-                        : tableDetailMode === 'saber' && positionTab === 'BATTER'
-                        ? '세이버 지표 보기입니다. 가중출루율·조정득점창출력은 리그 기록 기반 추정치이며 연도·리그 평균으로 보정했습니다.'
-                        : tableOverflow
-                        ? '전체 세부 한글 기록을 표시 중입니다. 좌우로 스크롤해 확인하세요.'
-                        : '전체 세부 한글 기록을 표시 중입니다.'}
+                  {period === 'ALL' && positionTab === 'BATTER' && (
+                    <span className="text-ink-3">
+                      · 홈런 구분(장외/G)은 박스스코어 스코어북 기준이며, 2014·2018년 홈런 3건은 미분류입니다.
                     </span>
-                    {period === 'ALL' && positionTab === 'BATTER' && (
-                      <span className="text-ink-3">
-                        · 홈런 구분(장외/G)은 박스스코어 스코어북 기준이며, 2014·2018년 홈런 3건은 미분류입니다.
-                      </span>
-                    )}
-                  </div>
-                  <div className="flex items-center gap-2 shrink-0">
-                    <span className="hidden lg:inline text-ink-3">위 TOP 4는 W-Score 순 · 표는 선택한 열 기준</span>
-                    {sortConfig.key !== 'tier' ? (
-                      <button
-                        type="button"
-                        onClick={() => handleSort('tier')}
-                        className="text-[11px] font-semibold text-brand-soft hover:text-white transition-colors"
-                        title="위 TOP 4 카드와 같은 W-Score(티어 점수) 순으로 아래 표를 정렬합니다"
-                      >
-                        점수순으로 보기
-                      </button>
-                    ) : (
-                      <button
-                        type="button"
-                        onClick={() => handleSort(positionTab === 'PITCHER' ? 'eraSafe' : 'avg')}
-                        className="text-[11px] font-semibold text-brand-soft hover:text-white transition-colors"
-                        title={`기본 정렬(${positionTab === 'PITCHER' ? '평균자책 낮은 순' : '타율 높은 순'})로 되돌립니다`}
-                      >
-                        {positionTab === 'PITCHER' ? 'ERA순으로 보기' : '타율순으로 보기'}
-                      </button>
-                    )}
-                    <span className="hidden sm:inline text-ink-3">행 클릭 → 선수 도감 상세</span>
-                    <button
-                      type="button"
-                      onClick={() => tableSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })}
-                      className="text-[11px] font-semibold text-brand-soft hover:text-white transition-colors"
-                      title="표 맨 위로 이동"
-                    >
-                      맨 위로 ↑
-                    </button>
-                  </div>
+                  )}
                 </div>
-                {/* 모바일(sm 미만) — 표 바로 위 핵심 지표 칩 3개 (가로 스와이프 대신 지표 전환) */}
-                <div className="sm:hidden px-3 py-2 border-b border-line/70 bg-card-2/40">
+                <div className="flex items-center gap-2 shrink-0">
+                  {/* 표 보기 범위 — 필터 카드에서 표 머리글로 이동(데스크톱 전용) */}
                   <div
-                    className="grid grid-cols-3 w-full gap-1 bg-card-2/70 border border-line/70 p-1 rounded-xl"
+                    className="hidden sm:inline-flex bg-card-2/70 border border-line/70 p-1 rounded-xl"
                     role="group"
-                    aria-label="모바일 지표 전환"
+                    aria-label="표 보기 범위"
                   >
-                    {mobileGroupTabs.map((t) => {
-                      const active = mobileStatGroup === t.key;
+                    {(
+                      [
+                        ['basic', '기본'],
+                        ['full', '상세'],
+                        ['saber', '세이버']
+                      ] as [string, string][]
+                    ).map(([mode, label]) => {
+                      const active = tableDetailMode === mode;
                       return (
                         <button
-                          key={t.key}
+                          key={mode}
                           type="button"
-                          data-testid={`mobile-stat-chip-${t.key}`}
-                          aria-pressed={active}
-                          onClick={() => setMobileStatGroup(t.key)}
-                          className={`h-9 rounded-lg text-xs font-extrabold whitespace-nowrap transition-colors ${
+                          onClick={() => setTableDetailMode(mode as 'basic' | 'full' | 'saber')}
+                          className={`h-8 px-2.5 rounded-lg text-xs font-semibold transition-colors ${
                             active ? 'bg-slate-100 text-slate-900 shadow-sm' : 'text-ink-2 hover:text-white'
                           }`}
                         >
-                          {t.label}
+                          {label}
                         </button>
                       );
                     })}
                   </div>
-                </div>
-                {/* 내부 68vh 스크롤 제거 → 페이지 자연 스크롤. 페이지당 20명이라 "1–20명 표시" 안내와 실제 행 수가 일치한다 */}
-                <div ref={tableScrollRef} className="overflow-x-auto overscroll-x-contain">
-                  {/* 모바일(sm 미만) — 칩 그룹 3열 컴팩트 표: 360/390px에 가로 스크롤 0 */}
-                  <table
-                    data-testid="mobile-ranking-table"
-                    className="w-full table-fixed text-left border-collapse tabular-nums sm:hidden"
+                  <span className="hidden lg:inline text-ink-3">위 TOP 4는 W-Score 순 · 표는 선택한 열 기준</span>
+                  {sortConfig.key !== 'tier' ? (
+                    <button
+                      type="button"
+                      onClick={() => handleSort('tier')}
+                      className="text-[11px] font-semibold text-brand-soft hover:text-white transition-colors"
+                      title="위 TOP 4 카드와 같은 W-Score(티어 점수) 순으로 아래 표를 정렬합니다"
+                    >
+                      점수순으로 보기
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => handleSort(positionTab === 'PITCHER' ? 'eraSafe' : 'avg')}
+                      className="text-[11px] font-semibold text-brand-soft hover:text-white transition-colors"
+                      title={`기본 정렬(${positionTab === 'PITCHER' ? '평균자책 낮은 순' : '타율 높은 순'})로 되돌립니다`}
+                    >
+                      {positionTab === 'PITCHER' ? 'ERA순으로 보기' : '타율순으로 보기'}
+                    </button>
+                  )}
+                  <span className="hidden sm:inline text-ink-3">행 클릭 → 선수 도감 상세</span>
+                  <button
+                    type="button"
+                    onClick={() => tableSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })}
+                    className="text-[11px] font-semibold text-brand-soft hover:text-white transition-colors"
+                    title="표 맨 위로 이동"
                   >
-                    <colgroup>
-                      <col className="w-[28px]" />
-                      <col />
+                    맨 위로 ↑
+                  </button>
+                </div>
+              </div>
+              {/* 모바일(sm 미만) — 표 바로 위 핵심 지표 칩 3개 (가로 스와이프 대신 지표 전환) */}
+              <div className="sm:hidden px-3 py-2 border-b border-line/70 bg-card-2/40">
+                <div
+                  className="grid grid-cols-3 w-full gap-1 bg-card-2/70 border border-line/70 p-1 rounded-xl"
+                  role="group"
+                  aria-label="모바일 지표 전환"
+                >
+                  {mobileGroupTabs.map((t) => {
+                    const active = mobileStatGroup === t.key;
+                    return (
+                      <button
+                        key={t.key}
+                        type="button"
+                        data-testid={`mobile-stat-chip-${t.key}`}
+                        aria-pressed={active}
+                        onClick={() => setMobileStatGroup(t.key)}
+                        className={`h-9 rounded-lg text-xs font-extrabold whitespace-nowrap transition-colors ${
+                          active ? 'bg-slate-100 text-slate-900 shadow-sm' : 'text-ink-2 hover:text-white'
+                        }`}
+                      >
+                        {t.label}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+              {/* 내부 68vh 스크롤 제거 → 페이지 자연 스크롤. 페이지당 20명이라 "1–20명 표시" 안내와 실제 행 수가 일치한다 */}
+              <div ref={tableScrollRef} className="overflow-x-auto overscroll-x-contain">
+                {/* 모바일(sm 미만) — 칩 그룹 3열 컴팩트 표: 360/390px에 가로 스크롤 0 */}
+                <table
+                  data-testid="mobile-ranking-table"
+                  className="w-full table-fixed text-left border-collapse tabular-nums sm:hidden"
+                >
+                  <colgroup>
+                    <col className="w-[28px]" />
+                    <col />
+                    {mobileCols[mobileStatGroup].map((c) => (
+                      <col key={c.sortKey} className="w-[64px]" />
+                    ))}
+                  </colgroup>
+                  <thead className="sticky top-0 z-20 bg-card-2 shadow-[0_2px_10px_rgba(0,0,0,0.45)]">
+                    <tr className="bg-card-2 border-b border-line">
+                      <th className="py-2 px-0.5 text-center text-[11px] font-bold text-ink-2">순위</th>
+                      <StatTh
+                        label="선수 · 팀"
+                        sortKey="name"
+                        sortConfig={sortConfig}
+                        onSort={handleSort}
+                        align="left"
+                        className="!px-1.5"
+                      />
                       {mobileCols[mobileStatGroup].map((c) => (
-                        <col key={c.sortKey} className="w-[64px]" />
-                      ))}
-                    </colgroup>
-                    <thead className="sticky top-0 z-20 bg-card-2 shadow-[0_2px_10px_rgba(0,0,0,0.45)]">
-                      <tr className="bg-card-2 border-b border-line">
-                        <th className="py-2 px-0.5 text-center text-[11px] font-bold text-ink-2">순위</th>
-                        <StatTh
-                          label="선수 · 팀"
-                          sortKey="name"
+                        <MobileStatTh
+                          key={c.sortKey}
+                          label={c.label}
+                          tip={c.tip}
+                          sortKey={c.sortKey}
                           sortConfig={sortConfig}
                           onSort={handleSort}
-                          align="left"
-                          className="!px-1.5"
                         />
-                        {mobileCols[mobileStatGroup].map((c) => (
-                          <MobileStatTh
-                            key={c.sortKey}
-                            label={c.label}
-                            tip={c.tip}
-                            sortKey={c.sortKey}
-                            sortConfig={sortConfig}
-                            onSort={handleSort}
-                          />
-                        ))}
+                      ))}
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-line/65 text-[12px]">
+                    {pagedRows.length === 0 ? (
+                      <tr>
+                        <td colSpan={5} className="py-14 text-center text-ink-2">
+                          선택한 조건에 해당하는 기록이 없습니다.
+                        </td>
                       </tr>
-                    </thead>
-                    <tbody className="divide-y divide-line/65 text-[12px]">
-                      {pagedRows.length === 0 ? (
-                        <tr>
-                          <td colSpan={5} className="py-14 text-center text-ink-2">
-                            선택한 조건에 해당하는 기록이 없습니다.
-                          </td>
-                        </tr>
-                      ) : (
-                        pagedRows.map((row: any, idx: number) => {
-                          const { player, team, stats, tier } = row;
-                          const rank = (safePage - 1) * pageSize + idx + 1;
-                          return (
-                            <tr
-                              key={player.id}
-                              {...rowActivateProps(
-                                () => openPlayerProfile(player.id, positionTab),
-                                `${player.name} 선수 도감 열기`
-                              )}
-                              className={`hover:bg-white/[0.04] focus-visible:bg-white/[0.06] focus-visible:outline focus-visible:outline-1 focus-visible:outline-brand transition-colors cursor-pointer group${
-                                rank === 1 ? ' rank-one-row' : ''
-                              }`}
-                            >
-                              <td className="py-2.5 px-0.5 text-center">
-                                <RankNumber rank={rank} />
-                              </td>
-                              <td className="py-2.5 px-1.5 min-w-0">
-                                <div className="flex items-center gap-1 flex-wrap min-w-0">
-                                  <span className="text-[13px] font-bold text-white group-hover:text-brand-soft transition-colors whitespace-nowrap">
-                                    {player.name}
+                    ) : (
+                      pagedRows.map((row: any, idx: number) => {
+                        const { player, team, stats, tier } = row;
+                        const rank = (safePage - 1) * pageSize + idx + 1;
+                        return (
+                          <tr
+                            key={player.id}
+                            {...rowActivateProps(
+                              () => openPlayerProfile(player.id, positionTab),
+                              `${player.name} 선수 도감 열기`
+                            )}
+                            className={`hover:bg-white/[0.04] focus-visible:bg-white/[0.06] focus-visible:outline focus-visible:outline-1 focus-visible:outline-brand transition-colors cursor-pointer group${
+                              rank === 1 ? ' rank-one-row' : ''
+                            }`}
+                          >
+                            <td className="py-2.5 px-0.5 text-center">
+                              <RankNumber rank={rank} />
+                            </td>
+                            <td className="py-2.5 px-1.5 min-w-0">
+                              <div className="flex items-center gap-1 flex-wrap min-w-0">
+                                <span className="text-[13px] font-bold text-white group-hover:text-brand-soft transition-colors whitespace-nowrap">
+                                  {player.name}
+                                </span>
+                                {crownMark(player.id)}
+                                <span className="inline-flex items-center gap-1 shrink-0">
+                                  <TierBadge tier={tier} size="sm" type={positionTab} />
+                                  <TierChangeBadge change={tierChangeFor(player.id, tier)} />
+                                </span>
+                                {duplicateNames.has(player.name) && (
+                                  <span className="text-[10px] font-mono px-1 py-0.5 rounded bg-slate-700/80 text-slate-300">
+                                    {getPlayerSpanLabel(player)}
                                   </span>
-                                  {crownMark(player.id)}
-                                  <span className="inline-flex items-center gap-1 shrink-0">
-                                    <TierBadge tier={tier} size="sm" type={positionTab} />
-                                    <TierChangeBadge change={tierChangeFor(player.id, tier)} />
-                                  </span>
-                                  {duplicateNames.has(player.name) && (
-                                    <span className="text-[10px] font-mono px-1 py-0.5 rounded bg-slate-700/80 text-slate-300">
-                                      {getPlayerSpanLabel(player)}
-                                    </span>
-                                  )}
-                                  {eraLeaderIds.has(player.id) && <EraAwardBadge tip={eraBadgeTip} />}
-                                </div>
-                                <div className="mt-1 flex items-center gap-1 min-w-0 overflow-hidden">
-                                  <TeamBadge team={team} />
-                                </div>
+                                )}
+                                {eraLeaderIds.has(player.id) && <EraAwardBadge tip={eraBadgeTip} />}
+                              </div>
+                              <div className="mt-1 flex items-center gap-1 min-w-0 overflow-hidden">
+                                <TeamBadge team={team} />
+                              </div>
+                            </td>
+                            {mobileCols[mobileStatGroup].map((c) => (
+                              <td key={c.sortKey} className={`py-2.5 px-1.5 tabular-nums ${c.tdClass}`}>
+                                {c.render(row)}
                               </td>
-                              {mobileCols[mobileStatGroup].map((c) => (
-                                <td key={c.sortKey} className={`py-2.5 px-1.5 tabular-nums ${c.tdClass}`}>
-                                  {c.render(row)}
-                                </td>
-                              ))}
-                            </tr>
-                          );
-                        })
-                      )}
-                    </tbody>
-                  </table>
+                            ))}
+                          </tr>
+                        );
+                      })
+                    )}
+                  </tbody>
+                </table>
 
-                  <table className="hidden sm:table w-full text-left border-collapse tabular-nums">
-                    <thead className="sticky top-0 z-20 bg-card-2 shadow-[0_2px_10px_rgba(0,0,0,0.45)]">
-                      <tr className="bg-card-2 border-b border-line">
-                        <th className="sticky-col left-0 py-2 sm:py-2.5 px-1 text-center text-[11px] font-bold text-ink-2 w-[38px] min-w-[38px] sm:w-[52px] sm:min-w-[52px]">순위</th>
-                        <StatTh label="선수 · 팀" sortKey="name" sortConfig={sortConfig} onSort={handleSort} align="left" className="sticky-col sticky-col-edge left-[38px] sm:left-[52px] w-[140px] min-w-[140px] max-w-[156px] sm:w-auto sm:min-w-[196px] sm:max-w-none" dense />
-                        <StatTh label="티어" sortKey="tier" sortConfig={sortConfig} onSort={handleSort} align="center" className="hidden sm:table-cell w-12" dense />
-                        <StatTh label="경기" sub="G" tip="출전한 총 경기 수" sortKey="g" sortConfig={sortConfig} onSort={handleSort} dense />
+                <table className="hidden sm:table w-full text-left border-collapse tabular-nums">
+                  <thead className="sticky top-0 z-20 bg-card-2 shadow-[0_2px_10px_rgba(0,0,0,0.45)]">
+                    <tr className="bg-card-2 border-b border-line">
+                      <th className="sticky-col left-0 py-2 sm:py-2.5 px-1 text-center text-[11px] font-bold text-ink-2 w-[38px] min-w-[38px] sm:w-[52px] sm:min-w-[52px]">순위</th>
+                      <StatTh label="선수 · 팀" sortKey="name" sortConfig={sortConfig} onSort={handleSort} align="left" className="sticky-col sticky-col-edge left-[38px] sm:left-[52px] w-[140px] min-w-[140px] max-w-[156px] sm:w-auto sm:min-w-[196px] sm:max-w-none" dense />
+                      <StatTh label="티어" sortKey="tier" sortConfig={sortConfig} onSort={handleSort} align="center" className="hidden sm:table-cell w-12" dense />
+                      <StatTh label="경기" sub="G" tip="출전한 총 경기 수" sortKey="g" sortConfig={sortConfig} onSort={handleSort} dense />
 
-                        {positionTab === 'BATTER' ? (
-                          tableDetailMode === 'basic' ? (
-                            <>
-                              <StatTh label="타석" sub="PA" tip="타격하러 들어선 모든 횟수 (볼넷·사구 포함)" sortKey="pa" sortConfig={sortConfig} onSort={handleSort} dense />
-                              <StatTh label="안타" sub="H" tip="1루타~홈런을 모두 합친 안타 수" sortKey="h" sortConfig={sortConfig} onSort={handleSort} dense />
-                              <StatTh label="홈런" sub="HR" tip="장외홈런 + G홈런 합산 총 홈런 수" sortKey="hr" sortConfig={sortConfig} onSort={handleSort} dense />
-                              <StatTh label="타점" sub="RBI" tip="내 타격으로 주자가 득점한 수" sortKey="rbi" sortConfig={sortConfig} onSort={handleSort} dense />
-                              <StatTh label="타율" sub="AVG" tip="타수 대비 안타 비율 (.300 = 3할)" sortKey="avg" sortConfig={sortConfig} onSort={handleSort} dense />
-                              <StatTh label="출루율" sub="OBP" tip="안타·볼넷·사구로 살아 나간 비율" sortKey="obp" sortConfig={sortConfig} onSort={handleSort} dense />
-                              <StatTh label="장타율" sub="SLG" tip="타수당 평균 진루한 베이스 수" sortKey="slg" sortConfig={sortConfig} onSort={handleSort} dense />
-                              <StatTh label="출루+장타" sub="OPS" tip="출루율 + 장타율! 타자의 종합 공격력 지표" sortKey="ops" sortConfig={sortConfig} onSort={handleSort} className="min-w-[130px] px-4" dense />
-                            </>
-                          ) : tableDetailMode === 'saber' ? (
-                            <>
-                              <StatTh label="타석" sub="PA" tip="타격하러 들어선 모든 횟수" sortKey="pa" sortConfig={sortConfig} onSort={handleSort} dense />
-                              <StatTh label="타율" sub="AVG" tip="타수 대비 안타 비율" sortKey="avg" sortConfig={sortConfig} onSort={handleSort} dense />
-                              <StatTh label="출루율" sub="OBP" tip="살아 나간 비율" sortKey="obp" sortConfig={sortConfig} onSort={handleSort} dense />
-                              <StatTh label="장타율" sub="SLG" tip="장타력 지표" sortKey="slg" sortConfig={sortConfig} onSort={handleSort} dense />
-                              <StatTh label="출루+장타" sub="OPS" tip="출루율 + 장타율" sortKey="ops" sortConfig={sortConfig} onSort={handleSort} dense />
-                              <StatTh label="순장타율" sub="IsoP" tip="장타율 − 타율. 안타가 얼마나 멀리 갔는지(순수 장타력)" sortKey="isop" sortConfig={sortConfig} onSort={handleSort} dense />
-                              <StatTh label="인플레이 타율" sub="BABIP" tip="홈런·삼진 제외, 인플레이된 타구가 안타가 된 비율. 높으면 운이 좋았을 수 있음" sortKey="babip" sortConfig={sortConfig} onSort={handleSort} dense />
-                              <StatTh label="가중출루율(추정)" sub="wOBA" tip="안타 종류·볼넷에 가중치를 둔 출루 지표. 리그 기록 기반 추정치" sortKey="woba" sortConfig={sortConfig} onSort={handleSort} dense />
-                              <StatTh label="조정득점창출력(추정)" sub="wRC+" tip="연도·리그 평균 대비 득점 생산력. 100 = 평균. 리그 기록 기반 추정치" sortKey="wrcPlus" sortConfig={sortConfig} onSort={handleSort} className="min-w-[110px]" dense />
-                              <StatTh label="볼삼비" sub="BB/K" tip="삼진 1개당 볼넷 수" sortKey="bbk" sortConfig={sortConfig} onSort={handleSort} dense />
-                            </>
-                          ) : (
-                            <>
-                              <StatTh label="타수" sub="AB" tip="볼넷·사구·희생을 뺀 실제 타격 횟수" sortKey="ab" sortConfig={sortConfig} onSort={handleSort} dense />
-                              <StatTh label="안타" sub="H" tip="모든 안타 합계" sortKey="h" sortConfig={sortConfig} onSort={handleSort} dense />
-                              <StatTh label="2루타" sub="2B" tip="2루까지 진루한 안타" sortKey="d2" sortConfig={sortConfig} onSort={handleSort} dense />
-                              <StatTh label="3루타" sub="3B" tip="3루까지 진루한 안타" sortKey="d3" sortConfig={sortConfig} onSort={handleSort} dense />
-                              <StatTh label="통합홈런" sub="HR" tip="장외홈런 + G홈런 합계" sortKey="hr" sortConfig={sortConfig} onSort={handleSort} dense />
-                              <StatTh label="장외홈런" sub="OTF" tip="담장을 넘긴 장외홈런 (스코어북 실측 연도 구분)" sortKey="hrOtf" sortConfig={sortConfig} onSort={handleSort} dense />
-                              <StatTh label="G홈런" sub="ITPHR" tip="그라운드 홈런 (스코어북 G홈·4G 실측 연도 구분)" sortKey="hrG" sortConfig={sortConfig} onSort={handleSort} dense />
-                              <StatTh label="타점" sub="RBI" tip="내 타격으로 들어온 점수" sortKey="rbi" sortConfig={sortConfig} onSort={handleSort} dense />
-                              <StatTh label="득점" sub="R" tip="내가 직접 홈을 밟은 점수" sortKey="r" sortConfig={sortConfig} onSort={handleSort} dense />
-                              <StatTh label="도루" sub="SB" tip="도루 성공 수" sortKey="sb" sortConfig={sortConfig} onSort={handleSort} dense />
-                              <StatTh label="볼넷" sub="BB" tip="볼 4개로 1루 진출" sortKey="bb" sortConfig={sortConfig} onSort={handleSort} dense />
-                              <StatTh label="사구" sub="HBP" tip="몸에 맞는 공으로 진출" sortKey="hbp" sortConfig={sortConfig} onSort={handleSort} dense />
-                              <StatTh label="삼진" sub="SO" tip="삼진 아웃 수" sortKey="so" sortConfig={sortConfig} onSort={handleSort} dense />
-                              <StatTh label="타율" sub="AVG" tip="타수 대비 안타 비율" sortKey="avg" sortConfig={sortConfig} onSort={handleSort} dense />
-                              <StatTh label="출루율" sub="OBP" tip="살아 나간 비율" sortKey="obp" sortConfig={sortConfig} onSort={handleSort} dense />
-                              <StatTh label="장타율" sub="SLG" tip="장타력 지표" sortKey="slg" sortConfig={sortConfig} onSort={handleSort} dense />
-                              <StatTh label="출루+장타" sub="OPS" tip="출루율 + 장타율" sortKey="ops" sortConfig={sortConfig} onSort={handleSort} className="min-w-[100px] px-3" dense />
-                              <StatTh label="타석" sub="PA" tip="타격하러 들어선 모든 횟수" sortKey="pa" sortConfig={sortConfig} onSort={handleSort} dense />
-                              <StatTh label="총루타" sub="TB" tip="1루=1, 2루=2, 3루=3, 홈런=4 합산 루타" sortKey="tb" sortConfig={sortConfig} onSort={handleSort} dense />
-                              <StatTh label="볼삼비" sub="BB/K" tip="삼진 1개당 볼넷 수" sortKey="bbk" sortConfig={sortConfig} onSort={handleSort} dense />
-                            </>
-                          )
-                        ) : tableDetailMode === 'basic' ? (
+                      {positionTab === 'BATTER' ? (
+                        tableDetailMode === 'basic' ? (
                           <>
-                            <StatTh label="승-패-세" sub="W-L-SV" tip="승리 - 패배 - 세이브" sortKey="w" sortConfig={sortConfig} onSort={handleSort} align="center" dense />
-                            <StatTh label="이닝" sub="IP" tip="던진 이닝 수 (.1=1/3, .2=2/3)" sortKey="outs" sortConfig={sortConfig} onSort={handleSort} dense />
-                            <StatTh label="탈삼진" sub="SO" tip="삼진으로 잡은 아웃 수" sortKey="so" sortConfig={sortConfig} onSort={handleSort} dense />
-                            <StatTh label={`평균자책(${eraBasis}이닝)`} sub="ERA" tip={`${eraBasis}이닝 기준 평균 내주는 자책점 (낮을수록 우수)`} sortKey="eraSafe" sortConfig={sortConfig} onSort={handleSort} className="min-w-[135px] px-4" dense />
-                            <StatTh label="이닝당 주자" sub="WHIP" tip="1이닝당 안타+볼넷 허용 수 (낮을수록 안정적)" sortKey="whipSafe" sortConfig={sortConfig} onSort={handleSort} dense />
-                            <StatTh label="7이닝 삼진" sub="K/7" tip="원주 7이닝 환산 탈삼진 수" sortKey="k7" sortConfig={sortConfig} onSort={handleSort} dense />
-                            <StatTh label="9이닝 삼진" sub="K/9" tip="9이닝 환산 탈삼진 수" sortKey="k9Safe" sortConfig={sortConfig} onSort={handleSort} dense />
+                            <StatTh label="타석" sub="PA" tip="타격하러 들어선 모든 횟수 (볼넷·사구 포함)" sortKey="pa" sortConfig={sortConfig} onSort={handleSort} dense />
+                            <StatTh label="안타" sub="H" tip="1루타~홈런을 모두 합친 안타 수" sortKey="h" sortConfig={sortConfig} onSort={handleSort} dense />
+                            <StatTh label="홈런" sub="HR" tip="장외홈런 + G홈런 합산 총 홈런 수" sortKey="hr" sortConfig={sortConfig} onSort={handleSort} dense />
+                            <StatTh label="타점" sub="RBI" tip="내 타격으로 주자가 득점한 수" sortKey="rbi" sortConfig={sortConfig} onSort={handleSort} dense />
+                            <StatTh label="타율" sub="AVG" tip="타수 대비 안타 비율 (.300 = 3할)" sortKey="avg" sortConfig={sortConfig} onSort={handleSort} dense />
+                            <StatTh label="출루율" sub="OBP" tip="안타·볼넷·사구로 살아 나간 비율" sortKey="obp" sortConfig={sortConfig} onSort={handleSort} dense />
+                            <StatTh label="장타율" sub="SLG" tip="타수당 평균 진루한 베이스 수" sortKey="slg" sortConfig={sortConfig} onSort={handleSort} dense />
+                            <StatTh label="출루+장타" sub="OPS" tip="출루율 + 장타율! 타자의 종합 공격력 지표" sortKey="ops" sortConfig={sortConfig} onSort={handleSort} className="min-w-[130px] px-4" dense />
                           </>
                         ) : tableDetailMode === 'saber' ? (
                           <>
-                            <StatTh label="이닝" sub="IP" tip="던진 이닝 수" sortKey="outs" sortConfig={sortConfig} onSort={handleSort} dense />
-                            <StatTh label={`평균자책(${eraBasis}이닝)`} sub="ERA" tip={`${eraBasis}이닝 기준 자책점`} sortKey="eraSafe" sortConfig={sortConfig} onSort={handleSort} dense />
-                            <StatTh label="FIP(참고)" sub="FIP" tip="홈런·볼넷·사구·탈삼진 기반 참고 지표 (MLB 상수·리그 평균 ERA 보정, 안타·장타 허용 미반영)" sortKey="fip" sortConfig={sortConfig} onSort={handleSort} dense />
-                            <StatTh label="ERA−(참고)" sub="ERA−" tip="연도·리그 평균(100) 대비 실점 비율. 낮을수록 우수 (통산은 이닝 가중 기대자책 기준)" sortKey="eraMinus" sortConfig={sortConfig} onSort={handleSort} dense />
-                            <StatTh label="삼진−볼넷%" sub="K%−BB%" tip="상대 타자 대비 탈삼진율에서 볼넷율을 뺀 지표" sortKey="kPctMinusBbPct" sortConfig={sortConfig} onSort={handleSort} dense />
-                            <StatTh label="삼진/볼넷" sub="K/BB" tip="볼넷 1개당 탈삼진 수 (볼넷 0이면 —)" sortKey="kbbSafe" sortConfig={sortConfig} onSort={handleSort} dense />
-                            <StatTh label="이닝당 투구수" sub="P/IP" tip="1이닝당 평균 투구 수 (투구수 미기록 시 —)" sortKey="pPerIp" sortConfig={sortConfig} onSort={handleSort} dense />
-                            <StatTh label="타자당 투구수" sub="P/BF" tip="상대 타자 1명당 평균 투구 수" sortKey="pPerBf" sortConfig={sortConfig} onSort={handleSort} dense />
-                            <StatTh label="피출루율" sub="OBA" tip="피안타·볼넷·사구 허용 비율 (원천 희비 미포함 시 희비 미반영 근사)" sortKey="oba" sortConfig={sortConfig} onSort={handleSort} dense />
-                            <StatTh label="피안타율" sub="BAA" tip="피타수 대비 피안타 비율" sortKey="baa" sortConfig={sortConfig} onSort={handleSort} dense />
-                            <StatTh label="인플레이 피안타율" sub="피BABIP" tip="홈런·삼진 제외 인플레이 타구가 안타로 연결된 비율 (희비 미포함 시 희비 미반영)" sortKey="babipAgainst" sortConfig={sortConfig} onSort={handleSort} dense />
-                            <StatTh label="비자책 비율" sub="비자책%" tip="총 실점 중 자책점을 제외한 비율 (실점 0이면 —)" sortKey="unearnedRatio" sortConfig={sortConfig} onSort={handleSort} dense />
-                            <StatTh label={`${eraBasis}이닝당 폭투`} sub={`WP/${eraBasis}`} tip={`${eraBasis}이닝 환산 폭투 수`} sortKey="wpPerBasis" sortConfig={sortConfig} onSort={handleSort} dense />
+                            <StatTh label="타석" sub="PA" tip="타격하러 들어선 모든 횟수" sortKey="pa" sortConfig={sortConfig} onSort={handleSort} dense />
+                            <StatTh label="타율" sub="AVG" tip="타수 대비 안타 비율" sortKey="avg" sortConfig={sortConfig} onSort={handleSort} dense />
+                            <StatTh label="출루율" sub="OBP" tip="살아 나간 비율" sortKey="obp" sortConfig={sortConfig} onSort={handleSort} dense />
+                            <StatTh label="장타율" sub="SLG" tip="장타력 지표" sortKey="slg" sortConfig={sortConfig} onSort={handleSort} dense />
+                            <StatTh label="출루+장타" sub="OPS" tip="출루율 + 장타율" sortKey="ops" sortConfig={sortConfig} onSort={handleSort} dense />
+                            <StatTh label="순장타율" sub="IsoP" tip="장타율 − 타율. 안타가 얼마나 멀리 갔는지(순수 장타력)" sortKey="isop" sortConfig={sortConfig} onSort={handleSort} dense />
+                            <StatTh label="인플레이 타율" sub="BABIP" tip="홈런·삼진 제외, 인플레이된 타구가 안타가 된 비율. 높으면 운이 좋았을 수 있음" sortKey="babip" sortConfig={sortConfig} onSort={handleSort} dense />
+                            <StatTh label="가중출루율(추정)" sub="wOBA" tip="안타 종류·볼넷에 가중치를 둔 출루 지표. 리그 기록 기반 추정치" sortKey="woba" sortConfig={sortConfig} onSort={handleSort} dense />
+                            <StatTh label="조정득점창출력(추정)" sub="wRC+" tip="연도·리그 평균 대비 득점 생산력. 100 = 평균. 리그 기록 기반 추정치" sortKey="wrcPlus" sortConfig={sortConfig} onSort={handleSort} className="min-w-[110px]" dense />
+                            <StatTh label="볼삼비" sub="BB/K" tip="삼진 1개당 볼넷 수" sortKey="bbk" sortConfig={sortConfig} onSort={handleSort} dense />
                           </>
                         ) : (
                           <>
-                            <StatTh label="승" sub="W" tip="승리 횟수" sortKey="w" sortConfig={sortConfig} onSort={handleSort} dense />
-                            <StatTh label="패" sub="L" tip="패배 횟수" sortKey="l" sortConfig={sortConfig} onSort={handleSort} dense />
-                            <StatTh label="세이브" sub="SV" tip="경기 마무리 성공" sortKey="sv" sortConfig={sortConfig} onSort={handleSort} dense />
-                            <StatTh label="홀드" sub="HLD" tip="리드를 지키고 마운드 인계" sortKey="hld" sortConfig={sortConfig} onSort={handleSort} dense />
-                            <StatTh label="이닝" sub="IP" tip="던진 이닝 수" sortKey="outs" sortConfig={sortConfig} onSort={handleSort} dense />
-                            <StatTh label="상대타자" sub="BF" tip="상대한 총 타자 수" sortKey="bfTotal" sortConfig={sortConfig} onSort={handleSort} dense />
-                            <StatTh label="투구수" sub="NP" tip="던진 총 투구 수" sortKey="npTotal" sortConfig={sortConfig} onSort={handleSort} dense />
-                            <StatTh label="피안타" sub="H" tip="허용한 안타 수" sortKey="h" sortConfig={sortConfig} onSort={handleSort} dense />
-                            <StatTh label="피홈런" sub="HR" tip="허용한 홈런 수" sortKey="hr" sortConfig={sortConfig} onSort={handleSort} dense />
-                            <StatTh label="실점" sub="R" tip="실책 포함 총 실점" sortKey="r" sortConfig={sortConfig} onSort={handleSort} dense />
-                            <StatTh label="자책" sub="ER" tip="투수 책임 실점" sortKey="er" sortConfig={sortConfig} onSort={handleSort} dense />
-                            <StatTh label="볼넷" sub="BB" tip="허용한 볼넷 수" sortKey="bb" sortConfig={sortConfig} onSort={handleSort} dense />
-                            <StatTh label="사구" sub="HBP" tip="몸에 맞는 공 허용 수" sortKey="hbp" sortConfig={sortConfig} onSort={handleSort} dense />
-                            <StatTh label="탈삼진" sub="SO" tip="삼진 아웃 수" sortKey="so" sortConfig={sortConfig} onSort={handleSort} dense />
-                            <StatTh label="폭투" sub="WP" tip="포수가 잡지 못한 공" sortKey="wpTotal" sortConfig={sortConfig} onSort={handleSort} dense />
-                            <StatTh label="피안타율" sub="BAA" tip="피타수 대비 피안타 비율" sortKey="baa" sortConfig={sortConfig} onSort={handleSort} dense />
-                            <StatTh label="평균자책" sub={`ERA · ${eraBasis}이닝`} tip={`${eraBasis}이닝 기준 평균자책점`} sortKey="eraSafe" sortConfig={sortConfig} onSort={handleSort} dense />
-                            <StatTh label="이닝당 주자" sub="WHIP" tip="1이닝당 안타+볼넷 허용 수" sortKey="whipSafe" sortConfig={sortConfig} onSort={handleSort} dense />
-                            <StatTh label="삼진/7" sub="K/7" tip="7이닝 환산 탈삼진" sortKey="k7" sortConfig={sortConfig} onSort={handleSort} dense />
-                            <StatTh label="삼진/9" sub="K/9" tip="9이닝 환산 탈삼진" sortKey="k9Safe" sortConfig={sortConfig} onSort={handleSort} dense />
-                            <StatTh label="볼넷/9" sub="BB/9" tip="9이닝 환산 볼넷 (낮을수록 제구 우수)" sortKey="bb9Safe" sortConfig={sortConfig} onSort={handleSort} dense />
+                            <StatTh label="타수" sub="AB" tip="볼넷·사구·희생을 뺀 실제 타격 횟수" sortKey="ab" sortConfig={sortConfig} onSort={handleSort} dense />
+                            <StatTh label="안타" sub="H" tip="모든 안타 합계" sortKey="h" sortConfig={sortConfig} onSort={handleSort} dense />
+                            <StatTh label="2루타" sub="2B" tip="2루까지 진루한 안타" sortKey="d2" sortConfig={sortConfig} onSort={handleSort} dense />
+                            <StatTh label="3루타" sub="3B" tip="3루까지 진루한 안타" sortKey="d3" sortConfig={sortConfig} onSort={handleSort} dense />
+                            <StatTh label="통합홈런" sub="HR" tip="장외홈런 + G홈런 합계" sortKey="hr" sortConfig={sortConfig} onSort={handleSort} dense />
+                            <StatTh label="장외홈런" sub="OTF" tip="담장을 넘긴 장외홈런 (스코어북 실측 연도 구분)" sortKey="hrOtf" sortConfig={sortConfig} onSort={handleSort} dense />
+                            <StatTh label="G홈런" sub="ITPHR" tip="그라운드 홈런 (스코어북 G홈·4G 실측 연도 구분)" sortKey="hrG" sortConfig={sortConfig} onSort={handleSort} dense />
+                            <StatTh label="타점" sub="RBI" tip="내 타격으로 들어온 점수" sortKey="rbi" sortConfig={sortConfig} onSort={handleSort} dense />
+                            <StatTh label="득점" sub="R" tip="내가 직접 홈을 밟은 점수" sortKey="r" sortConfig={sortConfig} onSort={handleSort} dense />
+                            <StatTh label="도루" sub="SB" tip="도루 성공 수" sortKey="sb" sortConfig={sortConfig} onSort={handleSort} dense />
+                            <StatTh label="볼넷" sub="BB" tip="볼 4개로 1루 진출" sortKey="bb" sortConfig={sortConfig} onSort={handleSort} dense />
+                            <StatTh label="사구" sub="HBP" tip="몸에 맞는 공으로 진출" sortKey="hbp" sortConfig={sortConfig} onSort={handleSort} dense />
+                            <StatTh label="삼진" sub="SO" tip="삼진 아웃 수" sortKey="so" sortConfig={sortConfig} onSort={handleSort} dense />
+                            <StatTh label="타율" sub="AVG" tip="타수 대비 안타 비율" sortKey="avg" sortConfig={sortConfig} onSort={handleSort} dense />
+                            <StatTh label="출루율" sub="OBP" tip="살아 나간 비율" sortKey="obp" sortConfig={sortConfig} onSort={handleSort} dense />
+                            <StatTh label="장타율" sub="SLG" tip="장타력 지표" sortKey="slg" sortConfig={sortConfig} onSort={handleSort} dense />
+                            <StatTh label="출루+장타" sub="OPS" tip="출루율 + 장타율" sortKey="ops" sortConfig={sortConfig} onSort={handleSort} className="min-w-[100px] px-3" dense />
+                            <StatTh label="타석" sub="PA" tip="타격하러 들어선 모든 횟수" sortKey="pa" sortConfig={sortConfig} onSort={handleSort} dense />
+                            <StatTh label="총루타" sub="TB" tip="1루=1, 2루=2, 3루=3, 홈런=4 합산 루타" sortKey="tb" sortConfig={sortConfig} onSort={handleSort} dense />
+                            <StatTh label="볼삼비" sub="BB/K" tip="삼진 1개당 볼넷 수" sortKey="bbk" sortConfig={sortConfig} onSort={handleSort} dense />
                           </>
-                        )}
-                      </tr>
-                    </thead>
-
-                    <tbody className="divide-y divide-line/65 text-sm">
-                      {pagedRows.length === 0 ? (
-                        <tr>
-                          <td colSpan={24} className="py-14 text-center text-ink-2">
-                            선택한 조건에 해당하는 기록이 없습니다.
-                          </td>
-                        </tr>
+                        )
+                      ) : tableDetailMode === 'basic' ? (
+                        <>
+                          <StatTh label="승-패-세" sub="W-L-SV" tip="승리 - 패배 - 세이브" sortKey="w" sortConfig={sortConfig} onSort={handleSort} align="center" dense />
+                          <StatTh label="이닝" sub="IP" tip="던진 이닝 수 (.1=1/3, .2=2/3)" sortKey="outs" sortConfig={sortConfig} onSort={handleSort} dense />
+                          <StatTh label="탈삼진" sub="SO" tip="삼진으로 잡은 아웃 수" sortKey="so" sortConfig={sortConfig} onSort={handleSort} dense />
+                          <StatTh label={`평균자책(${eraBasis}이닝)`} sub="ERA" tip={`${eraBasis}이닝 기준 평균 내주는 자책점 (낮을수록 우수)`} sortKey="eraSafe" sortConfig={sortConfig} onSort={handleSort} className="min-w-[135px] px-4" dense />
+                          <StatTh label="이닝당 주자" sub="WHIP" tip="1이닝당 안타+볼넷 허용 수 (낮을수록 안정적)" sortKey="whipSafe" sortConfig={sortConfig} onSort={handleSort} dense />
+                          <StatTh label="7이닝 삼진" sub="K/7" tip="원주 7이닝 환산 탈삼진 수" sortKey="k7" sortConfig={sortConfig} onSort={handleSort} dense />
+                          <StatTh label="9이닝 삼진" sub="K/9" tip="9이닝 환산 탈삼진 수" sortKey="k9Safe" sortConfig={sortConfig} onSort={handleSort} dense />
+                        </>
+                      ) : tableDetailMode === 'saber' ? (
+                        <>
+                          <StatTh label="이닝" sub="IP" tip="던진 이닝 수" sortKey="outs" sortConfig={sortConfig} onSort={handleSort} dense />
+                          <StatTh label={`평균자책(${eraBasis}이닝)`} sub="ERA" tip={`${eraBasis}이닝 기준 자책점`} sortKey="eraSafe" sortConfig={sortConfig} onSort={handleSort} dense />
+                          <StatTh label="FIP(참고)" sub="FIP" tip="홈런·볼넷·사구·탈삼진 기반 참고 지표 (MLB 상수·리그 평균 ERA 보정, 안타·장타 허용 미반영)" sortKey="fip" sortConfig={sortConfig} onSort={handleSort} dense />
+                          <StatTh label="ERA−(참고)" sub="ERA−" tip="연도·리그 평균(100) 대비 실점 비율. 낮을수록 우수 (통산은 이닝 가중 기대자책 기준)" sortKey="eraMinus" sortConfig={sortConfig} onSort={handleSort} dense />
+                          <StatTh label="삼진−볼넷%" sub="K%−BB%" tip="상대 타자 대비 탈삼진율에서 볼넷율을 뺀 지표" sortKey="kPctMinusBbPct" sortConfig={sortConfig} onSort={handleSort} dense />
+                          <StatTh label="삼진/볼넷" sub="K/BB" tip="볼넷 1개당 탈삼진 수 (볼넷 0이면 —)" sortKey="kbbSafe" sortConfig={sortConfig} onSort={handleSort} dense />
+                          <StatTh label="이닝당 투구수" sub="P/IP" tip="1이닝당 평균 투구 수 (투구수 미기록 시 —)" sortKey="pPerIp" sortConfig={sortConfig} onSort={handleSort} dense />
+                          <StatTh label="타자당 투구수" sub="P/BF" tip="상대 타자 1명당 평균 투구 수" sortKey="pPerBf" sortConfig={sortConfig} onSort={handleSort} dense />
+                          <StatTh label="피출루율" sub="OBA" tip="피안타·볼넷·사구 허용 비율 (원천 희비 미포함 시 희비 미반영 근사)" sortKey="oba" sortConfig={sortConfig} onSort={handleSort} dense />
+                          <StatTh label="피안타율" sub="BAA" tip="피타수 대비 피안타 비율" sortKey="baa" sortConfig={sortConfig} onSort={handleSort} dense />
+                          <StatTh label="인플레이 피안타율" sub="피BABIP" tip="홈런·삼진 제외 인플레이 타구가 안타로 연결된 비율 (희비 미포함 시 희비 미반영)" sortKey="babipAgainst" sortConfig={sortConfig} onSort={handleSort} dense />
+                          <StatTh label="비자책 비율" sub="비자책%" tip="총 실점 중 자책점을 제외한 비율 (실점 0이면 —)" sortKey="unearnedRatio" sortConfig={sortConfig} onSort={handleSort} dense />
+                          <StatTh label={`${eraBasis}이닝당 폭투`} sub={`WP/${eraBasis}`} tip={`${eraBasis}이닝 환산 폭투 수`} sortKey="wpPerBasis" sortConfig={sortConfig} onSort={handleSort} dense />
+                        </>
                       ) : (
-                        pagedRows.map((row: any, idx: number) => {
-                          const { player, team, league, leagueGroupCode, stats, tier, tierScore } = row;
-                          const rank = (safePage - 1) * pageSize + idx + 1;
-                          return (
-                            <tr
-                              key={player.id}
-                              {...rowActivateProps(
-                                () => openPlayerProfile(player.id, positionTab),
-                                `${player.name} 선수 도감 열기`
-                              )}
-                              className={`hover:bg-white/[0.04] focus-visible:bg-white/[0.06] focus-visible:outline focus-visible:outline-1 focus-visible:outline-brand transition-colors cursor-pointer group${
-                                rank === 1 ? ' rank-one-row' : ''
-                              }`}
-                            >
-                              <td className="sticky-col left-0 py-2.5 sm:py-3 px-1 text-center w-[38px] min-w-[38px] sm:w-[52px] sm:min-w-[52px]">
-                                <RankNumber rank={rank} />
-                              </td>
+                        <>
+                          <StatTh label="승" sub="W" tip="승리 횟수" sortKey="w" sortConfig={sortConfig} onSort={handleSort} dense />
+                          <StatTh label="패" sub="L" tip="패배 횟수" sortKey="l" sortConfig={sortConfig} onSort={handleSort} dense />
+                          <StatTh label="세이브" sub="SV" tip="경기 마무리 성공" sortKey="sv" sortConfig={sortConfig} onSort={handleSort} dense />
+                          <StatTh label="홀드" sub="HLD" tip="리드를 지키고 마운드 인계" sortKey="hld" sortConfig={sortConfig} onSort={handleSort} dense />
+                          <StatTh label="이닝" sub="IP" tip="던진 이닝 수" sortKey="outs" sortConfig={sortConfig} onSort={handleSort} dense />
+                          <StatTh label="상대타자" sub="BF" tip="상대한 총 타자 수" sortKey="bfTotal" sortConfig={sortConfig} onSort={handleSort} dense />
+                          <StatTh label="투구수" sub="NP" tip="던진 총 투구 수" sortKey="npTotal" sortConfig={sortConfig} onSort={handleSort} dense />
+                          <StatTh label="피안타" sub="H" tip="허용한 안타 수" sortKey="h" sortConfig={sortConfig} onSort={handleSort} dense />
+                          <StatTh label="피홈런" sub="HR" tip="허용한 홈런 수" sortKey="hr" sortConfig={sortConfig} onSort={handleSort} dense />
+                          <StatTh label="실점" sub="R" tip="실책 포함 총 실점" sortKey="r" sortConfig={sortConfig} onSort={handleSort} dense />
+                          <StatTh label="자책" sub="ER" tip="투수 책임 실점" sortKey="er" sortConfig={sortConfig} onSort={handleSort} dense />
+                          <StatTh label="볼넷" sub="BB" tip="허용한 볼넷 수" sortKey="bb" sortConfig={sortConfig} onSort={handleSort} dense />
+                          <StatTh label="사구" sub="HBP" tip="몸에 맞는 공 허용 수" sortKey="hbp" sortConfig={sortConfig} onSort={handleSort} dense />
+                          <StatTh label="탈삼진" sub="SO" tip="삼진 아웃 수" sortKey="so" sortConfig={sortConfig} onSort={handleSort} dense />
+                          <StatTh label="폭투" sub="WP" tip="포수가 잡지 못한 공" sortKey="wpTotal" sortConfig={sortConfig} onSort={handleSort} dense />
+                          <StatTh label="피안타율" sub="BAA" tip="피타수 대비 피안타 비율" sortKey="baa" sortConfig={sortConfig} onSort={handleSort} dense />
+                          <StatTh label="평균자책" sub={`ERA · ${eraBasis}이닝`} tip={`${eraBasis}이닝 기준 평균자책점`} sortKey="eraSafe" sortConfig={sortConfig} onSort={handleSort} dense />
+                          <StatTh label="이닝당 주자" sub="WHIP" tip="1이닝당 안타+볼넷 허용 수" sortKey="whipSafe" sortConfig={sortConfig} onSort={handleSort} dense />
+                          <StatTh label="삼진/7" sub="K/7" tip="7이닝 환산 탈삼진" sortKey="k7" sortConfig={sortConfig} onSort={handleSort} dense />
+                          <StatTh label="삼진/9" sub="K/9" tip="9이닝 환산 탈삼진" sortKey="k9Safe" sortConfig={sortConfig} onSort={handleSort} dense />
+                          <StatTh label="볼넷/9" sub="BB/9" tip="9이닝 환산 볼넷 (낮을수록 제구 우수)" sortKey="bb9Safe" sortConfig={sortConfig} onSort={handleSort} dense />
+                        </>
+                      )}
+                    </tr>
+                  </thead>
 
-                              <td className="sticky-col sticky-col-edge left-[38px] sm:left-[52px] py-2.5 sm:py-3 px-1 sm:px-2 w-[140px] min-w-[140px] max-w-[156px] sm:w-auto sm:min-w-[196px] sm:max-w-none">
-                                <div className="flex items-center gap-1 sm:gap-1.5 flex-wrap">
-                                  <span className="font-bold text-white group-hover:text-brand-soft transition-colors whitespace-nowrap">
-                                    {player.name}
-                                  </span>
-                                  {crownMark(player.id)}
-                                  <span className="sm:hidden inline-flex items-center gap-1 shrink-0">
-                                    <TierBadge tier={tier} size="sm" type={positionTab} />
-                                    <TierChangeBadge change={tierChangeFor(player.id, tier)} />
-                                  </span>
-                                  {duplicateNames.has(player.name) && (
-                                    <span
-                                      title="동명이인/분리 기록 구분용 활동 기간"
-                                      className="text-[11px] font-mono px-1 sm:px-1.5 py-0.5 rounded bg-slate-700/80 text-slate-300"
-                                    >
-                                      {getPlayerSpanLabel(player)}
-                                    </span>
-                                  )}
-                                  {player.backNumber != null && (
-                                    <span className="hidden sm:inline text-[11px] font-mono text-ink-3">#{player.backNumber}</span>
-                                  )}
-                                  <span className="hidden sm:inline-flex">
-                                    <ArchetypeChip type={positionTab} stats={stats} />
-                                  </span>
-                                  {eraLeaderIds.has(player.id) && <EraAwardBadge tip={eraBadgeTip} />}
-                                  {stats.officialQualified && (
-                                    <span
-                                      title={
-                                        positionTab === 'PITCHER'
-                                          ? '협회 규정이닝(팀 정식경기 × 2) 및 정식경기 1/2 이상 등판 충족'
-                                          : '리그 규정(정식경기 × 2) 타석 충족'
-                                      }
-                                      className="hidden sm:inline-flex text-[11px] font-bold px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-300"
-                                    >
-                                      규정충족
-                                    </span>
-                                  )}
-                                </div>
-                                <div className="mt-1 flex flex-wrap items-center gap-1 sm:gap-1.5 max-w-full overflow-hidden">
-                                  <TeamBadge team={team} />
-                                  <span className="hidden sm:inline-flex">
-                                    <DivisionChip league={league} groupCode={leagueGroupCode} />
-                                  </span>
-                                </div>
-                              </td>
+                  <tbody className="divide-y divide-line/65 text-sm">
+                    {pagedRows.length === 0 ? (
+                      <tr>
+                        <td colSpan={24} className="py-14 text-center text-ink-2">
+                          선택한 조건에 해당하는 기록이 없습니다.
+                        </td>
+                      </tr>
+                    ) : (
+                      pagedRows.map((row: any, idx: number) => {
+                        const { player, team, league, leagueGroupCode, stats, tier, tierScore } = row;
+                        const rank = (safePage - 1) * pageSize + idx + 1;
+                        return (
+                          <tr
+                            key={player.id}
+                            {...rowActivateProps(
+                              () => openPlayerProfile(player.id, positionTab),
+                              `${player.name} 선수 도감 열기`
+                            )}
+                            className={`hover:bg-white/[0.04] focus-visible:bg-white/[0.06] focus-visible:outline focus-visible:outline-1 focus-visible:outline-brand transition-colors cursor-pointer group${
+                              rank === 1 ? ' rank-one-row' : ''
+                            }`}
+                          >
+                            <td className="sticky-col left-0 py-2.5 sm:py-3 px-1 text-center w-[38px] min-w-[38px] sm:w-[52px] sm:min-w-[52px]">
+                              <RankNumber rank={rank} />
+                            </td>
 
-                              <td className="hidden sm:table-cell py-3 px-1 text-center">
-                                <div className="inline-flex flex-col items-center gap-0.5" title={`W-Score ${tierScore} / 100`}>
+                            <td className="sticky-col sticky-col-edge left-[38px] sm:left-[52px] py-2.5 sm:py-3 px-1 sm:px-2 w-[140px] min-w-[140px] max-w-[156px] sm:w-auto sm:min-w-[196px] sm:max-w-none">
+                              <div className="flex items-center gap-1 sm:gap-1.5 flex-wrap">
+                                <span className="font-bold text-white group-hover:text-brand-soft transition-colors whitespace-nowrap">
+                                  {player.name}
+                                </span>
+                                {crownMark(player.id)}
+                                <span className="sm:hidden inline-flex items-center gap-1 shrink-0">
                                   <TierBadge tier={tier} size="sm" type={positionTab} />
                                   <TierChangeBadge change={tierChangeFor(player.id, tier)} />
-                                  {tier !== 'UNRANKED' && (
-                                    <span className="text-[11px] font-mono text-ink-3 tabular-nums">{tierScore}점</span>
-                                  )}
-                                </div>
-                              </td>
+                                </span>
+                                {duplicateNames.has(player.name) && (
+                                  <span
+                                    title="동명이인/분리 기록 구분용 활동 기간"
+                                    className="text-[11px] font-mono px-1 sm:px-1.5 py-0.5 rounded bg-slate-700/80 text-slate-300"
+                                  >
+                                    {getPlayerSpanLabel(player)}
+                                  </span>
+                                )}
+                                {player.backNumber != null && (
+                                  <span className="hidden sm:inline text-[11px] font-mono text-ink-3">#{player.backNumber}</span>
+                                )}
+                                <span className="hidden sm:inline-flex">
+                                  <ArchetypeChip type={positionTab} stats={stats} />
+                                </span>
+                                {eraLeaderIds.has(player.id) && <EraAwardBadge tip={eraBadgeTip} />}
+                                {stats.officialQualified && (
+                                  <span
+                                    title={
+                                      positionTab === 'PITCHER'
+                                        ? '협회 규정이닝(팀 정식경기 × 2) 및 정식경기 1/2 이상 등판 충족'
+                                        : '리그 규정(정식경기 × 2) 타석 충족'
+                                    }
+                                    className="hidden sm:inline-flex text-[11px] font-bold px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-300"
+                                  >
+                                    규정충족
+                                  </span>
+                                )}
+                              </div>
+                              <div className="mt-1 flex flex-wrap items-center gap-1 sm:gap-1.5 max-w-full overflow-hidden">
+                                <TeamBadge team={team} />
+                                <span className="hidden sm:inline-flex">
+                                  <DivisionChip league={league} groupCode={leagueGroupCode} />
+                                </span>
+                              </div>
+                            </td>
 
-                              <td className="py-3 px-1 text-right font-mono text-ink-2 tabular-nums">{stats.g}</td>
+                            <td className="hidden sm:table-cell py-3 px-1 text-center">
+                              <div className="inline-flex flex-col items-center gap-0.5" title={`W-Score ${tierScore} / 100`}>
+                                <TierBadge tier={tier} size="sm" type={positionTab} />
+                                <TierChangeBadge change={tierChangeFor(player.id, tier)} />
+                                {tier !== 'UNRANKED' && (
+                                  <span className="text-[11px] font-mono text-ink-3 tabular-nums">{tierScore}점</span>
+                                )}
+                              </div>
+                            </td>
 
-                              {positionTab === 'BATTER' ? (
-                                tableDetailMode === 'basic' ? (
-                                  <>
-                                    <td className="py-3 px-1 text-right font-mono text-ink-2 tabular-nums">{stats.pa}</td>
-                                    <td className="py-3 px-1 text-right font-mono text-slate-200 tabular-nums">{stats.h}</td>
-                                    <td className="py-3 px-1 text-right font-mono font-bold text-slate-200 tabular-nums">
-                                      <span>{stats.hr}</span>
-                                      {/* 장외홈런이 1개 이상일 때만 무테 슬림 골드 텍스트 — 0이면 숫자만 깔끔하게 */}
-                                      {(stats.hrOtf ?? 0) >= 1 && (
-                                        <span className="block text-[11px] leading-none font-medium text-[#E5B84B]/85 mt-0.5 tabular-nums whitespace-nowrap">
-                                          장외 {stats.hrOtf}
-                                        </span>
-                                      )}
-                                    </td>
-                                    <td className="py-3 px-1 text-right font-mono text-ink-2 tabular-nums">{stats.rbi}</td>
-                                    <td className="py-3 px-1 text-right font-mono font-semibold text-white tabular-nums">{formatRate(stats.avg)}</td>
-                                    <td className="py-3 px-1 text-right font-mono text-ink-2 tabular-nums">{formatRate(stats.obp)}</td>
-                                    <td className="py-3 px-1 text-right font-mono text-ink-2 tabular-nums">{formatRate(stats.slg)}</td>
-                                    <td className="py-3 px-1 text-right">
-                                      <div className="flex flex-col items-end gap-1">
-                                        <span className="font-mono font-bold text-slate-50 tabular-nums">{stats.ops.toFixed(3)}</span>
-                                        <div className="w-20 h-1.5 bg-card-2 rounded-full overflow-hidden">
-                                          <div className="h-full bg-brand rounded-full" style={{ width: `${Math.min(100, (stats.ops / 1.35) * 100)}%` }} />
-                                        </div>
-                                      </div>
-                                    </td>
-                                  </>
-                                ) : tableDetailMode === 'saber' ? (
-                                  <>
-                                    <td className="py-3 px-1 text-right font-mono text-ink-2 tabular-nums">{stats.pa}</td>
-                                    <td className="py-3 px-1 text-right font-mono font-semibold text-white tabular-nums">{formatRate(stats.avg)}</td>
-                                    <td className="py-3 px-1 text-right font-mono text-ink-2 tabular-nums">{formatRate(stats.obp)}</td>
-                                    <td className="py-3 px-1 text-right font-mono text-ink-2 tabular-nums">{formatRate(stats.slg)}</td>
-                                    <td className="py-3 px-1 text-right font-mono font-bold text-slate-50 tabular-nums">{stats.ops.toFixed(3)}</td>
-                                    <td className="py-3 px-1 text-right font-mono text-slate-200 tabular-nums">{stats.isop == null ? '—' : formatRate(stats.isop)}</td>
-                                    <td className="py-3 px-1 text-right font-mono text-slate-200 tabular-nums">{stats.babip == null ? '—' : formatRate(stats.babip)}</td>
-                                    <td className="py-3 px-1 text-right font-mono text-slate-200 tabular-nums">{stats.woba == null ? '—' : formatRate(stats.woba)}</td>
-                                    <td className="py-3 px-1 text-right font-mono font-black text-brand-soft tabular-nums">{stats.wrcPlus == null ? '—' : Math.round(stats.wrcPlus)}</td>
-                                    <td className="py-3 px-1 text-right font-mono text-ink-2 tabular-nums">{stats.bbk.toFixed(2)}</td>
-                                  </>
-                                ) : (
-                                  <>
-                                    <td className="py-3 px-1 text-right font-mono text-ink-3 tabular-nums">{stats.ab}</td>
-                                    <td className="py-3 px-1 text-right font-mono font-semibold text-slate-100 tabular-nums">{stats.h}</td>
-                                    <td className="py-3 px-1 text-right font-mono text-ink-2 tabular-nums">{stats.d2}</td>
-                                    <td className="py-3 px-1 text-right font-mono text-ink-2 tabular-nums">{stats.d3}</td>
-                                    <td className="py-3 px-1 text-right font-mono font-bold text-amber-200 tabular-nums">{stats.hr}</td>
-                                    <td className="py-3 px-1 text-right font-mono text-rose-300 tabular-nums">{stats.hrOtf == null ? '—' : stats.hrOtf}</td>
-                                    <td className="py-3 px-1 text-right font-mono text-teal-300 tabular-nums">{stats.hrG == null ? '—' : stats.hrG}</td>
-                                    <td className="py-3 px-1 text-right font-mono text-slate-200 tabular-nums">{stats.rbi}</td>
-                                    <td className="py-3 px-1 text-right font-mono text-ink-2 tabular-nums">{stats.r}</td>
-                                    <td className="py-3 px-1 text-right font-mono text-cyan-300 tabular-nums">{stats.sb}</td>
-                                    <td className="py-3 px-1 text-right font-mono text-emerald-300 tabular-nums">{stats.bb}</td>
-                                    <td className="py-3 px-1 text-right font-mono text-ink-3 tabular-nums">{stats.hbp}</td>
-                                    <td className="py-3 px-1 text-right font-mono text-ink-3 tabular-nums">{stats.so}</td>
-                                    <td className="py-3 px-1 text-right font-mono font-semibold text-white tabular-nums">{formatRate(stats.avg)}</td>
-                                    <td className="py-3 px-1 text-right font-mono text-ink-2 tabular-nums">{formatRate(stats.obp)}</td>
-                                    <td className="py-3 px-1 text-right font-mono text-ink-2 tabular-nums">{formatRate(stats.slg)}</td>
-                                    <td className="py-3 px-1 text-right font-mono font-bold text-slate-50 tabular-nums">{stats.ops.toFixed(3)}</td>
-                                    <td className="py-3 px-1 text-right font-mono text-ink-2 tabular-nums">{stats.pa}</td>
-                                    <td className="py-3 px-1 text-right font-mono text-sky-300 tabular-nums">{stats.tb}</td>
-                                    <td className="py-3 px-1 text-right font-mono text-ink-2 tabular-nums">{stats.bbk.toFixed(2)}</td>
-                                  </>
-                                )
-                              ) : tableDetailMode === 'basic' ? (
+                            <td className="py-3 px-1 text-right font-mono text-ink-2 tabular-nums">{stats.g}</td>
+
+                            {positionTab === 'BATTER' ? (
+                              tableDetailMode === 'basic' ? (
                                 <>
-                                  <td className="py-3 px-1 text-center font-mono whitespace-nowrap tabular-nums">
-                                    <span className="text-emerald-400 font-bold">{stats.w}</span>-
-                                    <span className="text-rose-400">{stats.l}</span>-
-                                    <span className="text-sky-400">{stats.sv}</span>
+                                  <td className="py-3 px-1 text-right font-mono text-ink-2 tabular-nums">{stats.pa}</td>
+                                  <td className="py-3 px-1 text-right font-mono text-slate-200 tabular-nums">{stats.h}</td>
+                                  <td className="py-3 px-1 text-right font-mono font-bold text-slate-200 tabular-nums">
+                                    <span>{stats.hr}</span>
+                                    {/* 장외홈런이 1개 이상일 때만 무테 슬림 골드 텍스트 — 0이면 숫자만 깔끔하게 */}
+                                    {(stats.hrOtf ?? 0) >= 1 && (
+                                      <span className="block text-[11px] leading-none font-medium text-[#E5B84B]/85 mt-0.5 tabular-nums whitespace-nowrap">
+                                        장외 {stats.hrOtf}
+                                      </span>
+                                    )}
                                   </td>
-                                  <td className="py-3 px-1 text-right font-mono font-semibold text-white tabular-nums">{stats.ipDisplay}</td>
-                                  <td className="py-3 px-1 text-right font-mono font-bold text-slate-200 tabular-nums">{stats.so}</td>
+                                  <td className="py-3 px-1 text-right font-mono text-ink-2 tabular-nums">{stats.rbi}</td>
+                                  <td className="py-3 px-1 text-right font-mono font-semibold text-white tabular-nums">{formatRate(stats.avg)}</td>
+                                  <td className="py-3 px-1 text-right font-mono text-ink-2 tabular-nums">{formatRate(stats.obp)}</td>
+                                  <td className="py-3 px-1 text-right font-mono text-ink-2 tabular-nums">{formatRate(stats.slg)}</td>
                                   <td className="py-3 px-1 text-right">
                                     <div className="flex flex-col items-end gap-1">
-                                      <span className="font-mono font-bold text-gold-soft tabular-nums">{stats.eraSafe == null ? '—' : stats.eraSafe.toFixed(2)}</span>
-                                      {stats.eraSafe != null && (
-                                        <div className="w-20 h-1.5 bg-card-2 rounded-full overflow-hidden">
-                                          <div
-                                            className="h-full bg-gradient-to-r from-emerald-400 to-brand rounded-full"
-                                            style={{ width: `${Math.max(12, Math.min(100, (1 - stats.eraSafe / (7 * (eraBasis / 7))) * 100))}%` }}
-                                          />
-                                        </div>
-                                      )}
+                                      <span className="font-mono font-bold text-slate-50 tabular-nums">{stats.ops.toFixed(3)}</span>
+                                      <div className="w-20 h-1.5 bg-card-2 rounded-full overflow-hidden">
+                                        <div className="h-full bg-brand rounded-full" style={{ width: `${Math.min(100, (stats.ops / 1.35) * 100)}%` }} />
+                                      </div>
                                     </div>
                                   </td>
-                                  <td className="py-3 px-1 text-right font-mono text-slate-300 tabular-nums">{stats.whipSafe == null ? '—' : stats.whipSafe.toFixed(2)}</td>
-                                  <td className="py-3 px-1 text-right font-mono text-slate-300 tabular-nums">{stats.k7 == null ? '—' : stats.k7.toFixed(1)}</td>
-                                  <td className="py-3 px-1 text-right font-mono text-ink-2 tabular-nums">{stats.k9Safe == null ? '—' : stats.k9Safe.toFixed(1)}</td>
                                 </>
                               ) : tableDetailMode === 'saber' ? (
                                 <>
-                                  <td className="py-3 px-1 text-right font-mono font-semibold text-white tabular-nums">{stats.ipDisplay}</td>
-                                  <td className="py-3 px-1 text-right font-mono font-bold text-brand-soft tabular-nums">{stats.eraSafe == null ? '—' : stats.eraSafe.toFixed(2)}</td>
-                                  <td className="py-3 px-1 text-right font-mono font-bold text-amber-300 tabular-nums">{stats.fip == null ? '—' : stats.fip.toFixed(2)}</td>
-                                  <td className="py-3 px-1 text-right font-mono font-black text-cyan-300 tabular-nums">{stats.eraMinus == null ? '—' : Math.round(stats.eraMinus)}</td>
-                                  <td className="py-3 px-1 text-right font-mono text-emerald-300 tabular-nums">{stats.kPctMinusBbPct == null ? '—' : `${stats.kPctMinusBbPct >= 0 ? '+' : ''}${stats.kPctMinusBbPct.toFixed(1)}%`}</td>
-                                  <td className="py-3 px-1 text-right font-mono text-slate-200 tabular-nums">{stats.kbbSafe == null ? '—' : stats.kbbSafe.toFixed(2)}</td>
-                                  <td className="py-3 px-1 text-right font-mono text-slate-200 tabular-nums">{stats.pPerIp == null ? '—' : stats.pPerIp.toFixed(1)}</td>
-                                  <td className="py-3 px-1 text-right font-mono text-ink-2 tabular-nums">{stats.pPerBf == null ? '—' : stats.pPerBf.toFixed(2)}</td>
-                                  <td className="py-3 px-1 text-right font-mono text-slate-200 tabular-nums">{stats.oba == null ? '—' : formatRate(stats.oba)}</td>
-                                  <td className="py-3 px-1 text-right font-mono text-slate-200 tabular-nums">{stats.baa == null ? '—' : formatRate(stats.baa)}</td>
-                                  <td className="py-3 px-1 text-right font-mono text-slate-300 tabular-nums">{stats.babipAgainst == null ? '—' : formatRate(stats.babipAgainst)}</td>
-                                  <td className="py-3 px-1 text-right font-mono text-ink-2 tabular-nums">{stats.unearnedRatio == null ? '—' : `${(stats.unearnedRatio * 100).toFixed(1)}%`}</td>
-                                  <td className="py-3 px-1 text-right font-mono text-ink-2 tabular-nums">{stats.wpPerBasis == null ? '—' : stats.wpPerBasis.toFixed(2)}</td>
+                                  <td className="py-3 px-1 text-right font-mono text-ink-2 tabular-nums">{stats.pa}</td>
+                                  <td className="py-3 px-1 text-right font-mono font-semibold text-white tabular-nums">{formatRate(stats.avg)}</td>
+                                  <td className="py-3 px-1 text-right font-mono text-ink-2 tabular-nums">{formatRate(stats.obp)}</td>
+                                  <td className="py-3 px-1 text-right font-mono text-ink-2 tabular-nums">{formatRate(stats.slg)}</td>
+                                  <td className="py-3 px-1 text-right font-mono font-bold text-slate-50 tabular-nums">{stats.ops.toFixed(3)}</td>
+                                  <td className="py-3 px-1 text-right font-mono text-slate-200 tabular-nums">{stats.isop == null ? '—' : formatRate(stats.isop)}</td>
+                                  <td className="py-3 px-1 text-right font-mono text-slate-200 tabular-nums">{stats.babip == null ? '—' : formatRate(stats.babip)}</td>
+                                  <td className="py-3 px-1 text-right font-mono text-slate-200 tabular-nums">{stats.woba == null ? '—' : formatRate(stats.woba)}</td>
+                                  <td className="py-3 px-1 text-right font-mono font-black text-brand-soft tabular-nums">{stats.wrcPlus == null ? '—' : Math.round(stats.wrcPlus)}</td>
+                                  <td className="py-3 px-1 text-right font-mono text-ink-2 tabular-nums">{stats.bbk.toFixed(2)}</td>
                                 </>
                               ) : (
                                 <>
-                                  <td className="py-3 px-1 text-right font-mono font-bold text-emerald-400 tabular-nums">{stats.w}</td>
-                                  <td className="py-3 px-1 text-right font-mono text-rose-400 tabular-nums">{stats.l}</td>
-                                  <td className="py-3 px-1 text-right font-mono text-sky-400 tabular-nums">{stats.sv}</td>
-                                  <td className="py-3 px-1 text-right font-mono text-slate-300 tabular-nums">{stats.hld}</td>
-                                  <td className="py-3 px-1 text-right font-mono font-semibold text-white tabular-nums">{stats.ipDisplay}</td>
-                                  <td className="py-3 px-1 text-right font-mono text-ink-2 tabular-nums">{stats.bfTotal == null ? '—' : stats.bfTotal}</td>
-                                  <td className="py-3 px-1 text-right font-mono text-ink-2 tabular-nums">{stats.npTotal == null ? '—' : stats.npTotal}</td>
-                                  <td className="py-3 px-1 text-right font-mono text-slate-300 tabular-nums">{stats.h}</td>
-                                  <td className="py-3 px-1 text-right font-mono text-ink-2 tabular-nums">{stats.hr}</td>
-                                  <td className="py-3 px-1 text-right font-mono text-slate-300 tabular-nums">{stats.r}</td>
-                                  <td className="py-3 px-1 text-right font-mono text-slate-200 tabular-nums">{stats.er}</td>
-                                  <td className="py-3 px-1 text-right font-mono text-slate-300 tabular-nums">{stats.bb}</td>
-                                  <td className="py-3 px-1 text-right font-mono text-ink-2 tabular-nums">{stats.hbp}</td>
-                                  <td className="py-3 px-1 text-right font-mono font-bold text-amber-200 tabular-nums">{stats.so}</td>
-                                  <td className="py-3 px-1 text-right font-mono text-ink-2 tabular-nums">{stats.wpTotal == null ? '—' : stats.wpTotal}</td>
-                                  <td className="py-3 px-1 text-right font-mono text-slate-200 tabular-nums">{stats.baa == null ? '—' : formatRate(stats.baa)}</td>
-                                  <td className="py-3 px-1 text-right font-mono font-black text-brand-soft tabular-nums">{stats.eraSafe == null ? '—' : stats.eraSafe.toFixed(2)}</td>
-                                  <td className="py-3 px-1 text-right font-mono text-slate-300 tabular-nums">{stats.whipSafe == null ? '—' : stats.whipSafe.toFixed(2)}</td>
-                                  <td className="py-3 px-1 text-right font-mono text-slate-300 tabular-nums">{stats.k7 == null ? '—' : stats.k7.toFixed(1)}</td>
-                                  <td className="py-3 px-1 text-right font-mono text-slate-300 tabular-nums">{stats.k9Safe == null ? '—' : stats.k9Safe.toFixed(1)}</td>
-                                  <td className="py-3 px-1 text-right font-mono text-ink-2 tabular-nums">{stats.bb9Safe == null ? '—' : stats.bb9Safe.toFixed(1)}</td>
+                                  <td className="py-3 px-1 text-right font-mono text-ink-3 tabular-nums">{stats.ab}</td>
+                                  <td className="py-3 px-1 text-right font-mono font-semibold text-slate-100 tabular-nums">{stats.h}</td>
+                                  <td className="py-3 px-1 text-right font-mono text-ink-2 tabular-nums">{stats.d2}</td>
+                                  <td className="py-3 px-1 text-right font-mono text-ink-2 tabular-nums">{stats.d3}</td>
+                                  <td className="py-3 px-1 text-right font-mono font-bold text-amber-200 tabular-nums">{stats.hr}</td>
+                                  <td className="py-3 px-1 text-right font-mono text-rose-300 tabular-nums">{stats.hrOtf == null ? '—' : stats.hrOtf}</td>
+                                  <td className="py-3 px-1 text-right font-mono text-teal-300 tabular-nums">{stats.hrG == null ? '—' : stats.hrG}</td>
+                                  <td className="py-3 px-1 text-right font-mono text-slate-200 tabular-nums">{stats.rbi}</td>
+                                  <td className="py-3 px-1 text-right font-mono text-ink-2 tabular-nums">{stats.r}</td>
+                                  <td className="py-3 px-1 text-right font-mono text-cyan-300 tabular-nums">{stats.sb}</td>
+                                  <td className="py-3 px-1 text-right font-mono text-emerald-300 tabular-nums">{stats.bb}</td>
+                                  <td className="py-3 px-1 text-right font-mono text-ink-3 tabular-nums">{stats.hbp}</td>
+                                  <td className="py-3 px-1 text-right font-mono text-ink-3 tabular-nums">{stats.so}</td>
+                                  <td className="py-3 px-1 text-right font-mono font-semibold text-white tabular-nums">{formatRate(stats.avg)}</td>
+                                  <td className="py-3 px-1 text-right font-mono text-ink-2 tabular-nums">{formatRate(stats.obp)}</td>
+                                  <td className="py-3 px-1 text-right font-mono text-ink-2 tabular-nums">{formatRate(stats.slg)}</td>
+                                  <td className="py-3 px-1 text-right font-mono font-bold text-slate-50 tabular-nums">{stats.ops.toFixed(3)}</td>
+                                  <td className="py-3 px-1 text-right font-mono text-ink-2 tabular-nums">{stats.pa}</td>
+                                  <td className="py-3 px-1 text-right font-mono text-sky-300 tabular-nums">{stats.tb}</td>
+                                  <td className="py-3 px-1 text-right font-mono text-ink-2 tabular-nums">{stats.bbk.toFixed(2)}</td>
                                 </>
-                              )}
-                            </tr>
-                          );
-                        })
-                      )}
-                    </tbody>
-                  </table>
-                </div>
-                {pagination && (
-                  <div className="border-t border-line/80 bg-card-2/50">{pagination}</div>
-                )}
-              </section>
-            ) : (
-              /* 수집형 도감 카드 그리드 */
-              <div className="space-y-3">
-                <div className="bg-card border border-line/70 rounded-2xl px-3 py-2 flex flex-wrap items-center justify-between gap-2">
-                  <span className="text-xs font-semibold text-ink-2">카드 정렬 기준</span>
-                  <div className="flex flex-wrap items-center gap-1.5">
-                    {(positionTab === 'BATTER'
-                      ? [
-                          ['ops', 'OPS'],
-                          ['avg', '타율'],
-                          ['hr', '홈런'],
-                          ['tier', '티어'],
-                          ['pa', '타석'],
-                        ]
-                      : [
-                          ['eraSafe', 'ERA'],
-                          ['w', '승리'],
-                          ['so', '탈삼진'],
-                          ['outs', '이닝'],
-                          ['tier', '티어'],
-                        ]
-                    ).map(([key, label]) => {
-                      const active = sortConfig.key === key;
-                      return (
-                        <button
-                          key={key}
-                          type="button"
-                          onClick={() => handleSort(key)}
-                          className={`h-10 px-3 rounded-xl text-xs font-semibold whitespace-nowrap ${
-                            active
-                              ? 'bg-slate-100 text-slate-900 shadow-sm'
-                              : 'bg-card-2/70 text-ink-2 hover:text-white border border-line'
-                          }`}
-                        >
-                          {label} {active ? (sortConfig.dir === 'asc' ? '↑' : '↓') : ''}
-                        </button>
-                      );
-                    })}
-                  </div>
-                </div>
-                <section className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3 sm:gap-4">
-                {pagedRows.length === 0 ? (
-                  <div className="col-span-full bg-card rounded-2xl py-16 text-center text-ink-2 text-sm">
-                    선택한 조건에 해당하는 기록이 없습니다.
-                  </div>
-                ) : (
-                  pagedRows.map((row: any, idx: number) => {
-                    const { player, team, league, leagueGroupCode, stats, tier, tierScore } = row;
-                    const rank = (safePage - 1) * pageSize + idx + 1;
-                    const allBars = computePkmnStatBars(player, stats, eraBasis);
-                    const miniBars = allBars.slice(0, 3);
-                    const totalPower = allBars.reduce((a, b) => a + b.value, 0);
-
-                    return (
-                      <div
-                        key={player.id}
-                        {...rowActivateProps(
-                          () => openPlayerProfile(player.id, positionTab),
-                          `${player.name} 선수 도감 열기`
-                        )}
-                        className={`group dex-card-${tier} border rounded-2xl p-4 sm:p-5 cursor-pointer transition-all hover:-translate-y-1 focus-visible:outline focus-visible:outline-1 focus-visible:outline-gold flex flex-col justify-between`}
-                      >
-                        <div>
-                          <div className="flex items-center justify-between gap-2 mb-3">
-                            <span className="text-[11px] font-mono font-black text-ink-2">
-                              {rank}위 <span className="text-slate-600 font-normal">· 종합 스탯 {totalPower}</span>
-                            </span>
-                            <span className="inline-flex items-center gap-1 shrink-0">
-                              <TierBadge tier={tier} size="sm" type={positionTab} />
-                              <TierChangeBadge change={tierChangeFor(player.id, tier)} />
-                            </span>
-                          </div>
-
-                          <div className="flex items-center gap-3">
-                            <div className="w-12 h-12 rounded-xl bg-canvas/90 border border-line/80 flex flex-col items-center justify-center shrink-0 ring-1 ring-white/5">
-                              <span className="text-base font-black text-white leading-none">
-                                {player.backNumber != null ? player.backNumber : '—'}
-                              </span>
-                              <span className="text-[11px] font-bold text-brand-soft mt-0.5">
-                                {positionTab === 'BATTER' ? '타자' : '투수'}
-                              </span>
-                            </div>
-                            <div className="min-w-0">
-                              <h3 className="text-base font-black text-white group-hover:text-brand-soft truncate transition-colors">
-                                {player.name}
-                                {crownMark(player.id, 'md')}
-                              </h3>
-                              <div className="mt-1 flex flex-wrap items-center gap-1">
-                                <ArchetypeChip type={positionTab} stats={stats} />
-                                {eraLeaderIds.has(player.id) && <EraAwardBadge tip={eraBadgeTip} />}
-                              </div>
-                            </div>
-                          </div>
-
-                          <div className="mt-3 flex flex-wrap items-center justify-between gap-1.5 text-[11px]">
-                            <TeamBadge team={team} />
-                            {positionTab === 'PITCHER' && (
-                              <span className="font-mono text-ink-2">
-                                {stats.ipDisplay}이닝
-                              </span>
+                              )
+                            ) : tableDetailMode === 'basic' ? (
+                              <>
+                                <td className="py-3 px-1 text-center font-mono whitespace-nowrap tabular-nums">
+                                  <span className="text-emerald-400 font-bold">{stats.w}</span>-
+                                  <span className="text-rose-400">{stats.l}</span>-
+                                  <span className="text-sky-400">{stats.sv}</span>
+                                </td>
+                                <td className="py-3 px-1 text-right font-mono font-semibold text-white tabular-nums">{stats.ipDisplay}</td>
+                                <td className="py-3 px-1 text-right font-mono font-bold text-slate-200 tabular-nums">{stats.so}</td>
+                                <td className="py-3 px-1 text-right">
+                                  <div className="flex flex-col items-end gap-1">
+                                    <span className="font-mono font-bold text-gold-soft tabular-nums">{stats.eraSafe == null ? '—' : stats.eraSafe.toFixed(2)}</span>
+                                    {stats.eraSafe != null && (
+                                      <div className="w-20 h-1.5 bg-card-2 rounded-full overflow-hidden">
+                                        <div
+                                          className="h-full bg-gradient-to-r from-emerald-400 to-brand rounded-full"
+                                          style={{ width: `${Math.max(12, Math.min(100, (1 - stats.eraSafe / (7 * (eraBasis / 7))) * 100))}%` }}
+                                        />
+                                      </div>
+                                    )}
+                                  </div>
+                                </td>
+                                <td className="py-3 px-1 text-right font-mono text-slate-300 tabular-nums">{stats.whipSafe == null ? '—' : stats.whipSafe.toFixed(2)}</td>
+                                <td className="py-3 px-1 text-right font-mono text-slate-300 tabular-nums">{stats.k7 == null ? '—' : stats.k7.toFixed(1)}</td>
+                                <td className="py-3 px-1 text-right font-mono text-ink-2 tabular-nums">{stats.k9Safe == null ? '—' : stats.k9Safe.toFixed(1)}</td>
+                              </>
+                            ) : tableDetailMode === 'saber' ? (
+                              <>
+                                <td className="py-3 px-1 text-right font-mono font-semibold text-white tabular-nums">{stats.ipDisplay}</td>
+                                <td className="py-3 px-1 text-right font-mono font-bold text-brand-soft tabular-nums">{stats.eraSafe == null ? '—' : stats.eraSafe.toFixed(2)}</td>
+                                <td className="py-3 px-1 text-right font-mono font-bold text-amber-300 tabular-nums">{stats.fip == null ? '—' : stats.fip.toFixed(2)}</td>
+                                <td className="py-3 px-1 text-right font-mono font-black text-cyan-300 tabular-nums">{stats.eraMinus == null ? '—' : Math.round(stats.eraMinus)}</td>
+                                <td className="py-3 px-1 text-right font-mono text-emerald-300 tabular-nums">{stats.kPctMinusBbPct == null ? '—' : `${stats.kPctMinusBbPct >= 0 ? '+' : ''}${stats.kPctMinusBbPct.toFixed(1)}%`}</td>
+                                <td className="py-3 px-1 text-right font-mono text-slate-200 tabular-nums">{stats.kbbSafe == null ? '—' : stats.kbbSafe.toFixed(2)}</td>
+                                <td className="py-3 px-1 text-right font-mono text-slate-200 tabular-nums">{stats.pPerIp == null ? '—' : stats.pPerIp.toFixed(1)}</td>
+                                <td className="py-3 px-1 text-right font-mono text-ink-2 tabular-nums">{stats.pPerBf == null ? '—' : stats.pPerBf.toFixed(2)}</td>
+                                <td className="py-3 px-1 text-right font-mono text-slate-200 tabular-nums">{stats.oba == null ? '—' : formatRate(stats.oba)}</td>
+                                <td className="py-3 px-1 text-right font-mono text-slate-200 tabular-nums">{stats.baa == null ? '—' : formatRate(stats.baa)}</td>
+                                <td className="py-3 px-1 text-right font-mono text-slate-300 tabular-nums">{stats.babipAgainst == null ? '—' : formatRate(stats.babipAgainst)}</td>
+                                <td className="py-3 px-1 text-right font-mono text-ink-2 tabular-nums">{stats.unearnedRatio == null ? '—' : `${(stats.unearnedRatio * 100).toFixed(1)}%`}</td>
+                                <td className="py-3 px-1 text-right font-mono text-ink-2 tabular-nums">{stats.wpPerBasis == null ? '—' : stats.wpPerBasis.toFixed(2)}</td>
+                              </>
+                            ) : (
+                              <>
+                                <td className="py-3 px-1 text-right font-mono font-bold text-emerald-400 tabular-nums">{stats.w}</td>
+                                <td className="py-3 px-1 text-right font-mono text-rose-400 tabular-nums">{stats.l}</td>
+                                <td className="py-3 px-1 text-right font-mono text-sky-400 tabular-nums">{stats.sv}</td>
+                                <td className="py-3 px-1 text-right font-mono text-slate-300 tabular-nums">{stats.hld}</td>
+                                <td className="py-3 px-1 text-right font-mono font-semibold text-white tabular-nums">{stats.ipDisplay}</td>
+                                <td className="py-3 px-1 text-right font-mono text-ink-2 tabular-nums">{stats.bfTotal == null ? '—' : stats.bfTotal}</td>
+                                <td className="py-3 px-1 text-right font-mono text-ink-2 tabular-nums">{stats.npTotal == null ? '—' : stats.npTotal}</td>
+                                <td className="py-3 px-1 text-right font-mono text-slate-300 tabular-nums">{stats.h}</td>
+                                <td className="py-3 px-1 text-right font-mono text-ink-2 tabular-nums">{stats.hr}</td>
+                                <td className="py-3 px-1 text-right font-mono text-slate-300 tabular-nums">{stats.r}</td>
+                                <td className="py-3 px-1 text-right font-mono text-slate-200 tabular-nums">{stats.er}</td>
+                                <td className="py-3 px-1 text-right font-mono text-slate-300 tabular-nums">{stats.bb}</td>
+                                <td className="py-3 px-1 text-right font-mono text-ink-2 tabular-nums">{stats.hbp}</td>
+                                <td className="py-3 px-1 text-right font-mono font-bold text-amber-200 tabular-nums">{stats.so}</td>
+                                <td className="py-3 px-1 text-right font-mono text-ink-2 tabular-nums">{stats.wpTotal == null ? '—' : stats.wpTotal}</td>
+                                <td className="py-3 px-1 text-right font-mono text-slate-200 tabular-nums">{stats.baa == null ? '—' : formatRate(stats.baa)}</td>
+                                <td className="py-3 px-1 text-right font-mono font-black text-brand-soft tabular-nums">{stats.eraSafe == null ? '—' : stats.eraSafe.toFixed(2)}</td>
+                                <td className="py-3 px-1 text-right font-mono text-slate-300 tabular-nums">{stats.whipSafe == null ? '—' : stats.whipSafe.toFixed(2)}</td>
+                                <td className="py-3 px-1 text-right font-mono text-slate-300 tabular-nums">{stats.k7 == null ? '—' : stats.k7.toFixed(1)}</td>
+                                <td className="py-3 px-1 text-right font-mono text-slate-300 tabular-nums">{stats.k9Safe == null ? '—' : stats.k9Safe.toFixed(1)}</td>
+                                <td className="py-3 px-1 text-right font-mono text-ink-2 tabular-nums">{stats.bb9Safe == null ? '—' : stats.bb9Safe.toFixed(1)}</td>
+                              </>
                             )}
-                          </div>
-                          <div className="mt-1.5">
-                            <DivisionChip league={league} groupCode={leagueGroupCode} />
-                          </div>
-                          {positionTab === 'BATTER' && (
-                            <p className="mt-1.5 font-mono text-[11px] text-ink-2 whitespace-nowrap tabular-nums">
-                              {stats.pa}타석 · {stats.ab}타수 · {stats.h}안타
-                            </p>
-                          )}
-                        </div>
-
-                        {/* 미니 종족값 스탯 바 */}
-                        <div className="mt-3.5 pt-3 border-t border-line/80 space-y-1.5">
-                          {miniBars.map((b) => (
-                            <div key={b.code} className="flex items-center gap-2 text-[11px]">
-                              <span className="w-8 font-bold text-ink-2">{b.code}</span>
-                              <div className="flex-1 h-1.5 bg-canvas rounded-full overflow-hidden">
-                                <div
-                                  className={`h-full rounded-full bg-gradient-to-r ${getDexBarColor(b.value)}`}
-                                  style={{ width: `${b.value}%` }}
-                                />
-                              </div>
-                              <span className={`w-11 text-right font-mono font-bold tabular-nums ${getDexValueColor(b.value)}`}>
-                                {b.raw}
-                              </span>
-                            </div>
-                          ))}
-                        </div>
-
-                        <div className="mt-3 pt-2.5 border-t border-line/60 flex items-center justify-between text-xs">
-                          <span className="text-ink-2 font-semibold">
-                            {positionTab === 'BATTER' ? '출루+장타 (OPS)' : `평균자책 (${eraBasis}이닝)`}
-                          </span>
-                          <span
-                            className={`font-mono font-bold text-lg tabular-nums ${
-                              positionTab === 'BATTER' ? 'text-gold-soft' : 'text-gold-soft'
-                            }`}
-                          >
-                            {positionTab === 'BATTER' ? stats.ops.toFixed(3) : stats.era.toFixed(2)}
-                          </span>
-                        </div>
-                      </div>
-                    );
-                  })
-                )}
-                </section>
+                          </tr>
+                        );
+                      })
+                    )}
+                  </tbody>
+                </table>
               </div>
-            )}
-
-            {/* 카드 도감 — 페이지네이션은 그리드 아래 별도 카드(표 보기는 표 카드 하단에 밀착) */}
-            {viewMode !== 'table' && pagination && (
-              <div className="bg-card rounded-2xl overflow-hidden">{pagination}</div>
-            )}
+              {pagination && (
+                <div className="border-t border-line/80 bg-card-2/50">{pagination}</div>
+              )}
+            </section>
           </>
   );
 }
@@ -1956,7 +1643,7 @@ function LeaderboardView({
 /**
  * 랭킹 하단 슬림 1줄 페이지네이션(2026-12-31)
  *  · [‹ 이전]  1 / 13 · 1–10 / 122명  [다음 ›] — 높이 ≈52px(h-10 버튼 + py-1.5)
- *  · 표 보기는 랭킹 표 카드 하단에 border-t 로 밀착, 카드 도감은 그리드 아래 별도 카드
+ *  · 랭킹 표 카드 하단에 border-t 로 밀착
  *  · 360px에서도 줄바꿈·겹침 0 (grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] + whitespace-nowrap)
  */
 function RankingPagination({

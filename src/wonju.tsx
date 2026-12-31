@@ -205,8 +205,6 @@ export default function App() {
     activeView,
     setActiveView,
     openScheduleView,
-    viewMode,
-    setViewMode,
     tableDetailMode,
     setTableDetailMode,
     showGlossary,
@@ -453,19 +451,13 @@ export default function App() {
                 tableQuery={tableQuery}
                 setTableQuery={setTableQuery}
                 qualifiedOnly={qualifiedOnly}
-                setQualifiedOnly={setQualifiedOnly}
                 eraBasis={eraBasis}
-                setEraBasis={setEraBasis}
-                viewMode={viewMode}
-                setViewMode={setViewMode}
                 tableDetailMode={tableDetailMode}
                 setTableDetailMode={setTableDetailMode}
                 sortConfig={sortConfig}
                 handleSort={handleSort}
                 showTierInfo={showTierInfo}
                 setShowTierInfo={setShowTierInfo}
-                setShowGlossary={setShowGlossary}
-                setShowTierGuide={setShowTierGuide}
                 seasonOptions={seasonOptions}
                 seasonSpanLabel={seasonSpanLabel}
                 quickSeasons={quickSeasons}

@@ -35,7 +35,7 @@ describe('① 홈 랭킹 페이지네이션 — 슬림 1줄 바 · 표 카드 �
   it('표 보기: 페이지네이션이 랭킹 표 섹션 안쪽(border-t)에 밀착 · 옛 2줄 카드(space-y-2.5 · 총/명 표시 줄) 제거', () => {
     // 표 섹션 닫힘 직전에 pagination 이 붙어 있다
     expect(leaderboard).toContain(
-      '</table>\n                </div>\n                {pagination && (\n                  <div className="border-t border-line/80 bg-card-2/50">{pagination}</div>\n                )}\n              </section>'
+      '</table>\n              </div>\n              {pagination && (\n                <div className="border-t border-line/80 bg-card-2/50">{pagination}</div>\n              )}\n            </section>'
     );
     // 옛 별도 카드(2줄 요약 + h-11 버튼)는 남아 있지 않다
     expect(leaderboard).not.toContain('bg-card rounded-2xl px-4 py-3 text-xs space-y-2.5');
@@ -43,9 +43,9 @@ describe('① 홈 랭킹 페이지네이션 — 슬림 1줄 바 · 표 카드 �
     expect(leaderboard).not.toContain('h-11 px-4 rounded-xl bg-card-2');
   });
 
-  it('카드 도감은 그리드 아래 별도 카드로 같은 슬림 바를 쓴다', () => {
-    expect(leaderboard).toContain("viewMode !== 'table' && pagination && (");
-    expect(leaderboard).toContain('<div className="bg-card rounded-2xl overflow-hidden">{pagination}</div>');
+  it('카드 도감 제거(2026-12-31) — 페이지네이션은 표 카드 하단 한 곳에서만 렌더한다', () => {
+    expect(leaderboard).not.toContain('viewMode');
+    expect(leaderboard).not.toContain('overflow-hidden">{pagination}</div>');
     expect(leaderboard).toContain('onChange={(next: number) => setPage(next)}');
   });
 });

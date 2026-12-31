@@ -373,40 +373,53 @@ export function ProfileMathLabCard({
             </span>
           </div>
 
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
-            <div className="bg-canvas/85 border border-line/60 rounded-lg p-3 text-center">
-              <p className="text-[11px] text-ink-3">예상 타율 (AVG)</p>
-              <p className="text-lg sm:text-xl font-black font-mono text-white tabular-nums mt-0.5">
+          {/* 타일 제목이 1줄이든 2줄이든(예: `예상 OPS (안정 예측 범위)`) 제목 영역 높이를 같게 잡아
+              뒤따르는 큰 숫자의 베이스라인이 한 줄로 수평 정렬된다. */}
+          <div
+            data-testid="mathlab-expected-tiles"
+            className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 items-stretch"
+          >
+            <div className="bg-canvas/85 border border-line/60 rounded-lg p-3 text-center flex flex-col">
+              <p className="text-[11px] text-ink-3 leading-tight flex items-center justify-center min-h-[2.8em]">
+                예상 타율 (AVG)
+              </p>
+              <p className="text-lg sm:text-xl font-black font-mono text-white tabular-nums mt-1 leading-none">
                 {cf.avg != null ? formatRate(cf.avg) : '—'}
               </p>
-              {cf.kPct != null && (
-                <p className="text-[11px] font-mono text-ink-3 mt-0.5">예상 삼진율 {cf.kPct.toFixed(1)}%</p>
-              )}
+              <p className="text-[11px] font-mono text-ink-3 mt-1 leading-tight min-h-[15px]">
+                {cf.kPct != null ? `예상 삼진율 ${cf.kPct.toFixed(1)}%` : '\u00A0'}
+              </p>
             </div>
-            <div className="bg-canvas/85 border border-line/60 rounded-lg p-3 text-center">
-              <p className="text-[11px] text-ink-3">예상 출루율 (OBP)</p>
-              <p className="text-lg sm:text-xl font-black font-mono text-brand-soft tabular-nums mt-0.5">
+            <div className="bg-canvas/85 border border-line/60 rounded-lg p-3 text-center flex flex-col">
+              <p className="text-[11px] text-ink-3 leading-tight flex items-center justify-center min-h-[2.8em]">
+                예상 출루율 (OBP)
+              </p>
+              <p className="text-lg sm:text-xl font-black font-mono text-brand-soft tabular-nums mt-1 leading-none">
                 {cf.obp != null ? formatRate(cf.obp) : '—'}
               </p>
-              {cf.bbPct != null && (
-                <p className="text-[11px] font-mono text-ink-3 mt-0.5">볼넷·사구율 {cf.bbPct.toFixed(1)}%</p>
-              )}
+              <p className="text-[11px] font-mono text-ink-3 mt-1 leading-tight min-h-[15px]">
+                {cf.bbPct != null ? `볼넷·사구율 ${cf.bbPct.toFixed(1)}%` : '\u00A0'}
+              </p>
             </div>
-            <div className="bg-canvas/85 border border-line/60 rounded-lg p-3 text-center">
-              <p className="text-[11px] text-ink-3">예상 장타율 (SLG)</p>
-              <p className="text-lg sm:text-xl font-black font-mono text-emerald-300 tabular-nums mt-0.5">
+            <div className="bg-canvas/85 border border-line/60 rounded-lg p-3 text-center flex flex-col">
+              <p className="text-[11px] text-ink-3 leading-tight flex items-center justify-center min-h-[2.8em]">
+                예상 장타율 (SLG)
+              </p>
+              <p className="text-lg sm:text-xl font-black font-mono text-emerald-300 tabular-nums mt-1 leading-none">
                 {cf.slg != null ? formatRate(cf.slg) : '—'}
               </p>
-              {cf.iso != null && (
-                <p className="text-[11px] font-mono text-ink-3 mt-0.5">순수장타 {formatRate(cf.iso)}</p>
-              )}
+              <p className="text-[11px] font-mono text-ink-3 mt-1 leading-tight min-h-[15px]">
+                {cf.iso != null ? `순수장타 ${formatRate(cf.iso)}` : '\u00A0'}
+              </p>
             </div>
-            <div className="bg-canvas/85 border border-amber-400/35 rounded-lg p-3 text-center">
-              <p className="text-[11px] text-amber-200 font-semibold">예상 OPS (안정 예측 범위)</p>
-              <p className="text-lg sm:text-xl font-black font-mono text-amber-300 tabular-nums mt-0.5">
+            <div className="bg-canvas/85 border border-amber-400/35 rounded-lg p-3 text-center flex flex-col">
+              <p className="text-[11px] text-amber-200 font-semibold leading-tight flex items-center justify-center min-h-[2.8em]">
+                예상 OPS (안정 예측 범위)
+              </p>
+              <p className="text-lg sm:text-xl font-black font-mono text-amber-300 tabular-nums mt-1 leading-none">
                 {cf.mu.toFixed(3)}
               </p>
-              <p className="text-[11px] font-mono text-ink-3 mt-0.5 tabular-nums">
+              <p className="text-[11px] font-mono text-ink-3 mt-1 leading-tight min-h-[15px] tabular-nums">
                 {cf.lo90.toFixed(3)} ~ {cf.hi90.toFixed(3)}
               </p>
             </div>

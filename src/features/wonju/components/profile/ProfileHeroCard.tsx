@@ -1,5 +1,5 @@
-import type { ReactNode } from "react";
-import { Award, MoreHorizontal, Trophy } from "lucide-react";
+import { useState, type ReactNode } from "react";
+import { Award, ChevronDown, MoreHorizontal, Trophy } from "lucide-react";
 import {
   TIER_META,
   computeArchetype,
@@ -185,6 +185,9 @@ export function ProfileHeroCard({
     .join(" · ");
   const scoreHelp = `${scoreTip} · W-Score는 0~100점이고 50점이 규정 풀 평균입니다.`;
 
+  // 업적 배지 접힘/펼침 — 기본은 1줄(가로 스크롤 + 우측 페이드)로 첫 화면 높이를 지키고,
+  // `더보기`를 누르면 flex-wrap 으로 전부 펼쳐 타이틀·업적을 한눈에 확인한다.
+  const [achvExpanded, setAchvExpanded] = useState(false);
   const isBatter = selectedPlayer.type === "BATTER";
   const ranked = profileData.tier !== "UNRANKED";
   const stats = profileData.activeStats || {};
@@ -193,10 +196,10 @@ export function ProfileHeroCard({
     gymStatus && (gymStatus.crowns.length > 0 || gymStatus.challenges.length > 0)
   );
   const rankProgress = rankInfo ? (
-    <div data-testid="profile-rank-progress" className="mt-2.5">
+    <div data-testid="profile-rank-progress" className="mt-1">
       <p
         data-testid="profile-rank-progress-text"
-        className="text-[13px] sm:text-sm font-semibold text-slate-200 tabular-nums leading-none"
+        className="text-[12.5px] sm:text-sm font-semibold text-slate-200 tabular-nums leading-none"
       >
         {profileRankProgressText(rankInfo)}
       </p>
@@ -204,7 +207,7 @@ export function ProfileHeroCard({
         data-testid="profile-rank-bar"
         role="img"
         aria-label={`${rankInfo.season} ${rankInfo.leagueFilter} 규정 ${roleLabel} ${rankInfo.total}명 중 ${rankInfo.rank}위`}
-        className="mt-1.5 h-2 w-full rounded-full bg-slate-200/85 overflow-hidden"
+        className="mt-1 h-1.5 w-full rounded-full bg-slate-200/85 overflow-hidden"
       >
         <div
           data-testid="profile-rank-bar-fill"
@@ -234,10 +237,10 @@ export function ProfileHeroCard({
   return (
     <section
       data-testid="profile-hero-card"
-      className={`dex-card-${profileData.tier}${skyBackdrop ? " profile-hero-sky sky-header-text-shadow" : ""} border rounded-2xl px-4 py-4 sm:p-5`}
+      className={`dex-card-${profileData.tier}${skyBackdrop ? " profile-hero-sky sky-header-text-shadow" : ""} border rounded-2xl px-4 py-2.5 sm:p-5`}
     >
-      {/* ① 정체성 — 오버라인 / 이름 / 메타 2줄 · 우측 고정: 더보기 · 티어 배지 · 티어 점수 */}
-      <div className="flex items-start gap-3 min-w-0">
+      {/* ① 정체성 — 오버라인 / 이름 / 메타 2줄 · 우측 고정: [티어 배지 + 더보기] / [티어 점수 · /100 · 상위 X%] */}
+      <div className="flex items-start gap-2 min-w-0">
         <div className="min-w-0 flex-1">
           <p className="text-xs font-extrabold tracking-wide text-gold-soft leading-snug break-keep">
             {primaryTeam ? (
@@ -258,39 +261,41 @@ export function ProfileHeroCard({
               {roleLabel}
             </span>
           </p>
-          <div className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1">
-            <h1 className="text-[32px] font-extrabold text-white tracking-tight leading-none break-keep">
+          <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1">
+            <h1 className="text-[28px] sm:text-[32px] font-extrabold text-white tracking-tight leading-none break-keep">
               {selectedPlayer.name}
             </h1>
             <TierChangeBadge change={tierChange} />
           </div>
         </div>
 
-        {/* 우상단 고정 — `···` 더보기 · 티어 배지 · W-Score(/100) */}
-        <div className="shrink-0 flex flex-col items-end gap-1.5 text-right">
-          {onToggleMore && (
-            <button
-              type="button"
-              data-testid="profile-toolbar-more-toggle"
-              aria-expanded={moreOpen}
-              aria-controls="profile-toolbar-more"
-              aria-label="더보기"
-              title="더보기"
-              onClick={onToggleMore}
-              className="-mt-1 -mr-1 inline-flex items-center justify-center w-9 h-9 rounded-xl bg-white/[0.04] hover:bg-white/[0.09] border border-line/80 text-ink-2 hover:text-white transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gold/70"
-            >
-              <MoreHorizontal className="w-5 h-5" aria-hidden="true" />
-            </button>
-          )}
-          <TierBadge
-            tier={profileData.tier}
-            size="lg"
-            type={selectedPlayer.type === "PITCHER" ? "PITCHER" : "BATTER"}
-          />
+        {/* 우상단 고정 — [티어 배지 + `···` 더보기] 한 줄, 아래 [W-Score · /100 · 상위 X%] 한 줄 (세로 높이 절반) */}
+        <div className="shrink-0 flex flex-col items-end gap-1 text-right">
+          <div className="flex items-center gap-1.5">
+            <TierBadge
+              tier={profileData.tier}
+              size="lg"
+              type={selectedPlayer.type === "PITCHER" ? "PITCHER" : "BATTER"}
+            />
+            {onToggleMore && (
+              <button
+                type="button"
+                data-testid="profile-toolbar-more-toggle"
+                aria-expanded={moreOpen}
+                aria-controls="profile-toolbar-more"
+                aria-label="더보기"
+                title="더보기"
+                onClick={onToggleMore}
+                className="-mr-1 inline-flex items-center justify-center w-8 h-8 rounded-xl bg-white/[0.04] hover:bg-white/[0.09] border border-line/80 text-ink-2 hover:text-white transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gold/70"
+              >
+                <MoreHorizontal className="w-5 h-5" aria-hidden="true" />
+              </button>
+            )}
+          </div>
           {ranked && (
-            <>
+            <div className="flex items-baseline justify-end gap-1 tabular-nums leading-none">
               <span
-                className="text-xl font-extrabold font-mono text-gold-soft tabular-nums leading-none"
+                className="text-lg font-extrabold font-mono text-gold-soft tabular-nums leading-none"
                 title={scoreTip}
               >
                 {profileData.tierScore}
@@ -298,7 +303,7 @@ export function ProfileHeroCard({
               {/* 단일 척도 — W-Score / 100 (+ 같은 시즌·리그 규정 풀 백분위가 있을 때만 상위 X%) */}
               <span
                 data-testid="profile-wscore-scale"
-                className="inline-flex items-center gap-1 text-[11px] text-ink-3 tabular-nums whitespace-nowrap leading-none"
+                className="inline-flex items-center gap-0.5 text-[10.5px] text-ink-3 tabular-nums whitespace-nowrap leading-none"
               >
                 <span>/ 100</span>
                 {topPercentText && (
@@ -311,13 +316,13 @@ export function ProfileHeroCard({
                 )}
                 <HelpTip text={scoreHelp} label="티어 점수 설명" align="right" />
               </span>
-            </>
+            </div>
           )}
         </div>
       </div>
 
       {/* 메타 2줄 — 카드 전체 폭을 써서 360px에서도 단어가 잘리지 않고 한 줄에 놓인다 */}
-        <p className="mt-2.5 text-[13px] leading-snug text-ink-2 break-keep">
+        <p className="mt-1 text-[12.5px] sm:text-[13px] leading-snug text-ink-2 break-keep">
           <span className="font-bold text-teal-300 whitespace-nowrap">{divisionLabel}</span>
           {posLine && (
             <>
@@ -346,7 +351,7 @@ export function ProfileHeroCard({
             </>
           )}
         </p>
-        <p className="mt-0.5 text-[13px] leading-snug text-ink-3 break-keep">
+        <p className="mt-0.5 text-[12.5px] sm:text-[13px] leading-snug text-ink-3 break-keep">
           <span className="whitespace-nowrap">
             활동 {years.length}시즌({years[years.length - 1]}–{years[0]})
           </span>
@@ -365,7 +370,7 @@ export function ProfileHeroCard({
       {moreOpen && moreMenu}
 
       {/* ② 핵심 스탯 스트립 — 범위 표기(왼쪽) + 현재 순위(오른쪽) 1줄 */}
-      <div className="mt-4 border-t border-line/70 pt-3.5">
+      <div className="mt-2.5 border-t border-line/70 pt-2.5">
         <div className="flex items-center justify-between gap-2">
           <p
             data-testid="profile-stat-scope"
@@ -387,28 +392,28 @@ export function ProfileHeroCard({
         {isBatter ? (
           <>
             {/* 핵심 3타일 — OPS(골드 보더·가장 강조) | 타율 | 출루율 */}
-            <div className="mt-2 grid grid-cols-3 gap-2 tabular-nums">
+            <div className="mt-1 grid grid-cols-3 gap-2 tabular-nums">
               <div
                 data-testid="profile-tile-primary"
-                className="rounded-xl border border-gold/50 bg-gradient-to-b from-gold/[0.14] to-gold/[0.05] px-2 py-2.5 text-center min-w-0 shadow-[0_0_18px_rgba(229,184,75,0.12)]"
+                className="rounded-xl border border-gold/50 bg-gradient-to-b from-gold/[0.14] to-gold/[0.05] px-2 py-1.5 text-center min-w-0 shadow-[0_0_18px_rgba(229,184,75,0.12)]"
               >
                 <p className="text-[11px] sm:text-xs font-bold text-gold-soft/90 leading-none">OPS</p>
                 <p
                   data-testid="profile-hero-ops"
-                  className="mt-1.5 text-[27px] sm:text-[32px] font-black font-mono text-gold-soft leading-none whitespace-nowrap"
+                  className="mt-1 text-[26px] sm:text-[32px] font-black font-mono text-gold-soft leading-none whitespace-nowrap"
                 >
                   {stats.ops != null ? Number(stats.ops).toFixed(3) : "—"}
                 </p>
               </div>
-              <div className="rounded-xl border border-line/70 bg-card-2/60 px-2 py-2.5 text-center min-w-0">
+              <div className="rounded-xl border border-line/70 bg-card-2/60 px-2 py-1.5 text-center min-w-0">
                 <p className="text-[11px] sm:text-xs font-semibold text-ink-2 leading-none">타율</p>
-                <p className="mt-1.5 text-[25px] sm:text-[30px] font-extrabold font-mono text-white leading-none whitespace-nowrap">
+                <p className="mt-1 text-[24px] sm:text-[30px] font-extrabold font-mono text-white leading-none whitespace-nowrap">
                   {stats.avg != null ? formatRate(Number(stats.avg)) : "—"}
                 </p>
               </div>
-              <div className="rounded-xl border border-line/70 bg-card-2/60 px-2 py-2.5 text-center min-w-0">
+              <div className="rounded-xl border border-line/70 bg-card-2/60 px-2 py-1.5 text-center min-w-0">
                 <p className="text-[11px] sm:text-xs font-semibold text-ink-2 leading-none">출루율</p>
-                <p className="mt-1.5 text-[25px] sm:text-[30px] font-extrabold font-mono text-white leading-none whitespace-nowrap">
+                <p className="mt-1 text-[24px] sm:text-[30px] font-extrabold font-mono text-white leading-none whitespace-nowrap">
                   {stats.obp != null ? formatRate(Number(stats.obp)) : "—"}
                 </p>
               </div>
@@ -420,7 +425,7 @@ export function ProfileHeroCard({
             {/* 4열×2행 카운팅 그리드 — 안타 | 타점 | 홈런 | 도루 / 득점 | 볼넷 | 삼진 | 볼삼비 */}
             <div
               data-testid="profile-count-grid"
-              className="mt-2 grid grid-cols-4 gap-px rounded-xl border border-line/70 bg-line/60 overflow-hidden tabular-nums"
+              className="mt-1 grid grid-cols-4 gap-px rounded-xl border border-line/70 bg-line/60 overflow-hidden tabular-nums"
             >
               {[
                 ["안타", stats.h],
@@ -435,10 +440,10 @@ export function ProfileHeroCard({
                 <div
                   key={String(label)}
                   data-testid={`profile-count-${label}`}
-                  className="bg-card-2/60 min-w-0 px-1 py-2 text-center"
+                  className="bg-card-2/60 min-w-0 px-1 py-1 text-center"
                 >
-                  <p className="text-[11px] sm:text-xs font-semibold text-ink-3 leading-none whitespace-nowrap">{label}</p>
-                  <p className="mt-1.5 text-[17px] sm:text-xl font-extrabold font-mono text-white leading-none whitespace-nowrap">
+                  <p className="text-[11px] sm:text-xs font-semibold text-ink-3 leading-none whitespace-nowrap text-center">{label}</p>
+                  <p className="mt-1 text-[16px] sm:text-xl font-extrabold font-mono text-white leading-none whitespace-nowrap text-center">
                     {value ?? "—"}
                   </p>
                 </div>
@@ -446,7 +451,7 @@ export function ProfileHeroCard({
             </div>
 
             {/* 보조 줄 — 타석 · 타수 · 총루타 · 장타율 (+ 홈런이 있을 때만 장외홈런 · G홈런) */}
-            <p className="mt-2 text-xs sm:text-[13px] text-ink-3 tabular-nums flex flex-wrap items-center gap-x-1.5 gap-y-0.5">
+            <p className="mt-1 text-[11.5px] sm:text-[13px] text-ink-3 tabular-nums flex flex-wrap items-center gap-x-1.5 gap-y-0.5">
               <span className="whitespace-nowrap">
                 타석 <span className="font-bold text-ink-2">{stats.pa}</span>
               </span>
@@ -493,30 +498,30 @@ export function ProfileHeroCard({
         ) : (
           <>
             {/* 핵심 3타일 — ERA(골드 보더·가장 강조) | WHIP | 이닝 */}
-            <div className="mt-2 grid grid-cols-3 gap-2 tabular-nums">
+            <div className="mt-1 grid grid-cols-3 gap-2 tabular-nums">
               <div
                 data-testid="profile-tile-primary"
-                className="rounded-xl border border-gold/50 bg-gradient-to-b from-gold/[0.14] to-gold/[0.05] px-2 py-2.5 text-center min-w-0 shadow-[0_0_18px_rgba(229,184,75,0.12)]"
+                className="rounded-xl border border-gold/50 bg-gradient-to-b from-gold/[0.14] to-gold/[0.05] px-2 py-1.5 text-center min-w-0 shadow-[0_0_18px_rgba(229,184,75,0.12)]"
               >
                 <p className="text-[11px] sm:text-xs font-bold text-gold-soft/90 leading-none whitespace-nowrap">
                   ERA <span className="font-medium text-gold-soft/70">({eraBasis}이닝)</span>
                 </p>
                 <p
                   data-testid="profile-hero-era"
-                  className="mt-1.5 text-[27px] sm:text-[32px] font-black font-mono text-gold-soft leading-none whitespace-nowrap"
+                  className="mt-1 text-[26px] sm:text-[32px] font-black font-mono text-gold-soft leading-none whitespace-nowrap"
                 >
                   {stats.eraSafe != null ? Number(stats.eraSafe).toFixed(2) : "—"}
                 </p>
               </div>
-              <div className="rounded-xl border border-line/70 bg-card-2/60 px-2 py-2.5 text-center min-w-0">
+              <div className="rounded-xl border border-line/70 bg-card-2/60 px-2 py-1.5 text-center min-w-0">
                 <p className="text-[11px] sm:text-xs font-semibold text-ink-2 leading-none whitespace-nowrap">WHIP</p>
-                <p className="mt-1.5 text-[25px] sm:text-[30px] font-extrabold font-mono text-white leading-none whitespace-nowrap">
+                <p className="mt-1 text-[24px] sm:text-[30px] font-extrabold font-mono text-white leading-none whitespace-nowrap">
                   {stats.whipSafe != null ? Number(stats.whipSafe).toFixed(2) : "—"}
                 </p>
               </div>
-              <div className="rounded-xl border border-line/70 bg-card-2/60 px-2 py-2.5 text-center min-w-0">
+              <div className="rounded-xl border border-line/70 bg-card-2/60 px-2 py-1.5 text-center min-w-0">
                 <p className="text-[11px] sm:text-xs font-semibold text-ink-2 leading-none whitespace-nowrap">이닝</p>
-                <p className="mt-1.5 text-[25px] sm:text-[30px] font-extrabold font-mono text-white leading-none whitespace-nowrap">
+                <p className="mt-1 text-[24px] sm:text-[30px] font-extrabold font-mono text-white leading-none whitespace-nowrap">
                   {stats.ipDisplay ?? "—"}
                 </p>
               </div>
@@ -528,7 +533,7 @@ export function ProfileHeroCard({
             {/* 4열×2행 카운팅 그리드 — 승 | 패 | 세이브 | 탈삼진 / 피안타 | 피홈런 | 볼넷 | 홀드 */}
             <div
               data-testid="profile-count-grid"
-              className="mt-2 grid grid-cols-4 gap-px rounded-xl border border-line/70 bg-line/60 overflow-hidden tabular-nums"
+              className="mt-1 grid grid-cols-4 gap-px rounded-xl border border-line/70 bg-line/60 overflow-hidden tabular-nums"
             >
               {[
                 ["승", stats.w],
@@ -543,10 +548,10 @@ export function ProfileHeroCard({
                 <div
                   key={String(label)}
                   data-testid={`profile-count-${label}`}
-                  className="bg-card-2/60 min-w-0 px-1 py-2 text-center"
+                  className="bg-card-2/60 min-w-0 px-1 py-1 text-center"
                 >
-                  <p className="text-[11px] sm:text-xs font-semibold text-ink-3 leading-none whitespace-nowrap">{label}</p>
-                  <p className="mt-1.5 text-[17px] sm:text-xl font-extrabold font-mono text-white leading-none whitespace-nowrap">
+                  <p className="text-[11px] sm:text-xs font-semibold text-ink-3 leading-none whitespace-nowrap text-center">{label}</p>
+                  <p className="mt-1 text-[16px] sm:text-xl font-extrabold font-mono text-white leading-none whitespace-nowrap text-center">
                     {value ?? "—"}
                   </p>
                 </div>
@@ -554,7 +559,7 @@ export function ProfileHeroCard({
             </div>
 
             {/* 보조 줄 — K/9 · K/BB · FIP */}
-            <p className="mt-2 text-xs sm:text-[13px] text-ink-3 tabular-nums flex flex-wrap items-center gap-x-1.5 gap-y-0.5">
+            <p className="mt-1 text-[11.5px] sm:text-[13px] text-ink-3 tabular-nums flex flex-wrap items-center gap-x-1.5 gap-y-0.5">
               <span className="whitespace-nowrap">
                 K/9 <span className="font-bold text-ink-2">{stats.k9Safe != null ? Number(stats.k9Safe).toFixed(1) : "—"}</span>
               </span>
@@ -575,19 +580,23 @@ export function ProfileHeroCard({
         )}
       </div>
 
-      {/* ③ 순위 배너 — 시즌 타이틀(왕/2위) 배지가 있을 때만 */}
+      {/* ③ 순위 배지 — 시즌 타이틀(왕/2위)이 있을 때만. 항목마다 독립 배지(pill)로 분리해
+          빗나란 글자가 하나의 긴 막대처럼 붙어 보이지 않게 한다 (gap-1.5). */}
       {hasGymBadges && gymStatus && (
         <div
           data-testid="profile-rank-banner"
-          className="mt-4 rounded-2xl bg-gold/[0.08] border border-gold/25 px-3.5 py-3 space-y-1"
+          className="mt-2 rounded-xl bg-gold/[0.08] border border-gold/25 px-2.5 py-1.5"
         >
-          <p className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs sm:text-[13px] leading-snug text-ink-2 tabular-nums">
-            {gymScopeNote && <span className="font-bold text-ink-3 whitespace-nowrap">{gymScopeNote}</span>}
+          <div className="flex flex-wrap items-center gap-1.5 tabular-nums">
+            {gymScopeNote && (
+              <span className="text-[11px] font-bold text-ink-3 whitespace-nowrap">{gymScopeNote}</span>
+            )}
             {gymStatus.crowns.map((c) => (
               <span
                 key={c.gymId}
+                data-testid="profile-crown-badge"
                 title={`${c.leagueName} ${c.title}${c.isTie ? " · 공동 1위" : ""} · ${c.historyLine}`}
-                className="font-extrabold text-gold-soft whitespace-nowrap"
+                className="inline-flex items-center px-2 py-0.5 rounded-full bg-gold/15 border border-gold/40 text-[11px] sm:text-xs font-extrabold text-gold-soft whitespace-nowrap leading-snug"
               >
                 👑 {crownBadgeText(c)}
               </span>
@@ -595,41 +604,72 @@ export function ProfileHeroCard({
             {gymStatus.challenges.map((c) => (
               <span
                 key={c.gymId}
+                data-testid="profile-challenge-badge"
                 title={`${c.leagueName} ${c.title} 2위 · 격차 ${c.gapDisplay}`}
-                className="whitespace-nowrap"
+                className="inline-flex items-center px-2 py-0.5 rounded-full bg-card-2/80 border border-line text-[11px] sm:text-xs font-semibold text-slate-200 whitespace-nowrap leading-snug"
               >
                 {c.leagueName} {c.title} 2위{" "}
                 <span className="font-mono text-ink-3">({c.gapDisplay})</span>
               </span>
             ))}
-          </p>
+          </div>
         </div>
       )}
 
-      {/* ④ 업적 — 라벨 + 기존 컬러감을 살린 칩 가로 스크롤 1줄 (이전 팀은 더보기 메뉴로) */}
+      {/* ④ 업적 — 라벨 + 기존 컬러감을 살린 칩 1줄(기본 접힘) · `더보기`를 누르면 flex-wrap 으로 모두 펼침 */}
       {achievementChips.length > 0 && (
-        <div className="mt-4">
-          <p className="flex items-center gap-1 text-xs font-bold text-ink-3">
-            <Award className="w-3.5 h-3.5 text-sky-300" aria-hidden="true" /> 업적
-            {titleAwards.length > 0 && (
-              <span className="inline-flex items-center gap-1 font-semibold text-amber-200/90">
-                · <Trophy className="w-3 h-3" aria-hidden="true" /> 타이틀 {titleAwards.length}개
-              </span>
-            )}
-          </p>
-          <div
-            data-testid="profile-achievement-strip"
-            className="mt-2 flex items-center gap-1.5 overflow-x-auto pb-0.5 [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
-          >
-            {achievementChips.map((chip) => (
-              <span
-                key={chip.key}
-                title={chip.desc}
-                className={`inline-flex shrink-0 items-center px-2.5 py-1 rounded-full border text-[11.5px] font-bold whitespace-nowrap leading-snug ${badgeTone(chip.tone)}`}
+        <div className="mt-2">
+          <div className="flex items-center justify-between gap-2">
+            <p className="flex items-center gap-1 text-[11px] sm:text-xs font-bold text-ink-3 whitespace-nowrap">
+              <Award className="w-3.5 h-3.5 text-sky-300" aria-hidden="true" /> 업적
+              {titleAwards.length > 0 && (
+                <span className="inline-flex items-center gap-1 font-semibold text-amber-200/90">
+                  · <Trophy className="w-3 h-3" aria-hidden="true" /> 타이틀 {titleAwards.length}개
+                </span>
+              )}
+            </p>
+            {achievementChips.length > 3 && (
+              <button
+                type="button"
+                data-testid="profile-achievement-toggle"
+                aria-expanded={achvExpanded}
+                onClick={() => setAchvExpanded((v) => !v)}
+                className="inline-flex items-center gap-0.5 h-6 px-2 rounded-full bg-card-2/80 border border-line text-[11px] font-bold text-slate-200 hover:text-white whitespace-nowrap shrink-0 transition-colors"
               >
-                {chip.label}
-              </span>
-            ))}
+                {achvExpanded ? '접기' : `전체 ${achievementChips.length}개 보기`}
+                <ChevronDown
+                  className={`w-3 h-3 transition-transform ${achvExpanded ? 'rotate-180' : ''}`}
+                  aria-hidden="true"
+                />
+              </button>
+            )}
+          </div>
+          <div className="relative mt-1">
+            <div
+              data-testid="profile-achievement-strip"
+              data-expanded={achvExpanded ? 'true' : 'false'}
+              className={`flex items-center gap-1.5 sm:gap-2 ${
+                achvExpanded
+                  ? 'flex-wrap'
+                  : 'overflow-x-auto pb-0.5 [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden'
+              }`}
+              style={
+                !achvExpanded && achievementChips.length > 3
+                  ? { maskImage: 'linear-gradient(to right, black 86%, transparent 100%)', WebkitMaskImage: 'linear-gradient(to right, black 86%, transparent 100%)' }
+                  : undefined
+              }
+            >
+              {achievementChips.map((chip) => (
+                <span
+                  key={chip.key}
+                  data-testid="profile-achievement-chip"
+                  title={chip.desc}
+                  className={`inline-flex shrink-0 items-center px-2.5 py-0.5 rounded-full border text-[11.5px] font-bold whitespace-nowrap leading-snug ${badgeTone(chip.tone)}`}
+                >
+                  {chip.label}
+                </span>
+              ))}
+            </div>
           </div>
         </div>
       )}

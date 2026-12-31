@@ -29,7 +29,7 @@ export function ProfileTabBar({
   return (
     <div
       data-testid="profile-tab-bar"
-      className="sticky top-0 sm:top-[51px] z-30 flex items-center gap-1 sm:gap-2 bg-card border border-line/60 rounded-2xl px-1.5 py-1.5 sm:px-3 sm:py-2 shadow-[0_10px_24px_rgba(0,0,0,0.45)] overflow-x-auto [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+      className="sticky top-0 sm:top-[51px] z-30 flex items-center gap-1 sm:gap-2 bg-card border border-line/60 rounded-2xl px-1.5 py-1 sm:px-3 sm:py-2 shadow-[0_10px_24px_rgba(0,0,0,0.45)] overflow-x-auto [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
     >
       <div
         className="inline-flex shrink-0 bg-card-2/70 border border-line/70 p-1 rounded-xl"
@@ -47,7 +47,7 @@ export function ProfileTabBar({
             role="tab"
             aria-selected={profileTab === id}
             onClick={() => setProfileTab(id)}
-            className={`h-9 sm:h-10 px-1.5 sm:px-4 rounded-lg text-[13px] sm:text-sm font-semibold whitespace-nowrap transition-colors ${
+            className={`h-8 sm:h-10 px-1.5 sm:px-4 rounded-lg text-[13px] sm:text-sm font-semibold whitespace-nowrap transition-colors ${
               profileTab === id
                 ? 'bg-slate-100 text-slate-900 shadow-sm'
                 : 'text-ink-2 hover:text-white'
@@ -86,7 +86,7 @@ export function ProfileTabBar({
               label: `${y} 시즌만 보기`
             }))
           ]}
-          className="h-9 sm:h-11 bg-card-2/70 border border-line rounded-xl px-1.5 sm:px-3 text-[13px] sm:text-sm font-semibold text-slate-100 hover:border-white/25"
+          className="h-8 sm:h-11 bg-card-2/70 border border-line rounded-xl px-1.5 sm:px-3 text-[13px] sm:text-sm font-semibold text-slate-100 hover:border-white/25"
         />
         {selectedPlayer.type === 'PITCHER' && (
           <div role="group" aria-label="자책 기준" className="inline-flex items-center gap-0.5 sm:gap-1 bg-card-2/70 border border-line/70 p-1 rounded-xl">

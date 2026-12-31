@@ -79,6 +79,7 @@ function OfficialTile({ m, big = false }: { m: WrappedMetric; big?: boolean }) {
   const color = pct != null ? savantColor(pct) : '#475569';
   return (
     <div
+      data-testid="savant-official-tile"
       className={`rounded-lg bg-card-2/70 border border-line/60 ${
         big ? 'px-3 py-2.5' : 'px-2 py-2'
       } flex flex-col justify-between gap-1 min-w-0`}
@@ -101,12 +102,12 @@ function OfficialTile({ m, big = false }: { m: WrappedMetric; big?: boolean }) {
       <p
         className={`${
           big ? 'text-lg sm:text-xl' : 'text-sm'
-        } font-black font-mono text-white tabular-nums leading-none`}
+        } w-full text-center font-black font-mono text-white tabular-nums leading-none`}
       >
         {m.valueText}
       </p>
       {big && (
-        <p className="text-[10px] text-ink-3 min-h-[12px]">
+        <p className="w-full text-center text-[10px] text-ink-3 min-h-[12px]">
           {pct != null ? topPercentText(pct) : '규정 미달'}
         </p>
       )}

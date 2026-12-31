@@ -792,10 +792,10 @@ export const SprayChartCard = memo(function SprayChartCard({
           </svg>
           </div>
 
-          {/* 범례 — 칩 1줄 (탭하면 그 결과만 필터링). 좁은 화면에서도 한 줄에 들어가게 필드 카드 밖 전폭 사용 */}
+          {/* 범례 — 칩 1줄 (탭하면 그 결과만 필터링). 칩끼리 gap-1.5로 분리해 붙어 보이지 않게 한다 */}
           <div
             data-testid="spray-legend"
-            className="flex items-center gap-0 overflow-x-auto [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+            className="flex items-center gap-1.5 overflow-x-auto px-0.5 py-0.5 [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
           >
             {legendItems.map((ocKey) => {
               const meta = OUTCOME_META[ocKey];
@@ -809,7 +809,7 @@ export const SprayChartCard = memo(function SprayChartCard({
                   aria-pressed={active}
                   title={`${meta.label} ${cnt}개 — 눌러서 이 결과만 보기`}
                   onClick={() => setOutcomeFilter(active ? null : ocKey)}
-                  className={`shrink-0 inline-flex items-center gap-0.5 pl-0.5 pr-0.5 py-1 rounded-md border text-[10px] sm:text-[11px] font-bold whitespace-nowrap transition-colors ${
+                  className={`shrink-0 inline-flex items-center gap-1 px-1.5 py-1 rounded-lg border text-[10px] sm:text-[11px] font-bold whitespace-nowrap transition-colors ${
                     active
                       ? 'bg-card-2 border-white/70 text-white'
                       : cnt > 0

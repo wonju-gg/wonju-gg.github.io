@@ -154,9 +154,22 @@ export default function ProfileView({
   useEffect(() => {
     const identity = `${selectedPlayer?.id ?? ''}:${profileType}`;
     let tabBarRectTop: number | null = null;
+    let contentDocTop: number | null = null;
+    let barHeight: number | null = null;
+    let gap: number | null = null;
     if (typeof document !== 'undefined') {
-      const bar = document.querySelector('[data-testid="profile-tab-bar"]');
+      const bar = document.querySelector('[data-testid="profile-tab-bar"]') as HTMLElement | null;
       tabBarRectTop = bar && typeof bar.getBoundingClientRect === 'function' ? bar.getBoundingClientRect().top : null;
+      if (bar) barHeight = bar.getBoundingClientRect().height;
+      const wrap = contentWrapRef.current;
+      if (wrap && typeof window !== 'undefined') {
+        contentDocTop = wrap.getBoundingClientRect().top + window.scrollY;
+      }
+      const parent = bar?.parentElement;
+      if (parent && typeof getComputedStyle === 'function') {
+        const rg = parseFloat(getComputedStyle(parent).rowGap || '') ;
+        gap = Number.isFinite(rg) ? rg : 0;
+      }
     }
     const action = resolveProfileScroll({
       prevIdentity: profileIdentityKeyRef.current,
@@ -164,13 +177,21 @@ export default function ProfileView({
       identity,
       tab: profileTab,
       tabBarRectTop,
-      stickyTop: typeof window !== 'undefined' ? profileTabBarStickyTop(window.innerWidth) : 0
+      stickyTop: typeof window !== 'undefined' ? profileTabBarStickyTop(window.innerWidth) : 0,
+      contentDocTop,
+      barHeight,
+      gap
     });
     profileIdentityKeyRef.current = identity;
     profileTabKeyRef.current = profileTab;
     if (!action || typeof window === 'undefined') return;
     if (action.kind === 'top') {
       if (typeof window.scrollTo === 'function') window.scrollTo({ top: 0, behavior: 'smooth' });
+    } else if (action.kind === 'toTabTop') {
+      // 새 탭 첫 제목이 고정 바 바로 아래에 오도록 즉시 이동(히어로로 튕기지 않음)
+      if (typeof window.scrollTo === 'function' && Math.abs(window.scrollY - action.top) > 1) {
+        window.scrollTo({ top: action.top, behavior: 'instant' as ScrollBehavior });
+      }
     } else if (action.delta !== 0 && typeof window.scrollBy === 'function') {
       window.scrollBy({ top: action.delta, behavior: 'smooth' });
     }
@@ -603,7 +624,7 @@ export default function ProfileView({
         <div
           aria-hidden="true"
           data-testid="profile-sky-backdrop"
-          className="pointer-events-none absolute inset-x-0 -top-4 sm:-top-6 -mx-3 sm:-mx-4 -z-10 overflow-hidden h-[560px] sm:h-[640px]"
+          className="pointer-events-none absolute inset-x-0 top-0 -z-10 overflow-hidden rounded-2xl h-[520px] sm:h-[640px]"
         >
           <SkyBackdrop phase={sky.phase} raining={sky.raining} variant="banner" />
           {/* 히어로 상단 글자 대비를 위한 얇은 스크림 (하늘 감성은 유지) */}
@@ -618,7 +639,7 @@ export default function ProfileView({
         </div>
       )}
 
-      <div className="space-y-4 sm:space-y-5 [&>*]:scroll-mt-[72px] sm:[&>*]:scroll-mt-[124px]">
+      <div className="space-y-2 sm:space-y-5 [&>*]:scroll-mt-[72px] sm:[&>*]:scroll-mt-[124px]">
 
             {/* ① 프로필 헤더 — 정체성 → 스탯 스트립 → 순위 프로그레스 → 카운팅 그리드 → 업적 → `···` 더보기 메뉴 */}
             <ProfileHeroCard

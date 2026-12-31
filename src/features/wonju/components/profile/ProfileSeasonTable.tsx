@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useRef, type ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { formatRate } from '../../domain';
 import { DivisionChip, TeamBadge } from '../Shared';
 
@@ -43,6 +43,8 @@ export function ProfileSeasonTable({ selectedPlayer, profileData, eraBasis }: Pr
   const scrollRef = useRef<HTMLDivElement>(null);
   const headTableRef = useRef<HTMLTableElement>(null);
   const headSeasonRef = useRef<HTMLTableCellElement>(null);
+  // 우측 스크롤 페이드 — 아직 오른쪽에 더 볼 열이 있을 때만 표시. 끝까지 밀면 사라진다.
+  const [canScrollRight, setCanScrollRight] = useState(true);
 
   const syncHeader = useCallback(() => {
     const el = scrollRef.current;
@@ -50,17 +52,26 @@ export function ProfileSeasonTable({ selectedPlayer, profileData, eraBasis }: Pr
     const x = el.scrollLeft;
     if (headTableRef.current) headTableRef.current.style.transform = `translate3d(${-x}px,0,0)`;
     if (headSeasonRef.current) headSeasonRef.current.style.transform = `translate3d(${x}px,0,0)`;
+    setCanScrollRight(el.scrollWidth - el.clientWidth - x > 1);
   }, []);
+
+  useEffect(() => {
+    syncHeader();
+    if (typeof window === 'undefined') return;
+    const onResize = () => syncHeader();
+    window.addEventListener('resize', onResize);
+    return () => window.removeEventListener('resize', onResize);
+  }, [syncHeader]);
 
   const cols = useMemo<SeasonCol[]>(() => {
     const seasonCol: SeasonCol = {
       key: 'year',
       label: '시즌',
-      width: 66,
+      width: 56,
       align: 'left',
       sticky: true,
       core: true,
-      headCls: 'pl-3 pr-2',
+      headCls: 'pl-2.5 pr-1',
       cell: (s) => <span className="font-sans font-bold text-white">{s.year}년</span>,
       career: () => (
         <span className="font-sans font-black text-amber-300">
@@ -71,7 +82,7 @@ export function ProfileSeasonTable({ selectedPlayer, profileData, eraBasis }: Pr
     const teamCol: SeasonCol = {
       key: 'team',
       label: '팀',
-      width: 122,
+      width: 98,
       align: 'left',
       core: true,
       cell: (s) => (
@@ -93,7 +104,7 @@ export function ProfileSeasonTable({ selectedPlayer, profileData, eraBasis }: Pr
         {
           key: 'g',
           label: '경기',
-          width: 46,
+          width: 34,
           align: 'right',
           core: true,
           cell: (s) => s.g,
@@ -102,7 +113,7 @@ export function ProfileSeasonTable({ selectedPlayer, profileData, eraBasis }: Pr
         {
           key: 'pa',
           label: '타석',
-          width: 46,
+          width: 34,
           align: 'right',
           core: true,
           cell: (s) => s.pa,
@@ -111,7 +122,7 @@ export function ProfileSeasonTable({ selectedPlayer, profileData, eraBasis }: Pr
         {
           key: 'avg',
           label: '타율',
-          width: 52,
+          width: 44,
           align: 'right',
           core: true,
           tip: '타수 대비 안타 비율',
@@ -123,7 +134,7 @@ export function ProfileSeasonTable({ selectedPlayer, profileData, eraBasis }: Pr
         {
           key: 'ops',
           label: 'OPS',
-          width: 60,
+          width: 50,
           align: 'right',
           core: true,
           tip: '출루율 + 장타율 (OPS, 높을수록 강한 타자)',
@@ -137,14 +148,14 @@ export function ProfileSeasonTable({ selectedPlayer, profileData, eraBasis }: Pr
         {
           key: 'hr',
           label: '홈런',
-          width: 74,
+          width: 62,
           align: 'right',
           core: true,
           cell: (s) => (
             <span className="text-amber-200 font-bold">
               <span>{s.hr}</span>
               {(s.computed.hrOtf != null || s.computed.hrG != null) && s.hr > 0 && (
-                <span className="block text-[10px] font-normal text-ink-3 leading-tight whitespace-nowrap">
+                <span className="block max-w-full overflow-hidden text-ellipsis text-[10px] font-normal text-ink-3 leading-tight whitespace-nowrap">
                   장외{s.computed.hrOtf ?? 0}·G{s.computed.hrG ?? 0}
                   {s.computed.hrUnclassified > 0 ? `·미분류${s.computed.hrUnclassified}` : ''}
                 </span>
@@ -155,7 +166,7 @@ export function ProfileSeasonTable({ selectedPlayer, profileData, eraBasis }: Pr
             <span className="text-amber-300 font-black">
               <span>{cs.hr}</span>
               {(cs.hrOtf != null || cs.hrG != null) && cs.hr > 0 && (
-                <span className="block text-[10px] font-normal text-ink-3 leading-tight whitespace-nowrap">
+                <span className="block max-w-full overflow-hidden text-ellipsis text-[10px] font-normal text-ink-3 leading-tight whitespace-nowrap">
                   장외{cs.hrOtf ?? 0}·G{cs.hrG ?? 0}
                   {cs.hrUnclassified > 0 ? `·미분류${cs.hrUnclassified}` : ''}
                 </span>
@@ -166,7 +177,7 @@ export function ProfileSeasonTable({ selectedPlayer, profileData, eraBasis }: Pr
         {
           key: 'rbi',
           label: '타점',
-          width: 46,
+          width: 36,
           align: 'right',
           core: true,
           cell: (s) => <span className="text-slate-200">{s.rbi}</span>,
@@ -366,7 +377,7 @@ export function ProfileSeasonTable({ selectedPlayer, profileData, eraBasis }: Pr
       {
         key: 'g',
         label: '경기',
-        width: 46,
+        width: 34,
         align: 'right',
         core: true,
         cell: (s) => s.g,
@@ -375,7 +386,7 @@ export function ProfileSeasonTable({ selectedPlayer, profileData, eraBasis }: Pr
       {
         key: 'ip',
         label: '이닝',
-        width: 58,
+        width: 44,
         align: 'right',
         core: true,
         cell: (s) => <span className="text-white font-semibold">{s.computed.ipDisplay}</span>,
@@ -385,7 +396,7 @@ export function ProfileSeasonTable({ selectedPlayer, profileData, eraBasis }: Pr
         key: 'era',
         label: 'ERA',
         sub: `${eraBasis}이닝`,
-        width: 58,
+        width: 46,
         align: 'right',
         core: true,
         tip: `${eraBasis}이닝 기준 평균 자책점 (낮을수록 좋음)`,
@@ -404,7 +415,7 @@ export function ProfileSeasonTable({ selectedPlayer, profileData, eraBasis }: Pr
         key: 'whip',
         label: 'WHIP',
         sub: '이닝당 주자',
-        width: 62,
+        width: 50,
         align: 'right',
         core: true,
         tip: '1이닝당 안타+볼넷 허용 주자 수 (WHIP, 낮을수록 좋음)',
@@ -422,7 +433,7 @@ export function ProfileSeasonTable({ selectedPlayer, profileData, eraBasis }: Pr
       {
         key: 'w',
         label: '승',
-        width: 44,
+        width: 30,
         align: 'right',
         core: true,
         tip: '승리 수',
@@ -432,7 +443,7 @@ export function ProfileSeasonTable({ selectedPlayer, profileData, eraBasis }: Pr
       {
         key: 'so',
         label: '탈삼진',
-        width: 58,
+        width: 46,
         align: 'right',
         core: true,
         cell: (s) => <span className="text-amber-200 font-bold">{s.so}</span>,
@@ -661,10 +672,12 @@ export function ProfileSeasonTable({ selectedPlayer, profileData, eraBasis }: Pr
         </p>
       </div>
 
-      {/* 상단 고정 헤더 — 가로 스크롤과 같은 px 폭/같은 colgroup, scrollLeft 를 transform 으로 동기화 */}
+      {/* 상단 고정 헤더 — 가로 스크롤과 같은 px 폭/같은 colgroup, scrollLeft 를 transform 으로 동기화.
+          bg-card-2 불투명 배경 + shadow 로 스크롤 중 행이 헤더 밑을 지나갈 때 경계를 분명히 한다.
+          sticky top 은 슬림해진 모바일 탭바 높이(52px) · sm 탭바(51px+68px=119px)에 맞춘다. */}
       <div
         data-testid="season-table-head"
-        className="sticky top-[60px] sm:top-[119px] z-20 overflow-hidden bg-card-2 border-b border-line"
+        className="sticky top-[52px] sm:top-[119px] z-30 overflow-hidden bg-card-2 border-b border-line shadow-[0_6px_12px_rgba(0,0,0,0.35)]"
       >
         <table
           ref={headTableRef}
@@ -686,11 +699,11 @@ export function ProfileSeasonTable({ selectedPlayer, profileData, eraBasis }: Pr
                   data-testid={`season-th-${c.key}`}
                   title={c.tip}
                   scope="col"
-                  className={`py-2 px-2 font-bold align-middle leading-tight whitespace-normal break-keep ${alignCls(
+                  className={`py-2 px-1.5 font-bold align-middle leading-tight whitespace-normal break-keep ${alignCls(
                     c.align
                   )} ${c.core ? 'text-slate-100' : 'text-slate-300/90'} ${
-                    i === 0 ? 'sticky left-0 z-10 bg-card-2 pl-3 pr-2' : ''
-                  }`}
+                    i === 0 ? 'sticky left-0 z-10 bg-card-2 pl-2.5 pr-1' : ''
+                  } ${c.headCls || ''}`}
                 >
                   {c.label}
                   {c.sub && (
@@ -701,9 +714,17 @@ export function ProfileSeasonTable({ selectedPlayer, profileData, eraBasis }: Pr
             </tr>
           </thead>
         </table>
+        {canScrollRight && (
+          <div
+            aria-hidden="true"
+            data-testid="season-table-head-fade"
+            className="pointer-events-none absolute inset-y-0 right-0 w-10 bg-gradient-to-l from-card-2 to-transparent"
+          />
+        )}
       </div>
 
-      {/* 본문 — 가로 스크롤 · 시즌 열 sticky left */}
+      {/* 본문 — 가로 스크롤 · 시즌 열 sticky left · 오른쪽 끝 페이드로 더 볼 열이 있음을 알린다 */}
+      <div className="relative">
       <div
         ref={scrollRef}
         onScroll={syncHeader}
@@ -732,9 +753,9 @@ export function ProfileSeasonTable({ selectedPlayer, profileData, eraBasis }: Pr
                   <td
                     key={c.key}
                     data-col={c.key}
-                    className={`py-2.5 px-2 ${alignCls(c.align)} ${
+                    className={`py-2.5 px-1.5 ${alignCls(c.align)} ${
                       c.sticky
-                        ? 'sticky left-0 z-10 bg-card group-hover:bg-[#161f33] border-r border-line/70 pl-3 pr-2'
+                        ? 'sticky left-0 z-10 bg-card group-hover:bg-[#161f33] border-r border-line/70 pl-2.5 pr-1'
                         : ''
                     }`}
                   >
@@ -753,9 +774,9 @@ export function ProfileSeasonTable({ selectedPlayer, profileData, eraBasis }: Pr
                 <td
                   key={c.key}
                   data-col={c.key}
-                  className={`py-3 px-2 ${alignCls(c.align)} ${
+                  className={`py-3 px-1.5 ${alignCls(c.align)} ${
                     c.sticky
-                      ? 'sticky left-0 z-10 bg-[#162034] border-r border-line/70 pl-3 pr-2'
+                      ? 'sticky left-0 z-10 bg-[#162034] border-r border-line/70 pl-2.5 pr-1'
                       : 'bg-card'
                   }`}
                   style={
@@ -770,6 +791,14 @@ export function ProfileSeasonTable({ selectedPlayer, profileData, eraBasis }: Pr
             </tr>
           </tbody>
         </table>
+      </div>
+      {canScrollRight && (
+        <div
+          aria-hidden="true"
+          data-testid="season-table-fade"
+          className="pointer-events-none absolute inset-y-0 right-0 w-10 rounded-br-2xl bg-gradient-to-l from-card via-card/70 to-transparent"
+        />
+      )}
       </div>
     </section>
   );

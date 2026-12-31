@@ -884,6 +884,7 @@ export function PlayerSearchSelect({
                 <button
                   key={`${p.id}-${p.type}`}
                   type="button"
+                  data-testid="player-search-row"
                   onClick={() => {
                     onSelect(p.id, p.type);
                     setOpen(false);
@@ -891,20 +892,22 @@ export function PlayerSearchSelect({
                   }}
                   className="w-full px-3.5 py-2.5 flex items-center justify-between gap-2 hover:bg-slate-800/70 transition-colors text-left"
                 >
-                  <div className="min-w-0">
-                    <div className="flex items-center gap-2 flex-wrap">
-                      <span className="text-sm font-bold text-white">{p.name}</span>
+                  <div className="min-w-0 flex-1">
+                    <div className="flex items-center gap-x-2 gap-y-0.5 flex-wrap">
+                      <span className="text-sm font-bold text-white whitespace-nowrap">{p.name}</span>
                       {p.backNumber != null && (
-                        <span className="text-[11px] font-mono text-slate-400">#{p.backNumber}</span>
+                        <span className="text-[11px] font-mono text-slate-400 whitespace-nowrap">#{p.backNumber}</span>
                       )}
-                      <span className="text-[11px] font-bold px-1.5 py-0.5 rounded bg-canvas text-slate-300 border border-line">
+                      <span className="text-[11px] font-bold px-1.5 py-0.5 rounded bg-canvas text-slate-300 border border-line whitespace-nowrap">
                         {p.type === 'BATTER' ? '타자' : '투수'}
                       </span>
                       {latestSummary && (
-                        <span className="text-[11px] font-mono text-brand-soft tabular-nums">{latestSummary}</span>
+                        <span className="text-[11px] font-mono text-brand-soft tabular-nums min-w-0 max-w-full break-words">
+                          {latestSummary}
+                        </span>
                       )}
                     </div>
-                    <div className="mt-0.5 flex items-center gap-1.5">
+                    <div className="mt-0.5 flex items-center gap-1.5 min-w-0 max-w-full">
                       <TeamBadge team={latest?.team || '팀 미상'} />
                     </div>
                   </div>

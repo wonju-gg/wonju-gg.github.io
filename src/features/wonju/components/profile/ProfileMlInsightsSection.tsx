@@ -52,22 +52,22 @@ export function ProfileMlInsightsSection({
                         <h2 className="text-sm font-extrabold text-white">표본 보정 기대 성적 · 리그 환산</h2>
                         <span className="text-[11px] px-2 py-0.5 rounded bg-brand/20 text-brand-soft font-bold whitespace-nowrap shrink-0">Empirical Bayes</span>
                       </div>
-                      <div className="grid grid-cols-2 gap-2.5">
+                      <div className="grid grid-cols-2 gap-2.5 items-stretch">
                         {isBatter ? (
                           <>
-                            <div className="bg-card-2 rounded-lg p-3">
-                              <p className="text-[11px] text-ink-3">기대 OPS (보정)</p>
-                              <p className="text-lg font-black font-mono text-amber-300 tabular-nums">{exp.ops.toFixed(3)}</p>
+                            <div className="bg-card-2 rounded-lg p-3 text-center flex flex-col">
+                              <p className="text-[11px] text-ink-3 leading-tight flex items-center justify-center min-h-[2.8em]">기대 OPS (보정)</p>
+                              <p className="text-lg font-black font-mono text-amber-300 tabular-nums mt-1 leading-none">{exp.ops.toFixed(3)}</p>
                             </div>
-                            <div className="bg-card-2 rounded-lg p-3">
-                              <p className="text-[11px] text-ink-3">기대 타율 (보정)</p>
-                              <p className="text-lg font-black font-mono text-white tabular-nums">{formatRate(exp.avg)}</p>
+                            <div className="bg-card-2 rounded-lg p-3 text-center flex flex-col">
+                              <p className="text-[11px] text-ink-3 leading-tight flex items-center justify-center min-h-[2.8em]">기대 타율 (보정)</p>
+                              <p className="text-lg font-black font-mono text-white tabular-nums mt-1 leading-none">{formatRate(exp.avg)}</p>
                             </div>
                           </>
                         ) : (
-                          <div className="col-span-2 bg-card-2 rounded-lg p-3">
-                            <p className="text-[11px] text-ink-3">기대 평균자책 (7이닝·보정)</p>
-                            <p className="text-lg font-black font-mono text-brand-soft tabular-nums">{exp.era7.toFixed(2)}</p>
+                          <div className="col-span-2 bg-card-2 rounded-lg p-3 text-center flex flex-col">
+                            <p className="text-[11px] text-ink-3 leading-tight flex items-center justify-center min-h-[2.8em]">기대 평균자책 (7이닝·보정)</p>
+                            <p className="text-lg font-black font-mono text-brand-soft tabular-nums mt-1 leading-none">{exp.era7.toFixed(2)}</p>
                           </div>
                         )}
                       </div>

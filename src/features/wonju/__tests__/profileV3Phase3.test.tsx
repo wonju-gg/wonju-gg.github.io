@@ -114,9 +114,9 @@ describe('① 스프레이 집계 (sprayMath)', () => {
     expect(src).toMatch(/전체 \{summary\.total\}/);
     // 방향별 바: `{n}/{denom} · {pct}%`
     expect(src).toMatch(/\{row\.n\}\/\{row\.denom\} · \{pct\}%/);
-    // 범례 1줄(가로 스크롤 없이 한 줄) + 칩
+    // 범례 1줄 + 칩 (칩끼리 gap-1.5 로 떨어져 보이게)
     expect(src).toContain('data-testid="spray-legend"');
-    expect(src).toMatch(/flex items-center gap-0 overflow-x-auto/);
+    expect(src).toMatch(/flex items-center gap-1\.5 overflow-x-auto/);
     // 아웃 = 웜화이트 빈 점
     expect(src).toContain("OUT_DOT_STROKE = '#F7F3E8'");
     expect(src).toContain('hollow: true');
@@ -337,8 +337,8 @@ describe('③④ 시즌 기록 탭 · 연도별 표', () => {
         eraBasis={7}
       />
     );
-    // 헤더 래퍼: sticky + top offset
-    expect(html).toMatch(/data-testid="season-table-head"[^>]*class="[^"]*sticky [^"]*top-\[60px\]/);
+    // 헤더 래퍼: sticky + top offset (슬림 탭바 높이에 맞춤 — 모바일 52px · sm 119px)
+    expect(html).toMatch(/data-testid="season-table-head"[^>]*class="[^"]*sticky [^"]*top-\[52px\]/);
     // 시즌 th: sticky left-0
     expect(html).toMatch(/data-testid="season-th-year"[^>]*class="[^"]*sticky left-0/);
     // 본문 시즌 셀: sticky left-0

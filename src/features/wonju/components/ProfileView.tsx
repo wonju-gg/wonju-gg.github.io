@@ -6,7 +6,7 @@ import { computePlayerBadges, computePlayerMilestones } from '../milestones';
 import { loadGameMlInsights, loadMathForecasts, loadPlayersMeta, type GameMlInsightsData, type MathForecastsData, type PlayerBoxMeta, type Wrapped2026RawData } from '../math/mathData';
 import { decodeWrappedPlayer, shouldShowSavantCard } from '../wrapped2026';
 import { TopListCard } from './Chrome';
-import { OfficialBasisNote, PlayerSearchSelect } from './Shared';
+import { PlayerSearchSelect } from './Shared';
 import { ProfileMathLabCard } from './ProfileMathLabCard';
 import { SprayChartCard } from './SprayChartCard';
 import { SavantPercentileCard } from './SavantPercentileCard';
@@ -124,7 +124,6 @@ export default function ProfileView({
   playerNotFound = false,
   lookupPlayerId,
   basisDate,
-  seasonSpanLabel,
   profileTab: profileTabProp,
   setProfileTab: setProfileTabProp,
   profileRivalInfo = null,
@@ -633,20 +632,6 @@ export default function ProfileView({
               eraBasis={eraBasis}
               setEraBasis={setEraBasis}
             />
-
-            {/* 집계 범위·기준일 각주 — 통산 선택 시에만 "원주 리그 통산" 배너, 시즌 선택 시엔 그 시즌 기준으로 표기 */}
-            {profilePeriod === 'ALL' ? (
-              <OfficialBasisNote
-                scope={`정규리그 ${seasonSpanLabel || '2008~2026'} · 몰수 제외 · 포스트시즌 별도`}
-                basisDate={basisDate}
-              />
-            ) : (
-              <OfficialBasisNote
-                label={`${profilePeriod} 시즌`}
-                scope={`정규리그 ${profilePeriod} · 몰수 제외 · 포스트시즌 별도`}
-                basisDate={basisDate}
-              />
-            )}
 
             <div
               ref={contentWrapRef}

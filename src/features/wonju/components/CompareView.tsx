@@ -1,13 +1,12 @@
 import { useEffect, useMemo, useState } from 'react';
 import { AlertTriangle, ArrowLeftRight, Award, BarChart3, Check, Link2, Swords } from 'lucide-react';
 import { formatInnings, formatRate } from '../domain';
-import { ArchetypeChip, OfficialBasisNote, PlayerSearchSelect, TeamBadge, TierBadge } from './Shared';
+import { ArchetypeChip, PlayerSearchSelect, TeamBadge, TierBadge } from './Shared';
 import { CustomSelectSheet } from './CustomSelectSheet';
 import { CompareSkeleton } from './Skeleton';
 import { BayesianSameRolePanel, CrossMatchupPanel } from './BayesianComparePanel';
 import { vsSummary, type BatSplits, type PitSplits, type PlayerSplits } from '../playerSplits';
 import { getPlayerSplit, getPlayerTraitsMap } from '../dataClient';
-import { buildCompareScopeLabel } from '../compareBasis';
 
 // 팀 컬러 포인트(결정적 해시) — 스포츠 중계 VS 헤더용
 const TEAM_ACCENTS = ['#38bdf8', '#818cf8', '#34d399', '#fbbf24', '#fb7185', '#a78bfa', '#22d3ee', '#fb923c'];
@@ -22,7 +21,7 @@ function teamAccent(team: string) {
   return TEAM_ACCENTS[hash % TEAM_ACCENTS.length];
 }
 
-function CompareVsHeader({
+export function CompareVsHeader({
   a,
   b,
   compareType,
@@ -43,12 +42,21 @@ function CompareVsHeader({
 }) {
   const accentA = teamAccent(a.team);
   const accentB = teamAccent(b.team);
+  const compareLabel = compareType === 'BATTER' ? '타자 대결' : '투수 대결';
+  // 투타 칩 공통 스타일 — 좌·우 대칭을 위해 높이·여백을 고정한다
+  const handChipBase =
+    'items-center px-1.5 py-0.5 rounded-md bg-slate-700/70 border border-line text-[11px] font-bold text-slate-100 whitespace-nowrap leading-[1.2]';
 
   const side = (bundle: any, accent: string, hand: string | null | undefined, align: 'left' | 'right') => {
     const right = align === 'right';
+    const alignRow = right ? 'justify-end' : 'justify-start';
     return (
-      <div className={`flex items-center gap-1.5 sm:gap-3 min-w-0 ${right ? 'flex-row-reverse' : ''}`}>
+      <div
+        data-testid={`compare-vs-side-${align}`}
+        className={`flex items-center gap-1.5 sm:gap-3 min-w-0 ${right ? 'flex-row-reverse' : ''}`}
+      >
         <div
+          data-testid={`compare-vs-number-${align}`}
           className="w-8 h-8 sm:w-16 sm:h-16 rounded-lg sm:rounded-xl flex flex-col items-center justify-center shrink-0 border-2 bg-canvas/85"
           style={{ borderColor: accent, boxShadow: `0 0 20px ${accent}33` }}
         >
@@ -57,29 +65,48 @@ function CompareVsHeader({
             {bundle.player.backNumber != null ? bundle.player.backNumber : '—'}
           </span>
         </div>
+        {/* 좌·우 행 높이를 고정해 한쪽에만 투타 칩이 있어도 이름·등번호·종합의 Y좌표가 어긋나지 않게 한다 */}
         <div className={`min-w-0 flex-1 ${right ? 'text-right' : 'text-left'}`}>
-          <div className={`flex items-center gap-1.5 flex-wrap ${right ? 'justify-end' : ''}`}>
+          <div
+            data-testid={`compare-vs-name-row-${align}`}
+            className={`h-[24px] sm:h-[34px] flex items-center gap-1.5 min-w-0 ${alignRow}`}
+          >
             <button
               type="button"
               onClick={() => onOpenPlayer(bundle.player.id, compareType)}
               title={`${bundle.player.name} 선수 도감 보기`}
-              className="text-[15px] sm:text-2xl font-black text-white tracking-tight hover:underline truncate max-w-full cursor-pointer leading-tight"
+              className="min-w-0 text-[15px] sm:text-2xl font-black text-white tracking-tight hover:underline truncate cursor-pointer leading-tight"
             >
               {bundle.player.name}
             </button>
-            <TierBadge tier={bundle.tier} size="sm" type={compareType} />
+            <span className="inline-flex shrink-0">
+              <TierBadge tier={bundle.tier} size="sm" type={compareType} />
+            </span>
           </div>
-          <div className={`mt-1.5 flex items-center gap-1.5 flex-wrap ${right ? 'justify-end' : ''}`}>
+          <div className={`mt-0.5 sm:mt-1 h-[23px] sm:h-[26px] flex items-center gap-1.5 min-w-0 ${alignRow}`}>
             <TeamBadge team={bundle.team} />
             {hand && (
-              <span
-                className="inline-flex items-center px-1.5 py-0.5 rounded-md bg-slate-700/70 border border-line text-[11px] font-bold text-slate-100 whitespace-nowrap"
-                title="라커룸 등록 투타 유형"
-              >
+              <span className={`hidden sm:inline-flex ${handChipBase}`} title="라커룸 등록 투타 유형">
                 {hand}
               </span>
             )}
-            <span className="text-[10.5px] sm:text-[11px] font-mono text-ink-3 tabular-nums">
+          </div>
+          {/* 모바일(<sm): 투타 칩 전용 슬롯 — 칩이 없어도 같은 높이를 차지해 종합 줄 위치를 맞춘다 */}
+          <div
+            data-testid={`compare-vs-hand-row-${align}`}
+            className={`mt-0.5 h-[23px] sm:hidden flex items-center ${alignRow}`}
+          >
+            {hand && (
+              <span className={`inline-flex ${handChipBase}`} title="라커룸 등록 투타 유형">
+                {hand}
+              </span>
+            )}
+          </div>
+          <div className={`mt-0.5 h-[17px] flex items-center ${alignRow}`}>
+            <span
+              data-testid={`compare-vs-total-${align}`}
+              className="text-[10.5px] sm:text-[11px] font-mono text-ink-3 tabular-nums whitespace-nowrap"
+            >
               종합 {bundle.totalPower}/{TOTAL_POWER_MAX}
             </span>
           </div>
@@ -112,9 +139,18 @@ function CompareVsHeader({
               </span>
             </div>
           </div>
-          <span className="text-[10px] sm:text-[11px] font-bold text-ink-2 text-center leading-tight max-w-[64px] sm:max-w-none">
-            {compareType === 'BATTER' ? '타자 대결' : '투수 대결'}
-            <span className="sm:inline block">· {eraBasis}이닝</span>
+          <span
+            data-testid="compare-vs-format"
+            className="text-[10px] sm:text-[11px] font-bold text-ink-2 text-center leading-tight max-w-[64px] sm:max-w-none"
+          >
+            <span className="sm:hidden whitespace-nowrap">
+              {compareLabel}
+              <br />
+              {eraBasis}이닝
+            </span>
+            <span className="hidden sm:inline whitespace-nowrap">
+              {compareLabel} · {eraBasis}이닝
+            </span>
           </span>
           <button
             type="button"
@@ -240,7 +276,6 @@ export default function CompareView({
   comparePeriod,
   setComparePeriod,
   seasonOptions,
-  seasonSpanLabel,
   compareData,
   setComparePlayerA,
   setComparePlayerB,
@@ -253,8 +288,7 @@ export default function CompareView({
   pitchers = [],
   allBatters,
   allPitchers,
-  ensurePlayerYears,
-  basisDate
+  ensurePlayerYears
 }: CompareViewProps) {
   const [copied, setCopied] = useState(false);
   const crossMode = compareCrossMode;
@@ -403,13 +437,6 @@ export default function CompareView({
 
   // A·B 모두 선택된 상태 — 중복 헤더(이름·점수)를 줄이고 VS 판정 카드가 첫 화면에 바로 보이게 슬림화한다.
   const bothReady = Boolean(compareData.a && compareData.b && !samePlayer);
-  // 이중 등록 선수(같은 기간 기록 2건 이상)는 '북원+영서 합산' 라벨을 명시한다 (단일 리그 선수는 기존 문구 유지).
-  const compareScope = buildCompareScopeLabel({
-    comparePeriod,
-    seasonSpanLabel,
-    recsA: compareData.a?.recs,
-    recsB: compareData.b?.recs
-  });
 
   return compareData.pool.length === 0 ? (
             <section className="bg-card rounded-xl py-16 text-center">
@@ -489,13 +516,6 @@ export default function CompareView({
                   </button>
                 </div>
 
-                {/* A·B 모두 선택된 모바일에서는 각주를 패널 아래로 내려 '판정 %' 카드가 첫 화면에 들어오게 한다 */}
-                <OfficialBasisNote
-                  className={bothReady ? 'hidden sm:block' : ''}
-                  label={comparePeriod === 'ALL' ? '원주 리그 통산' : `${comparePeriod} 시즌`}
-                  scope={compareScope}
-                  basisDate={basisDate}
-                />
               </section>
 
               {crossMode ? (
@@ -765,16 +785,6 @@ export default function CompareView({
                 mlInsights={mlInsights}
                 onOpenPlayer={openPlayerProfile}
               />
-
-              {bothReady && (
-                <div className="sm:hidden">
-                  <OfficialBasisNote
-                    label={comparePeriod === 'ALL' ? '원주 리그 통산' : `${comparePeriod} 시즌`}
-                    scope={compareScope}
-                    basisDate={basisDate}
-                  />
-                </div>
-              )}
 
               {(() => {
                 const lgA = compareData.a.player.seasons[0]?.league || '';

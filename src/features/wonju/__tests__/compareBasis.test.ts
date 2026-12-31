@@ -54,10 +54,11 @@ describe('compareBasis — 1:1 비교 합산 라벨', () => {
     );
   });
 
-  it('소스 가드 — CompareView 는 두 각주 모두 compareScope 를 쓰고 useWonjuPage 는 recs 를 돌려준다', () => {
+  it('소스 가드 — CompareView 는 각주(OfficialBasisNote)를 렌더하지 않고, useWonjuPage 는 recs 를 돌려준다', () => {
     const view = readFileSync('src/features/wonju/components/CompareView.tsx', 'utf8');
     expect(view).not.toContain('정규리그 ${comparePeriod} · 몰수 제외 · 포스트시즌 별도');
-    expect(view.match(/scope=\{compareScope\}/g)?.length).toBe(2);
+    expect(view).not.toContain('OfficialBasisNote');
+    expect(view).not.toContain('compareScope');
     const hook = readFileSync('src/features/wonju/useWonjuPage.ts', 'utf8');
     expect(hook).toContain('return { player: p, stats, tier, totalPower, recs, team:');
   });

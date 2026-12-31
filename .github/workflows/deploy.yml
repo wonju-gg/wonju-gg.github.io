@@ -66,6 +66,9 @@ jobs:
           VITE_VAPID_PUBLIC_KEY: ${{ secrets.VAPID_PUBLIC_KEY }}
         run: npm run build
 
+      - name: Bundle budget check
+        run: node scripts/check_bundle_budget.mjs
+
       - name: Sanity check dist artifacts
         run: |
           for f in dist/index.html dist/sw.js dist/manifest.webmanifest; do

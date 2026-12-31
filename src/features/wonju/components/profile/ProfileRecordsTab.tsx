@@ -12,8 +12,6 @@ export type ProfileRecordsTabProps = {
   profilePeriod: string;
   milestones: any;
   mathForecasts: any;
-  /** 이미 로드된 시즌 기록(ProfileView batters) — 박스스코어 「시즌타율」 열을 추가 요청 0으로 계산한다 */
-  batters?: any[];
   /** 박스스코어 시트의 선수 이름 클릭 → 프로필 이동 (ProfileView 의 openPlayerProfile) */
   openPlayerProfile?: (id: string, type?: 'BATTER' | 'PITCHER') => void;
 };
@@ -49,7 +47,6 @@ export default function ProfileRecordsTab({
   profilePeriod,
   milestones,
   mathForecasts,
-  batters,
   openPlayerProfile
 }: ProfileRecordsTabProps) {
   const [openGameId, setOpenGameId] = useState<number | null>(null);
@@ -85,7 +82,6 @@ export default function ProfileRecordsTab({
           <GameBoxscoreSheet
             season={season}
             gameId={openGameId}
-            batters={batters}
             highlightPlayerId={playerId || undefined}
             onClose={() => setOpenGameId(null)}
             onOpenPlayer={(id) => {

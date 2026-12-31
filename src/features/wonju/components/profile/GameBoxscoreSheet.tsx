@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom';
 import { CornerDownRight, X } from 'lucide-react';
 import { loadGameBoxscoresSeason } from '../../dataClient';
 import {
-  buildSeasonAvgMap,
+  buildCumulativeAvgMap,
   decodeGameBoxscores,
   formatSeasonAvg,
   fullDateText,
@@ -19,8 +19,7 @@ import {
   type GameBoxscore,
   type GameBoxscoresFile,
   type GameSide,
-  type PitcherLine,
-  type SeasonAvgPlayer
+  type PitcherLine
 } from '../../gameLog';
 import { useDialogA11y } from '../Shared';
 import { openFeedbackModal } from '../FeedbackFab';
@@ -40,8 +39,6 @@ export type GameBoxscoreSheetProps = {
   gameId: number;
   /** 게임로그에서 눌러 들어온 선수 — 해당 행 강조 + 기본 팀/종류 선택 */
   highlightPlayerId?: string;
-  /** 이미 로드된 시즌 기록(ProfileView batters) — 타자 표 「시즌타율」 열용 · 추가 요청 0 */
-  batters?: SeasonAvgPlayer[];
   onClose: () => void;
   onOpenPlayer: (playerId: string) => void;
 };
@@ -153,12 +150,12 @@ function NumCell({
   );
 }
 
-// 타자 표 맨 끝 「시즌타율」 — 시즌 기록이 없거나 타수 0이면 `—` · 강조 행은 불투명 bg-row-hi 유지
-function SeasonAvgCell({ value, highlight = false, total = false }: { value: string; highlight?: boolean; total?: boolean }) {
+// 타자 표 맨 끝 「타율」(그 경기까지 누적) — 경기 후 누적 타수가 0이거나 기록이 없으면 `—` · 강조 행은 불투명 bg-row-hi 유지
+function AvgCell({ value, highlight = false, total = false }: { value: string; highlight?: boolean; total?: boolean }) {
   const missing = value === '—';
   return (
     <td
-      data-testid="boxscore-season-avg"
+      data-testid="boxscore-cum-avg"
       data-missing={missing ? '1' : undefined}
       className={`h-12 px-2 py-2.5 text-center align-middle font-mono text-xs font-semibold tabular-nums whitespace-nowrap ${NUM_COL} ${
         total
@@ -171,10 +168,11 @@ function SeasonAvgCell({ value, highlight = false, total = false }: { value: str
   );
 }
 
-function HeadCell({ children, sticky = false }: { children: React.ReactNode; sticky?: boolean }) {
+function HeadCell({ children, sticky = false, title }: { children: React.ReactNode; sticky?: boolean; title?: string }) {
   return (
     <th
       scope="col"
+      title={title}
       className={`sticky top-0 h-10 bg-card-2 px-2 py-2 text-center align-middle text-[12px] font-bold text-ink-3 whitespace-nowrap ${
         sticky ? 'left-0 z-30 text-left sticky-col-edge' : 'z-20'
       }`}
@@ -291,14 +289,14 @@ function PlayerCell({
 function BattingTable({
   lines,
   teamName,
-  seasonAvg,
+  cumulativeAvg,
   highlightPlayerId,
   onOpenPlayer
 }: {
   lines: BatterLine[];
   teamName: string;
-  /** player_id → 해당 연도·리그 정규리그 타율 (없으면 `—`) */
-  seasonAvg?: Map<string, number> | null;
+  /** player_id → 그 경기 종료 시점까지의 누적 타율 (없으면 `—`) */
+  cumulativeAvg?: Map<string, number> | null;
   highlightPlayerId?: string;
   onOpenPlayer: (id: string) => void;
 }) {
@@ -310,7 +308,7 @@ function BattingTable({
         className="w-full min-w-max border-separate border-spacing-0 text-xs tabular-nums"
       >
         <caption className="sr-only">
-          {teamName} 타자 박스스코어 — 타수 안타 홈런 타점 득점 볼넷 삼진 도루 사구 타석 시즌타율
+          {teamName} 타자 박스스코어 — 타수 안타 홈런 타점 득점 볼넷 삼진 도루 사구 타석 타율
         </caption>
         <thead>
           <tr>
@@ -325,7 +323,7 @@ function BattingTable({
             <HeadCell>도루</HeadCell>
             <HeadCell>사구</HeadCell>
             <HeadCell>타석</HeadCell>
-            <HeadCell>시즌타율</HeadCell>
+            <HeadCell title="해당 경기까지의 시즌 누적 타율">타율</HeadCell>
           </tr>
         </thead>
         <tbody>
@@ -339,7 +337,7 @@ function BattingTable({
             lines.map((l, idx) => {
               const small = isSmallSampleBatter(l);
               const highlight = Boolean(highlightPlayerId && l.pid === highlightPlayerId);
-              const avg = seasonAvg && l.pid ? seasonAvg.get(l.pid) : undefined;
+              const avg = cumulativeAvg && l.pid ? cumulativeAvg.get(l.pid) : undefined;
               return (
                 <tr
                   key={`${l.pid}-${l.slot}-${l.sub}-${idx}`}
@@ -360,7 +358,7 @@ function BattingTable({
                   <NumCell value={l.sb} highlight={highlight} />
                   <NumCell value={l.hbp} highlight={highlight} />
                   <NumCell value={l.pa} highlight={highlight} />
-                  <SeasonAvgCell value={formatSeasonAvg(avg)} highlight={highlight} />
+                  <AvgCell value={formatSeasonAvg(avg)} highlight={highlight} />
                 </tr>
               );
             })
@@ -385,7 +383,7 @@ function BattingTable({
               <NumCell value={totals.sb} total />
               <NumCell value={totals.hbp} total />
               <NumCell value={totals.pa} total />
-              <SeasonAvgCell value="—" total />
+              <AvgCell value="—" total />
             </tr>
           </tfoot>
         )}
@@ -595,13 +593,13 @@ function LinescoreTable({ box }: { box: GameBoxscore }) {
 /** 시트 내부 — 상태별 표시는 부모가 결정한다. SSR 테스트용으로도 export. */
 export function BoxscoreContent({
   box,
-  seasonAvg,
+  cumulativeAvg,
   highlightPlayerId,
   onOpenPlayer
 }: {
   box: GameBoxscore;
-  /** player_id → 경기 연도·리그 정규리그 타율 (이미 로드된 시즌 기록으로 계산 · 없으면 `—`) */
-  seasonAvg?: Map<string, number> | null;
+  /** player_id → 그 경기 종료 시점까지의 누적 타율 (없으면 `—`) */
+  cumulativeAvg?: Map<string, number> | null;
   highlightPlayerId?: string;
   onOpenPlayer: (id: string) => void;
 }) {
@@ -770,7 +768,7 @@ export function BoxscoreContent({
                 key={`bat-${team}`}
                 lines={batLines}
                 teamName={teamName}
-                seasonAvg={seasonAvg}
+                cumulativeAvg={cumulativeAvg}
                 highlightPlayerId={highlightPlayerId}
                 onOpenPlayer={onOpenPlayer}
               />
@@ -793,7 +791,6 @@ export function BoxscoreContent({
 export default function GameBoxscoreSheet({
   season,
   gameId,
-  batters,
   highlightPlayerId,
   onClose,
   onOpenPlayer
@@ -832,11 +829,11 @@ export default function GameBoxscoreSheet({
     return getGameBoxscore(decodeGameBoxscores(file), gameId);
   }, [file, gameId]);
 
-  // 타자 표 「시즌타율」 — 이미 로드된 시즌 기록(ProfileView batters)에서 경기 연도·리그만 추린다(추가 요청 0).
-  const seasonAvg = useMemo(() => {
-    if (!box || !batters || batters.length === 0) return null;
-    return buildSeasonAvgMap(batters, season, box.game.league);
-  }, [box, batters, season]);
+  // 타자 표 「타율」 — 이미 로드된 박스스코어 샤드 전체 경기를 시간순으로 누적해 그 경기 종료 시점 타율을 구한다(추가 요청 0).
+  const cumulativeAvg = useMemo(() => {
+    if (!file || !box) return null;
+    return buildCumulativeAvgMap(file, gameId);
+  }, [file, box, gameId]);
 
   const gameForHeader = box?.game || null;
   const titleMeta = gameForHeader
@@ -964,7 +961,7 @@ export default function GameBoxscoreSheet({
           {status === 'ready' && box && (
             <BoxscoreContent
               box={box}
-              seasonAvg={seasonAvg}
+              cumulativeAvg={cumulativeAvg}
               highlightPlayerId={highlightPlayerId}
               onOpenPlayer={onOpenPlayer}
             />

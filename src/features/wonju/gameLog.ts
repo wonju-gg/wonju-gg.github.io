@@ -494,45 +494,77 @@ export function isSmallSamplePitcher(line: PitcherLine): boolean {
 export type GameLogSelection = { season: string; gameId: number; playerId?: string; role?: 'b' | 'p' };
 
 // ============================================================================
-// 박스스코어 타자 표 「시즌타율」 열 (2026-12-31)
-//   · 새 네트워크 요청 0 — ProfileView 가 이미 들고 있는 grouped 선수 목록(batters)에서
-//     경기 연도·리그의 정규리그 기록(ab·h)만 골라 player_id → h/ab 맵을 만든다.
-//   · 같은 해 다른 리그(북원/영서) 기록과 섞지 않는다 — 그 경기가 열린 리그만.
+// 박스스코어 타자 표 「타율」 열 — 그 경기 종료 시점까지의 누적 타율 (2026-12-31)
+//   · 새 네트워크 요청 0 · JSON 변경 0 — 이미 로드된 boxscores_{연도}.json 전체 경기를
+//     시간순(date asc → time asc → game_id asc)으로 훑어 (리그, 선수)별 누적 (H, AB)를 구한다.
+//   · 같은 날 두 경기(더블헤더 등)도 time → game_id 순으로 그 경기까지 차례로 누적.
+//   · 같은 해 다른 리그(북원/영서) 기록은 섞지 않는다 — 그 경기가 열린 리그만.
+//   · 경기 종료 시점까지 타수 0(또는 기록 없음)이면 맵에 넣지 않는다(표시 `—`).
 // ============================================================================
 
-/** 시즌 타율 표기 — `.531` · `1.000` · `.000` (선행 0 생략). 값이 없으면 `—`. */
+/** 타율 표기 — `.531` · `1.000` · `.000` (선행 0 생략). 값이 없으면 `—`. */
 export function formatSeasonAvg(avg: number | null | undefined): string {
   if (avg == null || !Number.isFinite(avg)) return '—';
   const fixed = avg.toFixed(3);
   return fixed.startsWith('0.') ? fixed.slice(1) : fixed;
 }
 
-/** 시즌 타율 원천 — grouped 선수(ProfileView batters)의 최소 형태. */
-export type SeasonAvgPlayer = {
-  id?: string;
-  seasons?: ReadonlyArray<{ year?: string | number; league?: string; ab?: number; h?: number }>;
-};
+/** 경기 시간순 비교 — date asc → time asc → game_id asc. */
+function compareGamesChrono(a: GameSummary, b: GameSummary): number {
+  const d = String(a.date || '').localeCompare(String(b.date || ''));
+  if (d !== 0) return d;
+  const t = String(a.time || '').localeCompare(String(b.time || ''));
+  if (t !== 0) return t;
+  return a.gameId - b.gameId;
+}
 
-/** 경기 연도·리그의 정규리그 타율 맵(player_id → h/ab). 타수 0 · 기록 없음은 맵에 넣지 않는다(표시 `—`). */
-export function buildSeasonAvgMap(
-  players: ReadonlyArray<SeasonAvgPlayer> | null | undefined,
-  season: string | number,
-  league?: string | null
-): Map<string, number> {
-  const year = String(season);
-  const out = new Map<string, number>();
-  for (const player of players || []) {
-    const id = player?.id ? String(player.id) : '';
-    if (!id) continue;
-    for (const s of player.seasons || []) {
-      if (String(s.year) !== year) continue;
-      if (league && s.league !== league) continue;
-      const ab = Number(s.ab) || 0;
-      const h = Number(s.h) || 0;
-      if (ab <= 0) continue;
-      out.set(id, h / ab);
-      break;
-    }
+// decoded(원본 파일 1개당 1개) 별 리그 → 경기ID → (player_id → 그 경기 후 누적 타율) 캐시
+const leagueCumAvgCache = new WeakMap<DecodedGameLogs, Map<string, Map<number, Map<string, number>>>>();
+
+/** 리그 1개의 경기별 「그 경기 종료 시점 누적 타율」 스냅샷 — decoded 당 1회 계산 후 캐시. */
+function leagueCumulativeAvgByGame(decoded: DecodedGameLogs, league: string): Map<number, Map<string, number>> {
+  let byLeague = leagueCumAvgCache.get(decoded);
+  if (!byLeague) {
+    byLeague = new Map();
+    leagueCumAvgCache.set(decoded, byLeague);
   }
-  return out;
+  const cached = byLeague.get(league);
+  if (cached) return cached;
+
+  const games = decoded.games.filter((g) => g.league === league).sort(compareGamesChrono);
+  const cumH = new Map<string, number>();
+  const cumAB = new Map<string, number>();
+  const byGame = new Map<number, Map<string, number>>();
+  for (const game of games) {
+    const lines = decoded.batByGame.get(game.gameId) || [];
+    const pids: string[] = [];
+    for (const line of lines) {
+      if (!line.pid) continue;
+      cumH.set(line.pid, (cumH.get(line.pid) || 0) + line.h);
+      cumAB.set(line.pid, (cumAB.get(line.pid) || 0) + line.ab);
+      pids.push(line.pid);
+    }
+    const snapshot = new Map<string, number>();
+    for (const pid of pids) {
+      if (snapshot.has(pid)) continue;
+      const ab = cumAB.get(pid) || 0;
+      if (ab <= 0) continue;
+      snapshot.set(pid, (cumH.get(pid) || 0) / ab);
+    }
+    byGame.set(game.gameId, snapshot);
+  }
+  byLeague.set(league, byGame);
+  return byGame;
+}
+
+/**
+ * 그 경기 종료 시점까지의 누적 타율 맵(player_id → 경기 후 누적 타율).
+ * 대상 경기가 속한 리그의 경기만 시간순으로 누적해 대상 경기까지의 스냅샷을 돌려준다.
+ * 경기를 찾지 못하면 빈 맵 · 타수 0 이거나 기록이 없으면 맵에 없다(표시 `—`).
+ */
+export function buildCumulativeAvgMap(file: GameBoxscoresFile, targetGameId: number): Map<string, number> {
+  const decoded = decodeGameBoxscores(file);
+  const target = decoded.gameById.get(targetGameId);
+  if (!target) return new Map();
+  return leagueCumulativeAvgByGame(decoded, target.league).get(targetGameId) || new Map();
 }

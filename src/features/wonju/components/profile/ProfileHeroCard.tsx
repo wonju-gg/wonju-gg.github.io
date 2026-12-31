@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { Award, MoreHorizontal, Swords, Trophy } from "lucide-react";
+import { Award, MoreHorizontal, Trophy } from "lucide-react";
 import {
   TIER_META,
   computeArchetype,
@@ -14,8 +14,14 @@ import {
   type GymChallengeBadge,
   type GymCrownBadge,
 } from "../../gymLeaders";
+import {
+  profileRankBarPct,
+  profileRankPositionText,
+  profileRankProgressText,
+  type ProfileRankInfo
+} from "../../profileRank";
 
-/** 프로필 라이벌 자동 추천 정보 (useWonjuPage.profileRivalInfo) */
+/** 프로필 라이벌 자동 추천 정보 (useWonjuPage.profileRivalInfo) — 티어 변동 배지 계산에 쓴다 */
 export type ProfileRivalInfo = {
   rank: number;
   total: number;
@@ -51,12 +57,10 @@ export type ProfileHeroCardProps = {
   setShowAllBadges?: (v: boolean) => void;
   openTeamView: (team: string, year?: string) => void;
   eraBasis: number;
-  /** 라이벌 자동 추천 (같은 리그·포지션·최신 시즌 기본 정렬 기준) */
-  rivalInfo?: ProfileRivalInfo | null;
-  /** 라이벌 원탭 1:1 비교 이동 */
-  onOpenRival?: (rivalId: string) => void;
-  /** 라이벌이 없을 때 1:1 비교하기 버튼 동작 */
-  onOpenCompare?: () => void;
+  /** OPS(타자)·ERA(투수) 현재 순위와 다음 순위까지 거리 — null 이면 숨김 (통산·규정 미달) */
+  rankInfo?: ProfileRankInfo | null;
+  /** 시간대별 태장3구장 하늘 배경 위에 뜬 히어로인지 — 반투명 배경 클래스 적용 */
+  skyBackdrop?: boolean;
   /** 직전 티어 스냅샷 대비 변동 (변동 없으면 null → 배지 미표시) */
   tierChange?: TierChange | null;
   /** 우상단 `···` 더보기 메뉴 열림 상태 */
@@ -85,10 +89,11 @@ function badgeTone(tone?: string) {
 }
 
 /**
- * 히어로 카드 (2026-12-31 1차 재배치)
- * 순서: 정체성(오버라인·이름·메타 2줄·티어) → 핵심 스탯 스트립 → 순위 배너 → 업적 칩 1줄 → 단일 액션 버튼.
- * - 기존 WONJU.GG 색감(티어 배지·팀·업적 칩 톤)을 그대로 살린다.
- * - 우상단 `···` 더보기 메뉴 안에 이전 팀·1:1 비교·검색 등 보조 기능을 모은다.
+ * 히어로 카드 (2026-12-31 1차 재배치 → 같은 날 시안 반영)
+ * 순서: 정체성(오버라인·이름·메타 2줄·티어) → 핵심 스탯 스트립(범위 줄 + 타자 N위) → OPS/ERA 순위 프로그레스 바
+ *       → 4열×2행 카운팅 그리드 + 보조 줄 → (시즌 타이틀 배지) → 업적 칩 1줄.
+ * - 히어로 액션 버튼(rival/compare)은 없앴다(2026-12-31 피드백). 1:1 비교는 `···` 더보기 메뉴에 그대로 있다.
+ * - 시간대별 태장3구장 하늘 배경(skyBackdrop) 위에서는 반투명 네이비로 비쳐 보인다.
  * - 카드 저장 버튼은 없다.
  */
 export function ProfileHeroCard({
@@ -105,9 +110,8 @@ export function ProfileHeroCard({
   periodRecord = null,
   openTeamView,
   eraBasis,
-  rivalInfo = null,
-  onOpenRival,
-  onOpenCompare,
+  rankInfo = null,
+  skyBackdrop = false,
   tierChange = null,
   moreOpen = false,
   onToggleMore,
@@ -170,8 +174,34 @@ export function ProfileHeroCard({
   const hasGymBadges = Boolean(
     gymStatus && (gymStatus.crowns.length > 0 || gymStatus.challenges.length > 0)
   );
-  const rival = rivalInfo?.rival && onOpenRival ? rivalInfo.rival : null;
-  const showAction = Boolean(rival || onOpenCompare);
+  const rankProgress = rankInfo ? (
+    <div data-testid="profile-rank-progress" className="mt-2.5">
+      <p
+        data-testid="profile-rank-progress-text"
+        className="text-[13px] sm:text-sm font-semibold text-slate-200 tabular-nums leading-none"
+      >
+        {profileRankProgressText(rankInfo)}
+      </p>
+      <div
+        data-testid="profile-rank-bar"
+        role="img"
+        aria-label={`${rankInfo.season} ${rankInfo.leagueFilter} 규정 ${roleLabel} ${rankInfo.total}명 중 ${rankInfo.rank}위`}
+        className="mt-1.5 h-2 w-full rounded-full bg-slate-200/85 overflow-hidden"
+      >
+        <div
+          data-testid="profile-rank-bar-fill"
+          className="h-full rounded-full bg-gradient-to-r from-gold-deep via-gold to-gold-soft"
+          style={{ width: `${profileRankBarPct(rankInfo.rank, rankInfo.total)}%` }}
+        />
+      </div>
+    </div>
+  ) : null;
+  const rankPoolLabel = rankInfo
+    ? `${rankInfo.season} ${rankInfo.leagueFilter === "전체 리그" ? "전체 리그" : rankInfo.leagueFilter}`
+    : "";
+  const rankTitle = rankInfo
+    ? `${rankPoolLabel} 규정 ${roleLabel} ${rankInfo.total}명 중 ${rankInfo.rank}위 · ${roleLabel === "타자" ? "OPS" : "ERA"} 기준`
+    : undefined;
 
   const achievementChips = [
     ...titleAwards.map((aw, idx) => ({
@@ -186,7 +216,7 @@ export function ProfileHeroCard({
   return (
     <section
       data-testid="profile-hero-card"
-      className={`dex-card-${profileData.tier} border rounded-2xl px-4 py-4 sm:p-5`}
+      className={`dex-card-${profileData.tier}${skyBackdrop ? " profile-hero-sky sky-header-text-shadow" : ""} border rounded-2xl px-4 py-4 sm:p-5`}
     >
       {/* ① 정체성 — 오버라인 / 이름 / 메타 2줄 · 우측 고정: 더보기 · 티어 배지 · 티어 점수 */}
       <div className="flex items-start gap-3 min-w-0">
@@ -308,15 +338,26 @@ export function ProfileHeroCard({
       {/* `···` 더보기 메뉴 — 이전 팀 · 1:1 비교 · 랭킹 목록 · 검색 · 타자/투수 전환 · 결산 · 링크 복사 */}
       {moreOpen && moreMenu}
 
-      {/* ② 핵심 스탯 스트립 — 범위 표기는 맨 위 1줄만 */}
+      {/* ② 핵심 스탯 스트립 — 범위 표기(왼쪽) + 현재 순위(오른쪽) 1줄 */}
       <div className="mt-4 border-t border-line/70 pt-3.5">
-        <p
-          data-testid="profile-stat-scope"
-          className="text-xs font-bold text-ink-3 tabular-nums whitespace-nowrap"
-          title={`집계 범위: ${profileBasisLabel}`}
-        >
-          {basisShort}
-        </p>
+        <div className="flex items-center justify-between gap-2">
+          <p
+            data-testid="profile-stat-scope"
+            className="text-xs font-bold text-ink-3 tabular-nums whitespace-nowrap"
+            title={`집계 범위: ${profileBasisLabel}`}
+          >
+            {basisShort}
+          </p>
+          {rankInfo && (
+            <span
+              data-testid="profile-rank-pos"
+              className="text-[13px] sm:text-sm font-extrabold text-gold-soft tabular-nums whitespace-nowrap leading-none"
+              title={rankTitle}
+            >
+              {profileRankPositionText(rankInfo)}
+            </span>
+          )}
+        </div>
         {isBatter ? (
           <>
             {/* 핵심 3타일 — OPS(골드 보더·가장 강조) | 타율 | 출루율 */}
@@ -347,15 +388,29 @@ export function ProfileHeroCard({
               </div>
             </div>
 
-            {/* 4열 컴팩트 카운팅 스트립 — 홈런 | 타점 | 총루타 | 볼삼비 */}
-            <div className="mt-2 grid grid-cols-4 rounded-xl border border-line/70 bg-card-2/40 divide-x divide-line/60 tabular-nums">
+            {/* OPS 순위 프로그레스 바 — 바로 위 순위까지 거리 (1위면 2위와 차이) */}
+            {rankProgress}
+
+            {/* 4열×2행 카운팅 그리드 — 안타 | 타점 | 홈런 | 도루 / 득점 | 볼넷 | 삼진 | 볼삼비 */}
+            <div
+              data-testid="profile-count-grid"
+              className="mt-2 grid grid-cols-4 gap-px rounded-xl border border-line/70 bg-line/60 overflow-hidden tabular-nums"
+            >
               {[
-                ["홈런", stats.hr],
+                ["안타", stats.h],
                 ["타점", stats.rbi],
-                ["총루타", stats.tb],
+                ["홈런", stats.hr],
+                ["도루", stats.sb],
+                ["득점", stats.r],
+                ["볼넷", stats.bb],
+                ["삼진", stats.so],
                 ["볼삼비", stats.bbk != null ? Number(stats.bbk).toFixed(2) : null]
               ].map(([label, value]) => (
-                <div key={String(label)} className="min-w-0 px-1 py-2 text-center">
+                <div
+                  key={String(label)}
+                  data-testid={`profile-count-${label}`}
+                  className="bg-card-2/60 min-w-0 px-1 py-2 text-center"
+                >
                   <p className="text-[11px] sm:text-xs font-semibold text-ink-3 leading-none whitespace-nowrap">{label}</p>
                   <p className="mt-1.5 text-[17px] sm:text-xl font-extrabold font-mono text-white leading-none whitespace-nowrap">
                     {value ?? "—"}
@@ -364,10 +419,30 @@ export function ProfileHeroCard({
               ))}
             </div>
 
-            {/* 조용한 1줄 — 장외홈런 · G홈런 (+ 도루) */}
+            {/* 보조 줄 — 타석 · 타수 · 총루타 · 장타율 (+ 홈런이 있을 때만 장외홈런 · G홈런) */}
             <p className="mt-2 text-xs sm:text-[13px] text-ink-3 tabular-nums flex flex-wrap items-center gap-x-1.5 gap-y-0.5">
+              <span className="whitespace-nowrap">
+                타석 <span className="font-bold text-ink-2">{stats.pa}</span>
+              </span>
+              <Dot />
+              <span className="whitespace-nowrap">
+                타수 <span className="font-bold text-ink-2">{stats.ab}</span>
+              </span>
+              <Dot />
+              <span className="whitespace-nowrap">
+                총루타 <span className="font-bold text-ink-2">{stats.tb}</span>
+              </span>
+              {stats.slg != null && (
+                <>
+                  <Dot />
+                  <span className="whitespace-nowrap">
+                    장타율 <span className="font-bold text-ink-2">{formatRate(Number(stats.slg))}</span>
+                  </span>
+                </>
+              )}
               {(stats.hrOtf != null || stats.hrG != null) && stats.hr > 0 && (
                 <>
+                  <Dot />
                   <span className="whitespace-nowrap">
                     <span className="text-rose-300 font-bold">장외홈런</span>{" "}
                     <span className="font-extrabold text-rose-100">{stats.hrOtf ?? 0}</span>
@@ -385,28 +460,6 @@ export function ProfileHeroCard({
                       </span>
                     </>
                   )}
-                </>
-              )}
-              {(stats.hrOtf != null || stats.hrG != null) && stats.hr > 0 && stats.sb != null && <Dot />}
-              {stats.sb != null && (
-                <span className="whitespace-nowrap">
-                  도루 <span className="font-bold text-ink-2">{stats.sb}</span>
-                </span>
-              )}
-              {stats.slg != null && (
-                <>
-                  <span className="hidden sm:inline"><Dot /></span>
-                  <span className="hidden sm:inline whitespace-nowrap">
-                    장타율 <span className="font-bold text-ink-2">{formatRate(Number(stats.slg))}</span>
-                  </span>
-                </>
-              )}
-              {stats.h != null && (
-                <>
-                  <span className="hidden sm:inline"><Dot /></span>
-                  <span className="hidden sm:inline whitespace-nowrap">
-                    안타 <span className="font-bold text-ink-2">{stats.h}</span>
-                  </span>
                 </>
               )}
             </p>
@@ -443,15 +496,29 @@ export function ProfileHeroCard({
               </div>
             </div>
 
-            {/* 4열 컴팩트 카운팅 스트립 — 승 | 패 | 세이브 | 탈삼진 */}
-            <div className="mt-2 grid grid-cols-4 rounded-xl border border-line/70 bg-card-2/40 divide-x divide-line/60 tabular-nums">
+            {/* ERA 순위 프로그레스 바 — 낮을수록 상위, 바로 위 순위까지 거리 */}
+            {rankProgress}
+
+            {/* 4열×2행 카운팅 그리드 — 승 | 패 | 세이브 | 탈삼진 / 피안타 | 피홈런 | 볼넷 | 홀드 */}
+            <div
+              data-testid="profile-count-grid"
+              className="mt-2 grid grid-cols-4 gap-px rounded-xl border border-line/70 bg-line/60 overflow-hidden tabular-nums"
+            >
               {[
                 ["승", stats.w],
                 ["패", stats.l],
                 ["세이브", stats.sv],
-                ["탈삼진", stats.so]
+                ["탈삼진", stats.so],
+                ["피안타", stats.h],
+                ["피홈런", stats.hr],
+                ["볼넷", stats.bb],
+                ["홀드", stats.hld]
               ].map(([label, value]) => (
-                <div key={String(label)} className="min-w-0 px-1 py-2 text-center">
+                <div
+                  key={String(label)}
+                  data-testid={`profile-count-${label}`}
+                  className="bg-card-2/60 min-w-0 px-1 py-2 text-center"
+                >
                   <p className="text-[11px] sm:text-xs font-semibold text-ink-3 leading-none whitespace-nowrap">{label}</p>
                   <p className="mt-1.5 text-[17px] sm:text-xl font-extrabold font-mono text-white leading-none whitespace-nowrap">
                     {value ?? "—"}
@@ -460,24 +527,20 @@ export function ProfileHeroCard({
               ))}
             </div>
 
-            {/* 조용한 1줄 — 평균자책 기준 · FIP · K/9 (데스크톱) */}
+            {/* 보조 줄 — K/9 · K/BB · FIP */}
             <p className="mt-2 text-xs sm:text-[13px] text-ink-3 tabular-nums flex flex-wrap items-center gap-x-1.5 gap-y-0.5">
               <span className="whitespace-nowrap">
-                이닝당 주자 <span className="font-bold text-ink-2">{stats.whipSafe != null ? Number(stats.whipSafe).toFixed(2) : "—"}</span>
+                K/9 <span className="font-bold text-ink-2">{stats.k9Safe != null ? Number(stats.k9Safe).toFixed(1) : "—"}</span>
+              </span>
+              <Dot />
+              <span className="whitespace-nowrap">
+                K/BB <span className="font-bold text-ink-2">{stats.kbbSafe != null ? Number(stats.kbbSafe).toFixed(2) : "—"}</span>
               </span>
               {stats.fip != null && (
                 <>
-                  <span className="hidden sm:inline"><Dot /></span>
-                  <span className="hidden sm:inline whitespace-nowrap">
+                  <Dot />
+                  <span className="whitespace-nowrap">
                     FIP({eraBasis}이닝) <span className="font-bold text-ink-2">{Number(stats.fip).toFixed(2)}</span>
-                  </span>
-                </>
-              )}
-              {stats.k9Safe != null && (
-                <>
-                  <span className="hidden sm:inline"><Dot /></span>
-                  <span className="hidden sm:inline whitespace-nowrap">
-                    K/9 <span className="font-bold text-ink-2">{Number(stats.k9Safe).toFixed(1)}</span>
                   </span>
                 </>
               )}
@@ -486,48 +549,34 @@ export function ProfileHeroCard({
         )}
       </div>
 
-      {/* ③ 순위 배너 — 1줄: 대표 순위 + 우측 1위 값 · 2줄: 부문(타이틀) 순위 및 차이 */}
-      {(rivalInfo?.rival || hasGymBadges) && (
+      {/* ③ 순위 배너 — 시즌 타이틀(왕/2위) 배지가 있을 때만 */}
+      {hasGymBadges && gymStatus && (
         <div
           data-testid="profile-rank-banner"
           className="mt-4 rounded-2xl bg-gold/[0.08] border border-gold/25 px-3.5 py-3 space-y-1"
         >
-          {rivalInfo?.rival && (
-            <div className="flex items-baseline justify-between gap-2 tabular-nums">
-              <p className="min-w-0 text-[14px] sm:text-[15px] font-extrabold text-gold-soft leading-snug break-keep">
-                {rivalInfo.season} {rivalInfo.league.replace(/리그$/, "")} {roleLabel} {rivalInfo.rank}위 ·{" "}
-                {rivalInfo.metricLabel} <span className="text-white">{rivalInfo.myMetric}</span>
-              </p>
-              <span className="shrink-0 text-xs sm:text-[13px] font-semibold text-ink-2 whitespace-nowrap">
-                {rivalInfo.rival.rank}위{" "}
-                <span className="font-mono font-bold text-slate-100">{rivalInfo.rival.metric}</span>
+          <p className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs sm:text-[13px] leading-snug text-ink-2 tabular-nums">
+            {gymScopeNote && <span className="font-bold text-ink-3 whitespace-nowrap">{gymScopeNote}</span>}
+            {gymStatus.crowns.map((c) => (
+              <span
+                key={c.gymId}
+                title={`${c.leagueName} ${c.title}${c.isTie ? " · 공동 1위" : ""} · ${c.historyLine}`}
+                className="font-extrabold text-gold-soft whitespace-nowrap"
+              >
+                👑 {crownBadgeText(c)}
               </span>
-            </div>
-          )}
-          {hasGymBadges && gymStatus && (
-            <p className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs sm:text-[13px] leading-snug text-ink-2 tabular-nums">
-              {gymScopeNote && <span className="font-bold text-ink-3 whitespace-nowrap">{gymScopeNote}</span>}
-              {gymStatus.crowns.map((c) => (
-                <span
-                  key={c.gymId}
-                  title={`${c.leagueName} ${c.title}${c.isTie ? " · 공동 1위" : ""} · ${c.historyLine}`}
-                  className="font-extrabold text-gold-soft whitespace-nowrap"
-                >
-                  👑 {crownBadgeText(c)}
-                </span>
-              ))}
-              {gymStatus.challenges.map((c) => (
-                <span
-                  key={c.gymId}
-                  title={`${c.leagueName} ${c.title} 2위 · 격차 ${c.gapDisplay}`}
-                  className="whitespace-nowrap"
-                >
-                  {c.leagueName} {c.title} 2위{" "}
-                  <span className="font-mono text-ink-3">({c.gapDisplay})</span>
-                </span>
-              ))}
-            </p>
-          )}
+            ))}
+            {gymStatus.challenges.map((c) => (
+              <span
+                key={c.gymId}
+                title={`${c.leagueName} ${c.title} 2위 · 격차 ${c.gapDisplay}`}
+                className="whitespace-nowrap"
+              >
+                {c.leagueName} {c.title} 2위{" "}
+                <span className="font-mono text-ink-3">({c.gapDisplay})</span>
+              </span>
+            ))}
+          </p>
         </div>
       )}
 
@@ -559,21 +608,7 @@ export function ProfileHeroCard({
         </div>
       )}
 
-      {/* ⑤ 단일 액션 버튼 — 라이벌 비교(없으면 1:1 비교하기) 하나만 */}
-      {showAction && (
-        <div className="mt-4">
-          <button
-            type="button"
-            data-testid={rival ? "profile-rival-button" : "profile-compare-button"}
-            aria-label={rival ? `라이벌 비교: ${rival.name} 선수와 1:1 비교 열기` : "1:1 비교하기"}
-            onClick={() => (rival && onOpenRival ? onOpenRival(rival.id) : onOpenCompare?.())}
-            className="inline-flex w-full items-center justify-center gap-2 h-12 px-4 rounded-xl bg-card-2/90 hover:bg-card-2 active:bg-card-2 border border-line text-[15px] font-extrabold text-white transition-colors whitespace-nowrap shadow-[inset_0_1px_0_rgba(255,255,255,0.06)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gold/70"
-          >
-            <Swords className="w-4 h-4 text-gold shrink-0" aria-hidden="true" />
-            <span className="min-w-0 truncate">{rival ? `라이벌 비교: ${rival.name} →` : "1:1 비교하기 →"}</span>
-          </button>
-        </div>
-      )}
+      {/* ⑤ (히어로 액션 버튼은 2026-12-31 시안 반영으로 제거 — 1:1 비교는 `···` 더보기 메뉴에 있다) */}
     </section>
   );
 }

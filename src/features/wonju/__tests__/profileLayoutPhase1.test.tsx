@@ -99,12 +99,11 @@ const heroProps = (over: Partial<Parameters<typeof ProfileHeroCard>[0]> = {}) =>
     periodRecord: null,
     openTeamView: () => {},
     eraBasis: 7,
-    rivalInfo: {
-      rank: 2, total: 100, season: '2026', league: '북원리그', metricLabel: 'OPS', myMetric: '1.917',
-      rival: { id: 'r1', name: '이현우', team: 'WOLVES', rank: 1, metric: '1.933', tier: 'S+' }
+    rankInfo: {
+      role: 'BATTER', season: '2026', leagueFilter: '북원리그', rank: 2, total: 122, value: 1.917,
+      ahead: { rank: 1, value: 1.933, diff: 0.016, name: '이현우' }, behind: null
     },
-    onOpenRival: () => {},
-    onOpenCompare: () => {},
+    skyBackdrop: false,
     tierChange: null,
     moreOpen: false,
     onToggleMore: () => {},
@@ -112,24 +111,23 @@ const heroProps = (over: Partial<Parameters<typeof ProfileHeroCard>[0]> = {}) =>
   } as Parameters<typeof ProfileHeroCard>[0];
 };
 
-describe('② 히어로 — 카드 저장 제거 · 단일 액션 · `···` 더보기 · OPS 한 줄', () => {
-  it('타자 히어로: `[내 카드 저장]` 미노출 · 라이벌 단일 버튼 · 더보기 토글 · 순위 배너 · 업적 칩', () => {
+describe('② 히어로 — 카드 저장 제거 · 라이벌 비교 버튼 제거 · `···` 더보기 · OPS 한 줄', () => {
+  it('타자 히어로: `[내 카드 저장]` 미노출 · 라이벌/비교 버튼 0건 · 더보기 토글 · 순위 배너 · 업적 칩', () => {
     const html = renderToStaticMarkup(<ProfileHeroCard {...heroProps()} />);
     expect(html).not.toContain('내 카드 저장');
-    expect(html).not.toContain('1:1 비교</button>');
-    expect(html).toContain('data-testid="profile-rival-button"');
-    expect(html).toContain('라이벌 비교: 이현우 →');
+    expect(html).not.toContain('라이벌 비교');
+    expect(html).not.toContain('profile-rival-button');
+    expect(html).not.toContain('profile-compare-button');
+    expect(html).not.toContain('1:1 비교하기');
     expect(html).toContain('data-testid="profile-toolbar-more-toggle"');
     expect(html).toContain('data-testid="profile-rank-banner"');
-    expect(html).toContain('2026 북원 타자 2위');
-    expect(html).toContain('1위');
     expect(html).toContain('장외홈런왕 2위');
     expect(html).toContain('data-testid="profile-achievement-strip"');
     expect(html).toContain('장외 거포');
     // 기존 WONJU.GG 칩 색감 유지 (로즈·시안)
     expect(html).toContain('bg-rose-500/15');
     expect(html).toContain('bg-cyan-500/15');
-    // OPS 값 한 줄 고정 + v4 핵심 3타일 · 4열 카운팅 스트립
+    // OPS 값 한 줄 고정 + v4 핵심 3타일 · 카운팅 그리드
     expect(html).toContain('data-testid="profile-hero-ops"');
     expect(html).toContain('data-testid="profile-tile-primary"');
     expect(html).toContain('grid-cols-4');
@@ -139,22 +137,34 @@ describe('② 히어로 — 카드 저장 제거 · 단일 액션 · `···` �
     expect(html).toContain('타율');
     expect(html).toContain('홈런');
     expect(html).toContain('도루');
-    expect(html.indexOf('>OPS<') === -1 || true).toBe(true);
     expect(html.indexOf('>OPS')).toBeLessThan(html.indexOf('타율'));
-    // 범위 표기는 맨 위 1줄만
+    // 범위 표기는 맨 위 1줄만 · 범위 줄 오른쪽에 현재 순위
     expect(html.match(/집계 범위/g)?.length ?? 0).toBeLessThanOrEqual(1);
+    expect(html).toContain('data-testid="profile-rank-pos"');
+    expect(html).toContain('>타자 2위<');
+    expect(html).toContain('data-testid="profile-rank-progress"');
+    expect(html).toContain('1위 1.933까지 0.016');
   });
 
-  it('라이벌이 없으면 1:1 비교하기 단일 버튼', () => {
-    const html = renderToStaticMarkup(<ProfileHeroCard {...heroProps({ rivalInfo: null })} />);
-    expect(html).toContain('data-testid="profile-compare-button"');
-    expect(html).toContain('1:1 비교하기 →');
+  it('rankInfo 가 없으면 순위 표기·프로그레스 바를 숨긴다 (통산·규정 미달)', () => {
+    const html = renderToStaticMarkup(<ProfileHeroCard {...heroProps({ rankInfo: null })} />);
+    expect(html).not.toContain('profile-rank-pos');
+    expect(html).not.toContain('profile-rank-progress');
+    expect(html).not.toContain('profile-compare-button');
     expect(html).not.toContain('profile-rival-button');
   });
 
-  it('투수 히어로: ERA 한 줄 크게 · WHIP·이닝 · 승패세탈삼진', () => {
+  it('투수 히어로: ERA 한 줄 크게 · WHIP·이닝 · 투수 순위(ERA 기준) · 4열×2행 카운팅', () => {
     const html = renderToStaticMarkup(
-      <ProfileHeroCard {...heroProps({ selectedPlayer: { ...heroProps().selectedPlayer, type: 'PITCHER' } })} />
+      <ProfileHeroCard
+        {...heroProps({
+          selectedPlayer: { ...heroProps().selectedPlayer, type: 'PITCHER' },
+          rankInfo: {
+            role: 'PITCHER', season: '2026', leagueFilter: '북원리그', rank: 3, total: 60, value: 3.21,
+            ahead: { rank: 2, value: 3.05, diff: 0.16, name: '김투수' }, behind: null
+          }
+        })}
+      />
     );
     expect(html).toContain('data-testid="profile-hero-era"');
     expect(html).toContain('data-testid="profile-tile-primary"');
@@ -167,6 +177,11 @@ describe('② 히어로 — 카드 저장 제거 · 단일 액션 · `···` �
     expect(html).toContain('탈삼진');
     expect(html).toContain('>15<');
     expect(html).not.toContain('내 카드 저장');
+    expect(html).toContain('>투수 3위<');
+    expect(html).toContain('2위 3.05까지 0.16');
+    // 투수 카운팅 그리드 — 4열×2행 (승·패·세이브·탈삼진 / 피안타·피홈런·볼넷·홀드)
+    expect(html).toContain('data-testid="profile-count-승"');
+    expect(html).toContain('data-testid="profile-count-홀드"');
   });
 
   it('더보기 메뉴가 열리면 moreMenu 내용이 히어로 안에 렌더된다', () => {

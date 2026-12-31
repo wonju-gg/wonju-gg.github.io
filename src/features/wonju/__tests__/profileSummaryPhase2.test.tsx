@@ -258,9 +258,9 @@ describe('④ 스플릿 발산형 막대 (DivergingRow)', () => {
     expect(enough).not.toContain('opacity:0.55');
   });
 
-  it('카드 제목 아래 범위 한 줄(기간·리그·기준선)을 고정하고, 스카우팅 탭 중복(구장·시간대 타일)은 제거', () => {
+  it('카드 제목 아래 범위 한 줄(기준선·표본)을 고정하고, 스카우팅 탭 중복(구장·시간대 타일)은 제거', () => {
     const splits = read('src/features/wonju/components/PlayerSplitsCards.tsx');
-    expect(splits).toContain('scope={`2011~2026 원주 정규리그 통산 · ${baselineNote(');
+    expect(splits).toContain('scope={`${baselineNote(\'OPS\', baseline)} · 구장별 출전 표본`}');
     expect(splits).toContain('기준선 = 전체');
     const math = read('src/features/wonju/components/ProfileMathLabCard.tsx');
     expect(math).not.toContain('잘 맞는 구장 · 시간대');

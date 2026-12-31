@@ -11,13 +11,14 @@
 
 export type RecentFormRole = 'b' | 'p';
 
-/** [date, opp, ts, os, res, ab, h, d2, d3, hr, rbi, r, bb, hbp, so, sb] */
+/** [date, opp, ts, os, res, ab, h, d2, d3, hr, rbi, r, bb, hbp, so, sb, pa] */
 export type RecentFormBatterRow = [
   string,
   string,
   number | null,
   number | null,
   string,
+  number,
   number,
   number,
   number,
@@ -148,6 +149,8 @@ export function pitcherGameChip(row: RecentFormPitcherRow): string {
 
 export type RecentBatterSummary = {
   games: number;
+  /** 타석 — 원본 박스스코어 game_bat_{연도}.json 의 공식 pa 합계 (없으면 null) */
+  pa: number | null;
   ab: number;
   h: number;
   d2: number;
@@ -159,6 +162,7 @@ export type RecentBatterSummary = {
   hbp: number;
   so: number;
   sb: number;
+  tb: number;
   avg: number | null;
   obp: number | null;
   slg: number | null;
@@ -171,7 +175,9 @@ export type RecentBatterSummary = {
  *   (시즌 공식 지표와 별개인 '최근 N경기 참고용' 수치).
  */
 export function summarizeBatterGames(rows: RecentFormBatterRow[]): RecentBatterSummary {
-  let ab = 0,
+  let pa = 0,
+    hasPa = false,
+    ab = 0,
     h = 0,
     d2 = 0,
     d3 = 0,
@@ -183,6 +189,11 @@ export function summarizeBatterGames(rows: RecentFormBatterRow[]): RecentBatterS
     so = 0,
     sb = 0;
   for (const row of rows) {
+    const paVal = row[16];
+    if (typeof paVal === 'number' && Number.isFinite(paVal)) {
+      pa += paVal;
+      hasPa = true;
+    }
     ab += row[5];
     h += row[6];
     d2 += row[7];
@@ -202,7 +213,7 @@ export function summarizeBatterGames(rows: RecentFormBatterRow[]): RecentBatterS
   const obpDen = ab + bb + hbp;
   const obp = obpDen > 0 ? (h + bb + hbp) / obpDen : null;
   const ops = obp != null && slg != null ? obp + slg : null;
-  return { games: rows.length, ab, h, d2, d3, hr, rbi, r, bb, hbp, so, sb, avg, obp, slg, ops };
+  return { games: rows.length, pa: hasPa ? pa : null, ab, h, d2, d3, hr, rbi, r, bb, hbp, so, sb, tb, avg, obp, slg, ops };
 }
 
 export type RecentPitcherSummary = {
@@ -215,6 +226,10 @@ export type RecentPitcherSummary = {
   hbp: number;
   so: number;
   hr: number;
+  /** 상대 타자 수(bf) 합계 — 결측 경기뿐이면 null */
+  bf: number | null;
+  /** 투구 수(np) 합계 — 결측 경기뿐이면 null */
+  np: number | null;
   era7: number | null;
   whip: number | null;
 };
@@ -228,7 +243,11 @@ export function summarizePitcherGames(rows: RecentFormPitcherRow[]): RecentPitch
     bb = 0,
     hbp = 0,
     so = 0,
-    hr = 0;
+    hr = 0,
+    bf = 0,
+    hasBf = false,
+    np = 0,
+    hasNp = false;
   for (const row of rows) {
     outs += row[5];
     h += row[6];
@@ -238,11 +257,21 @@ export function summarizePitcherGames(rows: RecentFormPitcherRow[]): RecentPitch
     hbp += row[10];
     so += row[11];
     hr += row[12];
+    const bfVal = row[13];
+    if (typeof bfVal === 'number' && Number.isFinite(bfVal)) {
+      bf += bfVal;
+      hasBf = true;
+    }
+    const npVal = row[14];
+    if (typeof npVal === 'number' && Number.isFinite(npVal)) {
+      np += npVal;
+      hasNp = true;
+    }
   }
   const ip = outs / 3;
   const era7 = outs > 0 ? (er * 21) / outs : null;
   const whip = ip > 0 ? (h + bb + hbp) / ip : null;
-  return { games: rows.length, outs, h, r, er, bb, hbp, so, hr, era7, whip };
+  return { games: rows.length, outs, h, r, er, bb, hbp, so, hr, bf: hasBf ? bf : null, np: hasNp ? np : null, era7, whip };
 }
 
 /** 요약 1줄 문구 — 타자: "타율 .375 · OPS 1.120" / 투수: "ERA7 3.50 · WHIP 1.20" */
@@ -276,4 +305,71 @@ export function recentFormDetailText(
   if (s.so > 0) parts.push(`${s.so}K`);
   parts.push(s.er === 0 ? '무자책' : `${s.er}자책`);
   return parts.join(' ');
+}
+
+// ============================================================================
+// 최근 5경기 지표 셀 (2026-12-31 · 프로필 시안 반영)
+//   · 실제 recent_form JSON(원본 박스스코어의 공식 pa 포함)에 있는 값만 표시한다.
+//   · 값이 없는 지표는 지어내지 않고 '—' 로 둔다.
+// ============================================================================
+export type RecentFormCell = { label: string; value: string };
+
+/** 5경기 합산 — 타석 · 타수 · 안타 · 타점 · 도루 · 홈런 · 볼넷 · 삼진 (8셀) */
+export function recentBatterSummaryCells(s: RecentBatterSummary): RecentFormCell[] {
+  return [
+    { label: '타석', value: s.pa != null ? String(s.pa) : '—' },
+    { label: '타수', value: String(s.ab) },
+    { label: '안타', value: String(s.h) },
+    { label: '타점', value: String(s.rbi) },
+    { label: '도루', value: String(s.sb) },
+    { label: '홈런', value: String(s.hr) },
+    { label: '볼넷', value: String(s.bb) },
+    { label: '삼진', value: String(s.so) }
+  ];
+}
+
+/** 경기별 — 타석 · 타수 · 안타 · 타점 · 도루 · 홈런 · 볼넷 · 삼진 */
+export function recentBatterGameCells(row: RecentFormBatterRow): RecentFormCell[] {
+  const [, , , , , ab, h, , , hr, rbi, , bb, , so, sb, pa] = row;
+  return [
+    { label: '타석', value: typeof pa === 'number' && Number.isFinite(pa) ? String(pa) : '—' },
+    { label: '타수', value: String(ab) },
+    { label: '안타', value: String(h) },
+    { label: '타점', value: String(rbi) },
+    { label: '도루', value: String(sb) },
+    { label: '홈런', value: String(hr) },
+    { label: '볼넷', value: String(bb) },
+    { label: '삼진', value: String(so) }
+  ];
+}
+
+/** 5경기 합산 — 이닝 · 탈삼진 · 볼넷 · 피안타 · 자책 · 피홈런 · 사구 · 타자 (8셀) */
+export function recentPitcherSummaryCells(s: RecentPitcherSummary): RecentFormCell[] {
+  return [
+    { label: '이닝', value: fmtIp(s.outs) },
+    { label: '탈삼진', value: String(s.so) },
+    { label: '볼넷', value: String(s.bb) },
+    { label: '피안타', value: String(s.h) },
+    { label: '자책', value: String(s.er) },
+    { label: '피홈런', value: String(s.hr) },
+    { label: '사구', value: String(s.hbp) },
+    { label: '타자', value: s.bf != null ? String(s.bf) : '—' }
+  ];
+}
+
+/** 경기별 — 이닝 · 탈삼진 · 볼넷 · 피안타 · 자책 · 피홈런 · 사구 · 타자 · 투구수 */
+export function recentPitcherGameCells(row: RecentFormPitcherRow): RecentFormCell[] {
+  const [, , , , , outs, h, , er, bb, hbp, so, hr, bf, np] = row;
+  const cells: RecentFormCell[] = [
+    { label: '이닝', value: fmtIp(outs) },
+    { label: '탈삼진', value: String(so) },
+    { label: '볼넷', value: String(bb) },
+    { label: '피안타', value: String(h) },
+    { label: '자책', value: String(er) },
+    { label: '피홈런', value: String(hr) },
+    { label: '사구', value: String(hbp) }
+  ];
+  if (typeof bf === 'number' && Number.isFinite(bf)) cells.push({ label: '타자', value: String(bf) });
+  if (typeof np === 'number' && Number.isFinite(np)) cells.push({ label: '투구수', value: String(np) });
+  return cells;
 }

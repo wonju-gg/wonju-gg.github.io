@@ -58,7 +58,8 @@ KST = timezone(timedelta(hours=9))
 EXCLUDED_SEASONS: set[int] = set()
 MAX_GAMES = 5
 
-BAT_FIELDS = ["date", "opp", "ts", "os", "res", "ab", "h", "d2", "d3", "hr", "rbi", "r", "bb", "hbp", "so", "sb"]
+# 2026-12-31: 타석(pa)을 맨 뒤에 추가 — 원본 game_bat_{연도}.json 의 공식 타석(pa) 값을 그대로 싣는다(0 으로 지어내지 않음).
+BAT_FIELDS = ["date", "opp", "ts", "os", "res", "ab", "h", "d2", "d3", "hr", "rbi", "r", "bb", "hbp", "so", "sb", "pa"]
 BAT_KEYS = BAT_FIELDS[5:]
 PIT_FIELDS = ["date", "opp", "ts", "os", "res", "outs", "h", "r", "er", "bb", "hbp", "so", "hr", "bf", "np", "presult"]
 PIT_KEYS = PIT_FIELDS[5:15]

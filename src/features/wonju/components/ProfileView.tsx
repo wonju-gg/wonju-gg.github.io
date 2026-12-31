@@ -31,6 +31,9 @@ import { ProfileRecentFormCard } from './profile/ProfileRecentFormCard';
 import { useTierSnapshot } from './TierChangeBadge';
 import { computeTierChange } from '../tierSnapshot';
 import type { ProfileRivalInfo } from './profile/ProfileHeroCard';
+import { computeProfileRank } from '../profileRank';
+import SkyBackdrop from './SkyBackdrop';
+import { useSkyAtmosphere } from '../skyAtmosphere';
 
 import { ProfileSkeleton } from './Skeleton';
 const POS_LABEL_MAP: Record<string, string> = {
@@ -88,9 +91,9 @@ export type ProfileViewProps = {
   /** 프로필 세부 탭(요약/타구·스카우팅/시즌 기록) — useWonjuPage 에서 URL(tab)로 유지 */
   profileTab?: 'summary' | 'scout' | 'records';
   setProfileTab?: (tab: 'summary' | 'scout' | 'records') => void;
-  /** 라이벌 자동 추천 (같은 리그·포지션·최신 시즌 기본 정렬 기준) */
+  /** 라이벌 자동 추천 (같은 리그·포지션·최신 시즌 기본 정렬 기준) — 티어 변동 배지 계산에만 쓴다 */
   profileRivalInfo?: ProfileRivalInfo | null;
-  /** 라이벌 원탭 1:1 비교 이동 */
+  /** (2026-12-31 시안 반영) 히어로 라이벌 비교 버튼 제거 — 호환용으로만 남겨둔다 */
   openCompareWithRival?: (rivalId: string) => void;
 };
 
@@ -126,9 +129,11 @@ export default function ProfileView({
   basisDate,
   profileTab: profileTabProp,
   setProfileTab: setProfileTabProp,
-  profileRivalInfo = null,
-  openCompareWithRival
+  profileRivalInfo = null
 }: ProfileViewProps) {
+  // 야구장 하늘 배경 — 지금 시각·날씨의 태장3구장 하늘(새벽·낮·노을·밤)을
+  // 프로필 레이아웃 전체(히어로·탭바·모든 탭) 뒤에 깔아 둔다. 어느 탭을 눌러도 그대로 유지된다.
+  const sky = useSkyAtmosphere();
   const [copied, setCopied] = useState(false);
   const [moreOpen, setMoreOpen] = useState(false);
   const [playersMetaMap, setPlayersMetaMap] = useState<Record<string, PlayerBoxMeta> | null>(null);
@@ -344,12 +349,22 @@ export default function ProfileView({
     return String(profilePeriod) === gymSeason ? filtered : null;
   }, [gymStatus, profilePeriod, gymSeason, selectedPlayer?.type]);
   const gymScopeNote = profilePeriod === 'ALL' && gymSeason ? `${gymSeason} 시즌 기준` : '';
-  // 라이벌 자동 추천은 선수의 최신 시즌(seasons[0]) 기준 순위다 — 그 시즌을 볼 때만 노출한다.
-  const rivalInfoForPeriod = useMemo(() => {
-    if (!profileRivalInfo) return null;
-    if (profilePeriod === 'ALL') return profileRivalInfo;
-    return String(profilePeriod) === String(profileRivalInfo.season) ? profileRivalInfo : null;
-  }, [profileRivalInfo, profilePeriod]);
+  // OPS(타자)·ERA(투수) 현재 순위 + 바로 위 순위까지 거리 — 실제 시즌·리그 데이터에서 계산.
+  // 통산(ALL) · 규정 타석/이닝 미달 · 기록 없음 → null(표시 안 함).
+  const profileRank = useMemo(() => {
+    if (!selectedPlayer || profilePeriod === 'ALL') return null;
+    return computeProfileRank({
+      playerId: selectedPlayer.id,
+      role: selectedPlayer.type === 'PITCHER' ? 'PITCHER' : 'BATTER',
+      season: String(profilePeriod),
+      records: selectedPlayer.seasons || [],
+      batters,
+      pitchers,
+      batterBaselines,
+      pitcherBaselines,
+      eraBasis
+    });
+  }, [selectedPlayer, profilePeriod, batters, pitchers, batterBaselines, pitcherBaselines, eraBasis]);
 
   // 선택 기간(시즌)의 주 소속 기록 — 그 시즌에 복수 팀/리그 기록이 있으면 홈 랭킹·티어와 같은 기준(경기 많은 순)의 첫 기록.
   // 과거 시즌 조회 시 히어로 소속팀·리그·공유 카드·탭 제목이 최신 시즌 팀으로 남지 않도록 이 기록을 기준으로 맞춘다.
@@ -574,9 +589,35 @@ export default function ProfileView({
   }
 
   return (
-          <div className="space-y-4 sm:space-y-5 [&>*]:scroll-mt-[72px] sm:[&>*]:scroll-mt-[124px]">
+    <div
+      className="relative isolate"
+      data-testid="profile-sky-root"
+      data-sky-phase={sky?.phase ?? ''}
+    >
+      {/* ① 시간대별 태장3구장 하늘 배경 — 히어로 뒤에서 시작해 아래로 네이비에 자연스럽게 녹아든다.
+          프로필 레이아웃(히어로·탭바)은 탭과 무관하게 하나이므로 요약·스카우팅·기록 탭 모두 같은 배경을 유지한다. */}
+      {sky && (
+        <div
+          aria-hidden="true"
+          data-testid="profile-sky-backdrop"
+          className="pointer-events-none absolute inset-x-0 -top-4 sm:-top-6 -mx-3 sm:-mx-4 -z-10 overflow-hidden h-[560px] sm:h-[640px]"
+        >
+          <SkyBackdrop phase={sky.phase} raining={sky.raining} variant="banner" />
+          {/* 히어로 상단 글자 대비를 위한 얇은 스크림 (하늘 감성은 유지) */}
+          <div
+            data-testid="profile-sky-scrim"
+            className="absolute inset-0"
+            style={{
+              background:
+                'linear-gradient(180deg, rgba(11,17,32,0.34) 0%, rgba(11,17,32,0.2) 42%, rgba(11,17,32,0) 72%)'
+            }}
+          />
+        </div>
+      )}
 
-            {/* ① 프로필 헤더 — 정체성 → 스탯 스트립 → 순위 배너 → 업적 → 단일 액션 버튼 + `···` 더보기 메뉴 */}
+      <div className="space-y-4 sm:space-y-5 [&>*]:scroll-mt-[72px] sm:[&>*]:scroll-mt-[124px]">
+
+            {/* ① 프로필 헤더 — 정체성 → 스탯 스트립 → 순위 프로그레스 → 카운팅 그리드 → 업적 → `···` 더보기 메뉴 */}
             <ProfileHeroCard
               selectedPlayer={selectedPlayer}
               profileData={profileData}
@@ -591,9 +632,8 @@ export default function ProfileView({
               periodRecord={periodPrimaryRecord}
               openTeamView={openTeamView}
               eraBasis={eraBasis}
-              rivalInfo={rivalInfoForPeriod}
-              onOpenRival={openCompareWithRival}
-              onOpenCompare={() => openCompareWithPlayer(selectedPlayer)}
+              rankInfo={profileRank}
+              skyBackdrop={Boolean(sky)}
               tierChange={tierChange}
               moreOpen={moreOpen}
               onToggleMore={() => setMoreOpen((v) => !v)}
@@ -664,13 +704,12 @@ export default function ProfileView({
                     {/* ② 시즌별 OPS(투수는 평균자책·이닝) 추이 — 0부터 시작하는 막대 · 달력 연도 연속 축 · 미출전 구간 · 리그 평균 점선 */}
                     <ProfileCareerTrend selectedPlayer={selectedPlayer} profileData={profileData} eraBasis={eraBasis} basisDate={basisDate} />
 
-                    {/* ③ 최근 5경기 폼 — 경기별 막대 + 목록 (범위 줄에 리그 명시) */}
+                    {/* ③ 최근 5경기 폼 — 5경기 합산 지표 그리드(타석·타수·안타·타점·도루·홈런·볼넷·삼진) + 경기별 막대·목록 */}
                     <ProfileRecentFormCard
                       playerId={selectedPlayer.id}
                       role={selectedPlayer.type === 'PITCHER' ? 'p' : 'b'}
                       seasonRecord={profilePeriod === 'ALL' ? primarySeasonRecord : periodPrimaryRecord || primarySeasonRecord}
                       fallbackSeason={latestSeason || FALLBACK_LATEST_SEASON}
-                      basisDate={basisDate}
                       seasonLeagues={Array.from(
                         new Set(
                           (selectedPlayer.seasons || [])
@@ -688,7 +727,6 @@ export default function ProfileView({
                     <ProfileSplitsBlock
                       selectedPlayer={selectedPlayer}
                       playerSplit={playerSplit}
-                      profilePeriod={profilePeriod}
                       openPlayerProfile={openPlayerProfile}
                       careerOps={selectedPlayer.type === 'BATTER' ? profileData.careerStats.ops : null}
                       careerEra={selectedPlayer.type === 'PITCHER' ? profileData.careerStats.eraSafe : null}
@@ -749,6 +787,7 @@ export default function ProfileView({
             {wrappedEntry && (
               <Wrapped2026Modal open={wrappedOpen} entry={wrappedEntry} onClose={() => setWrappedOpen(false)} />
             )}
-          </div>
+      </div>
+    </div>
   );
 }

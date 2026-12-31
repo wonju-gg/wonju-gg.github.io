@@ -88,9 +88,9 @@ export function ProfileCareerTrend({ selectedPlayer, profileData, eraBasis }: Pr
             <TrendingUp className="w-4 h-4 text-emerald-400 shrink-0" />
             시즌별 {isBatter ? 'OPS' : `평균자책 (${eraBasis}이닝)`} 추이
           </h2>
-          {/* 범위 한 줄 — 기간 · 리그 · 표본 */}
+          {/* 범위 한 줄 — 기간 · 표본 (리그 합산 안내 문구는 뺐다) */}
           <p className="mt-1 text-[11px] text-ink-3 leading-relaxed">
-            원주 리그 정규리그(북원+영서 합산) · {first.year}–{latest.year} 최근 {seasonSlots.length}시즌 · 막대 ={' '}
+            {first.year}–{latest.year} 최근 {seasonSlots.length}시즌 · 막대 ={' '}
             {isBatter ? 'OPS(0부터)' : '평균자책(0부터 · 낮을수록 우수)'}
           </p>
         </div>
@@ -330,8 +330,7 @@ export function ProfileCareerSummary({ selectedPlayer, profileData, basisDate }:
           </>
         )}
         <p className="text-[11px] text-ink-3 leading-relaxed">
-          ※ 원주 리그 통산 = 정규리그·몰수 제외 — 조회 기간 선택과 관계없이 전 시즌·전팀 공식 기록을 모두 합산한 누계입니다.
-          {basisDateText ? ` 기준일 ${basisDateText}` : ''}
+          ※ 정규리그 기준 · 몰수 제외{basisDateText ? ` · 기준일 ${basisDateText}` : ''}
         </p>
       </div>
     </details>

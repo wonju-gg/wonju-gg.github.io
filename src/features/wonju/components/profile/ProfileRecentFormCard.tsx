@@ -1,15 +1,17 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Flame } from 'lucide-react';
 import { loadRecentFormSeason } from '../../dataClient';
-import { formatBasisDate } from '../../basis';
 import {
-  batterGameChip,
   pickRecentFormGroup,
-  pitcherGameChip,
-  recentFormDetailText,
+  recentBatterGameCells,
+  recentBatterSummaryCells,
   recentFormSummaryText,
+  recentPitcherGameCells,
+  recentPitcherSummaryCells,
   summarizeBatterGames,
+  summarizePitcherGames,
   type RecentFormBatterRow,
+  type RecentFormCell,
   type RecentFormPitcherRow,
   type RecentFormRole,
   type RecentFormSeasonFile
@@ -21,8 +23,6 @@ export type ProfileRecentFormCardProps = {
   /** 선수의 최신 시즌 주 소속 레코드 (seasons[0]) — season/league/team 표시용 */
   seasonRecord?: { year?: string | number; league?: string; team?: string } | null;
   fallbackSeason?: string;
-  /** 데이터 기준일 (meta.json lastUpdated) — 카드 하단 `정규리그 기준 · 기준일 YYYY. MM. DD.` */
-  basisDate?: string | null;
   /** 그 시즌 선수가 기록을 가진 리그 목록 — 범위 줄에 다른 리그(영서 등) 포함 여부를 적는다 */
   seasonLeagues?: string[];
 };
@@ -37,13 +37,16 @@ function resultTone(res: string): string {
   return 'border-line/80 bg-card-2/80 text-ink-2';
 }
 
+const fmtBb = (bb: number, so: number): string => (so > 0 ? (bb / so).toFixed(2) : String(bb));
+
 /**
- * 프로필 `최근 N경기 폼` 카드 (OP.GG 최근 전적 스타일 · 2026-12-26).
+ * 프로필 `최근 N경기 폼` 카드 (OP.GG 최근 전적 스타일 · 2026-12-26 / 2026-12-31 시안 반영).
  *
  * · 데이터: `public/data/games/recent_form/{최신 시즌}.json` (scripts/build_recent_form.py)
  *   — 정규리그 · 몰수/기권 제외 · 최신 시즌 주 소속의 최근 최대 5경기
- * · 각 줄: 날짜 · 상대 · 팀 결과(승/패 + 점수) · 주요 결과 1줄 칩
- * · 필수 표기(하단 1줄): `정규리그 기준 · 기준일 YYYY. MM. DD.` (basis.ts formatBasisDate 재사용)
+ * · 5경기 합산 지표 그리드 — 타석(pa) · 타수 · 안타 · 타점 · 도루 · 홈런 · 볼넷 · 삼진
+ *   (원본 박스스코어 game_bat_{연도}.json 의 공식 pa 까지 그대로 싣는다 · 없는 값은 지어내지 않음)
+ * · 각 줄: 날짜 · 상대 · 팀 결과(승/패 + 점수) · 경기별 지표 줄
  * · 데이터가 없거나 로드 실패 시 아무것도 렌더하지 않는다.
  */
 export function ProfileRecentFormCard({
@@ -51,7 +54,6 @@ export function ProfileRecentFormCard({
   role,
   seasonRecord,
   fallbackSeason = '2026',
-  basisDate,
   seasonLeagues
 }: ProfileRecentFormCardProps) {
   const season = String(seasonRecord?.year || fallbackSeason || '');
@@ -83,15 +85,21 @@ export function ProfileRecentFormCard({
     role === 'b'
       ? recentFormSummaryText('b', games as RecentFormBatterRow[])
       : recentFormSummaryText('p', games as RecentFormPitcherRow[]);
-  const detailText =
-    role === 'b'
-      ? recentFormDetailText('b', games as RecentFormBatterRow[])
-      : recentFormDetailText('p', games as RecentFormPitcherRow[]);
-  const basisText = formatBasisDate(basisDate);
   const league = group.lg || seasonRecord?.league || '';
   const team = group.team || seasonRecord?.team || '';
   const otherLeagues = (seasonLeagues || []).filter((l) => l && l !== league);
   const leagueScopeNote = otherLeagues.length > 0 ? `${otherLeagues.join('·')} 기록은 미포함` : '단일 리그 기준';
+
+  // 5경기 합산 지표 그리드 + 보조 줄 — 실제 JSON 값만 사용
+  const batterSummary = role === 'b' ? summarizeBatterGames(games as RecentFormBatterRow[]) : null;
+  const pitcherSummary = role === 'p' ? summarizePitcherGames(games as RecentFormPitcherRow[]) : null;
+  const summaryCells: RecentFormCell[] = batterSummary
+    ? recentBatterSummaryCells(batterSummary)
+    : recentPitcherSummaryCells(pitcherSummary!);
+  const subText = batterSummary
+    ? `득점 ${batterSummary.r} · 2루타 ${batterSummary.d2} · 3루타 ${batterSummary.d3} · 사구 ${batterSummary.hbp} · 볼삼비 ${fmtBb(batterSummary.bb, batterSummary.so)}`
+    : `실점 ${pitcherSummary!.r} · 타자 ${pitcherSummary!.bf != null ? pitcherSummary!.bf : '—'} · 투구수 ${pitcherSummary!.np != null ? pitcherSummary!.np : '—'}`;
+
   // 경기별 막대 — 타자는 경기별 OPS, 투수는 소화 이닝(자책 병기). 오래된 경기부터 왼쪽 → 최근 경기 오른쪽.
   const barRows = [...games].reverse().map((row) => {
     if (role === 'b') {
@@ -124,15 +132,34 @@ export function ProfileRecentFormCard({
             {season} 정규리그 · {league} {team} 주 소속 최근 {games.length}경기 · {leagueScopeNote} · 막대 = 경기별{' '}
             {role === 'b' ? 'OPS' : '이닝'}
           </p>
-          <p className="mt-1 text-xs sm:text-[13px] font-semibold text-slate-200 tabular-nums">
-            {summaryText}
-            {/* 모바일(<sm): `·` 없이 다음 줄로 내려 별도 표시 — 줄 앞에 `·` 가 매달리지 않는다 */}
-            <span className="block sm:inline sm:ml-1.5 font-normal text-ink-3">
-              <span aria-hidden="true" className="hidden sm:inline">· </span>
-              {detailText}
-            </span>
-          </p>
         </div>
+      </div>
+
+      {/* 5경기 합산 — 핵심 요약 1줄 + 4열×2행 지표 그리드 + 보조 줄 */}
+      <div className="space-y-2">
+        <p data-testid="recent-form-summary" className="text-xs sm:text-[13px] font-semibold text-slate-200 tabular-nums">
+          {summaryText}
+        </p>
+        <div
+          data-testid="recent-form-grid"
+          className="grid grid-cols-4 gap-px rounded-xl border border-line/70 bg-line/60 overflow-hidden tabular-nums"
+        >
+          {summaryCells.map((cell) => (
+            <div
+              key={cell.label}
+              data-testid={`recent-form-cell-${cell.label}`}
+              className="bg-card-2/60 min-w-0 px-1 py-2 text-center"
+            >
+              <p className="text-[11px] sm:text-xs font-semibold text-ink-3 leading-none whitespace-nowrap">{cell.label}</p>
+              <p className="mt-1.5 text-[16px] sm:text-lg font-extrabold font-mono text-white leading-none whitespace-nowrap">
+                {cell.value}
+              </p>
+            </div>
+          ))}
+        </div>
+        <p data-testid="recent-form-subline" className="text-[11px] sm:text-xs text-ink-3 tabular-nums leading-relaxed break-keep">
+          {subText}
+        </p>
       </div>
 
       {/* 경기별 막대 — 값 라벨 병기, 최근 경기 강조 */}
@@ -166,35 +193,42 @@ export function ProfileRecentFormCard({
       <ul className="divide-y divide-line/50">
         {games.map((row, idx) => {
           const [date, opp, ts, os, res] = row as unknown as [string, string, number | null, number | null, string];
-          const chip = role === 'b' ? batterGameChip(row as RecentFormBatterRow) : pitcherGameChip(row as RecentFormPitcherRow);
           const scoreText = ts != null && os != null ? `${ts}-${os}` : '';
+          const gameCells = role === 'b' ? recentBatterGameCells(row as RecentFormBatterRow) : recentPitcherGameCells(row as RecentFormPitcherRow);
+          const presult = role === 'p' ? String((row as RecentFormPitcherRow)[15] || '') : '';
           return (
-            <li
-              key={`${date}-${opp}-${idx}`}
-              data-testid="recent-form-row"
-              className="flex flex-wrap items-center gap-x-2 gap-y-0.5 py-2 text-xs sm:text-sm"
-            >
-              <span className="w-11 shrink-0 font-mono font-semibold text-ink-2 tabular-nums">{date}</span>
-              <span className="min-w-0 flex-1 truncate font-bold text-slate-100" title={opp}>
-                {opp}
-              </span>
-              <span
-                className={`shrink-0 rounded-md border px-1.5 py-0.5 text-[11px] font-bold tabular-nums whitespace-nowrap ${resultTone(res)}`}
+            <li key={`${date}-${opp}-${idx}`} data-testid="recent-form-row" className="py-2.5">
+              <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs sm:text-sm">
+                <span className="w-11 shrink-0 font-mono font-semibold text-ink-2 tabular-nums">{date}</span>
+                <span className="min-w-0 flex-1 truncate font-bold text-slate-100" title={opp}>
+                  {opp}
+                </span>
+                {presult && (
+                  <span className="shrink-0 rounded-md border border-gold/40 bg-gold/15 px-1.5 py-0.5 text-[11px] font-bold text-gold-soft whitespace-nowrap">
+                    {presult}
+                  </span>
+                )}
+                <span
+                  className={`shrink-0 rounded-md border px-1.5 py-0.5 text-[11px] font-bold tabular-nums whitespace-nowrap ${resultTone(res)}`}
+                >
+                  {res ? `${res} ` : ''}
+                  {scoreText}
+                </span>
+              </div>
+              <div
+                data-testid="recent-form-row-stats"
+                className="mt-1.5 pl-[52px] flex flex-wrap items-center gap-x-2.5 gap-y-0.5 text-[11px] sm:text-xs text-ink-3 tabular-nums"
               >
-                {res ? `${res} ` : ''}
-                {scoreText}
-              </span>
-              <span className="w-full pl-[52px] sm:w-auto sm:pl-0 font-mono text-[12px] font-semibold text-ink-2 tabular-nums whitespace-nowrap">
-                {chip}
-              </span>
+                {gameCells.map((cell) => (
+                  <span key={cell.label} className="whitespace-nowrap">
+                    {cell.label} <span className="font-mono font-bold text-slate-200">{cell.value}</span>
+                  </span>
+                ))}
+              </div>
             </li>
           );
         })}
       </ul>
-
-      <p data-testid="recent-form-basis" className="text-[11px] leading-snug text-ink-3">
-        정규리그 기준 · 기준일 {basisText ?? '—'}
-      </p>
     </section>
   );
 }

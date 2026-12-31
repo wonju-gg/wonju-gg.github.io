@@ -151,7 +151,7 @@ function BatStadiumCard({ stadiums, baseline }: { stadiums?: BatSplits['stadiums
     <SubCard
       icon={<MapPin className="w-3.5 h-3.5" />}
       title="태장 1~4구장"
-      scope={`2011~2026 원주 정규리그 통산 · ${baselineNote('OPS', baseline)} · 구장별 출전 표본`}
+      scope={`${baselineNote('OPS', baseline)} · 구장별 출전 표본`}
     >
       <div className="space-y-3">
         {rows.map(({ key, row }) => (
@@ -187,7 +187,7 @@ function BatTimeCard({ timeSplits, baseline }: { timeSplits?: BatSplits['timeSpl
     <SubCard
       icon={<Sun className="w-3.5 h-3.5" />}
       title="아침 vs 오후"
-      scope={`2011~2026 원주 정규리그 통산 · ${baselineNote('OPS', baseline)} · 아침 10시 전 / 오후 10~17시(저녁 제외)`}
+      scope={`${baselineNote('OPS', baseline)} · 아침 10시 전 / 오후 10~17시(저녁 제외)`}
     >
       <div className="space-y-3">
         {rows.map(({ key, label, icon, row }) => (
@@ -220,7 +220,7 @@ function BatInningCard({ inningSplits, baseline }: { inningSplits?: BatSplits['i
     <SubCard
       icon={<Timer className="w-3.5 h-3.5" />}
       title="이닝 3구간"
-      scope={`2011~2026 원주 정규리그 통산 · ${baselineNote('OPS', baseline)} · 타석 이닝 기준 초반(1~2)·중반(3~4)·후반(5회+)`}
+      scope={`${baselineNote('OPS', baseline)} · 타석 이닝 기준 초반(1~2)·중반(3~4)·후반(5회+)`}
     >
       <div className="space-y-3">
         {rows.map(({ key, label, sub, row }) => (
@@ -532,7 +532,7 @@ function PitStadiumCard({ stadiums, baseline }: { stadiums?: PitSplits['stadiums
     <SubCard
       icon={<MapPin className="w-3.5 h-3.5" />}
       title="태장 1~4구장"
-      scope={`2011~2026 원주 정규리그 통산 · ${baselineNote('ERA7', baseline, 2)} · 낮을수록 우수 · 구장별 등판 표본`}
+      scope={`${baselineNote('ERA7', baseline, 2)} · 낮을수록 우수 · 구장별 등판 표본`}
     >
       <div className="space-y-3">
         {rows.map(({ key, row }) => (
@@ -567,7 +567,7 @@ function PitTimeCard({ timeSplits, baseline }: { timeSplits?: PitSplits['timeSpl
     <SubCard
       icon={<Sun className="w-3.5 h-3.5" />}
       title="아침 vs 오후"
-      scope={`2011~2026 원주 정규리그 통산 · ${baselineNote('ERA7', baseline, 2)} · 낮을수록 우수 · 저녁(17시 이후) 제외`}
+      scope={`${baselineNote('ERA7', baseline, 2)} · 낮을수록 우수 · 저녁(17시 이후) 제외`}
     >
       <div className="space-y-3">
         {rows.map(({ key, label, icon, row }) => (
@@ -600,12 +600,10 @@ function PitTimeCard({ timeSplits, baseline }: { timeSplits?: PitSplits['timeSpl
 // ===========================================================================
 export function BatterSplitsSection({
   splits,
-  periodNote,
   onOpenPlayer,
   baselineOps
 }: {
   splits: BatSplits;
-  periodNote?: string;
   onOpenPlayer?: OpenPlayer;
   /** 전체 OPS 기준선 (발산형 막대 0점) */
   baselineOps?: number | null;
@@ -622,7 +620,7 @@ export function BatterSplitsSection({
           구장 · 시간대 · 이닝 · 투타 상성 스플릿
         </h2>
         <p className="mt-1 text-[11px] text-ink-3 leading-relaxed">
-          {periodNote || '2011~2026 원주 리그 통산(정규리그) 기준'} · {baselineNote('OPS', baseline)} ·{' '}
+          {baselineNote('OPS', baseline)} ·{' '}
           <span className="text-emerald-300 font-semibold">오른쪽 초록 = 기준보다 좋음</span> /{' '}
           <span className="text-rose-300 font-semibold">왼쪽 로즈 = 기준보다 나쁨</span> · 표본 적은 구간은 흐리게
         </p>
@@ -644,13 +642,11 @@ export function BatterSplitsSection({
 // ===========================================================================
 export function PitcherSplitsSection({
   splits,
-  periodNote,
   onOpenPlayer,
   baselineEra,
   baselineOps
 }: {
   splits: PitSplits;
-  periodNote?: string;
   onOpenPlayer?: OpenPlayer;
   /** 전체 평균자책 ERA7 기준선 */
   baselineEra?: number | null;
@@ -669,7 +665,7 @@ export function PitcherSplitsSection({
           인생 등판 · 스타일 · 구장 · 투타 상성
         </h2>
         <p className="mt-1 text-[11px] text-ink-3 leading-relaxed">
-          {periodNote || '2011~2026 원주 리그 통산(정규리그) 기준'} · {baselineNote('ERA7', eraBaseline, 2)} ·{' '}
+          {baselineNote('ERA7', eraBaseline, 2)} ·{' '}
           <span className="text-emerald-300 font-semibold">오른쪽 초록 = 기준보다 좋음</span> /{' '}
           <span className="text-rose-300 font-semibold">왼쪽 로즈 = 기준보다 나쁨</span> · 표본 적은 구간은 흐리게
         </p>

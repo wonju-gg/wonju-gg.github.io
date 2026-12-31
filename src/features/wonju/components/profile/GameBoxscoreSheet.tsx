@@ -102,11 +102,16 @@ function useHScroll(dep: string | number) {
 function ScrollWrap({ testId, dep, children }: { testId: string; dep: string | number; children: React.ReactNode }) {
   const { ref, state, sync } = useHScroll(dep);
   return (
-    <div className="relative -mx-4 sm:mx-0">
+    // 스크롤 컨테이너는 px-0 · 바깥 여백 없이 표 영역(카드 안쪽)과 정확히 겹치게 둔다.
+    //   · 이전에는 -mx-4 + px-4 였는데, Chrome 은 sticky left-0 을 "내용 상자(패딩 안쪽)"에 붙이고
+    //     스크롤 내용은 패딩 영역까지 그려서, sticky 선수 열 왼쪽에 16px 틈이 생겨 뒷열 글자가 비쳤다.
+    //   · 패딩 0 이면 sticky left-0 == 스크롤 컨테이너 왼쪽 경계 == 클리핑 경계 → 왼쪽 바깥 틈 0px.
+    //     (여백이 필요하면 sticky 셀 내부 pl-* 로만 준다 — PlayerCell 의 PLAYER_TH_PAD)
+    <div className="relative">
       {state.scrollable && (
         <p
           data-testid={`${testId}-scroll-hint`}
-          className="mb-1.5 flex items-center justify-end gap-1 px-4 text-[12px] font-semibold text-ink-3 sm:px-0"
+          className="mb-1.5 flex items-center justify-end gap-1 text-[12px] font-semibold text-ink-3"
         >
           좌우로 밀어 전체 기록 보기 <span aria-hidden="true" className="text-gold-soft">›</span>
         </p>
@@ -115,7 +120,7 @@ function ScrollWrap({ testId, dep, children }: { testId: string; dep: string | n
         ref={ref}
         onScroll={sync}
         data-testid={`${testId}-scroll`}
-        className="overflow-x-auto overscroll-x-contain px-4 sm:px-0"
+        className="overflow-x-auto overscroll-x-contain"
       >
         {children}
       </div>

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { X } from 'lucide-react';
 import { loadGameBoxscoresSeason } from '../../dataClient';
@@ -60,11 +60,85 @@ function ResultChip({ res }: { res: string }) {
   );
 }
 
-function NumCell({ value, dim = false }: { value: number | string; dim?: boolean }) {
+// ── 표 공통 치수 ─────────────────────────────────────────────────────────────
+//   · 첫 열(선수)은 고정 폭 136px — 이름·등번호·포지션 1줄(긴 이름만 말줄임).
+//   · 숫자 열은 최소 42px · 360px 첫 화면에 「선수 · 타수 · 안타 · 홈런 · 타점」 5열이 온전히 들어온다.
+//   · 모든 sticky 셀은 100% 불투명 배경(bg-card / bg-row-hi / bg-card-2) + sticky-col-edge(구분선·그림자).
+const PLAYER_COL = 'w-[136px] min-w-[136px] max-w-[136px]';
+const NUM_COL = 'min-w-[42px]';
+
+/** 가로 스크롤 상태 — 우측 페이드 · 안내 1줄 표시용 */
+function useHScroll(dep: string | number) {
+  const ref = useRef<HTMLDivElement | null>(null);
+  const [state, setState] = useState({ scrollable: false, atEnd: true });
+  const sync = useCallback(() => {
+    const el = ref.current;
+    if (!el) return;
+    const scrollable = el.scrollWidth > el.clientWidth + 1;
+    const atEnd = el.scrollLeft + el.clientWidth >= el.scrollWidth - 2;
+    setState((prev) => (prev.scrollable === scrollable && prev.atEnd === atEnd ? prev : { scrollable, atEnd }));
+  }, []);
+  useEffect(() => {
+    sync();
+    const el = ref.current;
+    const ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(sync) : null;
+    if (el && ro) ro.observe(el);
+    window.addEventListener('resize', sync);
+    const t = window.setTimeout(sync, 300); // 웹 폰트 적용 후 폭 재측정
+    return () => {
+      ro?.disconnect();
+      window.removeEventListener('resize', sync);
+      window.clearTimeout(t);
+    };
+  }, [sync, dep]);
+  return { ref, state, sync };
+}
+
+/** 표만 내부 가로 스크롤 — 우측 페이드 + 「좌우로 밀어 전체 기록 보기」 안내 */
+function ScrollWrap({ testId, dep, children }: { testId: string; dep: string | number; children: React.ReactNode }) {
+  const { ref, state, sync } = useHScroll(dep);
+  return (
+    <div className="relative -mx-4 sm:mx-0">
+      {state.scrollable && (
+        <p
+          data-testid={`${testId}-scroll-hint`}
+          className="mb-1.5 flex items-center justify-end gap-1 px-4 text-[12px] font-semibold text-ink-3 sm:px-0"
+        >
+          좌우로 밀어 전체 기록 보기 <span aria-hidden="true" className="text-gold-soft">›</span>
+        </p>
+      )}
+      <div
+        ref={ref}
+        onScroll={sync}
+        data-testid={`${testId}-scroll`}
+        className="overflow-x-auto overscroll-x-contain px-4 sm:px-0"
+      >
+        {children}
+      </div>
+      {state.scrollable && !state.atEnd && (
+        <span
+          data-testid={`${testId}-fade`}
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-y-0 right-0 w-12 bg-gradient-to-l from-card via-card/70 to-transparent"
+        />
+      )}
+    </div>
+  );
+}
+
+function NumCell({
+  value,
+  highlight = false,
+  total = false
+}: {
+  value: number | string;
+  highlight?: boolean;
+  total?: boolean;
+}) {
   return (
     <td
-      className={`h-11 px-2 text-center font-mono text-xs font-semibold tabular-nums whitespace-nowrap ${
-        dim ? 'text-ink-3' : 'text-slate-100'
+      className={`h-12 px-2 py-2.5 text-center align-middle font-mono text-xs font-semibold tabular-nums whitespace-nowrap text-slate-100 ${NUM_COL} ${
+        total ? 'border-t-2 border-gold/40 bg-card-2' : `border-b border-line/50 ${highlight ? 'bg-row-hi' : 'bg-card'}`
       }`}
     >
       {value}
@@ -76,8 +150,8 @@ function HeadCell({ children, sticky = false }: { children: React.ReactNode; sti
   return (
     <th
       scope="col"
-      className={`sticky top-0 z-10 h-9 bg-card-2 px-2 text-center text-[12px] font-bold text-ink-3 whitespace-nowrap ${
-        sticky ? 'left-0 z-20 text-left' : ''
+      className={`sticky top-0 h-10 bg-card-2 px-2 py-2 text-center align-middle text-[12px] font-bold text-ink-3 whitespace-nowrap ${
+        sticky ? 'left-0 z-30 text-left sticky-col-edge' : 'z-20'
       }`}
     >
       {children}
@@ -88,15 +162,11 @@ function HeadCell({ children, sticky = false }: { children: React.ReactNode; sti
 function PlayerCell({
   line,
   highlight,
-  small,
-  onOpenPlayer,
-  tag
+  onOpenPlayer
 }: {
   line: BatterLine | PitcherLine;
   highlight: boolean;
-  small: boolean;
   onOpenPlayer: (id: string) => void;
-  tag?: React.ReactNode;
 }) {
   const batt = line as BatterLine;
   const pich = line as PitcherLine;
@@ -104,21 +174,21 @@ function PlayerCell({
   return (
     <th
       scope="row"
-      className={`sticky left-0 z-10 h-11 px-2 text-left font-normal whitespace-nowrap ${
-        highlight ? 'bg-gold/[0.10]' : 'bg-card'
+      className={`sticky left-0 z-10 h-12 px-2 py-2.5 text-left align-middle font-normal whitespace-nowrap sticky-col-edge border-b ${PLAYER_COL} ${
+        highlight ? 'border-gold/30 bg-row-hi' : 'border-line/50 bg-card'
       }`}
     >
-      <span className="flex items-center gap-1.5">
-        {'slot' in line ? (
-          <span className="w-4 shrink-0 font-mono text-[12px] font-bold text-ink-3 tabular-nums">
-            {batt.slot}
-            {batt.sub > 0 ? <span className="ml-0.5 text-[12px] text-ink-3">교</span> : null}
-          </span>
-        ) : (
-          <span className="shrink-0 font-mono text-[12px] font-bold text-ink-3 tabular-nums">
-            {pich.starter ? '선발' : '구원'}
-          </span>
-        )}
+      <span className="flex items-center gap-1 overflow-hidden">
+        <span className="flex w-[26px] shrink-0 items-baseline gap-0 font-mono text-[12px] font-bold leading-none text-ink-3 tabular-nums">
+          {'slot' in line ? (
+            <>
+              {batt.slot}
+              {batt.sub > 0 ? <span className="text-[12px] text-ink-3">교</span> : null}
+            </>
+          ) : (
+            <span>{pich.starter ? '선발' : '구원'}</span>
+          )}
+        </span>
         {line.pid ? (
           <button
             type="button"
@@ -126,17 +196,25 @@ function PlayerCell({
             data-pid={line.pid}
             onClick={() => onOpenPlayer(line.pid)}
             aria-label={`${line.name} 프로필 보기`}
-            className="inline-flex min-h-[36px] items-center gap-1 rounded-md text-xs font-bold text-slate-100 underline decoration-line/70 underline-offset-2 hover:text-gold-soft hover:decoration-gold/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gold/60 cursor-pointer"
+            className={`inline-flex min-h-[36px] min-w-0 items-center gap-1 rounded-md text-xs font-bold underline decoration-line/70 underline-offset-2 hover:text-gold-soft hover:decoration-gold/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gold/60 cursor-pointer ${
+              highlight ? 'text-gold-soft' : 'text-slate-100'
+            }`}
           >
-            <span>{line.name}</span>
-            {line.num && <span className="font-mono text-[12px] font-semibold text-ink-3">#{line.num}</span>}
+            <span className="truncate">{line.name}</span>
+            {line.num && (
+              <span className="shrink-0 font-mono text-[12px] font-semibold text-ink-3">#{line.num}</span>
+            )}
           </button>
         ) : (
-          <span className="text-xs font-bold text-slate-100">{line.name}</span>
+          <span className={`truncate text-xs font-bold ${highlight ? 'text-gold-soft' : 'text-slate-100'}`}>
+            {line.name}
+          </span>
         )}
-        {pos && <span className="rounded border border-line/70 px-1 text-[12px] text-ink-3">{pos}</span>}
-        {tag}
-        {small && <span className="text-[12px] font-semibold text-ink-3 whitespace-nowrap">표본 적음</span>}
+        {pos && (
+          <span className="shrink-0 rounded border border-line/70 px-1 text-[12px] leading-snug text-ink-3">
+            {pos}
+          </span>
+        )}
       </span>
     </th>
   );
@@ -154,21 +232,19 @@ function BattingTable({
   onOpenPlayer: (id: string) => void;
 }) {
   const totals = sumBatterLines(lines);
-  const hasSmall = lines.some(isSmallSampleBatter);
   return (
-    <div className="-mx-4 overflow-x-auto px-4 sm:mx-0 sm:px-0" data-testid="boxscore-bat-scroll">
+    <ScrollWrap testId="boxscore-bat" dep={lines.length}>
       <table
         data-testid="boxscore-bat-table"
         className="w-full min-w-max border-separate border-spacing-0 text-xs tabular-nums"
       >
         <caption className="sr-only">
-          {teamName} 타자 박스스코어 — 타수 타석 안타 홈런 타점 득점 볼넷 삼진 도루 사구
+          {teamName} 타자 박스스코어 — 타수 안타 홈런 타점 득점 볼넷 삼진 도루 사구 타석
         </caption>
         <thead>
           <tr>
             <HeadCell sticky>선수</HeadCell>
             <HeadCell>타수</HeadCell>
-            <HeadCell>타석</HeadCell>
             <HeadCell>안타</HeadCell>
             <HeadCell>홈런</HeadCell>
             <HeadCell>타점</HeadCell>
@@ -177,6 +253,7 @@ function BattingTable({
             <HeadCell>삼진</HeadCell>
             <HeadCell>도루</HeadCell>
             <HeadCell>사구</HeadCell>
+            <HeadCell>타석</HeadCell>
           </tr>
         </thead>
         <tbody>
@@ -189,30 +266,27 @@ function BattingTable({
           ) : (
             lines.map((l, idx) => {
               const small = isSmallSampleBatter(l);
+              const highlight = Boolean(highlightPlayerId && l.pid === highlightPlayerId);
               return (
                 <tr
                   key={`${l.pid}-${l.slot}-${l.sub}-${idx}`}
                   data-testid="boxscore-bat-row"
                   data-pid={l.pid}
                   data-small={small ? '1' : '0'}
-                  className={`border-t border-line/50 ${l.pid === highlightPlayerId ? 'outline-none' : ''}`}
+                  data-highlight={highlight ? '1' : undefined}
+                  className="outline-none"
                 >
-                  <PlayerCell
-                    line={l}
-                    highlight={Boolean(highlightPlayerId && l.pid === highlightPlayerId)}
-                    small={small}
-                    onOpenPlayer={onOpenPlayer}
-                  />
-                  <NumCell value={l.ab} dim={small} />
-                  <NumCell value={l.pa} dim={small} />
-                  <NumCell value={l.h} dim={small} />
-                  <NumCell value={l.hr} dim={small} />
-                  <NumCell value={l.rbi} dim={small} />
-                  <NumCell value={l.r} dim={small} />
-                  <NumCell value={l.bb} dim={small} />
-                  <NumCell value={l.so} dim={small} />
-                  <NumCell value={l.sb} dim={small} />
-                  <NumCell value={l.hbp} dim={small} />
+                  <PlayerCell line={l} highlight={highlight} onOpenPlayer={onOpenPlayer} />
+                  <NumCell value={l.ab} highlight={highlight} />
+                  <NumCell value={l.h} highlight={highlight} />
+                  <NumCell value={l.hr} highlight={highlight} />
+                  <NumCell value={l.rbi} highlight={highlight} />
+                  <NumCell value={l.r} highlight={highlight} />
+                  <NumCell value={l.bb} highlight={highlight} />
+                  <NumCell value={l.so} highlight={highlight} />
+                  <NumCell value={l.sb} highlight={highlight} />
+                  <NumCell value={l.hbp} highlight={highlight} />
+                  <NumCell value={l.pa} highlight={highlight} />
                 </tr>
               );
             })
@@ -220,28 +294,28 @@ function BattingTable({
         </tbody>
         {lines.length > 0 && (
           <tfoot>
-            <tr data-testid="boxscore-bat-total" className="border-t-2 border-gold/40">
+            <tr data-testid="boxscore-bat-total">
               <th
                 scope="row"
-                className="sticky left-0 z-10 h-11 bg-card px-2 text-left text-xs font-black text-gold-soft whitespace-nowrap"
+                className={`sticky left-0 z-10 h-12 border-t-2 border-gold/40 bg-card-2 px-2 py-2.5 text-left align-middle text-xs font-black text-gold-soft whitespace-nowrap sticky-col-edge ${PLAYER_COL}`}
               >
-                합계 {hasSmall ? <span className="text-[12px] font-semibold text-ink-3">(표본 적음 포함)</span> : null}
+                합계
               </th>
-              <NumCell value={totals.ab} />
-              <NumCell value={totals.pa} />
-              <NumCell value={totals.h} />
-              <NumCell value={totals.hr} />
-              <NumCell value={totals.rbi} />
-              <NumCell value={totals.r} />
-              <NumCell value={totals.bb} />
-              <NumCell value={totals.so} />
-              <NumCell value={totals.sb} />
-              <NumCell value={totals.hbp} />
+              <NumCell value={totals.ab} total />
+              <NumCell value={totals.h} total />
+              <NumCell value={totals.hr} total />
+              <NumCell value={totals.rbi} total />
+              <NumCell value={totals.r} total />
+              <NumCell value={totals.bb} total />
+              <NumCell value={totals.so} total />
+              <NumCell value={totals.sb} total />
+              <NumCell value={totals.hbp} total />
+              <NumCell value={totals.pa} total />
             </tr>
           </tfoot>
         )}
       </table>
-    </div>
+    </ScrollWrap>
   );
 }
 
@@ -257,10 +331,9 @@ function PitchingTable({
   onOpenPlayer: (id: string) => void;
 }) {
   const totals = sumPitcherLines(lines);
-  const hasSmall = lines.some(isSmallSamplePitcher);
   const dash = (v: number | null) => (v == null ? '—' : v);
   return (
-    <div className="-mx-4 overflow-x-auto px-4 sm:mx-0 sm:px-0" data-testid="boxscore-pit-scroll">
+    <ScrollWrap testId="boxscore-pit" dep={lines.length}>
       <table
         data-testid="boxscore-pit-table"
         className="w-full min-w-max border-separate border-spacing-0 text-xs tabular-nums"
@@ -291,28 +364,29 @@ function PitchingTable({
           ) : (
             lines.map((l, idx) => {
               const small = isSmallSamplePitcher(l);
+              const highlight = Boolean(highlightPlayerId && l.pid === highlightPlayerId);
               return (
                 <tr
                   key={`${l.pid}-${l.order}-${idx}`}
                   data-testid="boxscore-pit-row"
                   data-pid={l.pid}
                   data-small={small ? '1' : '0'}
-                  className="border-t border-line/50"
+                  data-highlight={highlight ? '1' : undefined}
+                  className="outline-none"
                 >
-                  <PlayerCell
-                    line={l}
-                    highlight={Boolean(highlightPlayerId && l.pid === highlightPlayerId)}
-                    small={small}
-                    onOpenPlayer={onOpenPlayer}
-                  />
-                  <NumCell value={`${l.ipText}이닝`} dim={small} />
-                  <NumCell value={dash(l.h)} dim={small} />
-                  <NumCell value={dash(l.r)} dim={small} />
-                  <NumCell value={dash(l.er)} dim={small} />
-                  <NumCell value={dash(l.bb)} dim={small} />
-                  <NumCell value={dash(l.so)} dim={small} />
-                  <NumCell value={dash(l.np)} dim={small} />
-                  <td className="h-11 px-2 text-center whitespace-nowrap">
+                  <PlayerCell line={l} highlight={highlight} onOpenPlayer={onOpenPlayer} />
+                  <NumCell value={`${l.ipText}이닝`} highlight={highlight} />
+                  <NumCell value={dash(l.h)} highlight={highlight} />
+                  <NumCell value={dash(l.r)} highlight={highlight} />
+                  <NumCell value={dash(l.er)} highlight={highlight} />
+                  <NumCell value={dash(l.bb)} highlight={highlight} />
+                  <NumCell value={dash(l.so)} highlight={highlight} />
+                  <NumCell value={dash(l.np)} highlight={highlight} />
+                  <td
+                    className={`h-12 border-b border-line/50 px-2 py-2.5 text-center align-middle whitespace-nowrap ${NUM_COL} ${
+                      highlight ? 'bg-row-hi' : 'bg-card'
+                    }`}
+                  >
                     {l.dec ? <ResultChip res={l.dec} /> : <span className="text-ink-3">—</span>}
                   </td>
                 </tr>
@@ -322,26 +396,28 @@ function PitchingTable({
         </tbody>
         {lines.length > 0 && (
           <tfoot>
-            <tr data-testid="boxscore-pit-total" className="border-t-2 border-gold/40">
+            <tr data-testid="boxscore-pit-total">
               <th
                 scope="row"
-                className="sticky left-0 z-10 h-11 bg-card px-2 text-left text-xs font-black text-gold-soft whitespace-nowrap"
+                className={`sticky left-0 z-10 h-12 border-t-2 border-gold/40 bg-card-2 px-2 py-2.5 text-left align-middle text-xs font-black text-gold-soft whitespace-nowrap sticky-col-edge ${PLAYER_COL}`}
               >
                 합계
               </th>
-              <NumCell value={`${totals.ipText}이닝`} />
-              <NumCell value={totals.h} />
-              <NumCell value={totals.r} />
-              <NumCell value={totals.er} />
-              <NumCell value={totals.bb} />
-              <NumCell value={totals.so} />
-              <NumCell value={totals.np == null ? '—' : totals.np} />
-              <td className="h-11 px-2 text-center text-ink-3">—</td>
+              <NumCell value={`${totals.ipText}이닝`} total />
+              <NumCell value={totals.h} total />
+              <NumCell value={totals.r} total />
+              <NumCell value={totals.er} total />
+              <NumCell value={totals.bb} total />
+              <NumCell value={totals.so} total />
+              <NumCell value={totals.np == null ? '—' : totals.np} total />
+              <td className="h-12 border-t-2 border-gold/40 bg-card-2 px-2 py-2.5 text-center align-middle text-ink-3 whitespace-nowrap min-w-[42px]">
+                —
+              </td>
             </tr>
           </tfoot>
         )}
       </table>
-    </div>
+    </ScrollWrap>
   );
 }
 
@@ -381,7 +457,7 @@ function LinescoreTable({ box }: { box: GameBoxscore }) {
               <tr key={row.side} data-testid={`boxscore-linescore-${row.side}`} className="border-t border-line/50">
                 <th
                   scope="row"
-                  className={`sticky left-0 z-10 h-11 bg-card px-2 text-left whitespace-nowrap ${
+                  className={`sticky left-0 z-10 h-12 bg-card px-2 text-left whitespace-nowrap sticky-col-edge ${
                     isWinner ? 'text-gold-soft' : 'text-slate-100'
                   }`}
                 >
@@ -461,10 +537,6 @@ export function BoxscoreContent({
   const batLines = team === 'away' ? box.awayBat : box.homeBat;
   const pitLines = team === 'away' ? box.awayPit : box.homePit;
   const teamName = team === 'away' ? game.away : game.home;
-  const hasSmall =
-    cat === 'bat'
-      ? batLines.some(isSmallSampleBatter)
-      : pitLines.some(isSmallSamplePitcher);
 
   return (
     <div className="space-y-3.5">
@@ -604,6 +676,7 @@ export function BoxscoreContent({
           <div data-testid="boxscore-table-wrap" className="rounded-xl border border-line/70 bg-card overflow-hidden p-2 sm:p-3">
             {cat === 'bat' ? (
               <BattingTable
+                key={`bat-${team}`}
                 lines={batLines}
                 teamName={teamName}
                 highlightPlayerId={highlightPlayerId}
@@ -611,6 +684,7 @@ export function BoxscoreContent({
               />
             ) : (
               <PitchingTable
+                key={`pit-${team}`}
                 lines={pitLines}
                 teamName={teamName}
                 highlightPlayerId={highlightPlayerId}
@@ -618,12 +692,6 @@ export function BoxscoreContent({
               />
             )}
           </div>
-
-          {hasSmall && (
-            <p data-testid="boxscore-small-sample" className="text-[12px] text-ink-3 leading-relaxed break-keep">
-              표본 적음 = 타석 2 이하(타자) · 1이닝 미만(투수) — 참고용 수치입니다.
-            </p>
-          )}
         </>
       )}
     </div>

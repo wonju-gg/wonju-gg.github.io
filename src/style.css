@@ -23,6 +23,8 @@
   --color-gold: #e5b84b;
   --color-gold-soft: #f1d58c;
   --color-gold-deep: #b8892b;
+  /* 박스스코어 등 가로 스크롤 표 — 진입 선수 강조 행 배경(불투명 · sticky 열 아래로 숫자가 비치지 않게) */
+  --color-row-hi: #1e2636;
 
   --font-sans:
     "Pretendard Variable", Pretendard, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto,

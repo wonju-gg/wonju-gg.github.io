@@ -290,15 +290,39 @@ describe('④ 박스스코어 시트 내용', () => {
     expect(html).toContain('data-testid="boxscore-bat-total"');
     expect(html).toContain('data-testid="boxscore-player"');
     expect(html).toContain('data-pid=');
-    // 표본 적음 라벨(원정 오창기 타석 2)
-    expect(html).toContain('data-testid="boxscore-small-sample"');
-    expect(html).toContain('표본 적음');
+    // 표본 적음 배지·안내 문구는 박스스코어 표에서 제거(한 경기 기록엔 불필요 · 2026-12-31)
+    expect(html).not.toContain('표본 적음');
+    expect(html).not.toContain('boxscore-small-sample');
+    // 소표본 행은 data-small 로만 남긴다(원정 오창기 타석 2)
+    expect(html).toContain('data-small="1"');
     // 표 안 가로 스크롤 컨테이너
     expect(html).toContain('data-testid="boxscore-bat-scroll"');
-    // 타자 표 헤더 — 타수 타석 안타 홈런 타점 득점 볼넷 삼진 도루 사구
-    for (const label of ['타수', '타석', '안타', '홈런', '타점', '득점', '볼넷', '삼진', '도루', '사구']) {
-      expect(html).toContain(`>${label}</th>`);
-    }
+    // 타자 표 헤더 순서 — 선수 | 타수 | 안타 | 홈런 | 타점 | 득점 | 볼넷 | 삼진 | 도루 | 사구 | 타석
+    const order = ['선수', '타수', '안타', '홈런', '타점', '득점', '볼넷', '삼진', '도루', '사구', '타석'];
+    const at = order.map((label) => html.indexOf(`>${label}</th>`));
+    expect(at.every((i) => i >= 0)).toBe(true);
+    expect([...at].sort((a, b) => a - b)).toEqual(at);
+    // 모든 셀은 불투명 배경 토큰 · sticky 첫 열은 구분선 클래스 사용
+    expect(html).toContain('bg-card');
+    expect(html).toContain('sticky-col-edge');
+    expect(html).not.toContain('bg-gold/[0.10]');
+  });
+
+  it('2026.06.07 치악야구단전 원영식(4타수 3안타 2홈런 6타점) — 강조 행 불투명 bg-row-hi · 새 열 순서 수치', () => {
+    const box = getGameBoxscore(decoded, 1710348)!;
+    const html = renderToStaticMarkup(
+      <BoxscoreContent box={box} highlightPlayerId={WON_ID} onOpenPlayer={() => undefined} />
+    );
+    expect(html).toContain('data-highlight="1"');
+    expect(html).toContain('bg-row-hi');
+    expect(html).not.toContain('bg-gold/[0.10]');
+    // 원영식 행: 타수 4 · 안타 3 · 홈런 2 · 타점 6 · 득점 3
+    const row = html.match(/<tr[^>]*data-testid="boxscore-bat-row"[^>]*data-pid="1VI4ULP7M2BG000000U840Y"[\s\S]*?<\/tr>/)?.[0] || '';
+    expect(row).toContain('bg-row-hi');
+    const nums = [...row.matchAll(/<td[^>]*>([^<]*)<\/td>/g)].map((m) => m[1].trim());
+    expect(nums.slice(0, 10)).toEqual(['4', '3', '2', '6', '3', '0', '0', '0', '0', '4']);
+    // 표본 적음 텍스트 0건
+    expect(html).not.toContain('표본 적음');
   });
 
   it('게임로그에서 투수로 들어오면 기본 선택이 그 팀 투수 표 — 이닝·결정·투구수', () => {
@@ -340,6 +364,13 @@ describe('④ 박스스코어 시트 내용', () => {
     expect(src).toContain('data-testid="boxscore-close"');
     // 줄 단위 표기·색 — 새 hex 색상 0건 (토큰 클래스만 사용)
     expect(src.match(/#[0-9a-fA-F]{3,8}/g) || []).toEqual([]);
+    // sticky 불투명 배경 · 열 폭 · 가로 스크롤 힌트 · 표본 적음 제거 (2026-12-31 모바일 수정)
+    expect(src).toContain('bg-row-hi');
+    expect(src).toContain('sticky-col-edge');
+    expect(src).toContain('좌우로 밀어 전체 기록 보기');
+    expect(src).not.toContain('표본 적음');
+    expect(src).not.toContain('bg-gold/[0.10]');
+    expect(src).not.toContain('표본 적음 포함');
   });
 });
 

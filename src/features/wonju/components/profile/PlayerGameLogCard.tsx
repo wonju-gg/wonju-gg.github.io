@@ -113,14 +113,16 @@ function GameLogRow({
         </div>
 
         {bat && (
-          <div className="pl-[48px] space-y-1">
+          <div className="pl-0 sm:pl-[48px] space-y-1">
             <div className="flex flex-wrap items-center gap-x-2.5 gap-y-0.5 text-xs text-slate-200 tabular-nums">
               <Stat label="타석" value={bat.pa} strong />
               <Stat label="안타" value={bat.h} strong />
               <Stat label="타점" value={bat.rbi} strong />
               <Stat label="홈런" value={bat.hr} strong />
             </div>
-            <div className="flex flex-wrap items-center gap-x-2.5 gap-y-0.5 text-[12px] text-ink-3 tabular-nums">
+            {/* 360px 마감(2026-12-31): 둘째 줄 6지표가 `사구`만 3번째 줄로 떨어지지 않도록
+                모바일은 들여쓰기를 풀고 간격을 gap-x-2 로 줄여 한 줄에 담는다(2줄 유지). */}
+            <div className="flex flex-wrap items-center gap-x-2 sm:gap-x-2.5 gap-y-0.5 text-[12px] text-ink-3 tabular-nums">
               <Stat label="타수" value={bat.ab} />
               <Stat label="득점" value={bat.r} />
               <Stat label="볼넷" value={bat.bb} />
@@ -131,7 +133,7 @@ function GameLogRow({
           </div>
         )}
         {pit && (
-          <div className="pl-[48px] space-y-1">
+          <div className="pl-0 sm:pl-[48px] space-y-1">
             <div className="flex flex-wrap items-center gap-x-2.5 gap-y-0.5 text-xs text-slate-200 tabular-nums">
               <Stat label="이닝" value={`${pit.ipText}이닝`} strong />
               <Stat label="실점" value={pit.r ?? '—'} strong />

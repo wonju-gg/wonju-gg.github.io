@@ -21,6 +21,7 @@ import { ProfileHeroCard } from './profile/ProfileHeroCard';
 import { ProfileCareerSummary, ProfileCareerTrend } from './profile/ProfileCareerTrend';
 import { ProfileSplitsBlock } from './profile/ProfileSplitsBlock';
 import { ProfileStatBars } from './profile/ProfileStatBars';
+import { ProfileGrowthCard } from './profile/ProfileGrowthCard';
 import { ProfileRecentFormCard } from './profile/ProfileRecentFormCard';
 import { useTierSnapshot } from './TierChangeBadge';
 import { computeTierChange } from '../tierSnapshot';
@@ -772,6 +773,16 @@ export default function ProfileView({
                         type={selectedPlayer.type === 'PITCHER' ? 'PITCHER' : 'BATTER'}
                       />
                     )}
+
+                    {/* ①-2 V3 E-06 성장 리포트 — 직전 시즌 → 이번 시즌 같은 리그 백분위 변화(Δ).
+                        이미 들고 있는 시즌 레코드로만 계산(새 요청 0) · 직전 시즌 기록이 없으면 빈 상태 1줄 · ALL 이면 숨김.
+                        요약 탭 1:1 규칙 — 이 카드가 들어온 만큼 스플릿(ProfileSplitsBlock)은 접힘 기본으로 내려간다. */}
+                    <ProfileGrowthCard
+                      role={selectedPlayer.type === 'PITCHER' ? 'PITCHER' : 'BATTER'}
+                      season={profilePeriod}
+                      playerSeasons={selectedPlayer.seasons || []}
+                      allPlayers={selectedPlayer.type === 'PITCHER' ? pitchers : batters}
+                    />
 
                     {/* ② 시즌별 OPS(투수는 평균자책·이닝) 추이 — 0부터 시작하는 막대 · 달력 연도 연속 축 · 미출전 구간 · 리그 평균 점선 */}
                     <ProfileCareerTrend selectedPlayer={selectedPlayer} profileData={profileData} eraBasis={eraBasis} basisDate={basisDate} />

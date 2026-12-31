@@ -346,7 +346,7 @@ export default function App() {
   // 루트 가로 클리핑은 `overflow-x-clip` — `overflow-x-hidden` 은 overflow-y 를 auto 로 바꿔 스크롤 컨테이너를 만들어
   // PC 상단 고정 메뉴(nav.sm:sticky.sm:top-0)가 스크롤에 붙지 못한다(2026-12-28 검증에서 발견 → 전 화면 clip 통일).
   return (
-    <div className="min-h-screen bg-canvas text-slate-100 flex flex-col overflow-x-clip pb-32 sm:pb-0 selection:bg-brand/30 selection:text-white">
+    <div className="min-h-screen bg-canvas text-slate-100 flex flex-col overflow-x-clip pb-[calc(4.75rem+env(safe-area-inset-bottom,0px))] sm:pb-0 selection:bg-brand/30 selection:text-white">
       {dataStatus === 'fallback' && (
         <div role="status" className="bg-amber-950/70 border-b border-amber-500/25 px-4 py-1.5 text-center text-[11px] text-amber-200">
           공개 데이터를 불러오지 못해 화면 확인용 예시 데이터를 표시하고 있습니다.
@@ -564,7 +564,7 @@ export default function App() {
         </Suspense>
       </ErrorBoundary>
 
-      <footer className="border-t border-line/80 bg-canvas/85 mt-8 sm:mt-10">
+      <footer className="border-t border-line/80 bg-canvas/85 mt-4 sm:mt-10">
         {/* 초슬림 3줄형 푸터(2026-12-28): ① 브랜드·리그·조회수 ② 비공식 기록실·출처·기준일 ③ 의견·홈 화면에 추가 */}
         <div className="max-w-[1500px] mx-auto px-3 sm:px-4 py-3.5 space-y-1.5 text-[11px] text-ink-3 text-center">
           {/* 1줄: WONJU.GG · 북원·영서리그 · 오늘 / 누적 조회수 */}
@@ -599,7 +599,7 @@ export default function App() {
             >
               기록 정정·의견
             </button>
-            <span aria-hidden="true" className="text-ink-3/60">·</span>
+            {/* 구분자(`·`)는 FooterInstallButton 안에 있다 — standalone/설치 완료로 버튼이 숨으면 구분자도 함께 사라진다(2026-12-31) */}
             <FooterInstallButton />
           </div>
         </div>

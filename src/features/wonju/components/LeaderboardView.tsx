@@ -729,6 +729,18 @@ function LeaderboardView({
           ]
         };
 
+  // 홈 하단 페이지네이션(2026-12-31) — 표 보기는 랭킹 표 카드 하단에 밀착(슬림 1줄 바), 카드 도감은 그리드 아래 카드
+  const pagination =
+    leaderboardRows.length > pageSize ? (
+      <RankingPagination
+        page={safePage}
+        totalPages={totalPages}
+        total={leaderboardRows.length}
+        pageSize={pageSize}
+        onChange={(next: number) => setPage(next)}
+      />
+    ) : null;
+
   return (
           <>
             {/* ★ 내 팀 — 선택한 사용자에게만 홈 최상단 요약 카드(0팀이면 null → 라이브 홈 UI 100% 유지) */}
@@ -1779,6 +1791,9 @@ function LeaderboardView({
                     </tbody>
                   </table>
                 </div>
+                {pagination && (
+                  <div className="border-t border-line/80 bg-card-2/50">{pagination}</div>
+                )}
               </section>
             ) : (
               /* 수집형 도감 카드 그리드 */
@@ -1930,36 +1945,76 @@ function LeaderboardView({
               </div>
             )}
 
-            {/* 페이지네이션 — 요약은 중앙, 이전/다음은 좌우 끝 정렬 */}
-            {leaderboardRows.length > pageSize && (
-              <div className="bg-card rounded-2xl px-4 py-3 text-xs space-y-2.5">
-                <div className="text-ink-2 tabular-nums text-center">
-                  총 <strong className="text-white">{leaderboardRows.length.toLocaleString()}명</strong> 중{' '}
-                  {((safePage - 1) * pageSize + 1).toLocaleString()}–
-                  {Math.min(safePage * pageSize, leaderboardRows.length).toLocaleString()}명 표시
-                </div>
-                <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-3 w-full">
-                  <button
-                    onClick={() => setPage((p: number) => Math.max(1, p - 1))}
-                    disabled={safePage <= 1}
-                    className="justify-self-start inline-flex items-center gap-1 h-11 px-4 rounded-xl bg-card-2 border border-line text-sm font-semibold text-slate-200 disabled:opacity-40 hover:bg-white/10 transition-colors"
-                  >
-                    <ChevronLeft className="w-4 h-4" /> 이전
-                  </button>
-                  <span className="px-3 h-11 inline-flex items-center justify-center font-mono font-bold text-white tabular-nums text-center">
-                    {safePage} / {totalPages}
-                  </span>
-                  <button
-                    onClick={() => setPage((p: number) => Math.min(totalPages, p + 1))}
-                    disabled={safePage >= totalPages}
-                    className="justify-self-end inline-flex items-center gap-1 h-11 px-4 rounded-xl bg-card-2 border border-line text-sm font-semibold text-slate-200 disabled:opacity-40 hover:bg-white/10 transition-colors"
-                  >
-                    다음 <ChevronRight className="w-4 h-4" />
-                  </button>
-                </div>
-              </div>
+            {/* 카드 도감 — 페이지네이션은 그리드 아래 별도 카드(표 보기는 표 카드 하단에 밀착) */}
+            {viewMode !== 'table' && pagination && (
+              <div className="bg-card rounded-2xl overflow-hidden">{pagination}</div>
             )}
           </>
+  );
+}
+
+/**
+ * 랭킹 하단 슬림 1줄 페이지네이션(2026-12-31)
+ *  · [‹ 이전]  1 / 13 · 1–10 / 122명  [다음 ›] — 높이 ≈52px(h-10 버튼 + py-1.5)
+ *  · 표 보기는 랭킹 표 카드 하단에 border-t 로 밀착, 카드 도감은 그리드 아래 별도 카드
+ *  · 360px에서도 줄바꿈·겹침 0 (grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] + whitespace-nowrap)
+ */
+function RankingPagination({
+  page,
+  totalPages,
+  total,
+  pageSize,
+  onChange
+}: {
+  page: number;
+  totalPages: number;
+  total: number;
+  pageSize: number;
+  onChange: (next: number) => void;
+}) {
+  const from = total === 0 ? 0 : (page - 1) * pageSize + 1;
+  const to = Math.min(page * pageSize, total);
+  const btnCls =
+    'inline-flex items-center justify-center gap-1 h-10 px-3 sm:px-3.5 rounded-xl border border-line bg-card-2 text-[13px] font-semibold text-slate-200 whitespace-nowrap transition-colors hover:bg-white/[0.08] hover:border-white/20 active:bg-white/[0.12] focus-visible:outline focus-visible:outline-2 focus-visible:outline-gold disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:bg-card-2 disabled:hover:border-line';
+  return (
+    <div
+      data-testid="leaderboard-pagination"
+      data-page={page}
+      data-total-pages={totalPages}
+      className="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-2 px-2.5 sm:px-4 py-1.5"
+    >
+      <button
+        type="button"
+        onClick={() => onChange(Math.max(1, page - 1))}
+        disabled={page <= 1}
+        aria-label="이전 페이지"
+        className={`${btnCls} justify-self-start`}
+      >
+        <ChevronLeft className="w-4 h-4 shrink-0" aria-hidden="true" /> 이전
+      </button>
+      <div
+        className="min-w-0 flex items-baseline justify-center gap-1.5 whitespace-nowrap leading-none tabular-nums"
+        aria-live="polite"
+        aria-label={`총 ${total.toLocaleString()}명 중 ${from}–${to}명 표시`}
+      >
+        <span className="font-mono text-sm font-bold text-white">
+          {page} / {totalPages}
+        </span>
+        <span aria-hidden="true" className="text-ink-3/60">·</span>
+        <span className="text-[11px] sm:text-xs text-ink-2">
+          {from}–{to} / {total.toLocaleString()}명
+        </span>
+      </div>
+      <button
+        type="button"
+        onClick={() => onChange(Math.min(totalPages, page + 1))}
+        disabled={page >= totalPages}
+        aria-label="다음 페이지"
+        className={`${btnCls} justify-self-end`}
+      >
+        다음 <ChevronRight className="w-4 h-4 shrink-0" aria-hidden="true" />
+      </button>
+    </div>
   );
 }
 

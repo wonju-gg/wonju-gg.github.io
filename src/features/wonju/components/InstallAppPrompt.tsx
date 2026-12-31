@@ -314,14 +314,21 @@ function InstallGuideSheet({
 export function FooterInstallButton() {
   const snapshot = useSyncExternalStore(subscribeInstall, getInstallSnapshot, getServerInstallSnapshot);
   if (snapshot.standalone || snapshot.installed) return null;
+  // 구분자(`·`)를 버튼과 함께 이 컴포넌트가 소유한다 — 버튼이 숨으면 구분자도 같이 사라져
+  // 푸터에 고아 `·` 가 남지 않는다(2026-12-31).
   return (
-    <button
-      type="button"
-      onClick={requestInstallGuide}
-      data-testid="footer-install-button"
-      className="whitespace-nowrap -mx-1 px-1 rounded-md font-bold text-brand-soft underline underline-offset-2 decoration-brand/70 hover:text-white transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gold/70"
-    >
-      홈 화면에 추가
-    </button>
+    <>
+      <span aria-hidden="true" data-testid="footer-actions-sep" className="text-ink-3/60">
+        ·
+      </span>
+      <button
+        type="button"
+        onClick={requestInstallGuide}
+        data-testid="footer-install-button"
+        className="whitespace-nowrap -mx-1 px-1 rounded-md font-bold text-brand-soft underline underline-offset-2 decoration-brand/70 hover:text-white transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gold/70"
+      >
+        홈 화면에 추가
+      </button>
+    </>
   );
 }

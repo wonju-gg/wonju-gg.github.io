@@ -1,3 +1,8 @@
+# 환경변수 파일(시크릿) — 예시 파일만 추적 허용
+.env
+.env.*
+!.env.example
+
 node_modules/
 dist/
 .venv/

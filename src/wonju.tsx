@@ -432,6 +432,7 @@ export default function App() {
             ensureAllYears={ensureArchiveLoaded}
             onOpenOfficerApply={openOfficerApplyForTeam}
             onOpenOfficerLineup={openOfficerLineup}
+            onOpenMyTeams={openMyTeams}
           />
         ) : (
           <main className="flex-1 max-w-[1500px] w-full mx-auto px-3 py-4 sm:px-4 sm:py-6 space-y-5">

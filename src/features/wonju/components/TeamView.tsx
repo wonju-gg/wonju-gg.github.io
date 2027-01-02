@@ -35,6 +35,8 @@ import { TeamEmblem } from './ScheduleGameCard';
 import { loadGameMlInsights, loadTeamRankingsOfficial, type GameMlInsightsData } from '../math/mathData';
 import { getEmblemManifest, getTeamLineage } from '../dataClient';
 import { sameTeam, useMyTeams } from '../myTeams';
+import { resolveDefaultTeam } from '../teamDefault';
+import { TeamSelectGuide } from './TeamSelectGuide';
 import { useOfficerState, type OfficerApplication } from '../officerAuth';
 import { getLatestSeason } from '../season';
 import { trackTeamView } from '../analytics';
@@ -78,7 +80,8 @@ export default function TeamView({
   ensureYears,
   ensureAllYears,
   onOpenOfficerApply,
-  onOpenOfficerLineup
+  onOpenOfficerLineup,
+  onOpenMyTeams
 }: {
   batters: any[];
   pitchers: any[];
@@ -103,6 +106,8 @@ export default function TeamView({
   onOpenOfficerApply?: (teamName?: string) => void;
   /** 이미 이 팀의 승인된 운영진이면 바로 오더지 관리 화면 열기 */
   onOpenOfficerLineup?: (app: OfficerApplication, initialTab?: 'lineup' | 'members') => void;
+  /** 「★ 내 팀 선택」 모달 열기 — 팀 선택 안내 카드에서 사용 */
+  onOpenMyTeams?: () => void;
 }) {
   const eraBasis = TEAM_ERA_BASIS;
   const officer = useOfficerState();
@@ -236,51 +241,66 @@ export default function TeamView({
     [batters, pitchers, activeYear, leagueFilter]
   );
 
-  // ★ 내 팀 기본 선택 — URL·수동 선택이 없으면 첫 번째 내 팀을 기본 팀으로, 내 팀 리그가 다르면 리그도 맞춘다
+  // ── 기본 팀 선택 규칙 (2027-01-02) ─────────────────────────────────────────
+  //   ① 직접 고른 팀(URL ?team= 포함) → ② ★ 내 팀 → ③ 내 팀 리그로 1회 자동 전환 → ④ 선택 안내 UI
+  //   임의의 첫 팀(노블레스)을 자동으로 고르지 않는다. 규칙은 teamDefault.ts 순수 함수 참조.
   const myTeams = useMyTeams();
-  const selectedInDirectory = Boolean(selectedTeam) && directory.some((d) => d.team === selectedTeam);
-  const myTeamForSelected = selectedTeam
-    ? myTeams.find((t) => sameTeam(t, { name: selectedTeam }))
-    : undefined;
-  const defaultMyTeam = !selectedTeam ? myTeams[0] : undefined;
-  const preferredMyTeam = myTeamForSelected || defaultMyTeam;
-  const preferredInDirectory = preferredMyTeam
-    ? directory.some((d) => d.team === preferredMyTeam.name)
-    : false;
-  const canSwitchToPreferredLeague =
-    Boolean(preferredMyTeam) &&
-    !preferredInDirectory &&
-    yearReady &&
-    ((preferredMyTeam!.league === '영서' && yearLeagues.west) ||
-      (preferredMyTeam!.league === '북원' && yearLeagues.north));
+  // 사용자가 리그 토글(또는 ?league=)로 리그를 직접 정했는지 — 자동 전환은 그 전에만
+  const [leagueTouched, setLeagueTouched] = useState<boolean>(() => {
+    if (typeof window === 'undefined') return false;
+    return Boolean((new URLSearchParams(window.location.search).get('league') || '').trim());
+  });
+  const handleSelectLeague = useCallback((next: '전체 리그' | '북원리그' | '영서리그') => {
+    setLeagueTouched(true);
+    setLeagueFilter(next);
+  }, []);
+  // URL ?team= 으로 들어온 팀이 다른 리그 소속일 때 그 리그를 찾기 위한 전체 디렉터리
+  const fullDirectory = useMemo(
+    () =>
+      leagueFilter === '전체 리그'
+        ? directory
+        : getTeamDirectory(batters, pitchers, activeYear, '전체 리그'),
+    [batters, pitchers, activeYear, leagueFilter, directory]
+  );
+  const selectedTeamLeague = useMemo<'북원리그' | '영서리그' | null>(() => {
+    if (!selectedTeam) return null;
+    const hit = fullDirectory.find(
+      (d) => d.team === selectedTeam || sameTeam({ name: d.team }, { name: selectedTeam })
+    );
+    const lg = String(hit?.league || '');
+    if (lg.includes('영서')) return '영서리그';
+    if (lg.includes('북원')) return '북원리그';
+    return null;
+  }, [fullDirectory, selectedTeam]);
+  const autoLeagueSwitchRef = useRef('');
+  const teamDefault = resolveDefaultTeam({
+    directory,
+    selectedTeam,
+    myTeams,
+    yearReady,
+    yearLeagues,
+    leagueTouched,
+    currentLeague: leagueFilter === '전체 리그' ? null : leagueFilter,
+    lastAutoSwitchKey: autoLeagueSwitchRef.current,
+    selectedTeamLeague
+  });
+  const activeTeam = teamDefault.activeTeam;
 
-  const activeTeam = selectedInDirectory
-    ? selectedTeam
-    : preferredMyTeam && (preferredInDirectory || canSwitchToPreferredLeague)
-      ? preferredMyTeam.name
-      : directory[0]?.team || '';
-
-  // 내 팀이 지금 리그 목록에 없으면 내 팀의 리그로 한 번만 안전하게 전환한다(그 해 데이터가 없으면 그대로)
-  const myLeagueSwitchRef = useRef('');
+  // 내 팀(또는 URL 로 명시한 팀)이 다른 리그에 있을 때만 그 리그로 한 번 전환한다
   useEffect(() => {
-    const target = preferredMyTeam;
-    if (!target || !yearReady) return;
-    if (directory.some((d) => d.team === target.name)) return;
-    const want = target.league === '영서' ? '영서리그' : target.league === '북원' ? '북원리그' : null;
-    if (!want || want === leagueFilter) return;
-    if ((want === '영서리그' && !yearLeagues.west) || (want === '북원리그' && !yearLeagues.north)) return;
-    const key = `${target.name}|${want}`;
-    if (myLeagueSwitchRef.current === key) return;
-    myLeagueSwitchRef.current = key;
+    const want = teamDefault.switchLeagueTo;
+    if (!want) return;
+    if (autoLeagueSwitchRef.current === teamDefault.switchKey) return;
+    autoLeagueSwitchRef.current = teamDefault.switchKey;
     setLeagueFilter(want);
-  }, [preferredMyTeam, directory, leagueFilter, yearLeagues, yearReady]);
+  }, [teamDefault.switchLeagueTo, teamDefault.switchKey]);
 
-  // 리그/연도 전환으로 현재 선택 팀이 목록에 없으면 안전하게 첫 팀으로 이동한다
+  // 기본 팀(①~②)이 정해지면 앱 상태·URL 에 반영한다. 고를 팀이 없으면 '' 를 유지해 선택 안내 UI 를 띄운다
   useEffect(() => {
-    if (directory.length > 0 && activeTeam && activeTeam !== selectedTeam) {
+    if (activeTeam && activeTeam !== selectedTeam) {
       onSelectTeam(activeTeam);
     }
-  }, [directory, activeTeam, selectedTeam, onSelectTeam]);
+  }, [activeTeam, selectedTeam, onSelectTeam]);
 
   // 조용한 방문 통계(관리자 전용) — 팀 전력에서 특정 팀을 선택/조회할 때 1회 기록
   const activeTeamLeague = directory.find((d) => d.team === activeTeam)?.league || '';
@@ -621,7 +641,7 @@ export default function TeamView({
           activeYear={activeYear}
           onSelectYear={onSelectYear}
           leagueFilter={leagueFilter}
-          onSelectLeague={setLeagueFilter}
+          onSelectLeague={handleSelectLeague}
           yearLeagues={yearLeagues}
           directory={directory}
           activeTeam={activeTeam}
@@ -631,7 +651,7 @@ export default function TeamView({
           emblemManifest={emblemManifest}
         />
 
-        {summary && (
+        {summary ? (
           <>
             {/* 선택 팀 시즌 요약 스트립 + 팀 타이틀 배지 스트립 */}
             <section
@@ -1945,7 +1965,7 @@ export default function TeamView({
                             key={`${boardLeague}-${row.team}`}
                             {...rowActivateProps(() => {
                               if (leagueFilter !== '전체 리그' && leagueFilter !== boardLeague) {
-                                setLeagueFilter(boardLeague);
+                                handleSelectLeague(boardLeague);
                               }
                               onSelectTeam(row.team);
                               window.scrollTo({ top: 0, behavior: 'auto' });
@@ -2010,7 +2030,26 @@ export default function TeamView({
             </section>
 
           </>
-        )}
+        ) : directory.length > 0 ? (
+          <TeamSelectGuide
+            directory={directory}
+            activeYear={activeYear}
+            leagueFilter={leagueFilter}
+            emblemManifest={emblemManifest}
+            onSelectTeam={onSelectTeam}
+            onOpenMyTeams={onOpenMyTeams}
+          />
+        ) : yearReady ? (
+          <section
+            data-testid="team-empty-directory"
+            className="bg-card border border-line rounded-2xl px-4 py-10 text-center space-y-1.5"
+          >
+            <p className="text-sm font-bold text-white">
+              {activeYear === 'ALL' ? '원주 리그 통산' : `${activeYear} 시즌`}에는 이 리그 팀 기록이 없어요
+            </p>
+            <p className="text-xs text-ink-2">다른 시즌이나 리그를 골라 보세요.</p>
+          </section>
+        ) : null}
         </>
         )}
       </main>

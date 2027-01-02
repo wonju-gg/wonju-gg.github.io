@@ -53,7 +53,9 @@ describe('홈 랭킹 필터 카드 — 카드 도감 제거(항상 표 보기)',
   it('viewMode 상태와 ?mode=cards URL 기록을 제거하고 페이지당 10명으로 고정한다', () => {
     expect(hook).not.toContain('viewMode');
     expect(hook).not.toContain('ViewModeId');
-    expect(hook).not.toContain("params.set('mode'");
+    // 2027-01-02: ?mode= 는 1:1 비교 투타 맞대결 딥링크(mode=cross) 전용 — 홈 카드 도감(?mode=cards) 기록은 없다
+    expect(hook).not.toContain('cards');
+    expect(hook).not.toContain("params.set('mode', 'cards'");
     expect(hook).toContain('const pageSize = 10;');
     expect(app).not.toContain('viewMode');
   });

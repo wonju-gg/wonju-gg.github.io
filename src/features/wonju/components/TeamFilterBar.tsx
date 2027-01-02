@@ -39,7 +39,8 @@ function TeamCombobox({
   const inputRef = useRef<HTMLInputElement | null>(null);
 
   const active = directory.find((d) => d.team === value) || null;
-  const activeName = active ? active.team : directory[0]?.team || '';
+  // 고른 팀이 없으면 첫 팀을 미리 보여 주지 않는다 — 「팀 선택」 안내만 (2027-01-02)
+  const activeName = active ? active.team : '';
 
   useEffect(() => {
     if (!open) return;
@@ -97,7 +98,7 @@ function TeamCombobox({
           {activeName && (
             <TeamEmblem name={activeName} manifest={emblemManifest ?? null} size={24} />
           )}
-          <span className="truncate">{active ? active.team : directory[0]?.team || '팀 선택'}</span>
+          <span className={`truncate ${active ? '' : 'text-ink-2'}`}>{active ? active.team : '팀 선택'}</span>
         </span>
         <span className="flex items-center gap-1.5 shrink-0">
           {active && (

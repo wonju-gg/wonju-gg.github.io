@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { AlertTriangle, ArrowLeftRight, Award, BarChart3, Check, Link2, Swords } from 'lucide-react';
 import { formatInnings, formatRate } from '../domain';
 import { ArchetypeChip, PlayerSearchSelect, TeamBadge, TierBadge } from './Shared';
+import { crossEmptyGuide, resolveCrossSelection } from '../crossMatchup';
 import { CustomSelectSheet } from './CustomSelectSheet';
 import { CompareSkeleton } from './Skeleton';
 import { BayesianSameRolePanel, CrossMatchupPanel } from './BayesianComparePanel';
@@ -322,38 +323,18 @@ export default function CompareView({
 
   const allBatterPool = allBatters && allBatters.length > 0 ? allBatters : batters;
   const allPitcherPool = allPitchers && allPitchers.length > 0 ? allPitchers : pitchers;
-  const hasPeriodSeason = (p: any) =>
-    !comparePeriod || comparePeriod === 'ALL'
-      ? true
-      : (p.seasons || []).some((s: any) => String(s.year) === comparePeriod);
-  const periodBatterPool = useMemo(
-    () => (comparePeriod && comparePeriod !== 'ALL' ? allBatterPool.filter(hasPeriodSeason) : allBatterPool),
-    [allBatterPool, comparePeriod]
-  );
-  const periodPitcherPool = useMemo(
-    () => (comparePeriod && comparePeriod !== 'ALL' ? allPitcherPool.filter(hasPeriodSeason) : allPitcherPool),
-    [allPitcherPool, comparePeriod]
-  );
 
   // 검색 선택 목록은 디렉터리 포함 풀을 쓰고, 매치업 계산은 실제 로드된 풀에서 찾는다
-  const matchBatterRow = useMemo(
-    () =>
-      allBatterPool.find((p) => p.id === matchBatterId) ||
-      periodBatterPool[0] ||
-      batters[0] ||
-      allBatterPool[0] ||
-      null,
-    [allBatterPool, periodBatterPool, batters, matchBatterId]
+  // 2027-01-02: 투타 맞대결은 임의 기본 선수(풀 첫 번째 타자·투수)를 자동 선택하지 않는다.
+  //   사용자가 직접 고른 선수(또는 공유 링크 ?mode=cross&a=타자&b=투수)만 표시하고,
+  //   아무도 고르지 않았으면 빈 선택 시작 UI(안내 카드)를 보여 준다.
+  const crossPicks = useMemo(
+    () => resolveCrossSelection(matchBatterId, allBatterPool, matchPitcherId, allPitcherPool),
+    [matchBatterId, allBatterPool, matchPitcherId, allPitcherPool]
   );
-  const matchPitcherRow = useMemo(
-    () =>
-      allPitcherPool.find((p) => p.id === matchPitcherId) ||
-      periodPitcherPool[0] ||
-      pitchers[0] ||
-      allPitcherPool[0] ||
-      null,
-    [allPitcherPool, periodPitcherPool, pitchers, matchPitcherId]
-  );
+  const matchBatterRow = crossPicks.batterRow;
+  const matchPitcherRow = crossPicks.pitcherRow;
+  const crossGuide = crossEmptyGuide(Boolean(matchBatterRow), Boolean(matchPitcherRow));
   const matchBatter = useMemo(
     () => (matchBatterRow ? batters.find((p) => p.id === matchBatterRow.id) || null : null),
     [batters, matchBatterRow]
@@ -601,19 +582,31 @@ export default function CompareView({
                     </div>
                   </section>
 
-                  {matchBatter && matchPitcher ? (
-                    <>
-                      <CrossH2hBonus
-                        batterId={matchBatter.id}
-                        pitcherId={matchPitcher.id}
-                        batterSplit={splitsById[matchBatter.id]?.b}
-                        pitcherSplit={splitsById[matchPitcher.id]?.p}
-                      />
-                      <CrossMatchupPanel batter={matchBatter} pitcher={matchPitcher} period={comparePeriod} mlInsights={mlInsights} onOpenPlayer={openPlayerProfile} />
-                    </>
-                  ) : (
-                    <CompareSkeleton label="선수 시즌 기록을 불러오는 중..." />
-                  )}
+                  {matchBatterRow && matchPitcherRow ? (
+                    matchBatter && matchPitcher ? (
+                      <>
+                        <CrossH2hBonus
+                          batterId={matchBatter.id}
+                          pitcherId={matchPitcher.id}
+                          batterSplit={splitsById[matchBatter.id]?.b}
+                          pitcherSplit={splitsById[matchPitcher.id]?.p}
+                        />
+                        <CrossMatchupPanel batter={matchBatter} pitcher={matchPitcher} period={comparePeriod} mlInsights={mlInsights} onOpenPlayer={openPlayerProfile} />
+                      </>
+                    ) : (
+                      <CompareSkeleton label="선수 시즌 기록을 불러오는 중..." />
+                    )
+                  ) : crossGuide ? (
+                    // 2027-01-02: 임의 기본 선수 없이 빈 선택으로 시작 — 직접 고를 때까지 안내 카드만 보여 준다
+                    <section
+                      data-testid="cross-empty-guide"
+                      data-next={crossGuide.next}
+                      className={`${sky ? 'compare-sky-glass border border-line' : 'bg-card border border-line'} rounded-2xl px-4 py-8 sm:py-10 text-center space-y-2`}
+                    >
+                      <p className="text-sm sm:text-base font-extrabold text-white leading-snug">{crossGuide.title}</p>
+                      <p className="text-xs sm:text-[13px] text-ink-2 leading-relaxed break-keep">{crossGuide.body}</p>
+                    </section>
+                  ) : null}
                 </>
               ) : (
               <>

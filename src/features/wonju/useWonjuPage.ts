@@ -115,6 +115,8 @@ type UrlState = {
   type: 'BATTER' | 'PITCHER' | null;
   a: string | null;
   b: string | null;
+  /** 1:1 비교 화면의 투타 맞대결 모드 (?view=compare&mode=cross&a=타자&b=투수) */
+  mode: 'cross' | null;
   team: string | null;
   year: string | null;
   season: string | null;
@@ -136,6 +138,7 @@ type UrlSnapshot = {
   type: 'BATTER' | 'PITCHER';
   a: string;
   b: string;
+  mode: '' | 'cross';
   team: string;
   year: string;
   season: string;
@@ -219,6 +222,7 @@ function readUrlState(): UrlState {
     type: null,
     a: null,
     b: null,
+    mode: null,
     team: null,
     year: null,
     season: null,
@@ -264,6 +268,7 @@ function readUrlState(): UrlState {
     type,
     a: params.get('a'),
     b: params.get('b'),
+    mode: params.get('mode') === 'cross' ? ('cross' as const) : null,
     team: params.get('team'),
     year: params.get('year'),
     season,
@@ -315,6 +320,8 @@ function applyUrlSnapshot(snapshot: UrlSnapshot, latestSeason: string, mode: 'pu
   }
 
   if (snapshot.view === 'compare') {
+    // 투타 맞대결 딥링크 — ?mode=cross&a=타자&b=투수 (공유 링크로 들어온 대상은 그대로 유지)
+    if (snapshot.mode === 'cross') params.set('mode', 'cross');
     if (snapshot.a) params.set('a', snapshot.a);
     if (snapshot.b) params.set('b', snapshot.b);
     if (snapshot.cseason && snapshot.cseason !== latestSeason) params.set('cseason', snapshot.cseason);
@@ -612,16 +619,18 @@ export function useWonjuPage() {
 
   // 1:1 비교 상태 — 기본 비교 기간은 최신 시즌(latestSeason). 사용자가 드롭다운에서 고르기 전까지는
   // 데이터의 최신 시즌을 따라가므로 2027 개막 직후에도 바로 2027 시즌 기록으로 비교한다.
+  // 투타 맞대결 딥링크(?view=compare&mode=cross&a=타자&b=투수)로 들어오면 그 대상으로 바로 연다.
+  const initialCrossMode = initialUrl.current.view === 'compare' && initialUrl.current.mode === 'cross';
   const [compareType, setCompareType] = useState<'BATTER' | 'PITCHER'>('BATTER');
   const [comparePeriodChoice, setComparePeriodChoice] = useState<string | null>(initialUrl.current.cseason || null);
   const comparePeriod = comparePeriodChoice ?? latestSeason;
   const setComparePeriod = useCallback((p: string) => setComparePeriodChoice(p), []);
-  const [comparePlayerA, setComparePlayerAState] = useState(initialUrl.current.a || '');
-  const [comparePlayerB, setComparePlayerBState] = useState(initialUrl.current.b || '');
+  const [comparePlayerA, setComparePlayerAState] = useState(initialCrossMode ? '' : initialUrl.current.a || '');
+  const [comparePlayerB, setComparePlayerBState] = useState(initialCrossMode ? '' : initialUrl.current.b || '');
   // 1:1 비교 모드별 선택 기억 — 타자 비교 · 투수 비교 · 투타 맞대결을 오가도 이미 고른 선수가 초기화되지 않는다.
-  const [compareCrossMode, setCompareCrossModeState] = useState(false);
-  const [compareMatchBatterId, setCompareMatchBatterIdState] = useState('');
-  const [compareMatchPitcherId, setCompareMatchPitcherIdState] = useState('');
+  const [compareCrossMode, setCompareCrossModeState] = useState(initialCrossMode);
+  const [compareMatchBatterId, setCompareMatchBatterIdState] = useState(initialCrossMode ? initialUrl.current.a || '' : '');
+  const [compareMatchPitcherId, setCompareMatchPitcherIdState] = useState(initialCrossMode ? initialUrl.current.b || '' : '');
   const compareModeMemoryRef = useRef<{
     BATTER: { a: string; b: string };
     PITCHER: { a: string; b: string };
@@ -743,10 +752,18 @@ export function useWonjuPage() {
       if ((readyA && readyB) || playerMetaHydrated) {
         const resolvedA = hasPlayer(urlA) ? (urlA as string) : '';
         const resolvedB = hasPlayer(urlB) ? (urlB as string) : '';
-        const playerAObj = resolvedA ? findKnownPlayer(resolvedA) : null;
-        setCompareType(playerAObj?.type || (batters.length > 0 ? 'BATTER' : 'PITCHER'));
-        setComparePlayerAState(resolvedA);
-        setComparePlayerBState(resolvedB);
+        if (initialUrl.current.mode === 'cross') {
+          // 투타 맞대결 딥링크 — a=타자, b=투수. 사용자가 이미 직접 바꾼 값이 있으면 덮어쓰지 않는다.
+          const rawA = initialUrl.current.a || '';
+          const rawB = initialUrl.current.b || '';
+          setCompareMatchBatterIdState((cur) => (cur === rawA ? resolvedA : cur));
+          setCompareMatchPitcherIdState((cur) => (cur === rawB ? resolvedB : cur));
+        } else {
+          const playerAObj = resolvedA ? findKnownPlayer(resolvedA) : null;
+          setCompareType(playerAObj?.type || (batters.length > 0 ? 'BATTER' : 'PITCHER'));
+          setComparePlayerAState(resolvedA);
+          setComparePlayerBState(resolvedB);
+        }
         urlHydratedRef.current.compare = true;
       }
     }
@@ -778,8 +795,19 @@ export function useWonjuPage() {
     view: activeView,
     player: activeView === 'profile' ? selectedPlayerId : '',
     type: profileType,
-    a: activeView === 'compare' ? comparePlayerA : '',
-    b: activeView === 'compare' ? comparePlayerB : '',
+    mode: activeView === 'compare' && compareCrossMode ? 'cross' : '',
+    a:
+      activeView === 'compare'
+        ? compareCrossMode
+          ? compareMatchBatterId
+          : comparePlayerA
+        : '',
+    b:
+      activeView === 'compare'
+        ? compareCrossMode
+          ? compareMatchPitcherId
+          : comparePlayerB
+        : '',
     team: selectedTeam || '',
     year: teamYear || '',
     season: period,
@@ -814,6 +842,9 @@ export function useWonjuPage() {
     profileType,
     comparePlayerA,
     comparePlayerB,
+    compareCrossMode,
+    compareMatchBatterId,
+    compareMatchPitcherId,
     comparePeriodChoice,
     selectedTeam,
     teamYear,
@@ -838,10 +869,13 @@ export function useWonjuPage() {
       setActiveViewState(next.view);
       setSelectedPlayerIdState(next.player ? resolvePlayerId(next.player) : '');
       setProfileTypeState(next.type || 'BATTER');
-      setComparePlayerAState(next.a || '');
-      setComparePlayerBState(next.b || '');
-      setCompareCrossModeState(false);
-      if (next.a) {
+      const nextCross = next.mode === 'cross';
+      setCompareCrossModeState(nextCross);
+      setCompareMatchBatterIdState(nextCross ? next.a || '' : '');
+      setCompareMatchPitcherIdState(nextCross ? next.b || '' : '');
+      setComparePlayerAState(nextCross ? '' : next.a || '');
+      setComparePlayerBState(nextCross ? '' : next.b || '');
+      if (!nextCross && next.a) {
         const pA = findKnownPlayer(resolvePlayerId(next.a));
         if (pA?.type) setCompareType(pA.type);
       }
@@ -882,7 +916,9 @@ export function useWonjuPage() {
       setComparePlayerAState('');
       setComparePlayerBState('');
       setCompareCrossModeState(false);
-      pushUrl({ view: 'compare', a: '', b: '', cseason: nextPeriod || '' });
+      setCompareMatchBatterIdState('');
+      setCompareMatchPitcherIdState('');
+      pushUrl({ view: 'compare', mode: '', a: '', b: '', cseason: nextPeriod || '' });
       return;
     }
     pushUrl({ view: nextView });
@@ -1023,12 +1059,17 @@ export function useWonjuPage() {
       mem[curMode] = { a: comparePlayerA, b: comparePlayerB };
     }
     if (next === 'CROSS') {
-      // 투타 맞대결로 갈 때: 지금 고른 같은 포지션 선수를 그 자리에 그대로 올린다.
+      // 투타 맞대결 — 임의 기본 선수는 고르지 않는다. 지금 직접 고른 같은 포지션 선수가 있으면 그대로 이어 쓴다.
       const carryBatter = curMode === 'BATTER' ? comparePlayerA : '';
       const carryPitcher = curMode === 'PITCHER' ? comparePlayerA : '';
+      const nextBatter = carryBatter || mem.CROSS.batter || mem.BATTER.a || mem.BATTER.b || '';
+      const nextPitcher = carryPitcher || mem.CROSS.pitcher || mem.PITCHER.a || mem.PITCHER.b || '';
       setCompareCrossModeState(true);
-      setCompareMatchBatterIdState(carryBatter || mem.CROSS.batter || mem.BATTER.a || mem.BATTER.b || '');
-      setCompareMatchPitcherIdState(carryPitcher || mem.CROSS.pitcher || mem.PITCHER.a || mem.PITCHER.b || '');
+      setCompareMatchBatterIdState(nextBatter);
+      setCompareMatchPitcherIdState(nextPitcher);
+      if (activeView === 'compare') {
+        pushUrl({ view: 'compare', mode: 'cross', a: nextBatter, b: nextPitcher }, 'replace');
+      }
       return;
     }
     // 타자 비교 · 투수 비교로 갈 때: 맞대결에서 고른 같은 포지션 선수를 그대로 가져온다.
@@ -1046,7 +1087,7 @@ export function useWonjuPage() {
     setComparePlayerAState(picks.a);
     setComparePlayerBState(picks.b);
     if (activeView === 'compare') {
-      pushUrl({ view: 'compare', a: picks.a, b: picks.b }, 'replace');
+      pushUrl({ view: 'compare', mode: '', a: picks.a, b: picks.b }, 'replace');
     }
   };
 
@@ -1092,12 +1133,14 @@ export function useWonjuPage() {
     const pool = player.type === 'BATTER' ? batters : pitchers;
     setCompareType(player.type);
     setCompareCrossModeState(false);
+    setCompareMatchBatterIdState('');
+    setCompareMatchPitcherIdState('');
     setComparePlayerAState(player.id);
     const opponent = pool.find((p) => p.id !== player.id) || null;
     setComparePlayerBState(opponent ? opponent.id : '');
     setComparePeriodChoice(null);
     setActiveViewState('compare');
-    pushUrl({ view: 'compare', a: player.id, b: opponent ? opponent.id : '', cseason: '' }, 'push');
+    pushUrl({ view: 'compare', mode: '', a: player.id, b: opponent ? opponent.id : '', cseason: '' }, 'push');
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
@@ -1349,13 +1392,15 @@ export function useWonjuPage() {
       const latestYear = latestSeasonForPlayer(player);
       setCompareType(player.type === 'PITCHER' ? 'PITCHER' : 'BATTER');
       setCompareCrossModeState(false);
+      setCompareMatchBatterIdState('');
+      setCompareMatchPitcherIdState('');
       setComparePlayerAState(player.id);
       setComparePlayerBState(rivalId);
       // 선수의 최신 시즌이 사이트 최신 시즌과 다르면 그 시즌으로 비교한다.
       const cseason = latestYear && latestYear !== 'ALL' && latestYear !== latestSeasonRef.current ? latestYear : null;
       setComparePeriodChoice(cseason);
       setActiveViewState('compare');
-      pushUrl({ view: 'compare', a: player.id, b: rivalId, cseason: cseason || '' }, 'push');
+      pushUrl({ view: 'compare', mode: '', a: player.id, b: rivalId, cseason: cseason || '' }, 'push');
       window.scrollTo({ top: 0, behavior: 'smooth' });
     },
     [selectedPlayer, pushUrl]

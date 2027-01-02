@@ -3,9 +3,11 @@
  *
  * 원천: `public/data/games/gym_leaders.json` (scripts/build_gym_leaders.py)
  *  - 최신 시즌 정규리그(현재 2026, 2027 데이터가 들어오면 자동 2027) 기준
- *  - 북원리그(2부) · 영서리그(3부) 각각 8개 타이틀 = 16개 타이틀
- *    (타율 · 장외홈런 · 그라운드홈런 · OPS · 도루 · 방어율 · 탈삼진 · 다승)
- *  - 홈 카드 · 16개 타이틀 모달 · 선수 프로필 배지 · 랭킹 표 👑 마크에서 공유한다.
+ *  - 데이터(2027-01-02 SSOT 15부문)는 meta.totalGyms 28카드(북원 14 + 영서 14)지만,
+ *    화면(홈 카드 · 16개 타이틀 모달 · 선수 프로필 1·2위 배너 · 랭킹 표 👑 마크)은
+ *    `meta.gymDefs[].featuredGymLeader === true` 8부문 × 2리그 = 16개 타이틀만 노출한다.
+ *    (타율 · 홈런 · 타점 · 도루 · OPS / 방어율 · 다승 · 탈삼진 — 제거된 장외/그라운드홈런 분리 대신 총홈런·타점)
+ *  - `meta.gymDefs` 가 없는 구버전/합성 데이터는 예전처럼 두 리그 전부를 그대로 노출한다(안전 폴백).
  */
 import { useEffect, useState } from 'react';
 import { loadGymLeadersData } from './dataClient';
@@ -60,6 +62,16 @@ export interface GymLeague {
   gyms: GymRecord[];
 }
 
+export interface GymDef {
+  id: string;
+  statKey?: string;
+  title?: string;
+  statLabel?: string;
+  playerType?: GymPlayerType;
+  icon?: string;
+  featuredGymLeader?: boolean;
+}
+
 export interface GymLeadersMeta {
   version?: number;
   generatedAt?: string;
@@ -74,6 +86,7 @@ export interface GymLeadersMeta {
   previousSeasonBasisLabel?: string;
   excludedSeasons?: number[];
   forfeitExcluded?: boolean;
+  gymDefs?: GymDef[];
 }
 
 export interface GymLeadersData {
@@ -162,18 +175,51 @@ export function useGymLeaders(): { data: GymLeadersData | null; loading: boolean
   return { data, loading };
 }
 
-/** 전체 타이틀 개수 — meta.totalGyms 우선, 없으면 두 리그 합계. */
+function normalizeStatKeyForFeatured(statKey: string | undefined): string {
+  return String(statKey || '')
+    .replace(/[_\s-]/g, '')
+    .toLowerCase();
+}
+
+/**
+ * 히어로/홈 배너 노출 부문 집합 — `meta.gymDefs[].featuredGymLeader === true` 8부문.
+ * gymDefs 가 없거나 featured 가 하나도 없으면 null(전체 노출 폴백).
+ */
+function featuredStatKeySet(data: GymLeadersData | null): Set<string> | null {
+  const defs = data?.meta?.gymDefs;
+  if (!Array.isArray(defs) || defs.length === 0) return null;
+  const featured = new Set<string>();
+  for (const d of defs) {
+    if (!d || !d.featuredGymLeader) continue;
+    const key = normalizeStatKeyForFeatured(d.statKey || d.id);
+    if (key) featured.add(key);
+  }
+  return featured.size > 0 ? featured : null;
+}
+
+/** 리그의 featured 타이틀만 — gymDefs 없으면 전체 그대로. */
+function getFeaturedLeagueGymsRaw(data: GymLeadersData | null, league: GymLeagueId): GymRecord[] {
+  if (!data) return [];
+  const gyms = data.leagues?.[league]?.gyms || [];
+  const featured = featuredStatKeySet(data);
+  if (!featured) return gyms;
+  return gyms.filter((g) => featured.has(normalizeStatKeyForFeatured(g.statKey)));
+}
+
+/** 전체 타이틀 개수 — featured 필터 적용(8부문 × 2리그 = 16). gymDefs 없는 데이터는 meta.totalGyms 폴백. */
 export function getTotalGyms(data: GymLeadersData | null): number {
   if (!data) return 0;
+  if (featuredStatKeySet(data)) {
+    return getLeagueGyms(data, 'bukwon').length + getLeagueGyms(data, 'yeongseo').length;
+  }
   const metaTotal = Number(data.meta?.totalGyms || 0);
   if (metaTotal > 0) return metaTotal;
   return getLeagueGyms(data, 'bukwon').length + getLeagueGyms(data, 'yeongseo').length;
 }
 
-/** 리그 순서(북원 → 영서)대로 타이틀 목록을 돌려준다. */
+/** 리그 순서(북원 → 영서)대로 타이틀 목록 — 홈 카드·모달·히어로 배너가 함께 쓰는 featured 8부문 필터 경유 */
 export function getLeagueGyms(data: GymLeadersData | null, league: GymLeagueId): GymRecord[] {
-  if (!data) return [];
-  return data.leagues?.[league]?.gyms || [];
+  return getFeaturedLeagueGymsRaw(data, league);
 }
 
 /** 가장 치열한 매치업 TOP N — 위협도(tight → close → safe) 순, 같은 단계면 종목 순.
@@ -197,7 +243,7 @@ export function getCrownLeaguesByPlayer(data: GymLeadersData | null): Map<string
   const map = new Map<string, GymLeagueId[]>();
   if (!data) return map;
   for (const league of GYM_LEAGUE_ORDER) {
-    for (const g of data.leagues?.[league]?.gyms || []) {
+    for (const g of getFeaturedLeagueGymsRaw(data, league)) {
       const holders = [g.champion, ...(g.coChampions || [])];
       for (const holder of holders) {
         const playerId = holder?.playerId;
@@ -250,7 +296,7 @@ export function getPlayerGymStatus(
   const challenges: GymChallengeBadge[] = [];
   if (!data || !playerId) return { crowns, challenges };
   for (const league of ['bukwon', 'yeongseo'] as const) {
-    for (const g of data.leagues?.[league]?.gyms || []) {
+    for (const g of getFeaturedLeagueGymsRaw(data, league)) {
       const leagueName = LEAGUE_NAMES[league] || g.leagueLabel;
       const co = g.coChampions && g.coChampions.length > 0 ? g.coChampions : [g.champion];
       const mine = co.find((c) => c?.playerId === playerId);
@@ -298,9 +344,10 @@ export function crownBadgeText(badge: GymCrownBadge): string {
   return `${badge.leagueName} ${badge.title}${tie}`;
 }
 
-// 시즌 타이틀 16종의 부문 구분 — 타격 타이틀이 투수 프로필 배너에 뜨지 않도록 포지션별로 거른다.
-// (statKey 는 데이터에 따라 `hr_otf`/`hrOtf` 표기가 섞일 수 있어 구분자를 지우고 소문자로 맞춘다)
-const BATTER_GYM_STATKEYS = new Set(['avg', 'hrotf', 'hrg', 'ops', 'sb']);
+// 시즌 타이틀 featured 8부문(×2리그=16)의 포지션 구분 — 타격 타이틀이 투수 프로필 배너에 뜨지 않도록 거른다.
+// 2027-01-02 SSOT 15부문 전환: featured 타자 = 타율·홈런(총)·타점·도루·OPS / 투수 = 방어율(era7)·다승·탈삼진.
+// (옛 데이터의 `hr_otf`/`hrg` 표기도 별칭으로 허용 · 구분자를 지우고 소문자로 맞춘다)
+const BATTER_GYM_STATKEYS = new Set(['avg', 'hr', 'hrotf', 'hrg', 'rbi', 'ops', 'sb']);
 const PITCHER_GYM_STATKEYS = new Set(['era7', 'so', 'w']);
 
 function normalizeGymStatKey(statKey: string | undefined): string {

@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { ProfileHeroCard } from '../components/profile/ProfileHeroCard';
+import { AchievementsHeroRow } from '../components/badgeV21Ui';
+import type { HeroBadgeChip } from '../badgesV2';
 import { ProfileTabBar } from '../components/profile/ProfileTabBar';
 import { ProfileToolbar } from '../components/profile/ProfileToolbar';
 import { profileTabBarStickyTop, resolveProfileScroll } from '../components/profile/profileScroll';
@@ -84,11 +86,19 @@ const heroProps = (over: Partial<Parameters<typeof ProfileHeroCard>[0]> = {}) =>
     profileBasisLabel: '2026 북원+영서 합산',
     boxMeta: { mainPos: '유격수 (41선발)', subPos: '중견수(12)', mainSlot: '주 3번타자', mvpCount: 1, isTwoWay: false },
     traitsMap: { players: { p1: { hand: '우투좌타' } } },
-    titleAwards: [],
-    playerBadges: [
-      { id: 'b1', label: '장외 거포', tone: 'rose', desc: '장외홈런' },
-      { id: 'b2', label: 'G홈런 헌터', tone: 'cyan', desc: 'G홈런' }
-    ],
+    achievements: (
+      <AchievementsHeroRow
+        top3={
+          [
+            { kind: 'token', id: 'hr_otf_1', tokenId: 'hr_otf_1', label: '통산 장외홈런 4개+', tier: '전설', section: 'bat' },
+            { kind: 'token', id: 'po_hr_0', tokenId: 'po_hr_0', label: '가을 통산 홈런 1홈런+', tier: '전설', section: 'post' },
+            { kind: 'authority', id: 'gg', label: '골든글러브 6회', detail: '골든글러브 통산 6회 수상(GG 다관왕)' }
+          ] as HeroBadgeChip[]
+        }
+        total={8}
+        onOpen={() => {}}
+      />
+    ),
     gymStatus: {
       crowns: [],
       challenges: [
@@ -123,11 +133,19 @@ describe('② 히어로 — 카드 저장 제거 · 라이벌 비교 버튼 제�
     expect(html).toContain('data-testid="profile-toolbar-more-toggle"');
     expect(html).toContain('data-testid="profile-rank-banner"');
     expect(html).toContain('장외홈런왕 2위');
-    expect(html).toContain('data-testid="profile-achievement-strip"');
-    expect(html).toContain('장외 거포');
-    // 기존 WONJU.GG 칩 색감 유지 (로즈·시안)
-    expect(html).toContain('bg-rose-500/15');
-    expect(html).toContain('bg-cyan-500/15');
+    // 배지 V2.1 히어로 업적 줄 — 대표 Top 3 칩 + `전체 N개` 트리거(44px 터치 타깃) · 옛 무지개 칩 색감 폐기
+    expect(html).toContain('data-testid="profile-achievements"');
+    expect(html).toContain('data-testid="profile-achievements-top3"');
+    expect(html).toContain('data-testid="profile-achievements-open"');
+    expect(html).toContain('전체 8개');
+    expect(html).toContain('통산 장외홈런 4개+');
+    expect(html).toContain('가을 통산 홈런 1홈런+');
+    expect(html).toContain('골든글러브 6회');
+    expect(html).toContain('v21-badge-legend');
+    expect(html).toContain('v21-badge-authority');
+    expect(html).not.toContain('profile-achievement-strip');
+    expect(html).not.toContain('bg-rose-500/15');
+    expect(html).not.toContain('bg-cyan-500/15');
     // OPS 값 한 줄 고정 + v4 핵심 3타일 · 카운팅 그리드
     expect(html).toContain('data-testid="profile-hero-ops"');
     expect(html).toContain('data-testid="profile-tile-primary"');

@@ -487,21 +487,34 @@ export default function CompareView({
                     batters.length > 0 && pitchers.length > 0 ? 'grid-cols-3' : 'grid-cols-2'
                   } gap-1 w-full bg-card-2/70 border border-line/70 p-1 rounded-xl`}
                 >
-                  {(['BATTER', 'PITCHER'] as const).map((t) => (
-                    <button
-                      key={t}
-                      onClick={() => handleCompareTypeChange(t)}
-                      className={`h-11 rounded-lg px-2 text-sm font-semibold whitespace-nowrap transition-colors ${
-                        !crossMode && compareType === t ? 'bg-slate-100 text-slate-900 shadow-sm' : 'text-ink-2 hover:text-white'
-                      }`}
-                    >
-                      {t === 'BATTER' ? '타자 비교' : '투수 비교'}
-                    </button>
-                  ))}
+                  {/* 2027-01-02 대비 버그 수정: 활성(밝은 필 + 어두운 글자) → 비활성 전환 시 `transition-colors` 가
+                      글자색을 150ms 동안 어둡게 남겨 다크 배경에서 비활성 `타자 비교` 가 안 보였다.
+                      색 페이드(transition-colors)를 제거하고 비활성 글자색을 `text-ink-2`(#cbd5e1) 하나로 통일한다
+                      (#cbd5e1 on #182235 = 10.72:1 · 유리 배경 #202b3d 위 ≈9.6:1 → WCAG AA 통과). */}
+                  {(['BATTER', 'PITCHER'] as const).map((t) => {
+                    const active = !crossMode && compareType === t;
+                    return (
+                      <button
+                        key={t}
+                        type="button"
+                        data-testid={t === 'BATTER' ? 'compare-tab-batter' : 'compare-tab-pitcher'}
+                        aria-pressed={active}
+                        onClick={() => handleCompareTypeChange(t)}
+                        className={`h-11 rounded-lg px-2 text-sm font-semibold whitespace-nowrap ${
+                          active ? 'bg-slate-100 text-slate-900 shadow-sm' : 'text-ink-2 hover:text-white'
+                        }`}
+                      >
+                        {t === 'BATTER' ? '타자 비교' : '투수 비교'}
+                      </button>
+                    );
+                  })}
                   {batters.length > 0 && pitchers.length > 0 && (
                     <button
+                      type="button"
+                      data-testid="compare-tab-cross"
+                      aria-pressed={crossMode}
                       onClick={() => handleCompareTypeChange('CROSS')}
-                      className={`h-11 rounded-lg px-2 text-sm font-semibold whitespace-nowrap transition-colors ${
+                      className={`h-11 rounded-lg px-2 text-sm font-semibold whitespace-nowrap ${
                         crossMode ? 'bg-slate-100 text-slate-900 shadow-sm' : 'text-ink-2 hover:text-white'
                       }`}
                     >

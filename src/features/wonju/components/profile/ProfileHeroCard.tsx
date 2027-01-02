@@ -1,5 +1,5 @@
-import { useState, type ReactNode } from "react";
-import { Award, ChevronDown, MoreHorizontal, Trophy } from "lucide-react";
+import { type ReactNode } from "react";
+import { MoreHorizontal } from "lucide-react";
 import {
   TIER_META,
   computeArchetype,
@@ -47,8 +47,8 @@ export type ProfileHeroCardProps = {
   profileBasisLabel: string;
   boxMeta: any;
   traitsMap: any;
-  titleAwards: { year: string | number; competition: string; label: string }[];
-  playerBadges: { id: string; label: string; desc?: string; tone?: string }[];
+  /** ④ 업적 줄 — 배지 V2.1 히어로 대표 Top 3 + `전체 N개` 트리거(ProfileAchievements 가 주입) */
+  achievements?: ReactNode;
   gymStatus?: { crowns: GymCrownBadge[]; challenges: GymChallengeBadge[] } | null;
   /** 시즌 타이틀 배지의 기준 시즌 라벨 (예: '2026 시즌 기준') — 통산(ALL) 조회에서만 표시 */
   gymScopeNote?: string;
@@ -74,25 +74,12 @@ export type ProfileHeroCardProps = {
 
 const Dot = () => <span className="text-ink-3/80 select-none">·</span>;
 
-/** 업적·타이틀 칩 색 — 기존 WONJU.GG 컬러(로즈·에메랄드·앰버·바이올렛·시안·스카이)를 살린 저채도 톤 */
-function badgeTone(tone?: string) {
-  return tone === "rose"
-    ? "bg-rose-500/15 border-rose-400/35 text-rose-200"
-    : tone === "emerald"
-      ? "bg-emerald-500/15 border-emerald-400/35 text-emerald-200"
-      : tone === "amber"
-        ? "bg-amber-400/15 border-amber-400/35 text-amber-200"
-        : tone === "violet"
-          ? "bg-violet-500/15 border-violet-400/35 text-violet-200"
-          : tone === "cyan"
-            ? "bg-cyan-500/15 border-cyan-400/35 text-cyan-200"
-            : "bg-sky-500/15 border-sky-400/35 text-sky-200";
-}
-
 /**
  * 히어로 카드 (2026-12-31 1차 재배치 → 같은 날 시안 반영)
  * 순서: 정체성(오버라인·이름·메타 2줄·티어) → 핵심 스탯 스트립(범위 줄 + 타자 N위) → OPS/ERA 순위 프로그레스 바
- *       → 4열×2행 카운팅 그리드 + 보조 줄 → (시즌 타이틀 배지) → 업적 칩 1줄.
+ *       → 4열×2행 카운팅 그리드 + 보조 줄 → (시즌 타이틀 배지) → 업적 줄(배지 V2.1: 대표 Top 3 + 전체 N개).
+ * · 2027-01-02 배지 V2.1 Phase 2: 옛 엔진 10종·타이틀 701개 나열 칩(`titleAwards`·`playerBadges`) 폐기 →
+ *   `achievements` 슬롯(ProfileAchievements)이 대표 Top 3 칩 + `전체 N개 ▾` 트리거를 그린다.
  * - 히어로 액션 버튼(rival/compare)은 없앴다(2026-12-31 피드백). 1:1 비교는 `···` 더보기 메뉴에 그대로 있다.
  * - 시간대별 태장3구장 하늘 배경(skyBackdrop) 위에서는 반투명 네이비로 비쳐 보인다.
  * - 카드 저장 버튼은 없다.
@@ -104,8 +91,7 @@ export function ProfileHeroCard({
   profileBasisLabel,
   boxMeta,
   traitsMap,
-  titleAwards,
-  playerBadges,
+  achievements,
   gymStatus,
   gymScopeNote = "",
   periodRecord = null,
@@ -185,9 +171,6 @@ export function ProfileHeroCard({
     .join(" · ");
   const scoreHelp = `${scoreTip} · W-Score는 0~100점이고 50점이 규정 풀 평균입니다.`;
 
-  // 업적 배지 접힘/펼침 — 기본은 1줄(가로 스크롤 + 우측 페이드)로 첫 화면 높이를 지키고,
-  // `더보기`를 누르면 flex-wrap 으로 전부 펼쳐 타이틀·업적을 한눈에 확인한다.
-  const [achvExpanded, setAchvExpanded] = useState(false);
   const isBatter = selectedPlayer.type === "BATTER";
   const ranked = profileData.tier !== "UNRANKED";
   const stats = profileData.activeStats || {};
@@ -223,16 +206,6 @@ export function ProfileHeroCard({
   const rankTitle = rankInfo
     ? `${rankPoolLabel} 규정 ${roleLabel} ${rankInfo.total}명 중 ${rankInfo.rank}위 · ${roleLabel === "타자" ? "OPS" : "ERA"} 기준`
     : undefined;
-
-  const achievementChips = [
-    ...titleAwards.map((aw, idx) => ({
-      key: `title-${aw.year}-${aw.competition}-${aw.label}-${idx}`,
-      label: `${aw.year} ${aw.competition} ${aw.label} 1위`,
-      tone: "amber",
-      desc: undefined as string | undefined,
-    })),
-    ...playerBadges.map((b) => ({ key: b.id, label: b.label, tone: b.tone, desc: b.desc })),
-  ];
 
   return (
     <section
@@ -616,63 +589,8 @@ export function ProfileHeroCard({
         </div>
       )}
 
-      {/* ④ 업적 — 라벨 + 기존 컬러감을 살린 칩 1줄(기본 접힘) · `더보기`를 누르면 flex-wrap 으로 모두 펼침 */}
-      {achievementChips.length > 0 && (
-        <div className="mt-2">
-          <div className="flex items-center justify-between gap-2">
-            <p className="flex items-center gap-1 text-[11px] sm:text-xs font-bold text-ink-3 whitespace-nowrap">
-              <Award className="w-3.5 h-3.5 text-sky-300" aria-hidden="true" /> 업적
-              {titleAwards.length > 0 && (
-                <span className="inline-flex items-center gap-1 font-semibold text-amber-200/90">
-                  · <Trophy className="w-3 h-3" aria-hidden="true" /> 타이틀 {titleAwards.length}개
-                </span>
-              )}
-            </p>
-            {achievementChips.length > 3 && (
-              <button
-                type="button"
-                data-testid="profile-achievement-toggle"
-                aria-expanded={achvExpanded}
-                onClick={() => setAchvExpanded((v) => !v)}
-                className="inline-flex items-center gap-0.5 h-6 px-2 rounded-full bg-card-2/80 border border-line text-[11px] font-bold text-slate-200 hover:text-white whitespace-nowrap shrink-0 transition-colors"
-              >
-                {achvExpanded ? '접기' : `전체 ${achievementChips.length}개 보기`}
-                <ChevronDown
-                  className={`w-3 h-3 transition-transform ${achvExpanded ? 'rotate-180' : ''}`}
-                  aria-hidden="true"
-                />
-              </button>
-            )}
-          </div>
-          <div className="relative mt-1">
-            <div
-              data-testid="profile-achievement-strip"
-              data-expanded={achvExpanded ? 'true' : 'false'}
-              className={`flex items-center gap-1.5 sm:gap-2 ${
-                achvExpanded
-                  ? 'flex-wrap'
-                  : 'overflow-x-auto pb-0.5 [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden'
-              }`}
-              style={
-                !achvExpanded && achievementChips.length > 3
-                  ? { maskImage: 'linear-gradient(to right, black 86%, transparent 100%)', WebkitMaskImage: 'linear-gradient(to right, black 86%, transparent 100%)' }
-                  : undefined
-              }
-            >
-              {achievementChips.map((chip) => (
-                <span
-                  key={chip.key}
-                  data-testid="profile-achievement-chip"
-                  title={chip.desc}
-                  className={`inline-flex shrink-0 items-center px-2.5 py-0.5 rounded-full border text-[11.5px] font-bold whitespace-nowrap leading-snug ${badgeTone(chip.tone)}`}
-                >
-                  {chip.label}
-                </span>
-              ))}
-            </div>
-          </div>
-        </div>
-      )}
+      {/* ④ 업적 — 배지 V2.1 대표 Top 3 + `전체 N개 ▾` (ProfileAchievements 주입 · 없으면 미렌더) */}
+      {achievements}
 
       {/* ⑤ (히어로 액션 버튼은 2026-12-31 시안 반영으로 제거 — 1:1 비교는 `···` 더보기 메뉴에 있다) */}
     </section>

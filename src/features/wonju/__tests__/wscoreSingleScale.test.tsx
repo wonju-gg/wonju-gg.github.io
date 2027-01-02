@@ -250,8 +250,6 @@ describe('② 프로필 히어로 — `80/80` 0건 · `/ 100` + `상위 X%` 표�
       profileBasisLabel: '2026 북원+영서 합산',
       boxMeta: {},
       traitsMap: null,
-      titleAwards: [],
-      playerBadges: [],
       gymStatus: null,
       periodRecord: null,
       openTeamView: () => {},

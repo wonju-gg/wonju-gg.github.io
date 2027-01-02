@@ -18,7 +18,6 @@ import {
 } from './math/mathData';
 import { loadPlayerSplit, type PlayerSplits } from './playerSplits';
 import { loadGoldGlove, type GoldGloveData } from './goldGlove';
-import { loadPlayerBadges, type PlayerBadgesRawData } from './badges';
 import {
   normalizeEmblemManifest,
   normalizeScheduleData,
@@ -130,11 +129,6 @@ export function getPlayerSplit(id: string): Promise<PlayerSplits | null> {
 /** 골든글러브 시즌×포지션 후보 (lazy 로드) */
 export function getGoldGlove(): Promise<GoldGloveData> {
   return memo('goldGlove', () => loadGoldGlove());
-}
-
-/** 칭호·업적 배지 + 배지 카탈로그 (프로필 진입 시 lazy 로드) */
-export function getPlayerBadges(): Promise<PlayerBadgesRawData | null> {
-  return memo('playerBadges', () => loadPlayerBadges());
 }
 
 /** 2026 Savant 백분위 + 2026 Wrapped 원본 (경량) */

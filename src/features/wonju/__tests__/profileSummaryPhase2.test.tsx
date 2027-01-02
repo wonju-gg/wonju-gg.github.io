@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { SavantPercentileCard } from '../components/SavantPercentileCard';
@@ -69,13 +69,12 @@ describe('① 요약 탭 순서 재배치 (ProfileView)', () => {
   const summaryStart = src.indexOf("{profileTab === 'summary' && (");
   const summaryBlock = src.slice(summaryStart, src.indexOf("{profileTab === 'scout' && (", summaryStart));
 
-  it('요약 탭 순서: 백분위 → 시즌별 추이 → 최근 5경기 → 스플릿 → 칭호 배지(접힘) → 통산 요약(접힘)', () => {
+  it('요약 탭 순서: 백분위 → 시즌별 추이 → 최근 5경기 → 스플릿 → 통산 요약(접힘) — 옛 배지 바는 요약 탭에서 제거', () => {
     const order = [
       '<SavantPercentileCard',
       '<ProfileCareerTrend',
       '<ProfileRecentFormCard',
       '<ProfileSplitsBlock',
-      '<PlayerBadgesBar',
       '<ProfileCareerSummary'
     ].map((tag) => summaryBlock.indexOf(tag));
     order.forEach((idx) => expect(idx).toBeGreaterThan(-1));
@@ -88,8 +87,11 @@ describe('① 요약 탭 순서 재배치 (ProfileView)', () => {
     expect(summaryBlock).toContain('<ProfileStatBars');
   });
 
-  it('칭호 배지 바는 접힌 한 줄(collapsible) · 통산 요약은 접힌 한 줄(ProfileCareerSummary)', () => {
-    expect(summaryBlock).toContain('<PlayerBadgesBar playerId={selectedPlayer.id} playerName={selectedPlayer.name} collapsible />');
+  it('배지 V2.1 Phase 2 — 요약 탭 옛 배지 바 제거 · 히어로 슬롯(ProfileAchievements)으로 일원화 · 통산 요약은 접힌 한 줄', () => {
+    expect(summaryBlock).not.toContain('PlayerBadgesBar');
+    expect(src).not.toContain('PlayerBadgesBar');
+    expect(src).toContain('<ProfileAchievements playerId={selectedPlayer.id} playerName={selectedPlayer.name} />');
+    expect(existsSync('src/features/wonju/components/PlayerBadgesBar.tsx')).toBe(false);
     expect(summaryBlock).not.toContain('<ProfileCareerTrend selectedPlayer={selectedPlayer} profileData={profileData} eraBasis={eraBasis} basisDate={basisDate} />\n\n                    <ProfileSplitsBlock');
   });
 });
@@ -268,12 +270,10 @@ describe('④ 스플릿 발산형 막대 (DivergingRow)', () => {
 });
 
 describe('⑤ 칭호·통산 접힘 한 줄', () => {
-  it('PlayerBadgesBar — collapsible 이면 <details> 접힌 한 줄(기본 닫힘)로 렌더한다', () => {
-    const src = read('src/features/wonju/components/PlayerBadgesBar.tsx');
-    expect(src).toContain('collapsible = false');
-    expect(src).toContain('data-testid="profile-badges-details"');
-    expect(src).toContain('<ChevronDown');
-    expect(src).toContain('{chipRow}');
+  it('옛 PlayerBadgesBar(요약 탭 배지 바) 파일은 제거됐다 — 배지 V2.1 히어로 + 시트로 대체', () => {
+    expect(existsSync('src/features/wonju/components/PlayerBadgesBar.tsx')).toBe(false);
+    expect(existsSync('src/features/wonju/components/ProfileAchievements.tsx')).toBe(true);
+    expect(existsSync('src/features/wonju/components/profile/ProfileAchievementsSheet.tsx')).toBe(true);
   });
 
   it('ProfileCareerSummary — 접힌 한 줄(기본 닫힘)이고, 펼치면 기존 통산 타일이 그대로 있다', () => {

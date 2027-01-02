@@ -23,6 +23,10 @@
   --color-gold: #e5b84b;
   --color-gold-soft: #f1d58c;
   --color-gold-deep: #b8892b;
+  /* 배지 V2.1 등급 토큰 (2027-01-02 · UI 감사 3.2 제안 토큰)
+     · info(스틸 미스트) = 정예 등급 · line-strong = 도전 등급 보더(장식) */
+  --color-info: #8cc3ca;
+  --color-line-strong: rgba(247, 243, 232, 0.3);
   /* 박스스코어 등 가로 스크롤 표 — 진입 선수 강조 행 배경(불투명 · sticky 열 아래로 숫자가 비치지 않게) */
   --color-row-hi: #1e2636;
 
@@ -33,9 +37,11 @@
     "Pretendard Variable", Pretendard, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto,
     "Noto Sans KR", "Apple SD Gothic Neo", "Malgun Gothic", sans-serif;
 
-  /* 타이포 스케일 — 본문 14px(text-sm) · 보조 라벨 13px(text-xs) */
+  /* 타이포 스케일 — 본문 14px(text-sm) · 보조 라벨 13px(text-xs) · 배지/각주 하한 12px(text-caption) */
   --text-xs: 0.8125rem;
   --text-xs--line-height: 1.5;
+  --text-caption: 0.75rem;
+  --text-caption--line-height: 1.4;
 
   /* ── 뮤트 럭셔리 팔레트: 기존 무지개(네온) 톤을 채도 낮춘 샴페인·세이지·스틸·가넷으로 재정의 ── */
   --color-amber-50: #fbf6e7;
@@ -674,6 +680,56 @@ tr.rank-one-row:hover > td.sticky-col {
     opacity: 0.4;
     transform: scale(1.08);
   }
+}
+
+/* ==========================================================================
+   배지 V2.1 등급 칩 (2027-01-02 — 무지개 4색 폐기 · 브랜드 3색 + 시맨틱 토큰)
+   · ◆ 신화 = 골드 채움 + 골드 소프트 링(#e5b84b 위 #0b1120 = 10.12:1)
+   · ★ 전설 = 골드 아웃라인 + 다크 서피스(#f1d58c on #182235 = 11.10:1 · 보더 8.56:1)
+   · ▲ 정예 = 스틸 미스트(info 12% 틴트 · #8cc3ca on #263547 = 6.40:1 / on #182235 = 8.17:1)
+   · ● 도전 = 웜화이트 중립(#cbd5e1 on #182235 = 10.72:1 · 보더 line-strong)
+   · 최소 글자 12px(var(--text-caption)) + tabular-nums · 접두 기호 + 등급 라벨 병기
+   ========================================================================== */
+.v21-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  max-width: 100%;
+  border-radius: 0.625rem;
+  border: 1px solid transparent;
+  padding: 0.125rem 0.5rem;
+  font-size: var(--text-caption);
+  line-height: 1.4;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.01em;
+  word-break: keep-all;
+  overflow-wrap: break-word;
+}
+.v21-badge-myth {
+  background: var(--color-gold);
+  color: var(--color-canvas);
+  box-shadow: 0 0 0 1px var(--color-gold-soft);
+}
+.v21-badge-legend {
+  background: var(--color-card-2);
+  color: var(--color-gold-soft);
+  border-color: var(--color-gold);
+}
+.v21-badge-elite {
+  background: color-mix(in srgb, var(--color-info) 12%, var(--color-card-2));
+  color: var(--color-info);
+  border-color: color-mix(in srgb, var(--color-info) 45%, transparent);
+}
+.v21-badge-challenge {
+  background: var(--color-card-2);
+  color: var(--color-ink-2);
+  border-color: var(--color-line-strong);
+}
+.v21-badge-authority {
+  background: color-mix(in srgb, var(--color-gold) 14%, var(--color-card-2));
+  color: var(--color-gold-soft);
+  border-color: color-mix(in srgb, var(--color-gold) 55%, transparent);
 }
 
 /* ==========================================================================

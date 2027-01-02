@@ -407,14 +407,13 @@ describe('⑥ 요약 탭 순서 · 스플릿 접힘 1:1 교환 (ProfileView 소�
   const summaryStart = src.indexOf("{profileTab === 'summary' && (");
   const summaryBlock = src.slice(summaryStart, src.indexOf("{profileTab === 'scout' && (", summaryStart));
 
-  it('요약 탭: 백분위 → 성장 리포트 → 시즌 추이 → 최근 5경기 → 스플릿(접힘) → 칭호 → 통산', () => {
+  it('요약 탭: 백분위 → 성장 리포트 → 시즌 추이 → 최근 5경기 → 스플릿(접힘) → 통산 (옛 배지 바 제거 · 배지 V2.1 히어로)', () => {
     const order = [
       '<SavantPercentileCard',
       '<ProfileGrowthCard',
       '<ProfileCareerTrend',
       '<ProfileRecentFormCard',
       '<ProfileSplitsBlock',
-      '<PlayerBadgesBar',
       '<ProfileCareerSummary'
     ].map((tag) => summaryBlock.indexOf(tag));
     order.forEach((idx) => expect(idx).toBeGreaterThan(-1));

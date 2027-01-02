@@ -1,14 +1,13 @@
 import { lazy, startTransition, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowLeft, UserX } from 'lucide-react';
 import { type BatterBaselines, type PitcherBaselines } from '../domain';
-import { getPlayerTitleAwards } from '../records';
-import { computePlayerBadges, computePlayerMilestones } from '../milestones';
+import { computePlayerMilestones } from '../milestones';
 import { loadGameMlInsights, loadMathForecasts, loadPlayersMeta, type GameMlInsightsData, type MathForecastsData, type PlayerBoxMeta, type Wrapped2026RawData } from '../math/mathData';
 import { decodeWrappedPlayer, shouldShowSavantCard } from '../wrapped2026';
 import { TopListCard } from './Chrome';
 import { PlayerSearchSelect } from './Shared';
 import { SavantPercentileCard } from './SavantPercentileCard';
-import { PlayerBadgesBar } from './PlayerBadgesBar';
+import { ProfileAchievements } from './ProfileAchievements';
 import { Wrapped2026Modal } from './Wrapped2026Modal';
 import type { PlayerSplits } from '../playerSplits';
 import { getPlayerSplit, getPlayerTraitsMap, getWrapped2026 } from '../dataClient';
@@ -383,19 +382,6 @@ export default function ProfileView({
     };
   }, [playersMetaMap, selectedPlayer]);
 
-  const titleAwards = useMemo(() => {
-    if (!selectedPlayer) return [];
-    return getPlayerTitleAwards({
-      playerId: selectedPlayer.id,
-      type: selectedPlayer.type,
-      batters,
-      pitchers,
-      batterBaselines,
-      pitcherBaselines,
-      eraBasis
-    });
-  }, [selectedPlayer, batters, pitchers, batterBaselines, pitcherBaselines, eraBasis]);
-
   // 👑 1위 / 2위 배지 — gym_leaders.json 지연 로드(공유 캐시)
   const { data: gymLeadersData } = useGymLeaders();
   const gymStatus = useMemo(
@@ -451,19 +437,6 @@ export default function ProfileView({
     if (!selectedPlayer) return null;
     return computePlayerMilestones(selectedPlayer.type, selectedPlayer.seasons);
   }, [selectedPlayer]);
-
-  const playerBadges = useMemo(() => {
-    if (!selectedPlayer) return [];
-    return computePlayerBadges({
-      playerId: selectedPlayer.id,
-      type: selectedPlayer.type,
-      seasons: selectedPlayer.seasons,
-      batters,
-      pitchers,
-      mvpCount: boxMeta?.mvpCount || 0,
-      isTwoWayMeta: Boolean(boxMeta?.isTwoWay),
-    });
-  }, [selectedPlayer, batters, pitchers, boxMeta]);
 
   // 화면에 함께 보이는 숫자가 '리그 공식'인지 '전팀 합산'인지 '통산'인지 짧게 표기한다.
   const profileBasisLabel = useMemo(() => {
@@ -693,8 +666,7 @@ export default function ProfileView({
               profileBasisLabel={profileBasisLabel}
               boxMeta={boxMeta}
               traitsMap={traitsMap}
-              titleAwards={titleAwards}
-              playerBadges={playerBadges}
+              achievements={<ProfileAchievements playerId={selectedPlayer.id} playerName={selectedPlayer.name} />}
               gymStatus={gymStatusForPeriod}
               gymScopeNote={gymScopeNote}
               periodRecord={periodPrimaryRecord}
@@ -816,8 +788,7 @@ export default function ProfileView({
                       eraBasis={eraBasis}
                     />
 
-                    {/* ⑤ 칭호 배지 바 · 통산 요약 — 요약 탭 맨 아래 접힌 한 줄 (탭하면 전체 펼침, 정보 삭제 없음) */}
-                    <PlayerBadgesBar playerId={selectedPlayer.id} playerName={selectedPlayer.name} collapsible />
+                    {/* ⑤ 통산 요약 — 요약 탭 맨 아래 접힌 한 줄 (2027-01-02 배지 V2.1 Phase 2: 요약 탭 하단 옛 배지 바 폐기 → 히어로 대표 Top 3 + 업적 시트로 일원화) */}
                     <ProfileCareerSummary selectedPlayer={selectedPlayer} profileData={profileData} eraBasis={eraBasis} basisDate={basisDate} />
                   </>
                 )}

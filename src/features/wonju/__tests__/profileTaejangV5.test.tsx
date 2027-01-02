@@ -211,8 +211,6 @@ describe('② 히어로 — 카운팅 그리드 · 도루 단독 줄 0건 · 라
     profileBasisLabel: '2026 북원 공식',
     boxMeta: { mainPos: '포수 (10선발)', mainSlot: '주 3번타자', mvpCount: 0 },
     traitsMap: null,
-    titleAwards: [],
-    playerBadges: [],
     gymStatus: null,
     periodRecord: null,
     openTeamView: () => {},
@@ -411,8 +409,6 @@ describe('⑤ 시간대별 태장3구장 하늘 배경 — 프로필 모든 탭 
         profileBasisLabel="2026 북원+영서 합산"
         boxMeta={null}
         traitsMap={null}
-        titleAwards={[]}
-        playerBadges={[]}
         gymStatus={null}
         periodRecord={null}
         openTeamView={() => {}}

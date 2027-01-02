@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { ProfileHeroCard } from '../components/profile/ProfileHeroCard';
+import { AchievementsHeroRow } from '../components/badgeV21Ui';
+import type { HeroBadgeChip } from '../badgesV2';
 import { resolveProfileScroll } from '../components/profile/profileScroll';
 
 // 2026-12-31 — 뮤즈 443px 모바일 리뷰 5가지 + 데스크톱 1920×959 4가지 폴리시 회귀 가드
@@ -61,13 +63,19 @@ describe('③ 순위 배지 낱개 분리 + 업적 배지 접힘/펼침', () => 
     tierBasisLabel: '2026 북원 공식',
     profileBasisLabel: '2026 북원+영산 합산',
     boxMeta: null, traitsMap: null,
-    titleAwards: [
-      { year: '2022', competition: '북원리그', label: '총 홈런' },
-      { year: '2022', competition: '북원리그', label: '타점' },
-      { year: '2021', competition: '북원리그', label: 'OPS' },
-      { year: '2020', competition: '북원리그', label: '안타' }
-    ],
-    playerBadges: [{ id: 'b1', label: '장외홈런 5+', tone: 'rose' }, { id: 'b2', label: '타격왕', tone: 'cyan' }],
+    achievements: (
+      <AchievementsHeroRow
+        top3={
+          [
+            { kind: 'token', id: 'hr_otf_1', tokenId: 'hr_otf_1', label: '통산 장외홈런 4개+', tier: '전설', section: 'bat' },
+            { kind: 'token', id: 'po_hr_0', tokenId: 'po_hr_0', label: '가을 통산 홈런 1홈런+', tier: '전설', section: 'post' },
+            { kind: 'token', id: 's_otf_0', tokenId: 's_otf_0', label: '시즌 장외홈런 2개+', tier: '전설', section: 'season' }
+          ] as HeroBadgeChip[]
+        }
+        total={6}
+        onOpen={() => {}}
+      />
+    ),
     gymStatus: {
       crowns: [{ gymId: 'g1', leagueName: '북원', title: 'OPS왕', isTie: false, historyLine: '' } as any],
       challenges: [
@@ -87,16 +95,24 @@ describe('③ 순위 배지 낱개 분리 + 업적 배지 접힘/펼침', () => 
     expect(html).toMatch(/profile-challenge-badge[^>]*class="[^"]*rounded-full/);
   });
 
-  it('업적 배지가 3개 초과면 `전체 N개 보기` 토글이 붙고, 칩 gap-2(데스크톱) 이상으로 분리된다', () => {
+  it('배지 V2.1 히어로 업적 줄 — 대표 Top 3 칩(줄바꿈 허용) + `전체 N개` 44px 트리거 · 옛 접힘 토글/무지개 칩 제거', () => {
     const html = renderToStaticMarkup(<ProfileHeroCard {...props} />);
-    expect(html).toContain('data-testid="profile-achievement-toggle"');
-    expect(html).toContain('전체 6개 보기');
-    expect(html).toContain('data-testid="profile-achievement-chip"');
-    expect(html).toContain('gap-1.5 sm:gap-2');
-    expect(html).toContain('data-expanded="false"');
-    // 기본은 1줄 가로 스크롤 + 우측 페이드 마스크
-    expect(html).toContain('overflow-x-auto');
-    expect(html).toContain('mask-image');
+    // 44px 터치 타깃(h-11) + 시각 pill(h-6)
+    expect(html).toContain('data-testid="profile-achievements-open"');
+    expect(html).toContain('h-11 min-w-11');
+    expect(html).toContain('profile-achievements-open-pill');
+    expect(html).toContain('전체 6개');
+    expect((html.match(/data-testid="profile-achievements-chip"/g) || []).length).toBe(3);
+    expect((html.match(/v21-badge-legend/g) || []).length).toBe(3);
+    // 360px 줄바꿈 허용(flex-wrap) · truncate 금지 · 옛 가로 스크롤/페이드 마스크 제거
+    expect(html).toMatch(/profile-achievements-top3[^>]*class="[^"]*flex flex-wrap/);
+    expect(html).toContain('통산 장외홈런 4개+');
+    expect(html).toContain('★');
+    expect(html).toContain('전설');
+    expect(html).not.toContain('profile-achievement-toggle');
+    expect(html).not.toContain('profile-achievement-strip');
+    expect(html).not.toContain('mask-image');
+    expect(html).not.toContain('overflow-x-auto');
   });
 });
 

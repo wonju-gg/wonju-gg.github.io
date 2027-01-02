@@ -71,8 +71,8 @@ class GymLeadersFixture(unittest.TestCase):
 
     def standard(self):
         batters = [
-            brow("B1", "타자1", h=300, ab=1000, sb=5),   # AVG .300
-            brow("B2", "타자2", h=2999, ab=10000),        # AVG .2999 → 격차 0.0001 (반올림 0.000)
+            brow("B1", "타자1", h=300, ab=1000, sb=5, hr=2),   # AVG .300 · 총 홈런 2 (공동 1위)
+            brow("B2", "타자2", h=2999, ab=10000, hr=2),        # AVG .2999 → 격차 0.0001 (반올림 0.000) · 총 홈런 2 (공동 1위)
         ]
         pitchers = [
             prow("P1", "투수1", outs=12, er=0, so=10, w=2),            # ERA 0.00 · 최다승 단독
@@ -117,7 +117,7 @@ class BuilderHardeningTest(GymLeadersFixture):
         self.write_data(*self.standard())
         data = bl.Builder(quiet=True).build()
         gyms = {g["statKey"]: g for g in data["leagues"]["bukwon"]["gyms"]}
-        hr = gyms["hr_otf"]
+        hr = gyms["hr"]  # SSOT 총 홈런 1부문 (장외/그라운드 분리 폐기)
         self.assertTrue(hr["isTie"])
         self.assertEqual(len(hr["coChampions"]), 2)
         self.assertIsNone(hr["challenger"])

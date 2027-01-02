@@ -21,7 +21,8 @@
      · EB-wOBA: 통산 보정 wOBA 를 통산 평균(0.45435)으로 타석/(타석+60) 수축 — domain.ts 와 동일 공식
      · FIP7  : (13·HR + 3·(BB−IBB+HBP) − 2·SO) / IP × (7/9) + cFIP7(시즌·리그 규정 투수 풀 실측)
      · 타이틀: 연도×리그(북원·영서 계열, 2011 토요리그 제외) 규정 충족 1위
-         타자 타율·안타·홈런·타점·득점·도루·출루율·OPS / 투수 평균자책·WHIP·승률·다승·이닝·탈삼진·세이브·홀드
+         **config/title-rules.json SSOT 15부문**(hld·hr_otf·hr_g 제외)
+         타자 타율·안타·홈런·타점·득점·도루·출루율·OPS / 투수 평균자책·WHIP·승률·다승·이닝·탈삼진·세이브
      · 포스트시즌(2011~2026): 통산 기록을 따로 표시하고 누적 가치에 합산.
 
   2) clubs — 구단별 프랜차이즈 스타 (활성 2026 참가 32구단 + 역대 우승 명문 구단)
@@ -64,7 +65,17 @@ if str(SCRIPTS) not in sys.path:
 from core.loader import DATA, EXCLUDED_SEASONS, OUT_GAMES, is_excluded_season, is_forfeit_game  # noqa: E402
 
 OUT_PATH = DATA / "games" / "hall_of_fame.json"
+TITLE_RULES_PATH = ROOT / "config" / "title-rules.json"
 KST = timezone(timedelta(hours=9))
+
+#: title-rules.json 부문 id → 명전 내부 statKey (era=era7, winpct=winpct)
+_HOF_BATTER_KEYS = {"avg": "avg", "h": "h", "hr": "hr", "rbi": "rbi", "r": "r", "sb": "sb", "obp": "obp", "ops": "ops"}
+_HOF_PITCHER_KEYS = {"era": "era7", "w": "w", "outs": "outs", "so": "so", "sv": "sv", "whip": "whip", "winpct": "winpct"}
+
+
+def _load_title_rules() -> dict[str, Any]:
+    """공식 타이틀 SSOT(config/title-rules.json)를 읽는다 — 소비처 3곳+records.ts 공용."""
+    return _read_json(TITLE_RULES_PATH)
 
 # ── 자격 · 범위 ──────────────────────────────────────────────────────────────
 SEASON_RANGE = (2008, 2026)
@@ -165,6 +176,7 @@ class Builder:
     def __init__(self, quiet: bool = False) -> None:
         self.quiet = quiet
         self.aliases: dict[str, str] = (_read_json(ROOT / "config" / "player-aliases.json") or {}).get("aliases") or {}
+        self.title_rules: dict[str, Any] = _load_title_rules()
         saber = _read_json(ROOT / "config" / "saber-rules.json") or {}
         self.woba_w = saber.get("wobaWeights") or {"uBB": 0.69, "hbp": 0.72, "single": 0.89, "double": 1.27, "triple": 1.62, "hr": 2.1}
         self.runs_per_woba = float(saber.get("runsPerWoba") or 0.895)
@@ -183,8 +195,16 @@ class Builder:
         self.pitcher_rows = [r for r in self.pitcher_rows if not is_excluded_season(r.get("season"))]
 
         # 동적 시즌 범위 + 진행 중 시즌(11월 이전) 제외
+        # title-rules.json 의 seasons.completedMax 가 단일 기준 — 자동 추론값이 더 커도 이 값을 넘지 않는다
+        # (2027 개막 1주차 오발급 원천 차단).
         self.all_seasons: list[int] = discover_season_years()
         self.max_season: int = completed_max_season(self.all_seasons)
+        rules_max = (self.title_rules.get("seasons") or {}).get("completedMax")
+        if rules_max is not None:
+            try:
+                self.max_season = min(self.max_season, int(rules_max))
+            except (TypeError, ValueError):
+                pass
         self.season_range: tuple[int, int] = (min(self.all_seasons), self.max_season)
         self.seasons: list[int] = [
             y for y in self.all_seasons if y <= self.max_season and not is_excluded_season(y)
@@ -464,9 +484,15 @@ class Builder:
             s["slg"] = tb / ab if ab > 0 else 0.0
             s["ops"] = s["obp"] + s["slg"]
             pools[(yr, lg)].append((pid, s, qual[(yr, lg, pid)]))
+        # 타이틀 SSOT(config/title-rules.json) — 15부문만 판정한다(hld·hr_otf·hr_g 제외).
+        rules = getattr(self, "title_rules", None)
+        if not isinstance(rules, dict):
+            rules = _load_title_rules()
+        rule_cats = rules.get("categories") or []
         b_cats = [
-            ("avg", "타율", True), ("h", "안타", False), ("hr", "홈런", False), ("rbi", "타점", False),
-            ("r", "득점", False), ("sb", "도루", False), ("obp", "출루율", True), ("ops", "OPS", True),
+            (_HOF_BATTER_KEYS[c["id"]], c["label"], bool(c.get("rate")))
+            for c in rule_cats
+            if c.get("side") == "BATTER" and c.get("id") in _HOF_BATTER_KEYS
         ]
         b_titles: dict[str, list[str]] = defaultdict(list)
         for (yr, lg), lst in pools.items():
@@ -504,9 +530,9 @@ class Builder:
             s["_qual"] = pqual[(yr, lg, pid)]
             p_pools[(yr, lg)].append((pid, s))
         p_cats = [
-            ("era7", "평균자책", True, "asc"), ("whip", "WHIP", True, "asc"), ("winpct", "승률", True, "desc"),
-            ("w", "다승", False, "desc"), ("outs", "이닝", False, "desc"), ("so", "탈삼진", False, "desc"),
-            ("sv", "세이브", False, "desc"), ("hld", "홀드", False, "desc"),
+            (_HOF_PITCHER_KEYS[c["id"]], c["label"], bool(c.get("rate")), c.get("direction") or "desc")
+            for c in rule_cats
+            if c.get("side") == "PITCHER" and c.get("id") in _HOF_PITCHER_KEYS
         ]
         p_titles: dict[str, list[str]] = defaultdict(list)
         for (yr, lg), lst in p_pools.items():

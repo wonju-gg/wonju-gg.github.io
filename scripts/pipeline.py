@@ -12,6 +12,7 @@
   → build_gold_glove.py → build_badges.py
   → build_gym_leaders.py → build_monthly_mvp.py → build_player_splits.py
   → build_recent_form.py → build_game_logs.py → build_hall_of_fame.py
+  → build_badges_v2_1.py
   → (옵트인) build_wrapped_2026.py
   → check_data_integrity.py + contracts → build_manifest() → _check_manifest()
 
@@ -81,6 +82,7 @@ BUILD_ORDER: tuple[str, ...] = (
     "build_recent_form.py",
     "build_game_logs.py",
     "build_hall_of_fame.py",
+    "build_badges_v2_1.py",
 )
 
 #: 수학 엔진 (numpy/scipy/scikit-learn 필요) — `--include-math` 옵트인으로 build_game_ml 직전 실행

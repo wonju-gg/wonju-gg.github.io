@@ -1,0 +1,58 @@
+{
+  "version": 1,
+  "generatedAt": "2027-01-02",
+  "description": "WONJU.GG 공식 시즌 타이틀 SSOT. build_hall_of_fame.py · build_gym_leaders.py · build_badges_v2_1.py · records.ts(getPlayerTitleAwards)가 이 파일만 읽는다.",
+  "consumers": [
+    "build_hall_of_fame.py",
+    "build_gym_leaders.py",
+    "build_badges_v2_1.py",
+    "src/features/wonju/records.ts"
+  ],
+  "seasons": {
+    "first": 2008,
+    "last": 2026,
+    "completedMax": 2026,
+    "include": ["북원", "영서"],
+    "excludedLeaguePatterns": ["토요"],
+    "note": "2010은 북원리그만 존재(원주북원리그 1개 그룹, 영서 없음). 2014 영서는 '영서리그 클래식'·'영서리그 첼린저' 2개 그룹으로 분리(그룹 35개 = 북원 19 + 영서 16). 2011 토요리그는 타이틀·시즌 업적에서 제외(통산 누적·활동 시즌·원클럽맨·투타겸업에는 포함)."
+  },
+  "tiePolicy": {
+    "mode": "all-within-eps",
+    "eps": 1e-9,
+    "note": "최고값과 오차 1e-9 이내 전원 공동 수여"
+  },
+  "qualification": {
+    "batterRate": "qualification.qualified",
+    "pitcherRate": "qualification.qualified && era_eligible",
+    "countMin": "value > 0",
+    "eraBasisInnings": 7
+  },
+  "oneGameNotice": "한 경기 특수 배지는 2026 시즌 정규리그부터 집계됩니다.",
+  "categories": [
+    { "id": "avg",    "side": "BATTER",  "label": "타율",     "statKey": "avg",    "direction": "desc", "rate": true,  "featuredGymLeader": true,  "icon": "🎯" },
+    { "id": "h",      "side": "BATTER",  "label": "안타",     "statKey": "h",      "direction": "desc", "rate": false, "featuredGymLeader": false, "icon": "🥎" },
+    { "id": "hr",     "side": "BATTER",  "label": "홈런",     "statKey": "hr",     "direction": "desc", "rate": false, "featuredGymLeader": true,  "icon": "💣" },
+    { "id": "rbi",    "side": "BATTER",  "label": "타점",     "statKey": "rbi",    "direction": "desc", "rate": false, "featuredGymLeader": true,  "icon": "🏏" },
+    { "id": "r",      "side": "BATTER",  "label": "득점",     "statKey": "r",      "direction": "desc", "rate": false, "featuredGymLeader": false, "icon": "🏃" },
+    { "id": "sb",     "side": "BATTER",  "label": "도루",     "statKey": "sb",     "direction": "desc", "rate": false, "featuredGymLeader": true,  "icon": "💨" },
+    { "id": "obp",    "side": "BATTER",  "label": "출루율",   "statKey": "obp",    "direction": "desc", "rate": true,  "featuredGymLeader": false, "icon": "👁️" },
+    { "id": "ops",    "side": "BATTER",  "label": "OPS",      "statKey": "ops",    "direction": "desc", "rate": true,  "featuredGymLeader": true,  "icon": "💥" },
+    { "id": "era",    "side": "PITCHER", "label": "평균자책", "statKey": "era7",   "direction": "asc",  "rate": true,  "featuredGymLeader": true,  "icon": "🛡️" },
+    { "id": "w",      "side": "PITCHER", "label": "다승",     "statKey": "w",      "direction": "desc", "rate": false, "featuredGymLeader": true,  "icon": "🏆" },
+    { "id": "outs",   "side": "PITCHER", "label": "이닝",     "statKey": "outs",   "direction": "desc", "rate": false, "featuredGymLeader": false, "icon": "⏱️" },
+    { "id": "so",     "side": "PITCHER", "label": "탈삼진",   "statKey": "so",     "direction": "desc", "rate": false, "featuredGymLeader": true,  "icon": "🔥" },
+    { "id": "sv",     "side": "PITCHER", "label": "세이브",   "statKey": "sv",     "direction": "desc", "rate": false, "featuredGymLeader": false, "icon": "🔒" },
+    { "id": "whip",   "side": "PITCHER", "label": "WHIP",     "statKey": "whip",   "direction": "asc",  "rate": true,  "featuredGymLeader": false, "icon": "📏" },
+    { "id": "winpct", "side": "PITCHER", "label": "승률",     "statKey": "winPct", "direction": "desc", "rate": true,  "featuredGymLeader": false, "icon": "📈" }
+  ],
+  "removed": [
+    { "id": "hld",    "reason": "19시즌 hld>0 4행·타이틀 4건뿐 — 통계적 의미 없음" },
+    { "id": "hr_otf", "reason": "hr(총)으로 단일화 — 중복 수확 방지" },
+    { "id": "hr_g",   "reason": "hr(총)으로 단일화 — 중복 수확 방지" }
+  ],
+  "derivedBadgeSeries": {
+    "title_count":  { "steps": null, "note": "통산 타이틀 1/3/10회+ (실측 밴드 자동)" },
+    "streak_title": { "minYears": [2, 3], "scope": "same category + same league, consecutive seasons" },
+    "tripleCrown":  { "batter": ["avg", "hr", "rbi"], "pitcher": ["era", "w", "so"], "scope": "same season group" }
+  }
+}

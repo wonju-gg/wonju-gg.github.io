@@ -34,7 +34,7 @@ def gym_fixture(season: str) -> dict:
     }
     gym = {
         "gymId": "bukwon-era7", "league": "bukwon", "leagueLabel": "북원리그", "statKey": "era7",
-        "title": "방어율왕", "statLabel": "평균자책", "icon": "🛡️",
+        "title": "방어율왕", "statLabel": "평균자책", "icon": "🛡️", "featuredGymLeader": True,
         "champion": champ, "coChampions": [champ], "isTie": False, "challenger": None,
         "gap": 0.0, "gapDisplay": "단독 선두", "dangerLevel": "safe", "dangerLabel": "단독 선두",
         "historyLine": "전년 기록 없음", "prevChampionName": None, "prevChampionId": None,
@@ -145,7 +145,7 @@ class IntegrityHardeningTest(unittest.TestCase):
         self.assertEqual(cdi.errors, [], cdi.errors)
         self.assertTrue(any("gym_leaders.json" in c for c in cdi.checked), cdi.checked)
 
-        # 같은 1개 타이틀을 2026 시즌으로 두면 기존 기준(리그당 8개·총 16개) 위반으로 실패해야 한다
+        # 같은 1개 타이틀을 2026 시즌으로 두면 SSOT 15부문 기준(원천 자격 부문 6개) 위반으로 실패해야 한다
         cdi.errors.clear()
         (games_dir / "gym_leaders.json").write_text(json.dumps(gym_fixture("2026"), ensure_ascii=False), encoding="utf-8")
         (data_dir / "pitcher_seasons.json").write_text(
@@ -157,8 +157,9 @@ class IntegrityHardeningTest(unittest.TestCase):
         )
         with mock.patch.object(cdi, "ROOT", root), mock.patch.object(cdi, "DATA", data_dir), mock.patch.object(cdi, "GAMES", games_dir):
             cdi.check_gym_leaders()
-        self.assertTrue(any("8개 필요" in e for e in cdi.errors), cdi.errors)
-        self.assertTrue(any("16개 필요" in e for e in cdi.errors), cdi.errors)
+        self.assertTrue(any("6개 필요" in e for e in cdi.errors), cdi.errors)
+        # 개수·부문 구성·총계 3곳에서 위반 보고
+        self.assertEqual(sum(1 for e in cdi.errors if "6개 필요" in e), 3, cdi.errors)
 
     def test_hall_of_fame_completed_season_excludes_in_progress_year_before_nov(self):
         from datetime import datetime, timedelta, timezone

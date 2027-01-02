@@ -7,15 +7,14 @@
   · 기준 시즌: 공식 시즌표(`public/data/batter_seasons.json` · `pitcher_seasons.json`)에
     실제 기록이 있는 **가장 최신 시즌**(현재 2026 → 2027 데이터가 들어오면 자동으로 2027).
     제외 시즌(현재 없음)과 몰수/기권 경기(공식 시즌표에 미반영)는 자동으로 빠진다.
-  · 리그: 북원리그(2부) · 영서리그(3부) 각각 8개 타이틀 = 총 16개 타이틀.
-      타자 5개 — 타율(AVG) · 장외홈런(HR_OTF) · 그라운드홈런(HR_G) · OPS(장타력) · 도루(SB)
-      투수 3개 — 평균자책(ERA7) · 탈삼진(SO) · 다승(W)
-  · 홈런은 `data/out/games/hr_breakdown.json`(박스스코어 장외/그라운드 분리 집계)을 읽어
-    장외홈런(`otf`)·그라운드홈런(`g`)으로 나눠 집계한다 (2008~2026 19시즌).
+  · 리그: 북원리그(2부) · 영서리그(3부) 각각 SSOT 15부문(현재 자격자 보유 부문) — config/title-rules.json.
+      타자 8 — 타율·안타·홈런(총)·타점·득점·도루·출루율·OPS / 투수 7 — 평균자책·다승·이닝·탈삼진·세이브·WHIP·승률
+      `featuredGymLeader: true` 8부문(타율·홈런·타점·도루·OPS / 평균자책·다승·탈삼진)이 히어로 배너용(8×2리그=16).
+  · 홈런은 총 홈런(`hr`) 1부문으로 단일화(장외/그라운드 분리 폐기 — V2.1 SSOT).
   · 자격(기존 리그 타이틀 규칙 `build_hall_of_fame.py` 와 동일):
-      - 타율 · OPS : 규정타석(`qualification.qualified`) 충족자
-      - 평균자책   : 규정이닝(`qualification.qualified` and `era_eligible`) 충족자
-      - 장외홈런 · 그라운드홈런 · 도루 · 탈삼진 · 다승 : 누적 부문 — 기록 보유자 전체(값 > 0)
+      - 타율 · 출루율 · OPS : 규정타석(`qualification.qualified`) 충족자
+      - 평균자책 · WHIP · 승률 : 규정이닝(`qualification.qualified` and `era_eligible`) 충족자
+      - 안타 · 홈런 · 타점 · 득점 · 도루 · 이닝 · 탈삼진 · 다승 · 세이브 : 누적 부문 — 기록 보유자 전체(값 > 0)
   · 선수 집계: 같은 시즌·리그에 여러 행이 있으면 합산하고, 소속팀/이름은 출전이 가장 많은 행 기준.
   · 1위 = 1위(동률이면 공동 1위 `coChampions`), 2위 = 1위 다음 순위(엄격히 낮은 첫 값).
   · 2위가 없는 경우(자격자 1명 = 단독 선두 · 전원 동률 = 공동 선두)는 challenger: null 로 카드를 살린다.
@@ -55,48 +54,87 @@ HR_BREAKDOWN_PATH = ROOT / "data" / "out" / "games" / "hr_breakdown.json"
 ALIAS_PATH = ROOT / "config" / "player-aliases.json"
 KST = timezone(timedelta(hours=9))
 
-# ── 타이틀 정의 ─────────────────────────────────────────────────────────────
+# ── 타이틀 정의 (SSOT: config/title-rules.json — 15부문) ─────────────────────
+TITLE_RULES_PATH = ROOT / "config" / "title-rules.json"
 LEAGUES: tuple[tuple[str, str, str, str], ...] = (
     # (id, 이름, 전체 라벨, 리그명 매칭 키)
     ("bukwon", "북원", "북원리그 (2부)", "북원"),
     ("yeongseo", "영서", "영서리그 (3부)", "영서"),
 )
 
-GYM_DEFS: tuple[dict[str, Any], ...] = (
-    {"statKey": "avg", "title": "타율왕", "statLabel": "타율", "playerType": "BATTER", "rate": True, "direction": "desc", "icon": "🎯"},
-    {"statKey": "hr_otf", "title": "장외홈런왕", "statLabel": "장외홈런", "playerType": "BATTER", "rate": False, "direction": "desc", "icon": "💣"},
-    {"statKey": "hr_g", "title": "그라운드홈런왕", "statLabel": "그라운드홈런", "playerType": "BATTER", "rate": False, "direction": "desc", "icon": "💨"},
-    {"statKey": "ops", "title": "OPS왕", "statLabel": "OPS", "playerType": "BATTER", "rate": True, "direction": "desc", "icon": "💥"},
-    {"statKey": "sb", "title": "도루왕", "statLabel": "도루", "playerType": "BATTER", "rate": False, "direction": "desc", "icon": "🏃"},
-    {"statKey": "era7", "title": "방어율왕", "statLabel": "평균자책", "playerType": "PITCHER", "rate": True, "direction": "asc", "icon": "🛡️"},
-    {"statKey": "so", "title": "탈삼진왕", "statLabel": "탈삼진", "playerType": "PITCHER", "rate": False, "direction": "desc", "icon": "🔥"},
-    {"statKey": "w", "title": "다승왕", "statLabel": "다승", "playerType": "PITCHER", "rate": False, "direction": "desc", "icon": "🏆"},
-)
+#: title-rules.json 부문 id → 시즌 타이틀(왕) 이름
+GYM_TITLE_BY_ID: dict[str, str] = {
+    "avg": "타율왕", "h": "안타왕", "hr": "홈런왕", "rbi": "타점왕", "r": "득점왕",
+    "sb": "도루왕", "obp": "출루율왕", "ops": "OPS왕",
+    "era": "방어율왕", "w": "다승왕", "outs": "이닝왕", "so": "탈삼진왕",
+    "sv": "세이브왕", "whip": "WHIP왕", "winpct": "승률왕",
+}
+
+
+def build_gym_defs(rules: dict[str, Any]) -> list[dict[str, Any]]:
+    """config/title-rules.json 15부문 → 히어로 시즌 타이틀 정의(전량 수록)."""
+    out: list[dict[str, Any]] = []
+    for c in rules.get("categories") or []:
+        cid = str(c.get("id") or "")
+        out.append(
+            {
+                "id": cid,
+                "statKey": c.get("statKey"),
+                "title": GYM_TITLE_BY_ID.get(cid, f"{c.get('label')}왕"),
+                "statLabel": c.get("label"),
+                "playerType": c.get("side"),
+                "rate": bool(c.get("rate")),
+                "direction": c.get("direction") or "desc",
+                "icon": c.get("icon") or "",
+                "featuredGymLeader": bool(c.get("featuredGymLeader")),
+            }
+        )
+    return out
+
+
+def _load_title_rules() -> dict[str, Any]:
+    return _read_json(TITLE_RULES_PATH)
+
+
+#: 기본값(모듈 import 시점, 아래 _read_json 정의 뒤에 채운다) — Builder 는 실행 시 config/title-rules.json 을 우선 읽는다.
+GYM_DEFS: tuple[dict[str, Any], ...] = ()
 
 #: 종목별 위협도 기준(1위 − 2위 격차, 종목 단위)
 DANGER_THRESHOLDS: dict[str, dict[str, float]] = {
     "avg": {"tight": 0.010, "close": 0.030},
+    "obp": {"tight": 0.010, "close": 0.030},
     "ops": {"tight": 0.020, "close": 0.060},
     "era7": {"tight": 0.30, "close": 0.80},
-    "hr_otf": {"tight": 1, "close": 2},
-    "hr_g": {"tight": 1, "close": 2},
+    "whip": {"tight": 0.05, "close": 0.15},
+    "winPct": {"tight": 0.050, "close": 0.150},
+    "hr": {"tight": 1, "close": 2},
+    "h": {"tight": 2, "close": 5},
+    "rbi": {"tight": 2, "close": 5},
+    "r": {"tight": 2, "close": 5},
     "sb": {"tight": 1, "close": 3},
+    "outs": {"tight": 3, "close": 9},
+    "sv": {"tight": 1, "close": 2},
     "so": {"tight": 3, "close": 8},
     "w": {"tight": 1, "close": 2},
 }
 DANGER_LABELS = {"tight": "초접전", "close": "접전", "safe": "선두 유지"}
 
 RULES_NOTE = (
-    "타율·OPS는 규정타석, 평균자책은 규정이닝·최소등판 충족자 기준 · "
-    "장외홈런·그라운드홈런·도루·탈삼진·다승 누적 부문은 리그 기록 보유자 전체 기준 "
-    "(몰수/기권 경기 제외) · 홈런은 장외홈런·그라운드홈런 분리 집계. "
-    "격차 = 1위 기록에서 2위 기록을 뺀 크기(평균자책은 2위−1위)."
+    "타율·출루율·OPS는 규정타석, 평균자책·WHIP·승률은 규정이닝·최소등판 충족자 기준 · "
+    "안타·홈런·타점·득점·도루·이닝·탈삼진·다승·세이브 누적 부문은 리그 기록 보유자 전체 기준 "
+    "(몰수/기권 경기 제외) · 타이틀 15부문은 config/title-rules.json SSOT. "
+    "격차 = 1위 기록에서 2위 기록을 뺀 크기(평균자책·WHIP은 2위−1위)."
 )
 
 
 def _read_json(path: Path) -> Any:
     with path.open(encoding="utf-8") as fp:
         return json.load(fp)
+
+
+#: 모듈 import 시점 기본값 — config/title-rules.json 이 있으면 15부문으로 채운다.
+if TITLE_RULES_PATH.exists():
+    GYM_DEFS = tuple(build_gym_defs(_load_title_rules()))
 
 
 def _fam(label: Any) -> str:
@@ -120,15 +158,24 @@ def _rate_str(v: float) -> str:
     return fixed[1:] if fixed.startswith("0.") else fixed
 
 
+def _ip_text(outs_gap: float) -> str:
+    n = int(round(outs_gap))
+    return f"{n // 3}.{n % 3}"
+
+
 def _display_value(stat_key: str, v: float) -> str:
-    if stat_key == "avg":
+    if stat_key in ("avg", "obp", "winPct"):
         return _rate_str(v)
-    if stat_key == "ops":
+    if stat_key in ("ops",):
         return f"{v:.3f}"
-    if stat_key == "era7":
+    if stat_key in ("era7", "whip"):
         return f"{v:.2f}"
-    if stat_key in ("hr", "hr_otf", "hr_g", "sb"):
+    if stat_key in ("hr", "h", "sb", "sv"):
         return f"{int(round(v))}개"
+    if stat_key in ("rbi", "r"):
+        return f"{int(round(v))}점"
+    if stat_key == "outs":
+        return f"{_ip_text(v)}이닝"
     if stat_key == "so":
         return f"{int(round(v))}K"
     if stat_key == "w":
@@ -137,14 +184,18 @@ def _display_value(stat_key: str, v: float) -> str:
 
 
 def _gap_display(stat_key: str, gap: float) -> str:
-    if stat_key == "avg":
+    if stat_key in ("avg", "obp", "winPct"):
         return f"{_rate_str(gap)}차"
     if stat_key == "ops":
         return f"{gap:.3f}차"
-    if stat_key == "era7":
+    if stat_key in ("era7", "whip"):
         return f"{gap:.2f}차"
-    if stat_key in ("hr", "hr_otf", "hr_g", "sb"):
+    if stat_key in ("hr", "h", "sb", "sv"):
         return f"{int(round(gap))}개차"
+    if stat_key in ("rbi", "r"):
+        return f"{int(round(gap))}점차"
+    if stat_key == "outs":
+        return f"{_ip_text(gap)}이닝차"
     if stat_key == "so":
         return f"{int(round(gap))}K차"
     if stat_key == "w":
@@ -166,22 +217,14 @@ class Builder:
         self.quiet = quiet
         aliases_doc = _read_json(ALIAS_PATH) if ALIAS_PATH.exists() else {}
         self.aliases: dict[str, str] = (aliases_doc or {}).get("aliases") or {}
+        # 타이틀 SSOT — config/title-rules.json 15부문(부문 구성·자격·방향·featured 플래그)
+        rules_path = TITLE_RULES_PATH if TITLE_RULES_PATH.exists() else (ROOT / "config" / "title-rules.json")
+        self.title_rules: dict[str, Any] = _read_json(rules_path)
+        self.gym_defs: list[dict[str, Any]] = build_gym_defs(self.title_rules)
 
         raw_b = _read_json(DATA / "batter_seasons.json") or []
         raw_p = _read_json(DATA / "pitcher_seasons.json") or []
-        # 장외/그라운드 홈런 분리 집계: "pid|season|league" → {otf, g}
-        self.hr_map: dict[tuple[str, str, str], list[int]] = {}
-        if HR_BREAKDOWN_PATH.exists():
-            raw_hb = _read_json(HR_BREAKDOWN_PATH) or {}
-            for hk, hv in raw_hb.items():
-                parts = str(hk).split("|", 2)
-                if len(parts) != 3 or not isinstance(hv, dict):
-                    continue
-                pid, yr, fam = parts
-                rpid = self.aliases.get(pid, pid)
-                cur = self.hr_map.setdefault((yr, fam, rpid), [0, 0])
-                cur[0] += int(hv.get("otf") or 0)
-                cur[1] += int(hv.get("g") or 0)
+        # 홈런은 SSOT 15부문의 총 홈런(hr) 한 부문 — 장외/그라운드 분리 집계는 사용하지 않는다.
         # 2008~2026 19개 시즌 모두 공식 기록을 보유한다(2010 북원리그 포함)
         self.batter_rows = [r for r in raw_b if isinstance(r, dict)]
         self.pitcher_rows = [r for r in raw_p if isinstance(r, dict)]
@@ -251,16 +294,17 @@ class Builder:
             tb = max(0, h - d2 - d3 - hr) + 2 * d2 + 3 * d3 + 4 * hr
             slg = tb / ab if ab > 0 else None
             ops = (obp + slg) if (obp is not None and slg is not None) else None
-            otf, g_hr = self.hr_map.get((str(yr), fam, acc["playerId"]), [0, 0])
             acc.update(
                 {
                     "name": str(top.get("name") or "").strip() or "이름 미상",
                     "team": str(top.get("team") or "").strip() or "팀 정보 없음",
                     "avg": avg,
+                    "obp": obp,
                     "ops": ops,
+                    "h": float(h),
                     "hr": float(hr),
-                    "hr_otf": float(otf),
-                    "hr_g": float(g_hr),
+                    "rbi": float(acc["rbi"]),
+                    "r": float(acc["r"]),
                     "sb": float(acc["sb"]),
                 }
             )
@@ -305,11 +349,18 @@ class Builder:
             top = rows[0] if rows else {}
             outs = acc["outs"]
             era7 = (acc["er"] * 21.0 / outs) if outs > 0 else None
+            whip = ((acc["h"] + acc["bb"]) * 3.0 / outs) if outs > 0 else None
+            wl = acc["w"] + acc["l"]
+            win_pct = (acc["w"] / wl) if wl > 0 else None
             acc.update(
                 {
                     "name": str(top.get("name") or "").strip() or "이름 미상",
                     "team": str(top.get("team") or "").strip() or "팀 정보 없음",
                     "era7": era7,
+                    "whip": whip,
+                    "winPct": win_pct,
+                    "outs": float(outs),
+                    "sv": float(acc["sv"]),
                     "so": float(acc["so"]),
                     "w": float(acc["w"]),
                 }
@@ -352,7 +403,7 @@ class Builder:
     def _player_entry(self, p: dict[str, Any], gym: dict[str, Any]) -> dict[str, Any]:
         key = gym["statKey"]
         v = float(p[key])
-        nd = 3 if key in ("avg", "ops") else (2 if key == "era7" else 1)
+        nd = 3 if key in ("avg", "obp", "ops", "winPct") else (2 if key in ("era7", "whip") else 0)
         return {
             "playerId": p["playerId"],
             "name": p["name"],
@@ -416,7 +467,7 @@ class Builder:
             chall_v = float(challenger_row[key])
             gap_raw = (chall_v - best_v) if direction == "asc" else (best_v - chall_v)
             gap_raw = max(0.0, gap_raw)
-            nd = 3 if key in ("avg", "ops") else (2 if key == "era7" else 1)
+            nd = 3 if key in ("avg", "obp", "ops", "winPct") else (2 if key in ("era7", "whip") else 0)
             gap = _round(gap_raw, nd) or 0.0
             gap_display = _gap_display(key, gap_raw)
             if gap == 0.0 and gap_raw > 0:
@@ -470,6 +521,7 @@ class Builder:
             "title": gym["title"],
             "statLabel": gym["statLabel"],
             "icon": gym["icon"],
+            "featuredGymLeader": bool(gym.get("featuredGymLeader")),
             "champion": champion,
             "coChampions": co_champions,
             "isTie": len(co_champions) > 1,
@@ -492,7 +544,7 @@ class Builder:
         total_gyms = 0
         for league_id, name, label, fam in LEAGUES:
             gyms: list[dict[str, Any]] = []
-            for gym in GYM_DEFS:
+            for gym in self.gym_defs:
                 rec = self._build_gym(league_id, fam, gym)
                 if rec is not None:
                     gyms.append(rec)
@@ -517,6 +569,7 @@ class Builder:
             "leagues": [lg[1] for lg in LEAGUES],
             "gymDefs": [
                 {
+                    "id": g["id"],
                     "statKey": g["statKey"],
                     "title": g["title"],
                     "statLabel": g["statLabel"],
@@ -524,8 +577,9 @@ class Builder:
                     "icon": g["icon"],
                     "rate": g["rate"],
                     "direction": g["direction"],
+                    "featuredGymLeader": g["featuredGymLeader"],
                 }
-                for g in GYM_DEFS
+                for g in self.gym_defs
             ],
             "dangerThresholds": DANGER_THRESHOLDS,
             "dangerLabels": DANGER_LABELS,

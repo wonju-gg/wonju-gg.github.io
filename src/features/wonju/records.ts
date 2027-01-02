@@ -1,4 +1,5 @@
 import TIER_RULES from '../../../config/tier-rules.json';
+import TITLE_RULES from '../../../config/title-rules.json';
 import {
   compareWithTieBreakers,
   computeBatterStats,
@@ -437,10 +438,37 @@ export type PlayerTitleAward = {
   label: string;
 };
 
-const TITLE_BATTER_KEYS: RecordCategory[] = RECORD_CATEGORIES;
-const TITLE_PITCHER_KEYS: PitcherRecordCategory[] = PITCHER_RECORD_CATEGORIES.filter(
-  (c) => c.key !== 'npTotal'
-);
+// 공식 타이틀 SSOT(config/title-rules.json) 15부문 — hld·hr_otf·hr_g 제외.
+// 기록실 역대 1위 보드의 표 열(RECORD_CATEGORIES·PITCHER_RECORD_CATEGORIES)은 그대로 유지한다.
+const TITLE_BATTER_KEY: Record<string, RecordCategoryKey> = {
+  avg: 'avg',
+  h: 'h',
+  hr: 'hr',
+  rbi: 'rbi',
+  r: 'r',
+  sb: 'sb',
+  obp: 'obp',
+  ops: 'ops'
+};
+const TITLE_PITCHER_KEY: Record<string, PitcherRecordCategoryKey> = {
+  era: 'eraSafe',
+  w: 'w',
+  outs: 'outs',
+  so: 'so',
+  sv: 'sv',
+  whip: 'whipSafe',
+  winpct: 'winPctSafe'
+};
+
+const TITLE_BATTER_KEYS: RecordCategory[] = (TITLE_RULES as any).categories
+  .filter((c: any) => c.side === 'BATTER' && c.id in TITLE_BATTER_KEY)
+  .map((c: any) => RECORD_CATEGORIES.find((r) => r.key === TITLE_BATTER_KEY[c.id]))
+  .filter(Boolean) as RecordCategory[];
+const TITLE_PITCHER_KEYS: PitcherRecordCategory[] = (TITLE_RULES as any).categories
+  .filter((c: any) => c.side === 'PITCHER' && c.id in TITLE_PITCHER_KEY)
+  .map((c: any) => PITCHER_RECORD_CATEGORIES.find((r) => r.key === TITLE_PITCHER_KEY[c.id]))
+  .filter(Boolean) as PitcherRecordCategory[];
+const TITLE_COMPLETED_MAX_SEASON = Number((TITLE_RULES as any).seasons?.completedMax ?? 9999);
 
 const BATTER_AWARDS_CACHE = new WeakMap<any[], Map<string, PlayerTitleAward[]>>();
 const PITCHER_AWARDS_CACHE = new WeakMap<any[], Map<string, PlayerTitleAward[]>>();
@@ -482,7 +510,7 @@ export function getPlayerTitleAwards(params: {
     const targetKeys = new Set<string>();
     for (const rec of targetPlayer.seasons || []) {
       const fam = leagueFamily(rec.league || '');
-      if (isBoardFamily(fam)) targetKeys.add(`${rec.year}|${rec.league}`);
+      if (isBoardFamily(fam) && Number(rec.year) <= TITLE_COMPLETED_MAX_SEASON) targetKeys.add(`${rec.year}|${rec.league}`);
     }
     if (targetKeys.size === 0) {
       cacheMap.set(playerId, []);
@@ -559,7 +587,7 @@ export function getPlayerTitleAwards(params: {
   const targetKeys = new Set<string>();
   for (const rec of targetPlayer.seasons || []) {
     const fam = leagueFamily(rec.league || '');
-    if (isBoardFamily(fam)) targetKeys.add(`${rec.year}|${rec.league}`);
+    if (isBoardFamily(fam) && Number(rec.year) <= TITLE_COMPLETED_MAX_SEASON) targetKeys.add(`${rec.year}|${rec.league}`);
   }
   if (targetKeys.size === 0) {
     cacheMap.set(cacheKey, []);

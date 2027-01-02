@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""핵심 공개 데이터 JSON 14종 + 연도별 시즌 샤드(2026+ 경기 박스스코어)의 계약(contract) 명세와 검사기.
+"""핵심 공개 데이터 JSON 15종 + 연도별 시즌 샤드(2026+ 경기 박스스코어)의 계약(contract) 명세와 검사기.
 
 `scripts/pipeline.py --check` 와 `--manifest` 가 이 명세를 그대로 사용한다.
 각 계약은 ① 경로 ② 필수 최상위 키 ③ 최소 행/키 수 ④ 시즌 범위 규칙을 담는다.
@@ -153,6 +153,25 @@ CONTRACTS: tuple[CoreContract, ...] = (
         min_counts=(("leagues", 2),),
         schema_version=1,
         exclusion_rule="meta.season·prevSeason 은 최신 시즌(2010 아님) · meta.excludedSeasons 에 2010 없음",
+    ),
+    CoreContract(
+        key="player_badges_v2_1",
+        path="games/player_badges_v2_1.json",
+        required_keys=("meta", "players", "seasonal", "titles", "authority"),
+        min_counts=(
+            ("meta.catalog", 141),
+            ("meta.seasonalCatalog", 24),
+            ("players", 800),
+            ("seasonal", 400),
+            ("titles", 150),
+            ("authority", 150),
+        ),
+        schema_version=1,
+        exclusion_rule=(
+            "meta.seasons.completedMax == config/title-rules.json seasons.completedMax(2026) · "
+            "titles·seasonal 은 2008~2026 북원·영서(2011 토요리그 제외, 2014 영서 클래식·첼린저 2분할, 2010 북원 포함) · "
+            "한 경기 19토큰 frozen:true(19시즌 2008~2026 보정)"
+        ),
     ),
     CoreContract(
         key="monthly_mvp",
@@ -397,6 +416,34 @@ def _check_2010_rule(contract: CoreContract, data: Any) -> list[str]:
             errs.append(f"{label} meta.excludedSeasons 에 2010 이 남아 있습니다")
         if str(meta.get("season")) == restored or str(meta.get("prevSeason")) == restored:
             errs.append(f"{label} meta.season/prevSeason 이 제외 시즌 2010 입니다")
+    elif key == "player_badges_v2_1":
+        seasons = meta.get("seasons") if isinstance(meta.get("seasons"), dict) else {}
+        try:
+            if int(seasons.get("completedMax")) != 2026:
+                errs.append(f"{label} meta.seasons.completedMax 가 2026 이 아닙니다: {seasons.get('completedMax')!r}")
+        except (TypeError, ValueError):
+            errs.append(f"{label} meta.seasons.completedMax 형식이 이상합니다: {seasons.get('completedMax')!r}")
+        titles = data.get("titles") if isinstance(data.get("titles"), dict) else {}
+        has_2010 = any(
+            isinstance(rows, list) and any(isinstance(r, list) and len(r) >= 3 and str(r[0]) == restored and r[1] == "북원" for r in rows)
+            for rows in titles.values()
+        )
+        if not has_2010:
+            errs.append(f"{label} titles 에 2010 북원 타이틀이 없습니다")
+        if any(
+            isinstance(rows, list) and any(isinstance(r, list) and len(r) >= 3 and "토요" in str(r[1]) for r in rows)
+            for rows in titles.values()
+        ):
+            errs.append(f"{label} titles 에 2011 토요리그 타이틀이 있습니다")
+        seasonal = data.get("seasonal") if isinstance(data.get("seasonal"), dict) else {}
+        league_names = meta.get("leagueNames") if isinstance(meta.get("leagueNames"), list) else []
+        if any("토요" in str(nm) for nm in league_names):
+            errs.append(f"{label} meta.leagueNames 에 토요리그가 있습니다: {league_names}")
+        if any(
+            isinstance(rows, list) and any(isinstance(r, list) and len(r) >= 2 and int(r[0]) > 2026 for r in rows)
+            for rows in seasonal.values()
+        ):
+            errs.append(f"{label} seasonal 에 2027+ 진행 중 시즌 업적이 있습니다")
     elif key == "monthly_mvp":
         try:
             if int(data.get("minSeason")) <= 2010:
